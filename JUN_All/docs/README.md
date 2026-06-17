@@ -3,14 +3,20 @@
 이 폴더는 `JUN_All/tools/` 안의 각 툴에 대한 **사용법 · 폴더 구조 안내 문서**를 모아두는 곳이다.
 새 툴을 만들거나 기존 툴을 업데이트하면 여기에 한글 안내 문서를 추가/갱신한다.
 
+> **하위 폴더 `plans/`** — 사용법이 아니라 **기능 개발 계획 · 설계 결정 기록**(개발 문서)을 모은다.
+> 파일명은 `<툴 폴더명>_<기능>.md` 규칙(예: `A00150_remapVal_sine_wave_mode.md`).
+
 ---
 
 ## 문서 목록
 
 | 툴 | 도메인 | 문서 |
 |----|--------|------|
+| `A00110_animTool` | 애니메이션 | [A00110_animTool](A00110_animTool.md) |
 | `A00140_ConnectClosest` | 리깅 / 페이셜 | [A00140_ConnectClosest](A00140_ConnectClosest.md) |
 | `A00150_remapVal` | 리깅 | [A00150_remapVal](A00150_remapVal.md) |
+| `A00160_sphericalEye` | 리깅 / 페이셜 | [A00160_sphericalEye](A00160_sphericalEye.md) |
+| `A00180_abSymMesh` | 모델링 / 블렌드셰이프 | [A00180_abSymMesh](A00180_abSymMesh.md) |
 
 ---
 

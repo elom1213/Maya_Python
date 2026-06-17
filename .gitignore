@@ -4,6 +4,13 @@
 __pycache__/
 *.pyc
 
-# **/JUN_memo/
+**/JUN_memo/
 
 **/CLAUDE.md
+
+# Obsidian vault 개인 설정
+**/.obsidian/
+
+# PyInstaller build output
+**/build/
+**/dist/

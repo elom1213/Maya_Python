@@ -47,7 +47,45 @@ QCheckBox {
     background: transparent;
 }
 
+QCheckBox::indicator {
+    width: 14px;
+    height: 14px;
+    border: 1px solid #b39d80;
+    border-radius: 3px;
+    background-color: #ffffff;
+}
+
+QCheckBox::indicator:hover {
+    border: 1px solid #b39d80;
+}
+
 QCheckBox::indicator:checked {
+    background-color: #b39d80;
+    border: 1px solid #b39d80;
+}
+
+QRadioButton {
+    color: #3a3a3a;
+    background-color: #ffffff;
+    border: 1px solid #b39d80;
+    border-radius: 4px;
+    padding: 4px 8px;
+    margin: 2px 0;
+}
+
+QRadioButton::indicator {
+    width: 14px;
+    height: 14px;
+    border: 1px solid #b39d80;
+    border-radius: 7px;
+    background-color: #ffffff;
+}
+
+QRadioButton::indicator:hover {
+    border: 1px solid #b39d80;
+}
+
+QRadioButton::indicator:checked {
     background-color: #b39d80;
     border: 1px solid #b39d80;
 }
