@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-06-17
+# last Update date : 2026-06-26
 # A00145_RigConnect - Qt UI
 #
 # MEL ConnectionTool V04.02 의 3탭(Constrain / Connect / List Connected)을 PySide 로
@@ -17,11 +17,16 @@ print("QT version  :  " + str(QT_VERSION))
 
 import maya.cmds as cmds
 
+from Framework.core.maya_undo import undo_chunk
 from tools.A00145_RigConnect.app.config.version import VERSION, LAST_UPDATE
+from tools.A00145_RigConnect.app.core import match_manager as mch_mgr
 from tools.A00145_RigConnect.app.core import constrain_manager as con_mgr
+from tools.A00145_RigConnect.app.core import matrix_constraint_manager as mtx_mgr
 from tools.A00145_RigConnect.app.core import connect_manager as cnt_mgr
 from tools.A00145_RigConnect.app.core import stream_manager as stm_mgr
-from tools.A00145_RigConnect.app.core import CONSTRAINT_TYPES, connect_closest
+from tools.A00145_RigConnect.app.core import skin_constraint_manager as skn_mgr
+from tools.A00145_RigConnect.app.core import (
+    CONSTRAINT_TYPES, connect_closest, find_closest_for_drivers)
 from tools.A00145_RigConnect.app.ui.collapsible import CollapsibleBox
 
 
@@ -45,6 +50,9 @@ class MainWindow(QWidget):
         self._stream_upstream = True
 
         self.resize(self.win_width, self.win_height)
+        # 창이 의도치 않게 너무 작게 줄어들지 않도록 최소 크기를 보장한다.
+        # (리스트/로그가 쓸만한 높이를 유지하도록 콘텐츠보다 약간 낮은 바닥값)
+        self.setMinimumSize(480, 560)
 
         self.build_ui()
 
@@ -72,6 +80,7 @@ class MainWindow(QWidget):
 
         # 탭
         self.tabs = QTabWidget()
+        self.tabs.addTab(self._build_match_tab(), "Match")
         self.tabs.addTab(self._build_constrain_tab(), "Constrain")
         self.tabs.addTab(self._build_connect_tab(), "Connect")
         self.tabs.addTab(self._build_list_connected_tab(), "List Connected")
@@ -85,6 +94,53 @@ class MainWindow(QWidget):
         main_layout.addWidget(self.lbl_copyright)
 
     # --------------------------------------------------------------
+    # Tab : Match  (MEL Match Tool V05.04 이식)
+    # --------------------------------------------------------------
+
+    def _build_match_tab(self):
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+
+        # Targets / Followers (TSL 위젯이 cmds.ls(fl=True) 로 버텍스를 개별 항목으로 펼친다)
+        self.tsl_match_tgt = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Targets", select_label="Select",
+            list_min_height=200, log_callback=self.log)
+        self.tsl_match_flw = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Followers", select_label="Select",
+            list_min_height=200, log_callback=self.log)
+
+        list_row = QHBoxLayout()
+        list_row.addWidget(self.tsl_match_tgt)
+        list_row.addWidget(self.tsl_match_flw)
+        layout.addLayout(list_row)
+
+        # Create : 타겟 수만큼 컨트롤을 만들어 타겟 위치/방향에 즉시 매칭(+ Followers 목록 채움).
+        create_box = QGroupBox("Create (at target positions)")
+        create_row = QHBoxLayout(create_box)
+        for label, ctl_type in (("Locators", "locator"),
+                                ("Sphere", "sphere"),
+                                ("Cube", "cube")):
+            btn = QPushButton(label)
+            btn.clicked.connect(
+                lambda _checked=False, t=ctl_type: self.on_match_create(t))
+            create_row.addWidget(btn)
+        layout.addWidget(create_box)
+
+        # Match / Swap
+        btn_row = QHBoxLayout()
+        btn_match = QPushButton("Match")
+        btn_match.setMinimumHeight(32)
+        btn_match.clicked.connect(self.on_match)
+        btn_swap = QPushButton("Swap")
+        btn_swap.clicked.connect(self.on_match_swap)
+        btn_row.addWidget(btn_match)
+        btn_row.addWidget(btn_swap)
+        layout.addLayout(btn_row)
+
+        layout.addStretch(1)
+        return tab
+
+    # --------------------------------------------------------------
     # Tab : Constrain
     # --------------------------------------------------------------
 
@@ -92,17 +148,29 @@ class MainWindow(QWidget):
         tab = QWidget()
         layout = QVBoxLayout(tab)
 
+        # 기존 Constraint 기능은 펼쳐두고(collapsed=False),
+        # 새 Skin Weight to Constraint 기능은 접어둔다(collapsed=True).
+        layout.addWidget(self._build_constrain_basic_box())
+        layout.addWidget(self._build_skin_constraint_box())
+
+        layout.addStretch(1)
+        return tab
+
+    def _build_constrain_basic_box(self):
+        """기존 multi target -> follower constraint UI (접이식, 기본 펼침)."""
+        box = CollapsibleBox("Constraint", collapsed=False)
+
         self.tsl_targets = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
             title="Targets", select_label="Select",
-            show_sort=False, list_min_height=200, log_callback=self.log)
+            list_min_height=200, log_callback=self.log)
         self.tsl_followers = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
             title="Followers", select_label="Select",
-            show_sort=False, list_min_height=200, log_callback=self.log)
+            list_min_height=200, log_callback=self.log)
 
         list_row = QHBoxLayout()
         list_row.addWidget(self.tsl_targets)
         list_row.addWidget(self.tsl_followers)
-        layout.addLayout(list_row)
+        box.addLayout(list_row)
 
         opt_box = QGroupBox("Options")
         opt_layout = QVBoxLayout(opt_box)
@@ -121,23 +189,130 @@ class MainWindow(QWidget):
             self.rb_con_group.addButton(rb, i)
             rb_row.addWidget(rb)
         opt_layout.addLayout(rb_row)
-        layout.addWidget(opt_box)
+
+        # --- Matrix Constraint 모드 ---
+        # 체크 시 *Constraint 노드 대신 multMatrix/decomposeMatrix 네트워크로 구속한다.
+        self.cb_con_matrix = QCheckBox("Matrix Constraint")
+        self.cb_con_matrix.setChecked(False)
+        opt_layout.addWidget(self.cb_con_matrix)
+
+        # Matrix 모드 전용 채널 토글(기본 전부 on). 일반 모드에선 비활성.
+        mtx_row = QHBoxLayout()
+        self.cb_mtx_t = QCheckBox("Translate")
+        self.cb_mtx_r = QCheckBox("Rotate")
+        self.cb_mtx_s = QCheckBox("Scale")
+        for cb in (self.cb_mtx_t, self.cb_mtx_r, self.cb_mtx_s):
+            cb.setChecked(True)
+            mtx_row.addWidget(cb)
+        opt_layout.addLayout(mtx_row)
+
+        self.cb_con_matrix.toggled.connect(self._on_matrix_mode_toggled)
+        self._on_matrix_mode_toggled(False)
+
+        box.addWidget(opt_box)
 
         btn = QPushButton("Constrain")
         btn.setMinimumHeight(32)
         btn.clicked.connect(self.on_constrain)
-        layout.addWidget(btn)
+        box.addWidget(btn)
 
-        layout.addStretch(1)
-        return tab
+        return box
+
+    def _on_matrix_mode_toggled(self, enabled):
+        """Matrix Constraint 모드 토글.
+
+        Matrix on  : 채널(T/R/S) 체크박스 활성, 컨스트레인트 타입 라디오 비활성.
+        Matrix off : 반대.
+        """
+        for cb in (self.cb_mtx_t, self.cb_mtx_r, self.cb_mtx_s):
+            cb.setEnabled(enabled)
+        for rb in self.rb_con_group.buttons():
+            rb.setEnabled(not enabled)
+
+    def _build_skin_constraint_box(self):
+        """Skin Weight to Constraint UI (접이식, 기본 접힘).
+
+        선택 버텍스의 스킨 웨이트로 영향 joint 들을 그 비율의 weight 로
+        follower 에 parentConstraint 한다.
+        """
+        box = CollapsibleBox("Skin Weight to Constraint", collapsed=True)
+
+        # 어떤 버텍스를 선택했는지 리스트업하는 TSL + follower 리스트.
+        self.tsl_skin_verts = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Vertices", select_label="Select",
+            list_min_height=180, log_callback=self.log)
+        self.tsl_skin_followers = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Followers", select_label="Select",
+            list_min_height=180, log_callback=self.log)
+
+        list_row = QHBoxLayout()
+        list_row.addWidget(self.tsl_skin_verts)
+        list_row.addWidget(self.tsl_skin_followers)
+        box.addLayout(list_row)
+
+        opt_box = QGroupBox("Options")
+        opt_layout = QVBoxLayout(opt_box)
+
+        # Max Influence : 사용할 최대 joint 개수 (0 = 제한 없음).
+        mi_row = QHBoxLayout()
+        mi_row.addWidget(QLabel("Max Influence"))
+        self.sb_skin_max_inf = QSpinBox()
+        self.sb_skin_max_inf.setRange(0, 100)
+        self.sb_skin_max_inf.setValue(4)
+        self.sb_skin_max_inf.setToolTip("Max number of influences to use (0 = no limit)")
+        mi_row.addWidget(self.sb_skin_max_inf)
+        mi_row.addStretch(1)
+        opt_layout.addLayout(mi_row)
+
+        self.cb_skin_maintain = QCheckBox("Maintain Offset")
+        self.cb_skin_maintain.setChecked(True)
+        opt_layout.addWidget(self.cb_skin_maintain)
+
+        # 체크 시: vertices[i] 웨이트 -> followers[i] 1:1.
+        # 해제 시: 모든 버텍스 웨이트 평균 -> 모든 follower 에 동일 적용.
+        self.cb_skin_per_vertex = QCheckBox(
+            "Per-vertex (vertex[i] -> follower[i], 1:1)")
+        self.cb_skin_per_vertex.setChecked(False)
+        opt_layout.addWidget(self.cb_skin_per_vertex)
+
+        box.addWidget(opt_box)
+
+        btn_row = QHBoxLayout()
+
+        btn = QPushButton("Skin Weight to Constraint")
+        btn.setMinimumHeight(32)
+        btn.setToolTip(
+            "Constrain the objects in the Followers list with the skin "
+            "weights of the selected vertices.")
+        btn.clicked.connect(self.on_skin_weight_to_constraint)
+        btn_row.addWidget(btn)
+
+        # Locators : follower 를 직접 만들 필요 없이, 로케이터를 자동 생성하고
+        # 동일한 스킨 웨이트 constraint 를 그 로케이터에 건다.
+        btn_loc = QPushButton("Locators")
+        btn_loc.setMinimumHeight(32)
+        btn_loc.setToolTip(
+            "Auto-create locators and run Skin Weight to Constraint on them "
+            "(no Followers needed).\n"
+            "Per-vertex: one locator per vertex at its position.\n"
+            "Average: one locator at the centroid of selected vertices.")
+        btn_loc.clicked.connect(self.on_skin_weight_to_locators)
+        btn_row.addWidget(btn_loc)
+
+        box.addLayout(btn_row)
+
+        return box
 
     # --------------------------------------------------------------
     # Tab : Connect
     # --------------------------------------------------------------
 
     def _build_connect_tab(self):
-        tab = QWidget()
-        layout = QVBoxLayout(tab)
+        # Source/Destination 두 섹션 + 큰 버튼들이 세로로 쌓여 창 높이를 넘기면
+        # 각 TSL 의 버튼이 창 경계를 침범한다. 내용을 스크롤 영역에 담아, 공간이
+        # 모자라면 위젯이 겹치는 대신 스크롤바가 생기도록 한다.
+        content = QWidget()
+        layout = QVBoxLayout(content)
 
         layout.addWidget(self._build_connect_io("src", "Source Objects"))
         layout.addWidget(self._build_connect_io("dst", "Destination Objects"))
@@ -152,7 +327,11 @@ class MainWindow(QWidget):
         layout.addWidget(btn_facial)
 
         layout.addStretch(1)
-        return tab
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(content)
+        return scroll
 
     def _build_connect_io(self, role, title):
         """Connect 탭의 Source/Destination 한 섹션을 만든다 (접이식)."""
@@ -160,7 +339,7 @@ class MainWindow(QWidget):
 
         tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
             title="Objects", select_label="Select",
-            show_sort=False, list_min_height=120, log_callback=self.log)
+            list_min_height=120, log_callback=self.log)
 
         attr_list = QListWidget()
         attr_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -215,7 +394,7 @@ class MainWindow(QWidget):
         # Objects
         self.tsl_stream_objs = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
             title="Objects", select_label="Select",
-            show_sort=False, list_min_height=220, log_callback=self.log)
+            list_min_height=220, log_callback=self.log)
         row.addWidget(self.tsl_stream_objs)
 
         # Types
@@ -261,11 +440,14 @@ class MainWindow(QWidget):
         set_box = QGroupBox("Set Up")
         set_layout = QHBoxLayout(set_box)
         self.cc_driven = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
-            title="Driven", show_sort=False,
+            title="Driven",
             list_min_height=200, log_callback=self.log)
         self.cc_driver = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
-            title="Driver", show_sort=False,
+            title="Driver",
             list_min_height=200, log_callback=self.log)
+        # 각 Driver 에 가장 가까운 오브젝트를 찾아 Driven 을 driver 순서대로 채운다.
+        # 후보 풀: Driven 에 항목이 있으면 그걸, 없으면 현재 씬 선택.
+        self.cc_driver.add_button("Get Closest", self.on_get_closest)
         set_layout.addWidget(self.cc_driven)
         set_layout.addWidget(self.cc_driver)
         layout.addWidget(set_box)
@@ -313,23 +495,67 @@ class MainWindow(QWidget):
             "Written by Ji Hun Park\n"
             "Update date : {1}\n"
             "\n"
+            "Match       : match followers to targets (pos/rot, rotateOrder safe)\n"
+            "              + create locators/sphere/cube at targets + vertex normal (+Y)\n"
             "Constrain   : multi target -> follower constraints\n"
+            "              + Skin Weight to Constraint (weighted parentConstraint)\n"
+            "              + Locators (auto-create locators and constrain them)\n"
             "Connect     : connect attributes (3 broadcast patterns) + 52 facial\n"
             "List Conn.  : explore up/down stream nodes by type\n"
-            "Connect Closest : 1:1 closest matching constraints".format(
+            "Connect Closest : 1:1 closest matching constraints\n"
+            "              + Get Closest (fill Driven with each driver's "
+            "nearest object)".format(
                 VERSION, LAST_UPDATE))
 
     def _run(self, label, func):
         """undo chunk 로 감싸 실행하고 결과를 로그에 남긴다."""
-        cmds.undoInfo(openChunk=True)
-        try:
-            func()
-            self.log("[OK] {0}".format(label))
-        except Exception as e:
-            self.log("[ERR] {0} : {1}".format(label, e))
-            cmds.warning(str(e))
-        finally:
-            cmds.undoInfo(closeChunk=True)
+        with undo_chunk():
+            try:
+                func()
+                self.log("[OK] {0}".format(label))
+            except Exception as e:
+                self.log("[ERR] {0} : {1}".format(label, e))
+                cmds.warning(str(e))
+
+    # ==============================================================
+    # Handlers : Match
+    # ==============================================================
+
+    def on_match(self):
+        targets = self.tsl_match_tgt.get_all_items()
+        followers = self.tsl_match_flw.get_all_items()
+        if len(targets) != len(followers):
+            self.log("[WARN] Match : target/follower counts differ "
+                     "({0} vs {1}) - matching {2} pair(s)".format(
+                         len(targets), len(followers),
+                         min(len(targets), len(followers))))
+
+        def _do():
+            matched, skipped = mch_mgr.match(targets, followers)
+            self.log("       {0} matched, {1} skipped".format(matched, skipped))
+
+        self._run("Match", _do)
+
+    def on_match_create(self, ctl_type):
+        targets = self.tsl_match_tgt.get_all_items()
+
+        def _do():
+            created = mch_mgr.create_and_match(targets, ctl_type)
+            # 생성한 컨트롤을 Followers 목록에 채우고 씬에서 선택.
+            self.tsl_match_flw.set_items(created)
+            if created:
+                cmds.select(created)
+            self.log("       created and matched {0} {1}(s)".format(
+                len(created), ctl_type))
+
+        self._run("Create {0}".format(ctl_type), _do)
+
+    def on_match_swap(self):
+        targets = self.tsl_match_tgt.get_all_items()
+        followers = self.tsl_match_flw.get_all_items()
+        self.tsl_match_tgt.set_items(followers)
+        self.tsl_match_flw.set_items(targets)
+        self.log("[OK] Swap : targets <-> followers")
 
     # ==============================================================
     # Handlers : Constrain
@@ -338,11 +564,61 @@ class MainWindow(QWidget):
     def on_constrain(self):
         targets = self.tsl_targets.get_all_items()
         followers = self.tsl_followers.get_all_items()
-        con_type = con_mgr.CONSTRAIN_TYPES[self.rb_con_group.checkedId()][0]
         maintain_offset = self.cb_con_maintain.isChecked()
+
+        if self.cb_con_matrix.isChecked():
+            translate = self.cb_mtx_t.isChecked()
+            rotate = self.cb_mtx_r.isChecked()
+            scale = self.cb_mtx_s.isChecked()
+
+            def _do():
+                made, errors = mtx_mgr.matrix_constraint(
+                    targets, followers, maintain_offset,
+                    translate, rotate, scale)
+                for err in errors:
+                    self.log("[WARN] {0}".format(err))
+                self.log("       {0} matrix constraint(s) created".format(
+                    len(made)))
+
+            self._run("Matrix Constraint", _do)
+            return
+
+        con_type = con_mgr.CONSTRAIN_TYPES[self.rb_con_group.checkedId()][0]
         self._run("Constrain",
                   lambda: con_mgr.constrain(
                       targets, followers, con_type, maintain_offset))
+
+    def on_skin_weight_to_constraint(self):
+        vertices = self.tsl_skin_verts.get_all_items()
+        followers = self.tsl_skin_followers.get_all_items()
+        max_influence = self.sb_skin_max_inf.value()
+        maintain_offset = self.cb_skin_maintain.isChecked()
+        per_vertex = self.cb_skin_per_vertex.isChecked()
+
+        def _do():
+            made = skn_mgr.skin_weight_to_constraint(
+                vertices, followers, max_influence, maintain_offset, per_vertex)
+            self.log("       {0} constraint(s) created".format(len(made)))
+
+        self._run("Skin Weight to Constraint", _do)
+
+    def on_skin_weight_to_locators(self):
+        vertices = self.tsl_skin_verts.get_all_items()
+        max_influence = self.sb_skin_max_inf.value()
+        maintain_offset = self.cb_skin_maintain.isChecked()
+        per_vertex = self.cb_skin_per_vertex.isChecked()
+
+        def _do():
+            created, made = skn_mgr.create_locators_and_constrain(
+                vertices, max_influence, maintain_offset, per_vertex)
+            # 생성한 로케이터를 Followers 목록에 채우고 씬에서 선택.
+            self.tsl_skin_followers.set_items(created)
+            if created:
+                cmds.select(created)
+            self.log("       {0} locator(s) created, "
+                     "{1} constraint(s) applied".format(len(created), len(made)))
+
+        self._run("Skin Weight to Locators", _do)
 
     # ==============================================================
     # Handlers : Connect
@@ -476,6 +752,57 @@ class MainWindow(QWidget):
     # ==============================================================
     # Handlers : Connect Closest
     # ==============================================================
+
+    def on_get_closest(self):
+        """각 Driver 의 가장 가까운 오브젝트를 찾아 Driven 을 driver 순서대로 채운다.
+
+        후보 풀은 Driven 리스트에 항목이 있으면 그것을, 없으면 현재 씬 선택을 쓴다.
+        결과(찾은 오브젝트)는 뷰포트에서도 선택해 눈으로 확인할 수 있게 한다.
+        매칭 로직은 connect_closest 와 동일(greedy 1:1)이라 Connect 결과의 미리보기다.
+        """
+        drivers = self.cc_driver.get_all_items()
+        self.log("--- Get Closest ---")
+
+        if not drivers:
+            self.log("[WARN] Driver list is empty. Add objects to the Driver list.")
+            return
+
+        candidates = self.cc_driven.get_all_items()
+        source = "Driven list"
+        if not candidates:
+            candidates = cmds.ls(sl=True, fl=True) or []
+            source = "current selection"
+        if not candidates:
+            self.log("[WARN] No candidates. Fill the Driven list or "
+                     "select objects in the scene.")
+            return
+        self.log("Candidate pool: {0} ({1} object(s))".format(
+            source, len(candidates)))
+
+        pairs, errors = find_closest_for_drivers(drivers, candidates)
+
+        for err in errors:
+            self.log("[WARN] {0}".format(err))
+
+        if not pairs:
+            self.log("No closest match found.")
+            return
+
+        drivens = [driven for _driver, driven, _dist in pairs]
+        self.cc_driven.set_items(drivens)
+
+        for driver, driven, dist in pairs:
+            self.log("Closest: {0} -> {1} (dist {2:.3f})".format(
+                driver, driven, dist))
+
+        # 발견 검증용: 찾은 오브젝트를 뷰포트에서 선택.
+        try:
+            cmds.select(drivens, replace=True)
+        except Exception:
+            pass
+
+        self.log("Done. {0} closest object(s) listed in Driven.".format(
+            len(pairs)))
 
     def on_connect_closest(self):
         drivers = self.cc_driver.get_all_items()

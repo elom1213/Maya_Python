@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-06-17
+# last Update date : 2026-06-22
 # A00110_animTool - Qt UI
 
 from Framework.qt.qt import *
 from Framework.qt import JUN_mod_tsl_qt
+from Framework.qt import JUN_mod_collapsible_qt
 from Framework.qt.maya_window import maya_main_window
+from Framework.core.maya_refresh import force_refresh
 
 print("QT version  :  " + str(QT_VERSION))
 
@@ -19,6 +21,8 @@ from tools.A00110_animTool.app.core import CopyKeyManager
 from tools.A00110_animTool.app.core import MirrorKeyManager
 from tools.A00110_animTool.app.core import MirrorTokenStore
 from tools.A00110_animTool.app.core import BakeManager
+from tools.A00110_animTool.app.core import FollowMatchManager
+from tools.A00110_animTool.app.core import OffsetHoldManager
 
 
 # 리로드/재실행 시 기존 창을 찾아 닫기 위한 고유 objectName
@@ -80,6 +84,11 @@ class MainWindow(QWidget):
 
         self.te_log = QTextEdit()
         self.te_log.setReadOnly(True)
+        # 창이 콘텐츠에 맞춰 줄어들 때도 로그창이 쓸만한 높이를 유지하도록 최소 높이 지정.
+        # 최대 높이도 막아, 창을 다시 키울 때 남는 공간을 로그가 독식해 비대해지는 걸 방지한다.
+        # (남는 공간은 탭/리스트 영역으로 간다)
+        self.te_log.setMinimumHeight(90)
+        self.te_log.setMaximumHeight(160)
 
         # -------------------------
         # 탭: Key Edit / Pose Key
@@ -92,10 +101,28 @@ class MainWindow(QWidget):
         self.tabs.addTab(self._build_copy_key_tab(), "Copy Key")
         self.tabs.addTab(self._build_mirror_key_tab(), "Mirror Key")
         self.tabs.addTab(self._build_bake_tab(), "Bake")
+        self.tabs.addTab(self._build_follow_tab(), "Follow")
         main_layout.addWidget(self.tabs)
+
+        # 탭 전환 시에는 '현재 탭' 콘텐츠에 맞추되 줄이지 않고 필요할 때만 늘린다(grow_only).
+        # 사용자가 리스트업 후 창을 키워 둔 상태에서 탭을 눌렀다고 창이 갑자기 작아지지 않게 한다.
+        self.tabs.currentChanged.connect(
+            lambda *_: self._fit_window_later(grow_only=True))
 
         # 로그창을 탭 아래에 배치
         main_layout.addWidget(self.te_log)
+
+        # -------------------------
+        # Force Refresh : 뷰포트가 멈춰(커브 편집이 프레임 이동 전까지 반영 안 됨) 있을 때
+        # 막힌 전역 refresh suspend 를 풀고 한 번 다시 그린다.
+        # -------------------------
+
+        self.btn_force_refresh = QPushButton("Force Refresh (Unfreeze Viewport)")
+        self.btn_force_refresh.setToolTip(
+            "Clear a stuck viewport refresh-suspend and redraw once.\n"
+            "Use if Graph Editor edits don't show until you scrub frames.")
+        self.btn_force_refresh.clicked.connect(self.on_force_refresh)
+        main_layout.addWidget(self.btn_force_refresh)
 
         # -------------------------
         # 저작권 (공통)
@@ -106,82 +133,162 @@ class MainWindow(QWidget):
         main_layout.addWidget(self.lbl_copyright)
 
     # --------------------------------------------------
+    # Window sizing (접이식 섹션 토글 / 탭 전환 시 창 크기 자동 조정)
+    # --------------------------------------------------
+
+    def _fit_window_later(self, *args, grow_only=False):
+        """레이아웃이 보임/숨김을 반영한 다음 이벤트 루프에서 창 높이를 콘텐츠에 맞춘다.
+        (토글/탭전환 시점엔 새 가시성이 아직 레이아웃에 반영되지 않을 수 있어 한 틱 미룬다.)
+        grow_only=True 면 필요할 때만 늘리고 줄이지는 않는다(탭 전환용)."""
+        QTimer.singleShot(0, lambda: self._fit_window(grow_only=grow_only))
+
+    def _fit_window(self, grow_only=False):
+        """현재 탭 콘텐츠 높이에 맞춰 창 높이를 조정(너비는 유지).
+        탭 페이지는 JUN_mod_fit_tab_page_v01 라 숨은 탭은 sizeHint 0 → 창이 현재 탭에만 맞춰진다.
+        page.adjustSize() 만으로는 QTabWidget 내부 QStackedLayout 의 캐시된 sizeHint 가
+        갱신되지 않으므로(섹션 접을 때 창이 안 줄어듦), tabs.adjustSize() 로 강제 재계산한다.
+
+        grow_only=True 면 콘텐츠가 현재 창보다 클 때만 늘리고 줄이지는 않는다. 섹션 토글(접기)
+        때는 grow_only=False 로 호출해 빈 공간을 회수한다(접으면 창이 줄어드는 동작 유지)."""
+        page = self.tabs.currentWidget()
+        if page is not None:
+            page.adjustSize()
+        self.tabs.adjustSize()
+        self.tabs.updateGeometry()
+        self.layout().activate()
+        target_h = self.sizeHint().height()
+        if grow_only:
+            target_h = max(self.height(), target_h)
+        self.resize(self.width(), target_h)
+
+    # --------------------------------------------------
     # Tab builders
     # --------------------------------------------------
 
     def _build_key_edit_tab(self):
-        """기존 키 이동/삭제/hold 기능 탭."""
+        """키 이동/삭제 · Graph Editor(Hold) · Offset & Hold 를 접이식 섹션 3개로 구성한 탭.
+        각 섹션 헤더를 클릭하면 접고/펼칠 수 있고(레거시 frameLayout 패턴), 토글하면 창 크기가
+        콘텐츠에 맞춰 자동으로 줄고 늘어난다. Offset & Hold 는 기본 접힘."""
 
-        tab = QWidget()
+        tab = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
         tab_layout = QVBoxLayout(tab)
-
-        # -------------------------
-        # Frame range / offset 입력
-        # -------------------------
 
         validator = QIntValidator(-1000000, 1000000, self)
 
-        row = QHBoxLayout()
+        # =========================================================
+        # 섹션 1 : Move Keys (키 위치 이동 / 구간 삭제)
+        # =========================================================
 
+        sec_move = JUN_mod_collapsible_qt.JUN_mod_collapsible_qt_v01("Move Keys", expanded=True)
+
+        row = QHBoxLayout()
         row.addWidget(QLabel("Start"))
         self.le_start = QLineEdit()
         self.le_start.setValidator(validator)
         self.le_start.setPlaceholderText("4")
         row.addWidget(self.le_start)
+        row.addWidget(self._make_get_current_btn(self.le_start))
 
         row.addWidget(QLabel("End"))
         self.le_end = QLineEdit()
         self.le_end.setValidator(validator)
         self.le_end.setPlaceholderText("10")
         row.addWidget(self.le_end)
+        row.addWidget(self._make_get_current_btn(self.le_end))
 
         row.addWidget(QLabel("Offset"))
         self.le_offset = QLineEdit()
         self.le_offset.setValidator(QIntValidator(0, 1000000, self))
         self.le_offset.setPlaceholderText("5")
         row.addWidget(self.le_offset)
-
-        tab_layout.addLayout(row)
-
-        # -------------------------
-        # 이동 버튼
-        # -------------------------
+        sec_move.add_layout(row)
 
         row = QHBoxLayout()
-
         self.btn_move_back = QPushButton("◀ Earlier (-)")
         self.btn_move_fwd  = QPushButton("Later (+) ▶")
-
         row.addWidget(self.btn_move_back)
         row.addWidget(self.btn_move_fwd)
-
-        tab_layout.addLayout(row)
-
-        # -------------------------
-        # 삭제 버튼
-        # -------------------------
+        sec_move.add_layout(row)
 
         self.btn_delete = QPushButton("Delete Keys in Range")
-        tab_layout.addWidget(self.btn_delete)
+        sec_move.add_widget(self.btn_delete)
 
-        # -------------------------
-        # Graph Editor 구간 유지(hold)
-        # -------------------------
+        tab_layout.addWidget(sec_move)
 
-        grp = QGroupBox("Graph Editor")
-        grp_layout = QVBoxLayout(grp)
+        # =========================================================
+        # 섹션 2 : Graph Editor (선택 키 구간 Hold)
+        # =========================================================
+
+        sec_graph = JUN_mod_collapsible_qt.JUN_mod_collapsible_qt_v01("Graph Editor", expanded=True)
 
         self.btn_hold = QPushButton("Hold Selected Range")
-        grp_layout.addWidget(self.btn_hold)
+        sec_graph.add_widget(self.btn_hold)
 
         self.cb_hotkey = QCheckBox("Shift+A hotkey")
         self.cb_hotkey.setChecked(True)
-        grp_layout.addWidget(self.cb_hotkey)
+        sec_graph.add_widget(self.cb_hotkey)
 
         self.lbl_hotkey = QLabel("")
-        grp_layout.addWidget(self.lbl_hotkey)
+        sec_graph.add_widget(self.lbl_hotkey)
 
-        tab_layout.addWidget(grp)
+        tab_layout.addWidget(sec_graph)
+
+        # =========================================================
+        # 섹션 3 : Offset & Hold (기본 접힘)
+        #   리스트업한 컨트롤러 키를 hold(유지) + offset(보간) 구조로 재배치.
+        #   대상은 씬 선택이 아니라 리스트의 항목. 로직은 OffsetHoldManager.
+        # =========================================================
+
+        sec_offhold = JUN_mod_collapsible_qt.JUN_mod_collapsible_qt_v01("Offset & Hold", expanded=False)
+
+        self.oh_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Offset/Hold List", select_label="Select Objects", log_callback=self.log)
+        sec_offhold.add_widget(self.oh_tsl)
+
+        oh_nonneg = QIntValidator(0, 1000000, self)
+
+        oh_row = QHBoxLayout()
+        oh_row.addWidget(QLabel("Hold"))
+        self.le_oh_hold = QLineEdit()
+        self.le_oh_hold.setValidator(oh_nonneg)
+        self.le_oh_hold.setPlaceholderText("20")
+        oh_row.addWidget(self.le_oh_hold)
+
+        oh_row.addWidget(QLabel("Offset"))
+        self.le_oh_offset = QLineEdit()
+        self.le_oh_offset.setValidator(oh_nonneg)
+        self.le_oh_offset.setPlaceholderText("30")
+        oh_row.addWidget(self.le_oh_offset)
+
+        # Start: 비우면 오브젝트별 첫 키 프레임을 앵커로 사용.
+        oh_row.addWidget(QLabel("Start"))
+        self.le_oh_start = QLineEdit()
+        self.le_oh_start.setValidator(validator)
+        self.le_oh_start.setPlaceholderText("(first key)")
+        oh_row.addWidget(self.le_oh_start)
+        sec_offhold.add_layout(oh_row)
+
+        self.btn_oh_apply = QPushButton("Apply Offset & Hold")
+        sec_offhold.add_widget(self.btn_oh_apply)
+
+        tab_layout.addWidget(sec_offhold)
+
+        # =========================================================
+        # 섹션 4 : Delete All Keys (기본 접힘)
+        #   리스트업한 오브젝트의 '모든' 키프레임을 일괄 삭제.
+        #   대상은 씬 선택이 아니라 리스트의 항목. 파괴적이라 확인 다이얼로그를 둔다.
+        # =========================================================
+
+        sec_delall = JUN_mod_collapsible_qt.JUN_mod_collapsible_qt_v01("Delete All Keys", expanded=False)
+
+        self.delall_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Delete-All List", select_label="List Selected Objects", log_callback=self.log)
+        sec_delall.add_widget(self.delall_tsl)
+
+        self.btn_delete_all = QPushButton("Delete All Keyframes of Listed")
+        sec_delall.add_widget(self.btn_delete_all)
+
+        tab_layout.addWidget(sec_delall)
 
         tab_layout.addStretch(1)
 
@@ -189,11 +296,17 @@ class MainWindow(QWidget):
         # Signal
         # -------------------------
 
+        # 섹션 토글 -> 창 크기 자동 조정
+        for sec in (sec_move, sec_graph, sec_offhold, sec_delall):
+            sec.toggled.connect(self._fit_window_later)
+
         self.btn_move_back.clicked.connect(lambda: self.on_move(-1))
         self.btn_move_fwd.clicked.connect(lambda: self.on_move(+1))
         self.btn_delete.clicked.connect(self.on_delete)
         self.btn_hold.clicked.connect(self.on_hold)
         self.cb_hotkey.toggled.connect(self.on_toggle_hotkey)
+        self.btn_oh_apply.clicked.connect(self.on_offset_hold)
+        self.btn_delete_all.clicked.connect(self.on_delete_all)
 
         return tab
 
@@ -202,7 +315,7 @@ class MainWindow(QWidget):
         축마다 체크박스가 있고, 체크된 축만 입력값으로 키를 설정한다.
         기본 체크: rotate X, rotate Z, translate Y. (A00030 원본 3축)"""
 
-        tab = QWidget()
+        tab = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
         tab_layout = QVBoxLayout(tab)
 
         grp = QGroupBox("Set Pose Key (current frame)")
@@ -250,7 +363,7 @@ class MainWindow(QWidget):
         레거시 JUN_PY_CopyPasteKey_V03_01 의 Copy Key Tool 을 Qt 로 포팅.
         Base/Target 리스트는 재사용 위젯 JUN_mod_tsl_qt_v01 2개로 구성한다."""
 
-        tab = QWidget()
+        tab = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
         tab_layout = QVBoxLayout(tab)
 
         # -------------------------
@@ -282,11 +395,13 @@ class MainWindow(QWidget):
         self.le_copy_start = QLineEdit(str(time_str))
         self.le_copy_start.setValidator(validator)
         range_row.addWidget(self.le_copy_start)
+        range_row.addWidget(self._make_get_current_btn(self.le_copy_start))
 
         range_row.addWidget(QLabel("End"))
         self.le_copy_end = QLineEdit(str(time_end))
         self.le_copy_end.setValidator(validator)
         range_row.addWidget(self.le_copy_end)
+        range_row.addWidget(self._make_get_current_btn(self.le_copy_end))
         tab_layout.addLayout(range_row)
 
         # -------------------------
@@ -346,7 +461,7 @@ class MainWindow(QWidget):
         """컨트롤러 키프레임을 반대쪽 컨트롤러로 좌우 미러하는 탭.
         자동 페어링(토큰) + 수동 리스트 폴백. rotateOrder 무관 (worldMatrix 반사)."""
 
-        tab = QWidget()
+        tab = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
         tab_layout = QVBoxLayout(tab)
 
         # -------------------------
@@ -438,10 +553,12 @@ class MainWindow(QWidget):
         self.le_mir_start = QLineEdit(str(time_str))
         self.le_mir_start.setValidator(validator)
         range_row.addWidget(self.le_mir_start)
+        range_row.addWidget(self._make_get_current_btn(self.le_mir_start))
         range_row.addWidget(QLabel("End"))
         self.le_mir_end = QLineEdit(str(time_end))
         self.le_mir_end.setValidator(validator)
         range_row.addWidget(self.le_mir_end)
+        range_row.addWidget(self._make_get_current_btn(self.le_mir_end))
 
         range_row.addSpacing(12)
         range_row.addWidget(QLabel("Time"))
@@ -546,7 +663,7 @@ class MainWindow(QWidget):
         A00120_FKIK 의 native bakeResults 베이크를 이식(컨스트레인트 없는 범용 bake).
         대상은 씬 선택이 아니라 Bake List 위젯의 항목이다."""
 
-        tab = QWidget()
+        tab = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
         tab_layout = QVBoxLayout(tab)
 
         # -------------------------
@@ -584,10 +701,14 @@ class MainWindow(QWidget):
         self.le_bake_start = QLineEdit(str(time_str))
         self.le_bake_start.setValidator(validator)
         range_row.addWidget(self.le_bake_start)
+        self.btn_bake_get_start = self._make_get_current_btn(self.le_bake_start)
+        range_row.addWidget(self.btn_bake_get_start)
         range_row.addWidget(QLabel("End"))
         self.le_bake_end = QLineEdit(str(time_end))
         self.le_bake_end.setValidator(validator)
         range_row.addWidget(self.le_bake_end)
+        self.btn_bake_get_end = self._make_get_current_btn(self.le_bake_end)
+        range_row.addWidget(self.btn_bake_get_end)
         tab_layout.addLayout(range_row)
 
         # -------------------------
@@ -654,12 +775,136 @@ class MainWindow(QWidget):
 
         return tab
 
+    def _build_follow_tab(self):
+        """좌(Target) / 우(Follower) 리스트로, follower 가 같은 인덱스의 target 의 월드
+        위치/회전(/스케일)과 동일해지도록 구간 키를 굽는 탭. rotateOrder 무관.
+        blend(0..1) 로 원본 follower 애니메이션과 매치 결과를 섞고, 선택된 애니메이션
+        레이어에 키가 들어간다."""
+
+        tab = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
+        tab_layout = QVBoxLayout(tab)
+
+        # -------------------------
+        # Target / Follower 리스트 (재사용 위젯, 가로 2분할). Copy Key 탭과 동일 구성.
+        # -------------------------
+
+        self.follow_tgt_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Target", select_label="Select Targets", log_callback=self.log)
+        self.follow_flw_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Follower", select_label="Select Followers", log_callback=self.log)
+
+        list_row = QHBoxLayout()
+        list_row.addWidget(self.follow_tgt_tsl)
+        list_row.addWidget(self.follow_flw_tsl)
+        tab_layout.addLayout(list_row)
+
+        # -------------------------
+        # Time range (start / end). 기본값은 현재 playback 범위.
+        # -------------------------
+
+        validator = QIntValidator(-1000000, 1000000, self)
+        time_str = int(cmds.playbackOptions(query=True, minTime=True))
+        time_end = int(cmds.playbackOptions(query=True, maxTime=True))
+
+        range_row = QHBoxLayout()
+        range_row.addWidget(QLabel("Start"))
+        self.le_follow_start = QLineEdit(str(time_str))
+        self.le_follow_start.setValidator(validator)
+        range_row.addWidget(self.le_follow_start)
+        self.btn_follow_get_start = QPushButton("Get Current")
+        range_row.addWidget(self.btn_follow_get_start)
+        range_row.addWidget(QLabel("End"))
+        self.le_follow_end = QLineEdit(str(time_end))
+        self.le_follow_end.setValidator(validator)
+        range_row.addWidget(self.le_follow_end)
+        self.btn_follow_get_end = QPushButton("Get Current")
+        range_row.addWidget(self.btn_follow_get_end)
+        tab_layout.addLayout(range_row)
+
+        # -------------------------
+        # Channels (Translate / Rotate / Scale). 기본 T·R on, S off. (Bake 탭과 동일)
+        # -------------------------
+
+        ch_row = QHBoxLayout()
+        ch_row.addWidget(QLabel("Channels"))
+        self.cb_follow_t = QCheckBox("Translate")
+        self.cb_follow_r = QCheckBox("Rotate")
+        self.cb_follow_s = QCheckBox("Scale")
+        self.cb_follow_t.setChecked(True)
+        self.cb_follow_r.setChecked(True)
+        ch_row.addWidget(self.cb_follow_t)
+        ch_row.addWidget(self.cb_follow_r)
+        ch_row.addWidget(self.cb_follow_s)
+        ch_row.addStretch(1)
+        tab_layout.addLayout(ch_row)
+
+        # -------------------------
+        # Options
+        #   Maintain Offset : start 프레임의 target↔follower 상대 거리/회전을 유지
+        #                     (parentConstraint maintainOffset=True, 행렬 연산 구현).
+        #   1<-n            : target 1개를 모든 follower 가 따름. off 면 n<-n(인덱스 1:1).
+        # -------------------------
+
+        opt_row = QHBoxLayout()
+        opt_row.addWidget(QLabel("Options"))
+        self.cb_follow_offset = QCheckBox("Maintain Offset")
+        self.cb_follow_one_to_many = QCheckBox("1 <- n")
+        self.cb_follow_one_to_many.setToolTip(
+            "On: every follower follows the single target (1<-n).\n"
+            "Off: index-matched, Target[i] -> Follower[i] (n<-n).")
+        opt_row.addWidget(self.cb_follow_offset)
+        opt_row.addWidget(self.cb_follow_one_to_many)
+        opt_row.addStretch(1)
+        tab_layout.addLayout(opt_row)
+
+        # -------------------------
+        # Blend (0..1). LineEdit 와 Slider(0..100) 를 동기화. 기본 1.0(완전 매치).
+        # -------------------------
+
+        blend_row = QHBoxLayout()
+        blend_row.addWidget(QLabel("Blend (0..1)"))
+        self.le_follow_blend = QLineEdit("1.0")
+        self.le_follow_blend.setValidator(QDoubleValidator(0.0, 1.0, 3, self))
+        self.le_follow_blend.setMaximumWidth(60)
+        blend_row.addWidget(self.le_follow_blend)
+
+        self.sld_follow_blend = QSlider(Qt.Horizontal)
+        self.sld_follow_blend.setRange(0, 100)
+        self.sld_follow_blend.setValue(100)
+        blend_row.addWidget(self.sld_follow_blend)
+        tab_layout.addLayout(blend_row)
+
+        # -------------------------
+        # Match 버튼
+        # -------------------------
+
+        self.btn_follow = QPushButton("Match Follow")
+        tab_layout.addWidget(self.btn_follow)
+
+        tab_layout.addStretch(1)
+
+        # Slider <-> LineEdit 동기화 + 실행 시그널
+        self.sld_follow_blend.valueChanged.connect(self._follow_slider_to_le)
+        self.le_follow_blend.editingFinished.connect(self._follow_le_to_slider)
+        self.btn_follow_get_start.clicked.connect(
+            lambda: self._set_current_frame(self.le_follow_start))
+        self.btn_follow_get_end.clicked.connect(
+            lambda: self._set_current_frame(self.le_follow_end))
+        self.btn_follow.clicked.connect(self.on_follow_bake)
+
+        return tab
+
     # --------------------------------------------------
     # Helper
     # --------------------------------------------------
 
     def log(self, text):
         self.te_log.append(text)
+
+    def on_force_refresh(self):
+        """막힌 전역 refresh suspend 를 풀고 뷰포트를 한 번 강제로 그린다."""
+        force_refresh()
+        self.log("Viewport refresh restored.")
 
     def _read_range(self):
         """start, end 파싱. 실패 시 None."""
@@ -718,6 +963,28 @@ class MainWindow(QWidget):
         start, end = rng
 
         count, msg = KeyframeManager.delete_keys(start, end)
+        self.log(msg)
+
+    def on_delete_all(self):
+
+        objs = self.delall_tsl.get_all_items()   # 리스트업된 항목만 (씬 선택 아님)
+        if not objs:
+            self.log("[Warning] List objects first (List Selected Objects).")
+            return
+
+        # 파괴적: 전 구간·전 채널 키 삭제이므로 확인을 받는다(Undo 가능).
+        answer = QMessageBox.question(
+            self,
+            "Delete All Keyframes",
+            "Delete ALL keyframes of {0} listed object(s)?\n"
+            "This removes every animation curve on them (undoable).".format(len(objs)),
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+
+        count, msg = KeyframeManager.delete_all_keys(objs)
         self.log(msg)
 
     def on_hold(self):
@@ -966,6 +1233,8 @@ class MainWindow(QWidget):
         custom = self.rb_bake_custom.isChecked()
         self.le_bake_start.setEnabled(custom)
         self.le_bake_end.setEnabled(custom)
+        self.btn_bake_get_start.setEnabled(custom)
+        self.btn_bake_get_end.setEnabled(custom)
 
     def _bake_update_smart_mode(self, *args):
         """Smart bake 체크 상태에 따라 Tolerance 입력 활성/비활성 토글."""
@@ -1032,6 +1301,124 @@ class MainWindow(QWidget):
         )
         self.log(msg)
 
+    # --------------------------------------------------
+    # Follow (target match bake)
+    # --------------------------------------------------
+
+    def _follow_slider_to_le(self, value):
+        """Slider(0..100) 변경 -> Blend LineEdit(0..1) 동기화."""
+        self.le_follow_blend.setText("{0:.2f}".format(value / 100.0))
+
+    def _follow_le_to_slider(self):
+        """Blend LineEdit(0..1) 입력 확정 -> Slider(0..100) 동기화."""
+        txt = self.le_follow_blend.text().strip()
+        try:
+            v = max(0.0, min(1.0, float(txt)))
+        except ValueError:
+            return
+        self.sld_follow_blend.blockSignals(True)
+        self.sld_follow_blend.setValue(int(round(v * 100)))
+        self.sld_follow_blend.blockSignals(False)
+
+    def _set_current_frame(self, line_edit):
+        """Get Current 버튼: 현재 Maya 프레임으로 해당 Start/End LineEdit 을 갱신."""
+        frame = int(round(cmds.currentTime(query=True)))
+        line_edit.setText(str(frame))
+
+    def _make_get_current_btn(self, line_edit):
+        """현재 프레임으로 line_edit 을 채우는 'Get Current' 버튼 생성(모든 탭 공용).
+
+        Follow 탭의 Get Current 를 다른 탭의 Start/End 에도 동일하게 제공한다.
+        """
+        btn = QPushButton("Get Current")
+        # NOTE: clicked 시그널은 checked(bool) 인자를 슬롯에 넘긴다. 슬롯이 위치
+        # 인자 1개를 받으면(예: lambda le=line_edit:) checked 값이 le 를 덮어써
+        # _set_current_frame(False) 로 호출돼 동작하지 않는다. *_ 로 흡수한다.
+        btn.clicked.connect(lambda *_a, le=line_edit: self._set_current_frame(le))
+        return btn
+
+    def on_follow_bake(self):
+
+        targets = self.follow_tgt_tsl.get_all_items()
+        followers = self.follow_flw_tsl.get_all_items()
+        one_to_many = self.cb_follow_one_to_many.isChecked()
+        maintain_offset = self.cb_follow_offset.isChecked()
+
+        if not targets or not followers:
+            self.log("[Warning] Fill both Target and Follower lists.")
+            return
+        if one_to_many:
+            if len(targets) != 1:
+                self.log("[Warning] 1<-n mode needs exactly 1 target "
+                         "(got {0}).".format(len(targets)))
+                return
+        elif len(targets) != len(followers):
+            self.log("[Warning] Target ({0}) / Follower ({1}) count mismatch.".format(
+                len(targets), len(followers)))
+            return
+
+        # Start / End 파싱.
+        s_txt = self.le_follow_start.text().strip()
+        e_txt = self.le_follow_end.text().strip()
+        if s_txt == "" or e_txt == "":
+            self.log("[Warning] Enter Start / End.")
+            return
+        start = int(s_txt)
+        end = int(e_txt)
+        if start > end:
+            self.log(f"[Warning] Start ({start}) is greater than End ({end}).")
+            return
+
+        do_t = self.cb_follow_t.isChecked()
+        do_r = self.cb_follow_r.isChecked()
+        do_s = self.cb_follow_s.isChecked()
+        if not (do_t or do_r or do_s):
+            self.log("[Warning] Enable at least one channel group.")
+            return
+
+        b_txt = self.le_follow_blend.text().strip()
+        try:
+            blend = float(b_txt)
+        except ValueError:
+            self.log("[Warning] Invalid Blend value.")
+            return
+
+        count, msg = FollowMatchManager.match_follow(
+            targets, followers, start, end, blend,
+            do_translate=do_t, do_rotate=do_r, do_scale=do_s,
+            maintain_offset=maintain_offset, one_to_many=one_to_many)
+        self.log(msg)
+
+    # --------------------------------------------------
+    # Offset & Hold
+    # --------------------------------------------------
+
+    def on_offset_hold(self):
+
+        objs = self.oh_tsl.get_all_items()   # 리스트업된 항목만 (씬 선택 아님)
+        if not objs:
+            self.log("[Warning] Add objects to the Offset/Hold List first.")
+            return
+
+        h_txt = self.le_oh_hold.text().strip()
+        o_txt = self.le_oh_offset.text().strip()
+        if h_txt == "" or o_txt == "":
+            self.log("[Warning] Enter Hold and Offset.")
+            return
+
+        hold = int(h_txt)
+        offset = int(o_txt)
+        if hold + offset <= 0:
+            self.log("[Warning] Hold + Offset must be greater than 0.")
+            return
+
+        # Start 비우면 None -> 오브젝트별 첫 키 프레임을 앵커로.
+        s_txt = self.le_oh_start.text().strip()
+        start = int(s_txt) if s_txt != "" else None
+
+        count, msg = OffsetHoldManager.apply_offset_hold(objs, offset, hold, start=start)
+        self.log(msg)
+
     def show_about(self, *args):
         # jointTool 의 show_about(confirmDialog) 패턴을 Qt 로 옮김
         QMessageBox.information(
@@ -1062,6 +1449,14 @@ class MainWindow(QWidget):
     # --------------------------------------------------
     # Teardown
     # --------------------------------------------------
+
+    def showEvent(self, event):
+        # 최초 표시 직후 한 번, 현재 탭(섹션 접힘 상태)에 맞춰 창 크기를 맞춘다.
+        # (표시 전에는 탭 페이지가 숨김 상태라 sizeHint 가 0 이므로 show 이후에 처리.)
+        super().showEvent(event)
+        if not getattr(self, "_initial_fit_done", False):
+            self._initial_fit_done = True
+            self._fit_window_later()
 
     def closeEvent(self, event):
         # 창이 닫힐 때 Shift+A 를 원래 바인딩으로 복원

@@ -2,10 +2,13 @@
 
 ## 1. 개요
 
-애니메이션 키 작업을 돕는 PySide(Qt) 툴이다. **다섯 개의 탭**과 **공유 로그창**으로 구성된다.
+애니메이션 키 작업을 돕는 PySide(Qt) 툴이다. **여섯 개의 탭**과 **공유 로그창**으로 구성된다.
 
-1. **Key Edit** — 선택 오브젝트의 키를 시간 범위로 **이동(앞/뒤 offset)·삭제**하고, 그래프
-   에디터에서 선택한 키 구간을 **평평하게 유지(Hold)** 한다. `Shift+A` 핫키로 Hold 를 호출할 수 있다.
+1. **Key Edit** — (v01.14~) **접이식 섹션 4개**로 구성된다. **Move Keys**: 키를 시간 범위로
+   **이동(앞/뒤 offset)·삭제**. **Graph Editor**: 선택한 키 구간을 **평평하게 유지(Hold)**
+   (`Shift+A` 핫키 호출 가능). **Offset & Hold**(기본 접힘): **리스트업한 컨트롤러**의 키를
+   **포즈 유지(hold) + 보간(offset)** 구조로 재배치. **Delete All Keys**(v01.18~, 기본 접힘):
+   **리스트업한 오브젝트의 모든 키프레임을 일괄 삭제**. 섹션을 접고 펼치면 **창 크기가 자동 조정**된다.
 2. **Pose Key** — 선택 오브젝트(들)의 **현재 프레임**에 6축(rotate X/Y/Z, translate X/Y/Z)
    값을 키프레임으로 설정한다. 축마다 체크박스가 있어 체크된 축만 적용된다.
 3. **Copy Key** (v01.03~) — **Base → Target** 으로 시간 범위 애니메이션 키를 복사하고,
@@ -16,6 +19,92 @@
 5. **Bake** (v01.05~) — **리스트업한 컨트롤러/오브젝트**의 키를 구간 전체에 **정수 프레임 단위로
    굽는다(bake)**. 구간은 **현재 타임라인(플레이백)** 또는 **직접 입력(Custom)** 중 선택한다.
    Maya 네이티브 `bakeResults`(C++)를 써서 **6000+프레임 × 50~100 컨트롤러** 같은 대규모도 빠르다.
+6. **Follow** (v01.11~) — 좌(**Target**)/우(**Follower**) 리스트로, follower 가 target 의
+   **월드 위치·회전(·스케일)** 에 맞도록 구간 키를 굽는다(컨스트레인트 노드 없이 `parentConstraint`
+   와 동등한 행렬 연산). **rotateOrder 가 달라도 정확**하다. **Maintain Offset**(v01.15) 으로
+   start 프레임의 target↔follower **상대 거리·회전을 유지**(=`maintainOffset=True`), **1<-n**(v01.15)
+   으로 target 1개를 **모든 follower 가 추종**(off 면 인덱스 1:1 n<-n). **blend(0~1)** 로 원본
+   follower 애니메이션과 매치 결과를 섞으며(0=원본 유지, 1=덮어쓰기, 0.5=반반), 선택된
+   **애니메이션 레이어**(override/additive)에 키가 들어간다.
+
+> **v01.23 — 확장된 `Get Current` 버튼이 동작하지 않던 버그 수정**: v01.22 에서 추가한 (Follow 외)
+> 모든 `Get Current` 버튼이 눌러도 입력이 갱신되지 않았다. 원인은 `_make_get_current_btn` 의 슬롯이
+> `lambda le=line_edit:` 로 **위치 인자 1개를 받는** 형태였던 것 — PySide 의 `clicked` 시그널이 슬롯에
+> `checked`(bool) 인자를 넘기는데, 그 값이 `le` 기본값을 덮어써 `_set_current_frame(False)` 로 호출돼
+> 실패했다. `lambda *_a, le=line_edit:` 로 checked 인자를 흡수해 해결. Follow 탭 버튼은 무인자 람다라
+> 영향 없었다. `app/ui/main_window.py` 만 변경.
+
+> **v01.22 — `Get Current` 버튼을 시간범위가 있는 모든 탭으로 확장**: 기존에 **Follow 탭에만** 있던
+> `Get Current`(클릭 시 현재 Maya 프레임으로 Start/End 입력을 채움) 버튼을 **Key Edit(Move Keys) ·
+> Copy Key · Mirror Key · Bake** 탭의 Start/End 입력 옆에도 추가했다. Bake 탭은 **Custom range 모드일 때만**
+> 버튼이 활성화된다(입력 필드와 동일 토글). 구현은 공용 헬퍼 `_make_get_current_btn(line_edit)` 로 일원화하고,
+> 핸들러를 `_follow_set_current_frame` → `_set_current_frame`(범용)으로 바꿨다. `app/ui/main_window.py` 만 변경.
+
+> **v01.21 — Follow 탭: 비-베이스 레이어 베이크가 베이스와 동일한 월드 결과를 내도록 수정**: 비-베이스
+> 애니메이션 레이어(특히 **additive**)에 구울 때 ① 구간 안에서 위치가 어긋나고, ② 회전이 베이스와
+> 다르며, ③ **구간 밖 원본 애니메이션이 상수만큼 평행이동**하던 버그를 한 번에 고쳤다. 근본 원인은
+> `setKeyframe(animLayer=L, value=V)` 가 레이어 커브에 V 를 **그대로 쓰는 게 아니라 '평가 결과 = V'
+> 가 되도록 레이어 기여를 역산**한다는 점이다. 그래서 override 는 절대값 `V=F` 를 넘겨 정상이었지만,
+> additive 는 **델타 `V=F−base`** 를 넘겨 평가값이 `F−base` 만큼 어긋났다(중립 0 키도 `additive=−base`
+> 로 역산돼 구간 밖 오프셋으로 유지). **수정**: override/additive 구분 없이 항상 **절대 로컬값 F** 만
+> 기록 → Maya 가 레이어 종류에 맞는 기여(additive 회전 합성 포함)를 자동 계산. 델타 계산·base 읽기·
+> 회전 합성 캘리브레이션·base-pin 을 **모두 제거**(코드 단순화). 구간 밖은 경계(`start-1`/`end+1`)에
+> **원본 절대값**을 키 → 그 프레임 레이어 기여 0, 레이어 커브 **Infinity=constant** 로 고정해 구간
+> 밖에서 0 기여를 유지(원본 애니메이션이 위치 변화 없이 그대로 재생). `follow_match_manager.py` 만 변경.
+
+> **v01.17 — 리스트업 후 창/리스트가 작아지던 문제 수정**: select 로 오브젝트를 리스트에 채운 뒤
+> **탭을 전환하는 순간 창 세로가 갑자기 작아지던** 버그를 고쳤다. 원인은 `_fit_window` 가 탭 전환
+> 시에도 창을 현재 탭 콘텐츠 높이로 **줄이기까지** 했기 때문(콘텐츠가 짧은 탭을 누르면 급격히 축소).
+> 이제 **탭 전환은 grow_only**(필요할 때만 늘리고 줄이지 않음)로, **섹션 접기/펴기만 콘텐츠 높이로
+> 축소**한다. 더불어 공유 리스트 위젯(`MOD_tsl_qt_v01`)에 **최소 높이 바닥값 100px**(명시값 없는
+> 리스트), 공유 로그창에 **최대 높이 160px**(창을 다시 키울 때 로그가 빈 공간을 독식하지 않게)를
+> 추가했다.
+
+> **v01.16 — 뷰포트 프리즈(refresh suspend 누수) 수정 + Force Refresh 버튼**: Bake/Follow 가
+> 쓰는 `cmds.refresh(suspend=True)` 는 **씬 전역 토글**이라, 복원(`suspend=False`)이 어떤 예외에도
+> 반드시 실행돼야 한다. A00120_FKIK `bake()` 의 `finally` 가 임시 컨스트레인트 `cmds.delete()` 를
+> `suspend=False` **보다 먼저** 실행해, delete 가 실패하면 복원이 건너뛰어져 **세션 전체가 프리즈**
+> (Graph Editor 커브 편집이 프레임 이동 전까지 반영 안 됨)되는 버그가 있었다. refresh suspend 가
+> 전역이라 한 번 누수되면 A00110 을 써도 멈춘 것처럼 보였다. 공용 컨텍스트 매니저
+> `Framework/core/maya_refresh.py` 의 **`suspend_refresh()`**(복원을 항상 먼저/무조건 보장)로 A00110
+> (`bake_manager`, `follow_match_manager`)·A00120(`fkik_matcher`)의 모든 suspend 사용처를 통일하고,
+> A00110·A00120 UI 에 **Force Refresh (Unfreeze Viewport)** 버튼(`force_refresh()` =
+> `refresh(suspend=False)` + `refresh()`)을 추가해 사용자가 멈춘 세션을 즉시 풀 수 있게 했다.
+
+> **v01.15 — Follow 탭: Maintain Offset · 1<-n · Get Current**: ① **Maintain Offset** 체크 시
+> start(구간 시작) 프레임에서 측정한 target↔follower 상대 행렬 `offset = worldMatrix(flw) ·
+> worldInverseMatrix(tgt)` 을 매 프레임 유지한다(`follower_world(t) = offset · worldMatrix(tgt,t)`).
+> 컨스트레인트 노드 없이 행렬 연산만 쓰므로 사이클/평가순서 오류가 없다(레거시
+> `JUN_PY_MatrixCon_01_01` 의 offsetMat 로직과 동일). 끄면 offset 0(정확히 일치, 기존 동작).
+> ② **1<-n** 체크 시 target 1개를 모든 follower 가 추종(target 이 1개가 아니면 경고 후 중단), 끄면
+> n<-n(인덱스 1:1, 개수 불일치 시 중단). ③ Start/End 옆 **Get Current** 버튼으로 현재 Maya 프레임을
+> 각 입력란에 채운다. 로그에 `mode`(1<-n/n<-n)·`offset`(offset/no-offset) 가 함께 표기된다.
+> `match_follow(..., maintain_offset, one_to_many)` 로 확장.
+
+> **v01.14 — Key Edit 탭을 접이식 섹션 3개로 분리**: Key Edit 탭을 **Move Keys / Graph Editor /
+> Offset & Hold** 세 개의 접이식(collapsible) 섹션으로 나눴다(레거시 `JUN_PY_SelectionTool` 의
+> `frameLayout(collapsable=True)` 패턴을 Qt 로 이식). 각 섹션 헤더를 클릭하면 접고/펼치며,
+> **Offset & Hold 는 기본 접힘**이다. 접고 펼칠 때(및 탭 전환 시) **창 크기가 현재 탭 콘텐츠에 맞춰
+> 자동으로 줄고 늘어난다**. 접이식 위젯은 재사용 모듈 `Framework/qt/MOD_collapsible_qt_v01.py`
+> (`JUN_mod_collapsible_qt_v01` 헤더형 섹션 + `JUN_mod_fit_tab_page_v01` 숨김 시 sizeHint 0 인 탭
+> 페이지)로 분리했고, 창 크기 조정은 `main_window` 의 `_fit_window`(한 틱 뒤 `resize`)가 담당한다.
+> 섹션 `toggled` 는 콘텐츠 높이로 **줄이고 늘리며**, `QTabWidget.currentChanged` 는 **grow_only**
+> (늘리기만, v01.17)라 리스트업 후 탭을 눌러도 창이 작아지지 않는다.
+
+> **v01.13 — Offset & Hold 를 Key Edit 탭으로 통합**: 별도 탭이던 Offset & Hold 를 없애고 **Key Edit
+> 탭의 "Offset && Hold" 그룹**으로 옮겼다(기능·로직 동일, UI 위치만 변경). 리스트의 각 오브젝트에서
+> **대상 커브들의 키 시점 합집합**을 '포즈 프레임'으로 삼아, 포즈마다 `[start+i·P, start+i·P+hold]`
+> (P=hold+offset) plateau 를 만들고 그 사이를 offset 길이로 보간한다. 포즈 프레임 값은 어트리뷰트를
+> 시점별로 평가(`getAttr time=`)해 샘플링하므로 그 시점에 키가 없던 커브도 보간값으로 잡힌다. plateau
+> 양 끝 안쪽 탄젠트는 **flat**, 보간 구간 바깥은 **spline** 이라 유지→가속→감속→유지가 된다. 로직은
+> `app/core/offset_hold_manager.py`, 리스트 UI 는 재사용 위젯 `JUN_mod_tsl_qt_v01`.
+
+> **v01.11 — Follow 탭 신설**: follower 들을 인덱스로 매칭된 target 의 월드 transform 에 맞춰 구간
+> 키 베이크한다. target `worldMatrix` 를 follower `parentInverseMatrix` 로 로컬화한 뒤 **follower
+> 자신의 rotateOrder 로 재분해**(Mirror Key 의 검증된 경로 재사용)하므로 rotateOrder 무관이다.
+> **blend(0~1)** 는 위치/스케일 선형 lerp + 회전 쿼터니언 slerp 로 **키 값에 직접 베이크**(레이어
+> weight 는 1 유지)하고, 현재 선택된 애니 레이어가 override 면 `V=F`, additive 면 `V=F−base` 로
+> 기록한다. 로직은 `app/core/follow_match_manager.py`, 리스트 UI 는 재사용 위젯 `JUN_mod_tsl_qt_v01` 2개.
 
 > **v01.09 — Mirror Key 동작 기준/Behavior 수식 정리**: ① Mirror 실행(Mirror Selected·Mirror
 > Current Frame)이 **씬 선택과 무관하게 Source/Target 리스트의 오브젝트만** 대상으로 한다(선택 →
@@ -52,7 +141,8 @@
 
 - DCC: Autodesk Maya (PySide UI). 키 조작은 `maya.cmds`(`keyframe`/`cutKey`/`copyKey`/
   `pasteKey`/`scaleKey`/`setKeyframe`/`keyTangent`) 표준 명령만 사용 → Maya 2023 호환.
-  Mirror Key 만 행렬 연산에 `maya.api.OpenMaya`(2.0) 의 `MMatrix`/`MTransformationMatrix` 사용.
+  Mirror Key / Follow 만 행렬·회전 연산에 `maya.api.OpenMaya`(2.0) 의 `MMatrix`/
+  `MTransformationMatrix`/`MEulerRotation`/`MQuaternion` 사용.
 - 복사 알고리즘 원본: 레거시 `JUN_cmd_copyKey_V02`. Pose Key 는 `A00030_quickTool` 의
   `JUN_cmd_anim_rot_x_z_to_zero`(3축)를 6축으로 일반화한 것.
 
@@ -71,14 +161,16 @@ A00110_animTool/
     │   ├── version.py            # VERSION / LAST_UPDATE
     │   └── mirror_tokens.json    # 좌/우 토큰 쌍 (Mirror Key, 확장 가능)
     ├── core/              # 로직 (UI 비의존, maya.cmds)
-    │   ├── keyframe_manager.py   # 키 이동 / 삭제 / Hold (Key Edit 탭)
+    │   ├── keyframe_manager.py   # 키 이동 / 구간삭제 / 전체삭제 / Hold (Key Edit 탭)
     │   ├── hotkey_manager.py     # Shift+A 핫키 설치 / 복원 → Hold 호출
     │   ├── pose_key_manager.py   # 현재 프레임 6축 pose 키 (Pose Key 탭)
     │   ├── copykey_manager.py    # Base→Target 키 복사 + 축 Reverse (Copy Key 탭)
     │   ├── mirror_key_manager.py # 컨트롤 키 좌우 미러 (Mirror Key 탭, OpenMaya)
     │   ├── mirror_token_store.py # mirror_tokens.json 입출력 + 폴백
-    │   └── bake_manager.py       # 리스트 노드 구간 bake (Bake 탭, native bakeResults)
-    └── ui/main_window.py  # 전체 UI (5개 탭 + 공유 로그창 + 메뉴 바)
+    │   ├── bake_manager.py       # 리스트 노드 구간 bake (Bake 탭, native bakeResults)
+    │   ├── follow_match_manager.py # follower→target 월드 매치 베이크 (Follow 탭, OpenMaya + blend, maintain offset, 1<-n)
+    │   └── offset_hold_manager.py # 키를 hold+offset 구조로 재배치 (Key Edit 탭 > Offset & Hold)
+    └── ui/main_window.py  # 전체 UI (6개 탭 + 공유 로그창 + 메뉴 바)
 ```
 
 - 각 manager 는 **UI 비의존 정적 메서드**(`@staticmethod`)로 작성되고 `(count, msg)` 를 반환한다.
@@ -110,7 +202,7 @@ A00110_animTool.run(True)   # True = reload
 
 ```
 ┌ Help ────────────────────────────────────────────────────────┐  ← 메뉴 바 (Help > About)
-│ [Key Edit][Pose Key][Copy Key][Mirror Key][ Bake ]            │  ← 탭 (5개)
+│ [Key Edit][Pose Key][Copy Key][Mirror Key][Bake][Follow]      │  ← 탭 (6개)
 ├───────────────────────────────────────────────────────────────┤
 │  (선택된 탭 내용)                                             │
 ├ Log (모든 탭 공유) ───────────────────────────────────────────┤
@@ -125,27 +217,81 @@ A00110_animTool.run(True)   # True = reload
 
 ### 5.1 Key Edit 탭
 
+**접이식 섹션 4개**(v01.14~, Delete All Keys 는 v01.18~)로 구성된다. 각 섹션 **헤더(▼/▶ + 제목)를
+클릭하면 접고/펼칠 수 있고**(레거시 `frameLayout` 패턴), 토글하면 **창 전체 크기가 콘텐츠에 맞춰 자동으로
+줄고 늘어난다**. **Offset & Hold / Delete All Keys 섹션은 기본 접힘**이다.
+
 ```
 ┌───────────────────────────────────────────────────┐
-│ Start [ 4 ]  End [ 10 ]  Offset [ 5 ]             │
-│ [ ◀ Earlier (-) ]        [ Later (+) ▶ ]          │
-│ [ Delete Keys in Range ]                          │
-│ ┌ Graph Editor ───────────────────────────────┐  │
-│ │ [ Hold Selected Range ]                      │  │
-│ │ [v] Shift+A hotkey      Shift+A : ON         │  │
-│ └──────────────────────────────────────────────┘  │
+│ ▼ Move Keys                                       │  ← 클릭하면 접힘/펼침
+│    Start [ 4 ]  End [ 10 ]  Offset [ 5 ]          │
+│    [ ◀ Earlier (-) ]      [ Later (+) ▶ ]         │
+│    [ Delete Keys in Range ]                       │
+│ ▼ Graph Editor                                    │
+│    [ Hold Selected Range ]                        │
+│    [v] Shift+A hotkey      Shift+A : ON           │
+│ ▶ Offset & Hold              (기본 접힘)          │  ← 펼치면 아래 내용 표시
+│    [Offset/Hold List]  (Select/Add/Del/Up/Down)   │
+│    Hold [ 10 ] Offset [ 30 ] Start [(first key)]  │
+│    [ Apply Offset & Hold ]                        │
+│ ▶ Delete All Keys            (기본 접힘)          │
+│    [Delete-All List]  (List Selected/Add/Del/...) │
+│    [ Delete All Keyframes of Listed ]             │
 └───────────────────────────────────────────────────┘
 ```
+
+- **섹션 접기/펼치기**: 헤더 클릭으로 토글. 토글·탭 전환 시 창 높이가 **현재 탭 콘텐츠**에 맞춰
+  자동 조정된다(다른 탭은 숨김 페이지의 sizeHint 를 0 으로 보고하므로 창이 현재 탭에만 맞춰진다).
+
+#### Move Keys 섹션 (키 위치 이동 / 삭제)
 
 - **Start / End**: 작업할 시간 범위(프레임). **Offset**: 이동량(양수 입력, 부호는 버튼이 결정).
 - **◀ Earlier (-)** / **Later (+) ▶**: `[Start, End]` 구간의 키를 Offset 만큼 **앞/뒤로 상대 이동**.
 - **Delete Keys in Range**: `[Start, End]` 구간의 키를 **삭제**(클립보드 미사용).
 - **채널 스코프**: 채널박스(`mainChannelBox`)에서 **어트리뷰트를 선택해 두면 그 채널만**,
   선택이 없으면 **오브젝트의 모든 애니메이션 커브**가 대상이 된다(이동/삭제 공통).
-- **Graph Editor > Hold Selected Range**: 그래프 에디터에서 **선택한 키들**을 커브별로,
-  선택 구간의 시작 값으로 **평평하게(flat) 유지**한다(아래 7장 규칙 참고).
+
+#### Graph Editor 섹션 (Hold)
+
+- **Hold Selected Range**: 그래프 에디터에서 **선택한 키들**을 커브별로, 선택 구간의 시작 값으로
+  **평평하게(flat) 유지**한다(아래 7장 규칙 참고).
 - **Shift+A hotkey** 체크박스: 켜면 Shift+A 를 Hold 에 바인딩, 끄면 원래 바인딩으로 복원.
   옆 라벨에 `Shift+A : ON / OFF / unavailable` 상태를 표시한다.
+
+#### Offset & Hold 섹션 (v01.13~, v01.14~ 접이식·기본 접힘)
+
+리스트업한 컨트롤러의 키를 **포즈 유지(hold) + 보간(offset)** 구조로 재배치한다(위의 이동용 Offset 과는
+무관한 별도 기능). 대상은 씬 선택이 아니라 **그룹 안 리스트의 항목**이다.
+
+- **Offset/Hold List** (재사용 위젯 `JUN_mod_tsl_qt_v01`): `Select Objects` 로 현재 씬 선택을 리스트에
+  채운다(Add/Del/Up/Down/Sort, "Number: N", 항목 클릭 시 씬 자동 선택 내장). 리스트가 비면 아무것도 안 한다.
+- **Hold**: 각 포즈를 평평하게 유지할 구간 길이(프레임, ≥0).
+- **Offset**: 인접 포즈 사이 보간 구간 길이(프레임, ≥0). Hold + Offset 은 0보다 커야 한다.
+- **Start**: 첫 plateau 시작 프레임. **비우면 오브젝트별 첫 키 프레임**을 앵커로 쓴다(`0` 을 넣으면 0부터).
+- **채널 스코프**: 채널박스 선택 어트리뷰트가 있으면 그 채널만, 없으면 모든 (시간 기반) 커브.
+- **Apply Offset & Hold**: 재배치 실행. 결과(오브젝트 수 / hold·offset / 스코프 / skip)가 로그에 출력.
+
+**배치 공식** (P = Hold + Offset, start = 앵커, i = 0…n−1, n = 포즈 개수):
+
+```
+plateau_start_i = start + i·P          (유지 시작)
+plateau_end_i   = start + i·P + Hold    (유지 끝)
+사이 구간 [plateau_end_i, plateau_start_{i+1}] = 길이 Offset 보간
+```
+
+예) Hold=10, Offset=30, 포즈 3개, Start=0 → `0~10 유지 / 10~40 보간 / 40~50 유지 / 50~80 보간 / 80~90 유지`.
+
+#### Delete All Keys 섹션 (v01.18~, 접이식·기본 접힘)
+
+리스트업한 오브젝트의 **모든 키프레임을 일괄 삭제**한다. 구간 삭제(`Delete Keys in Range`)와 달리
+**시간 범위·채널박스 스코프를 적용하지 않고** 대상 오브젝트에 연결된 애니메이션 커브의 키를 전부 지운다.
+대상은 씬 선택이 아니라 **그룹 안 리스트의 항목**이다.
+
+- **Delete-All List** (재사용 위젯 `JUN_mod_tsl_qt_v01`): `List Selected Objects` 로 현재 씬 선택을
+  리스트에 채운다(Add/Del/Up/Down/Sort, "Number: N", 항목 클릭 시 씬 자동 선택 내장).
+- **Delete All Keyframes of Listed**: 클릭하면 **확인 다이얼로그** 후 리스트 전 항목의 키를 삭제한다
+  (`cmds.cutKey(clear=True)`, 전 구간·전 채널). 이미 씬에서 사라진(삭제/리네임) 항목은 건너뛴다.
+  **Undo 가능**(한 번의 Ctrl+Z). 리스트가 비면 경고만 남기고 아무것도 하지 않는다.
 
 ### 5.2 Pose Key 탭
 
@@ -294,6 +440,45 @@ A00110_animTool.run(True)   # True = reload
   의존 리그에 안전). 순수 FK 라면 꺼서 가속할 수 있다.
 - **Bake List**: 베이크 실행. 결과(개수 / 구간 / 프레임 수 / 컨스트레인트 kept·baked down)가 로그에 출력.
 
+### 5.6 Follow 탭
+
+```
+┌───────────────────────────────────────────────────┐
+│ [Target]                  [Follower]              │  ← 재사용 위젯 2개 (가로 2분할)
+│ Select Targets            Select Followers        │
+│ ┌ QListWidget ┐           ┌ QListWidget ┐         │
+│ │  tgt objs   │           │  flw objs   │         │
+│ └─────────────┘           └─────────────┘         │
+│ Add|Del|Up|Down|Sort      Add|Del|Up|Down|Sort    │
+│ Start [ 1 ] [Get Current]  End [ 24 ] [Get Current]│  ← 기본값 = 현재 playback 범위
+│ Channels [v] Translate [v] Rotate [ ] Scale       │  ← 기본 T·R (Scale off)
+│ Options [ ] Maintain Offset  [ ] 1 <- n           │  ← 기본 둘 다 off
+│ Blend (0..1) [ 1.0 ]  [====슬라이더 0..100====]   │  ← LineEdit ↔ Slider 동기화, 기본 1.0
+│ [ Match Follow ]                                  │
+└───────────────────────────────────────────────────┘
+```
+
+- **Target / Follower** (재사용 위젯 `JUN_mod_tsl_qt_v01`): `Select Targets`/`Select Followers` 로
+  현재 Maya 선택을 리스트에 채운다. **n<-n(기본)** 은 **Target[i] → Follower[i]** 로 같은 인덱스끼리
+  매칭하므로 **두 리스트의 개수와 순서를 맞춰야** 한다(개수가 다르면 경고 후 중단). Add/Del/Up/Down/Sort
+  와 "Number: N" 카운트, 항목 클릭 시 씬 자동 선택은 위젯이 내장한다.
+- **Start / End**: 매치 키를 구울 시간 범위(정수 프레임 전수). 기본값 = 현재 playback 범위. 옆의
+  **Get Current** 버튼을 누르면 **현재 Maya 프레임**(`currentTime`)으로 해당 입력란을 갱신한다.
+- **Channels**: 매치/블렌드할 채널 그룹(**Translate / Rotate / Scale**). 기본 **T·R on, Scale off**.
+- **Maintain Offset**: 체크 시 **start 프레임에서 측정한 target↔follower 상대 거리·회전을 매 프레임
+  유지**한다(`parentConstraint maintainOffset=True` 와 동등, 컨스트레인트 노드 없는 행렬 연산). 끄면
+  offset 0 으로 target 과 정확히 일치한다(기본).
+- **1 <- n**: 체크 시 **target 1개를 모든 follower 가 추종**한다(target 이 정확히 1개가 아니면 경고 후
+  중단). 끄면 **n<-n**(인덱스 1:1, 기본). 체크하면 두 리스트 개수가 달라도 된다.
+- **Blend (0..1)**: 원본 follower 애니메이션과 매치 결과의 혼합 비율. **0 = 원본 유지(아무것도 안 함)**,
+  **1 = 매치로 완전히 덮어쓰기**(기본), **0.5 = 반반**. LineEdit 와 0~100 슬라이더가 동기화된다.
+  위치/스케일은 선형 보간, 회전은 쿼터니언 **slerp**(최단호)로 섞는다.
+- **애니메이션 레이어**: 현재 **선택된 애니 레이어**가 있으면 그 레이어에 키가 들어간다(override/additive
+  자동 판별). 선택된 레이어가 없거나 BaseAnimation 이면 베이스 커브에 키를 굽는다. blend 는 항상 **키
+  값에 베이크**되며(레이어 weight 는 1 유지), follower/프레임마다 독립적이다.
+- **Match Follow**: 실행. 결과(매치한 follower 수 / 구간 / 프레임 수 / blend / 사용 레이어 / skip)가
+  로그에 출력.
+
 ---
 
 ## 6. 사용 순서
@@ -306,6 +491,11 @@ A00110_animTool.run(True)   # True = reload
 ### Key Edit — Hold
 1. 그래프 에디터에서 평평하게 만들 **키 구간을 선택**(커브마다 2개 이상).
 2. **Hold Selected Range** 클릭(또는 Shift+A) → 각 커브가 시작 값으로 평평하게 유지된다.
+
+### Key Edit — 모든 키 삭제 (Delete All Keys)
+1. **Delete All Keys** 섹션을 펼친다(기본 접힘).
+2. 키를 지울 오브젝트(들)를 씬에서 선택 → **List Selected Objects** 로 리스트에 채운다.
+3. **Delete All Keyframes of Listed** → 확인 후 리스트 항목의 **모든 키프레임**이 삭제된다(Ctrl+Z 가능).
 
 ### Pose Key
 1. 대상 오브젝트(들) 선택 → 타임라인을 키를 찍을 프레임으로 이동.
@@ -348,6 +538,28 @@ A00110_animTool.run(True)   # True = reload
 2. **Range** 선택: **Current timeline**(기본, 현재 재생 구간) 또는 **Custom range**(Start/End 직접 입력).
 3. **Channels**(기본 T·R) / **Keep constraints**(기본 ON=유지) / **Simulation**(기본 ON) 확인.
 4. **Bake List** → 리스트의 노드만 해당 구간에 정수 프레임 키로 구워진다(단일 Undo).
+
+### Follow
+1. 따라갈 대상(**target**)들을 선택 → Target 의 **Select Targets**.
+2. 따라가는 컨트롤(**follower**)들을 선택 → Follower 의 **Select Followers**.
+   - **n<-n(기본)**: `Target[i] ↔ Follower[i]` 가 맞도록 **개수·순서를 Sort/Up/Down 으로 정렬**.
+   - **1<-n**: **1 <- n** 체크. Target 에는 **1개만** 두고 Follower 에 여럿을 넣으면 모두 그 하나를 추종.
+3. **Start / End**(기본 = 현재 playback 범위, 옆 **Get Current** 로 현재 프레임 채움) /
+   **Channels**(기본 T·R) / **Blend**(기본 1.0) 확인.
+4. (선택) **Maintain Offset** 체크 → start 프레임의 target↔follower 거리·회전을 유지한 채 따라간다
+   (끄면 target 과 정확히 겹친다).
+5. (선택) 키를 특정 **애니 레이어**에 굽고 싶으면 Channel Box / Anim Layer 에디터에서 **그 레이어를
+   선택**해 둔다.
+6. **Match Follow** → 각 follower 가 구간 내 매 프레임에서 target 의 월드 위치/회전(/스케일)에 맞춰
+   키가 구워진다(단일 Undo). blend < 1 이면 원본과 섞인다.
+
+### Offset & Hold (Key Edit 탭 > Offset & Hold 그룹)
+1. 재배치할 컨트롤러(들)를 씬에서 선택 → **Select Objects** 로 **Offset/Hold List** 에 채운다.
+   (특정 채널만 작업하려면 채널박스에서 어트리뷰트 선택)
+2. **Hold**(포즈 유지 길이) / **Offset**(보간 길이)를 입력하고, 필요하면 **Start**(시작 프레임, 비우면
+   각 오브젝트의 첫 키) 입력.
+3. **Apply Offset & Hold** → 각 오브젝트의 포즈가 hold 만큼 유지되고 사이가 offset 으로 보간되도록
+   키가 재배치된다(단일 Undo).
 
 ---
 
@@ -439,6 +651,58 @@ A00110_animTool.run(True)   # True = reload
 - **Channels**: 체크한 그룹만(T=tx/ty/tz, R=rx/ry/rz, S=sx/sy/sz). 모두 끄면 경고.
 - **단일 Undo 청크** — Ctrl+Z 한 번으로 전체 취소.
 
+### Follow (`follow_match_manager.FollowMatchManager.match_follow`)
+- **매칭 모드**:
+  - **n<-n**(`one_to_many=False`, 기본): `Target[i] → Follower[i]`. 개수가 다르면 **경고 후 중단**
+    (Copy/Mirror 와 달리 짧은 쪽 처리 없이 막는다 — 추종 대상이 어긋나면 결과가 무의미하므로).
+  - **1<-n**(`one_to_many=True`): target 이 **정확히 1개**여야 하며(아니면 경고 후 중단),
+    `pairs = [(target, flw) for flw in followers]` 로 모든 follower 가 그 하나를 추종.
+- **매치 수학(rotateOrder 무관)**: 프레임 `t` 마다
+  `local = worldMatrix(target) · parentInverseMatrix(follower)` 를 `MTransformationMatrix` 로 분해해
+  위치(`translation`)·회전(`rotation` 쿼터니언)·스케일(`scale`)을 얻고, 회전은 **follower 자신의
+  rotateOrder** 로 재분해한다(`MEulerRotation.reorderIt`). `getAttr(..., time=t)` 로 타임라인을 옮기지
+  않고 평가하므로 부모가 애니메이션돼도 정확하다.
+- **Maintain Offset**(`maintain_offset`, 행렬 연산으로 구현 — 컨스트레인트 노드 없음): 끄면 **offset 0**
+  (target 과 정확히 일치). 켜면 **start(구간 시작) 프레임**에서 페어마다 1회
+  `offset = worldMatrix(flw) · worldInverseMatrix(tgt)` 를 측정하고, 이후 매 프레임
+  `local = offset · worldMatrix(tgt) · parentInverseMatrix(flw)` 로 분해한다. `parentConstraint
+  maintainOffset=True` 와 동등하되 노드/사이클/평가순서 오류가 없다(레거시 `JUN_PY_MatrixCon_01_01`
+  의 offsetMat 로직과 동일).
+- **blend(0~1) 는 키 값에 베이크**(레이어 weight=1 유지): 원본 평가값 `O` 와 매치값 `M` 을 섞어 최종
+  `F` 를 만든다 — 위치/스케일 선형 lerp `F = O + (M−O)·b`, 회전 쿼터니언 **slerp**(최단호). `blend==0`
+  이면 아무것도 안 쓰고 반환(원본 유지), `blend==1` 이고 override(/베이스)면 `F=M` 단축 경로.
+- **2-pass(원본 오염 방지)**: 먼저 구간 전체의 원본 `O`(additive 면 레이어 뮤트로 base `B` 도)를
+  **모두 읽은 뒤** 키를 쓴다. 먼저 쓴 키가 이후 `O` 읽기를 오염시키는 문제를 피한다.
+- **애니메이션 레이어**: **선택된 레이어**의 첫 레이어에 키를 굽는다(여러 개면 첫 번째, 로그 표시).
+  `animLayer` 에는 선택 레이어 목록을 주는 전역 쿼리가 없으므로 `cmds.ls(type="animLayer")` 로 전체를
+  나열한 뒤 레이어마다 `animLayer(lyr, q=True, selected=True)` 로 검사한다. 채널을 레이어 멤버로
+  등록(`animLayer edit attribute`) 후
+  `setKeyframe(..., animLayer=layer)`. 모드별 기록값:
+  - **override**(weight 1): 평가값 = 레이어 값 → **`V = F`**(최종값 그대로).
+  - **additive**(weight 1): 평가값 = base + 레이어 값 → 위치/스케일 **`V = F − B`**(스케일은 `F / B`),
+    회전 **`V = B⁻¹ · F`**(회전 합성). base `B` 는 레이어를 잠시 뮤트해 읽고 끝나면 복원.
+  - 선택 레이어 없음 / **BaseAnimation** → 레이어 인자 없이 베이스 커브에 `V = F`.
+- **채널 스킵**: 잠긴 채널(`getAttr lock`)은 제외하고, 연결/잠금으로 `setKeyframe` 이 실패하면 해당
+  키만 건너뛴다. 키를 하나도 못 넣은 follower 는 skip 으로 집계.
+- **성능**: 베이크 동안 `refresh(suspend=True)` 로 뷰포트 갱신을 막고, 끝나면 현재 프레임 복원 +
+  뷰포트 해제. **단일 Undo 청크** — Ctrl+Z 한 번으로 전체 취소.
+
+### Offset & Hold (`offset_hold_manager.OffsetHoldManager.apply_offset_hold`)
+- **대상 = Offset/Hold List 항목**. 씬 선택이 아니라 리스트업된 노드만 처리한다(리스트가 비면 경고).
+- **채널 스코프**: 채널박스 선택 어트리뷰트가 있으면 그 채널만(`attribute`), 없으면 오브젝트의 모든
+  애니메이션 플러그(`listAnimatable` 중 키가 1개 이상인 것). 시간 기반 키만 대상.
+- **포즈 프레임**: 오브젝트별로 **대상 플러그들의 키 시점 합집합**을 정렬·중복제거해 '포즈'로 삼는다.
+  모든 대상 채널이 같은 포즈 인덱스를 공유하므로 동일한 plateau 구조로 동기화된다.
+- **값 샘플링**: 각 포즈 프레임에서 `getAttr(plug, time=f)` 로 평가해 값을 확보한다(그 시점에 키가
+  없던 커브도 보간값으로 잡힘). **수정 전에 먼저 읽어** 재배치가 이후 읽기를 오염시키지 않는다.
+- **재배치**: 플러그별로 `cutKey(clear=True)` 로 기존 키를 지운 뒤, 포즈 i 마다
+  `start + i·P`(유지 시작)와 `start + i·P + Hold`(유지 끝, Hold>0 일 때)에 같은 값으로 키를 찍는다
+  (P = Hold + Offset). **앵커 start** 는 입력값, 비우면 포즈 프레임의 최솟값(첫 키).
+- **탄젠트**: plateau 시작 키 `in=spline, out=flat`, 끝 키 `in=flat, out=spline` → 유지 구간은 평평,
+  보간 구간은 spline 가속·감속(첫 키 in / 마지막 키 out 은 무의미하므로 영향 없음). Hold=0 이면
+  포즈당 키 1개(spline)로 순수 리타이밍.
+- **단일 Undo 청크** — Ctrl+Z 한 번으로 전체 취소.
+
 ---
 
 ## 8. 로그 · 문제 해결
@@ -469,6 +733,16 @@ Shift+A bound to Hold Selected Range.  (set: MyHotkeys)
 # Bake
 60 object(s) baked over [1-6000] (6000 frames, constraints kept).
 60 object(s) baked over [1-6000] (6000 frames, constraints baked down).
+
+# Follow
+4 follower(s) matched over [1-24] (24 frames, blend 1.0, n<-n, no-offset). No anim layer selected; keys on base curves.
+4 follower(s) matched over [1-24] (24 frames, blend 0.5, n<-n, offset). Layer 'AnimLayer1' (override).
+5 follower(s) matched over [1-24] (24 frames, blend 1.0, 1<-n, offset). No anim layers; keys on base curves.
+3 follower(s) matched over [1-24] (24 frames, blend 1.0, n<-n, no-offset). Layer 'AnimLayer2' (additive). 1 skipped (no settable channels / no node).
+
+# Offset & Hold
+3 object(s) re-timed (hold 10f / offset 30f)  (all curves)
+2 object(s) re-timed (hold 10f / offset 30f)  (channels: translateY)  (1 skipped: no keys)
 ```
 
 ### 경고 메시지
@@ -487,7 +761,16 @@ Shift+A bound to Hold Selected Range.  (set: MyHotkeys)
 - `[Info] mirror_tokens.json not found. Using built-in defaults.` — JSON 없음(기본 토큰 사용).
 - `[Warning] Add controllers to the Bake List first.` — (Bake) Bake List 가 비어 있음(씬 선택만으론 안 됨).
 - `[Warning] Enter Start / End.` / `[Warning] Start (n) is greater than End (m).` — (Bake Custom) 시간 범위 오류.
-- `[Warning] Enable at least one channel group.` — (Bake) Translate/Rotate/Scale 모두 off.
+- `[Warning] Enable at least one channel group.` — (Bake/Follow) Translate/Rotate/Scale 모두 off.
+- `[Warning] Fill both Target and Follower lists.` — (Follow) Target/Follower 비어 있음.
+- `[Warning] Target(n) / Follower(m) count mismatch.` — (Follow, n<-n) 두 리스트 개수 불일치(중단).
+- `[Warning] 1<-n mode needs exactly 1 target (got n).` — (Follow, 1<-n) Target 이 1개가 아님(중단).
+- `[Warning] Invalid Blend value.` — (Follow) Blend 입력이 숫자가 아님.
+- `[Info] Blend is 0; follower animation unchanged.` — (Follow) blend=0 이라 아무것도 안 함.
+- `[Warning] Add objects to the Offset/Hold List first.` — (Offset & Hold) 리스트가 비어 있음.
+- `[Warning] Enter Hold and Offset.` — (Offset & Hold) Hold/Offset 입력 누락.
+- `[Warning] Hold + Offset must be greater than 0.` — (Offset & Hold) 둘 다 0(주기 0).
+- `No animated objects to process. (n skipped: no keys)` — (Offset & Hold) 리스트 항목에 키가 없음.
 
 ### 자주 겪는 문제
 - **이동/삭제가 일부 채널에만 적용됨** → 채널박스에서 어트리뷰트가 선택돼 있으면 그 채널만 대상이 된다.
@@ -523,3 +806,38 @@ Shift+A bound to Hold Selected Range.  (set: MyHotkeys)
 - **(Bake) 키를 구웠는데 컨트롤이 안 움직임처럼 보임** → **Keep constraints**(기본 ON)면 `pairBlend`
   가 끼어 컨스트레인트가 우세할 수 있다. 컨트롤의 `blendParent1` 을 키 쪽으로 바꾸거나, 순수 키만
   원하면 **Keep constraints 를 끄고**(bake down) 다시 굽는다.
+- **(Follow) follower 가 target 과 정확히 안 겹침** → ① Channels 에 필요한 그룹(보통 T·R)이 켜져
+  있는지 확인. ② **Blend 가 1.0** 인지 확인(1 미만이면 원본과 섞여 덜 따라간다). ③ **Maintain Offset
+  이 켜져 있으면** 정확히 겹치지 않고 start 프레임의 거리·회전을 유지하는 것이 정상(정확히 겹치려면
+  끈다). ④ follower 채널이 잠겨/연결돼 있으면 그 채널은 skip 된다(로그의 `skipped` 확인).
+- **(Follow, 1<-n) 실행이 막힘** → `1 <- n` 을 켰는데 Target 이 1개가 아니다(로그 `needs exactly 1
+  target`). Target 리스트에 정확히 1개만 남기거나, 인덱스 1:1 로 쓰려면 `1 <- n` 을 끈다.
+- **(Follow) Maintain Offset 의 기준이 헷갈림** → offset 은 **Start 프레임**에서 측정한다. 원하는
+  거리·회전이 되는 프레임을 Start 로 두고(필요하면 **Get Current**) 실행한다.
+- **뷰포트가 멈춤 — 커브를 편집해도 프레임을 옮겨야 반영됨** → 과거 베이크에서 `cmds.refresh(suspend)`
+  가 풀리지 않고 남은 것이다(전역 상태라 다른 툴을 써도 멈춰 보인다). 하단 **Force Refresh (Unfreeze
+  Viewport)** 버튼을 누르면 즉시 풀린다. 버튼이 없는 환경이면 Script Editor 에서
+  `import maya.cmds as cmds; cmds.refresh(suspend=False); cmds.refresh()`. (v01.16 에서 원인 수정,
+  공용 `suspend_refresh()` 로 재발 방지.)
+- **(Follow) 키가 엉뚱한 레이어/베이스에 들어감** → 실행 전에 원하는 **애니 레이어를 선택**해 둔다.
+  선택된 레이어가 없으면 베이스 커브에 들어간다. 로그 끝의 `Layer '...'` / `keys on base curves` 로
+  실제 대상 레이어를 확인할 수 있다.
+- **(Follow) 비-베이스 레이어 결과가 베이스와 다르거나 구간 밖이 평행이동함** → v01.21 에서 수정됨.
+  과거엔 additive 레이어에 델타를 넘겨 평가값이 `F−base` 만큼 어긋났다(`setKeyframe(animLayer)` 는
+  값을 역산해 평가값을 맞추므로 항상 **절대값**을 넘겨야 함). 이제 어느 레이어에 구워도 베이스와 같은
+  월드 결과가 나오고, 구간 밖은 원본이 그대로 유지된다. 단 **레이어 weight 는 1** 로 두고 쓴다(가정).
+- **(Follow) rotateOrder 가 다른데도 회전이 맞는다** → 정상이다. target 의 월드 회전을 follower
+  rotateOrder 로 재분해해 기록하므로 채널 값은 서로 달라도 월드 방향은 동일하다.
+- **(Follow) Blend=0 인데 아무 일도 안 일어남** → 의도된 동작이다(원본 유지). 효과를 보려면 Blend 를
+  0 보다 크게 올린다.
+- **(Offset & Hold) 아무것도 안 바뀜** → 씬에서 선택만 하고 **Offset/Hold List 에 안 넣었을** 수 있다.
+  `Select Objects` 로 리스트에 채운다(대상은 리스트 항목이지 씬 선택이 아니다).
+- **(Offset & Hold) 일부 오브젝트가 skip 됨** → 그 오브젝트(또는 채널박스로 좁힌 채널)에 키가 없다.
+  로그의 `skipped` 수를 확인한다.
+- **(Offset & Hold) 일부 채널만 재배치됨** → 채널박스에서 어트리뷰트가 선택돼 있으면 그 채널만
+  대상이 된다. 전체 커브에 적용하려면 채널박스 선택을 해제한다.
+- **(Offset & Hold) 시작 프레임이 예상과 다름** → **Start** 가 비어 있으면 각 오브젝트의 **첫 키
+  프레임**을 앵커로 쓴다(오브젝트마다 다를 수 있음). 모두 같은 지점에서 시작하려면 Start 에 값을
+  입력한다(예: `0`).
+- **(Offset & Hold) 유지 구간이 평평하지 않고 미끄러짐** → Offset 이 0 이면 plateau 끝과 다음 plateau
+  시작이 같은 프레임이 되어 유지가 깨질 수 있다. 보간 구간을 주려면 Offset 을 1 이상으로 둔다.

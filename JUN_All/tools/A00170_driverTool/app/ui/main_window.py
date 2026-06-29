@@ -10,6 +10,7 @@
 
 import maya.cmds as cmds
 
+from Framework.core.maya_undo import undo_chunk
 from Framework.qt.qt import *
 from Framework.qt.maya_window import maya_main_window
 from Framework.qt import JUN_mod_tsl_qt
@@ -19,6 +20,7 @@ from tools.A00170_driverTool.app.core import (
     MayaScene,
     run_build_slerp, run_build_wave,
     run_build_spherical, run_build_nodes,
+    run_attach_to_closest, AIM_AXES,
 )
 
 
@@ -70,6 +72,7 @@ class MainWindow(QWidget):
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_remap_tab(), "Remap Value")
         self.tabs.addTab(self._build_spherical_tab(), "Spherical Eye")
+        self.tabs.addTab(self._build_attach_tab(), "AttachCrv")
         main_layout.addWidget(self.tabs)
 
         # 로그창을 탭 아래에 배치
@@ -184,6 +187,10 @@ class MainWindow(QWidget):
         row.addWidget(QLabel("Attr Search"))
         self.rmp_le_attr_search = QLineEdit()
         self.rmp_le_attr_search.setPlaceholderText("token (e.g. rotate)")
+        self.rmp_le_attr_search.setToolTip(
+            "Select listed attributes containing this token. If none match, "
+            "re-query the first joint by this token to reveal attributes that "
+            "are not currently listed (e.g. 'worldMatrix').")
         row.addWidget(self.rmp_le_attr_search)
         self.rmp_btn_attr_search = QPushButton("Search")
         self.rmp_btn_attr_search.setFixedWidth(70)
@@ -244,7 +251,11 @@ class MainWindow(QWidget):
         self.rmp_le_controller.setText(selection[0])
 
     def on_rmp_list_attributes(self):
-        """joints 리스트 첫 오브젝트의 keyable 어트리뷰트를 Attributes 리스트에 채운다."""
+        """joints 리스트 첫 오브젝트의 어트리뷰트(전체)를 Attributes 리스트에 채운다.
+
+        keyable 만이 아니라 listAttr(obj) 전체 + multi/compound 자식까지 펼쳐 보여준다
+        (A00145_RigConnect Connect 탭 List Attributes 와 동일).
+        """
         joints = self.rmp_joints_tsl.get_all_items()
         if not joints:
             self._log("[WARN] Joints list is empty. Add joints first.")
@@ -253,19 +264,49 @@ class MainWindow(QWidget):
         if not MayaScene.exists(first):
             self._log("[WARN] Object not found in scene: {0}".format(first))
             return
-        attrs = MayaScene.list_keyable_attrs(first)
+        attrs = MayaScene.list_attrs(first)
         self.rmp_attr_tsl.set_items(attrs)
-        self._log("Listed {0} keyable attribute(s) from {1}.".format(len(attrs), first))
+        self._log("Listed {0} attribute(s) from {1}.".format(len(attrs), first))
 
     def on_rmp_search_attrs(self):
-        """토큰을 포함하는 어트리뷰트를 Attributes 리스트에서 선택."""
+        """토큰으로 어트리뷰트를 검색한다.
+
+        현재 리스트에 토큰을 포함하는 항목이 있으면 그것들을 선택하고, 없으면
+        토큰으로 다시 질의해 (리스트업되지 않았던) 어트리뷰트를 찾아 채운다
+        (A00145_RigConnect Connect 탭 Search 와 동일).
+        """
         token = self.rmp_le_attr_search.text().strip()
         if not token:
             self._log("[WARN] Enter a search token.")
             return
+
         matches = [a for a in self.rmp_attr_tsl.get_all_items() if token in a]
-        self.rmp_attr_tsl.select_by_texts(matches)
-        self._log("Search '{0}' : {1} attribute(s) selected.".format(token, len(matches)))
+        if matches:
+            self.rmp_attr_tsl.select_by_texts(matches)
+            self._log("Search '{0}' : {1} attribute(s) selected.".format(
+                token, len(matches)))
+            return
+
+        # 현재 목록에 없으면 토큰으로 재질의해 발견되는 어트리뷰트를 채운다.
+        joints = self.rmp_joints_tsl.get_all_items()
+        if not joints:
+            self._log("[WARN] Joints list is empty. Add joints first.")
+            return
+        first = joints[0]
+        if not MayaScene.exists(first):
+            self._log("[WARN] Object not found in scene: {0}".format(first))
+            return
+        try:
+            attrs = MayaScene.list_attrs(first, token)
+        except Exception as exc:
+            self._log("[WARN] No attribute matches '{0}': {1}".format(token, exc))
+            return
+        if not attrs:
+            self._log("Search '{0}' : no attribute found.".format(token))
+            return
+        self.rmp_attr_tsl.set_items(attrs)
+        self._log("Search '{0}' : re-listed {1} attribute(s) from {2}.".format(
+            token, len(attrs), first))
 
     def _rmp_collect_inputs(self):
         """공통 입력 수집 + 검증. 유효하면 (prefix, controller, joints, attrs), 아니면 None."""
@@ -306,18 +347,16 @@ class MainWindow(QWidget):
         interp = interp_index + 1
         interp_name = ["Linear", "Smooth", "Spline"][interp_index]
 
-        cmds.undoInfo(openChunk=True)
-        try:
-            master = run_build_slerp(prefix, controller, joints, attrs, output_min, output_max, interp)
-            self._log(
-                "Built: {master} | {n} joint(s) | interp: {interp} | attrs: {attrs}".format(
-                    master=master, n=len(joints), interp=interp_name, attrs=", ".join(attrs)
+        with undo_chunk():
+            try:
+                master = run_build_slerp(prefix, controller, joints, attrs, output_min, output_max, interp)
+                self._log(
+                    "Built: {master} | {n} joint(s) | interp: {interp} | attrs: {attrs}".format(
+                        master=master, n=len(joints), interp=interp_name, attrs=", ".join(attrs)
+                    )
                 )
-            )
-        except Exception as exc:
-            self._log("[ERROR] Build failed: {0}".format(exc))
-        finally:
-            cmds.undoInfo(closeChunk=True)
+            except Exception as exc:
+                self._log("[ERROR] Build failed: {0}".format(exc))
 
     def on_rmp_build_wave(self):
         """Sine Wave 모드 빌드: 오브젝트마다 plusMinusAverage->animCurve->remapValue 체인 생성."""
@@ -336,23 +375,21 @@ class MainWindow(QWidget):
         output_min = self.rmp_dsb_output_min.value()
         output_max = self.rmp_dsb_output_max.value()
 
-        cmds.undoInfo(openChunk=True)
-        try:
-            driver = run_build_wave(
-                prefix, controller, joints, driver_attr, attrs,
-                input_min, input_max, output_min, output_max)
-            self._log(
-                "Built sine wave: driver {driver} | {n} object(s) | "
-                "range in[{imin},{imax}] out[{omin},{omax}] | attrs: {attrs}".format(
-                    driver=driver, n=len(joints),
-                    imin=input_min, imax=input_max, omin=output_min, omax=output_max,
-                    attrs=", ".join(attrs)
+        with undo_chunk():
+            try:
+                driver = run_build_wave(
+                    prefix, controller, joints, driver_attr, attrs,
+                    input_min, input_max, output_min, output_max)
+                self._log(
+                    "Built sine wave: driver {driver} | {n} object(s) | "
+                    "range in[{imin},{imax}] out[{omin},{omax}] | attrs: {attrs}".format(
+                        driver=driver, n=len(joints),
+                        imin=input_min, imax=input_max, omin=output_min, omax=output_max,
+                        attrs=", ".join(attrs)
+                    )
                 )
-            )
-        except Exception as exc:
-            self._log("[ERROR] Build failed: {0}".format(exc))
-        finally:
-            cmds.undoInfo(closeChunk=True)
+            except Exception as exc:
+                self._log("[ERROR] Build failed: {0}".format(exc))
 
     # ================================================================
     # Tab : Spherical Eye  (A00160_sphericalEye 이식)
@@ -516,18 +553,16 @@ class MainWindow(QWidget):
             return
         prefix, controller, joints, driver_attr, radius = collected
 
-        cmds.undoInfo(openChunk=True)
-        try:
-            driver = run_build_spherical(prefix, controller, joints, driver_attr, radius)
-            self._log(
-                "Built (baked): driver {driver} | {n} joint(s) | radius {r}".format(
-                    driver=driver, n=len(joints), r=radius
+        with undo_chunk():
+            try:
+                driver = run_build_spherical(prefix, controller, joints, driver_attr, radius)
+                self._log(
+                    "Built (baked): driver {driver} | {n} joint(s) | radius {r}".format(
+                        driver=driver, n=len(joints), r=radius
+                    )
                 )
-            )
-        except Exception as exc:
-            self._log("[ERROR] Build failed: {0}".format(exc))
-        finally:
-            cmds.undoInfo(closeChunk=True)
+            except Exception as exc:
+                self._log("[ERROR] Build failed: {0}".format(exc))
 
     def on_sph_build_nodes(self):
         """Converge 모드: dilate 0->90 동안 전 조인트를 center(마지막) 조인트 위치로 수렴."""
@@ -540,26 +575,147 @@ class MainWindow(QWidget):
             self._log("[WARN] Need at least 2 joints (front .. center) to converge.")
             return
 
-        cmds.undoInfo(openChunk=True)
-        try:
-            driver, skipped = run_build_nodes(prefix, controller, joints, driver_attr, radius)
-            self._log(
-                "Built (converge): driver {driver} | {n} joint(s) | +center '{c}' / "
-                "-front '{f}' | sphere radius {r}".format(
-                    driver=driver, n=len(joints), c=joints[-1], f=joints[0], r=radius
-                )
-            )
-            if skipped:
+        with undo_chunk():
+            try:
+                driver, skipped = run_build_nodes(prefix, controller, joints, driver_attr, radius)
                 self._log(
-                    "[WARN] scale NOT driven for {n} joint(s) (radius {r} <= rest distance "
-                    "from center): {names}".format(
-                        n=len(skipped), r=radius, names=", ".join(skipped)
+                    "Built (converge): driver {driver} | {n} joint(s) | +center '{c}' / "
+                    "-front '{f}' | sphere radius {r}".format(
+                        driver=driver, n=len(joints), c=joints[-1], f=joints[0], r=radius
                     )
                 )
-        except Exception as exc:
-            self._log("[ERROR] Build failed: {0}".format(exc))
-        finally:
-            cmds.undoInfo(closeChunk=True)
+                if skipped:
+                    self._log(
+                        "[WARN] scale NOT driven for {n} joint(s) (radius {r} <= rest distance "
+                        "from center): {names}".format(
+                            n=len(skipped), r=radius, names=", ".join(skipped)
+                        )
+                    )
+            except Exception as exc:
+                self._log("[ERROR] Build failed: {0}".format(exc))
+
+    # ================================================================
+    # Tab : AttachCrv  (ref/ref_01.mel attachDriverOnCurve 이식 + 동작 변경)
+    # ================================================================
+
+    def _build_attach_tab(self):
+        """TSL 에 나열된 오브젝트들을 커브에서 '가장 가까운 지점'에 라이브 어태치한다.
+
+        ref 는 커브에 일정 간격으로 새 로케이터를 어태치했지만, 여기서는 기존
+        오브젝트들을 각자 최근접 파라미터 지점에 붙인다(커브 변형을 따라감).
+        """
+        tab = QWidget()
+        root = QVBoxLayout(tab)
+
+        # Attachment Curve
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Attachment Curve"))
+        self.atc_le_curve = QLineEdit()
+        row.addWidget(self.atc_le_curve)
+        self.atc_btn_get_curve = QPushButton("Get")
+        self.atc_btn_get_curve.setFixedWidth(70)
+        row.addWidget(self.atc_btn_get_curve)
+        root.addLayout(row)
+
+        # Objects (커브에 붙일 기존 오브젝트들)
+        group = QGroupBox("Objects (attach to closest point)")
+        group_layout = QVBoxLayout(group)
+        self.atc_objs_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(title="Objects")
+        group_layout.addWidget(self.atc_objs_tsl)
+        root.addWidget(group, stretch=1)
+
+        # Options : Orient to tangent + Aim Axis
+        row = QHBoxLayout()
+        self.atc_cb_orient = QCheckBox("Orient to curve tangent")
+        self.atc_cb_orient.setChecked(True)
+        self.atc_cb_orient.setToolTip(
+            "On: aim the chosen local axis along the curve tangent and drive "
+            "the object's rotate as well as translate. Off: drive translate "
+            "only (keeps each object's current rotation). Turn off for vertical "
+            "curves where the tangent is parallel to world up.")
+        row.addWidget(self.atc_cb_orient)
+        row.addWidget(QLabel("Aim Axis"))
+        self.atc_cb_aim = QComboBox()
+        self.atc_cb_aim.addItems(list(AIM_AXES))
+        self.atc_cb_aim.setToolTip(
+            "Which local axis of each object aims along the curve tangent.")
+        row.addWidget(self.atc_cb_aim)
+        row.addStretch(1)
+        root.addLayout(row)
+
+        # Collect the created pointOnCurveInfo nodes into one objectSet.
+        self.atc_cb_make_set = QCheckBox(
+            "Group pointOnCurveInfo nodes into a set")
+        self.atc_cb_make_set.setChecked(True)
+        self.atc_cb_make_set.setToolTip(
+            "Create one objectSet ('<curve>_atcPOCI_SET') containing every "
+            "pointOnCurveInfo node made by this build, for easy selection later.")
+        root.addWidget(self.atc_cb_make_set)
+
+        # Build
+        self.atc_btn_build = QPushButton("Attach to Closest Point")
+        self.atc_btn_build.setMinimumHeight(34)
+        self.atc_btn_build.setToolTip(
+            "For each listed object: find the closest parameter on the curve, "
+            "then drive it there with a pointOnCurveInfo -> matrix network "
+            "(parent-safe, live as the curve deforms).")
+        root.addWidget(self.atc_btn_build)
+
+        # Signals
+        self.atc_btn_get_curve.clicked.connect(self.on_atc_get_curve)
+        self.atc_btn_build.clicked.connect(self.on_atc_build)
+        self.atc_cb_orient.toggled.connect(self.atc_cb_aim.setEnabled)
+
+        return tab
+
+    def on_atc_get_curve(self):
+        """현재 선택의 첫 오브젝트를 Attachment Curve 로 설정."""
+        selection = MayaScene.selection()
+        if not selection:
+            self._log("[WARN] Nothing selected. Select a curve first.")
+            return
+        self.atc_le_curve.setText(selection[0])
+
+    def on_atc_build(self):
+        self._log("--- Attach to Closest Point ---")
+        curve = self.atc_le_curve.text().strip()
+        objects = self.atc_objs_tsl.get_all_items()
+
+        if not curve:
+            self._log("[WARN] Attachment Curve is empty. Use Get to set it.")
+            return
+        if not MayaScene.exists(curve):
+            self._log("[WARN] Curve not found in scene: {0}".format(curve))
+            return
+        if not objects:
+            self._log("[WARN] Objects list is empty. Add objects first.")
+            return
+
+        orient = self.atc_cb_orient.isChecked()
+        aim_axis = self.atc_cb_aim.currentText()
+        create_set = self.atc_cb_make_set.isChecked()
+
+        with undo_chunk():
+            try:
+                attached, failed, set_node = run_attach_to_closest(
+                    curve, objects, orient=orient, aim_axis=aim_axis,
+                    create_set=create_set)
+            except Exception as exc:
+                self._log("[ERROR] Attach failed: {0}".format(exc))
+                return
+
+        self._log(
+            "Attached {n} object(s) to '{c}' | orient: {o}{axis}".format(
+                n=len(attached), c=curve,
+                o="on" if orient else "off",
+                axis=" ({0})".format(aim_axis) if orient else ""))
+        for obj, param in attached:
+            self._log("  {0} -> param {1:.4f}".format(obj, param))
+        for obj, reason in failed:
+            self._log("[WARN] Skipped {0}: {1}".format(obj, reason))
+        if set_node:
+            self._log("pointOnCurveInfo nodes grouped into set: {0}".format(
+                set_node))
 
     # ================================================================
     # Helper / About
@@ -586,6 +742,11 @@ class MainWindow(QWidget):
             "- Build (Converge to Center): Maya 2023+ node network. dilate (-90..90)\n"
             "  gathers joints to the center (+) or front (-) and keeps bound curves\n"
             "  on a sphere of radius R.\n"
+            "\n"
+            "[AttachCrv] (ported from ref attachDriverOnCurve, behavior changed)\n"
+            "- Attach to Closest Point: drives each listed object onto its closest\n"
+            "  parameter on the curve via a pointOnCurveInfo -> matrix network\n"
+            "  (parent-safe, live as the curve deforms). Optional orient to tangent.\n"
             "\n"
             "Each build is one undo step. All UI text is English.\n"
             "\n"

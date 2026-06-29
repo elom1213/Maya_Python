@@ -1,12 +1,12 @@
 # A00145_RigConnect — RigConnect (사용 안내)
 
-MEL `ConnectionTool V04.02`(탭: Constrain / Connect / List Connected)와 기존
+MEL `ConnectionTool V04.02`(탭: Constrain / Connect / List Connected) · `Match Tool V05.04` 와 기존
 `A00140_ConnectClosest`(최근접 1:1 constraint)를 하나로 합친 툴이다.
-**UI 는 PySide(Qt)**, 로직은 `maya.cmds` 로 작성되었다.
+**UI 는 PySide(Qt)**, 로직은 `maya.cmds`(일부 `maya.api.OpenMaya`) 로 작성되었다.
 
-- 버전: `v01.00` (`app/config/version.py`)
+- 버전: `v01.08` (`app/config/version.py`)
 - 위치: `JUN_All/tools/A00145_RigConnect`
-- 형태: 아키텍처 (B) — Maya 내 PySide 툴(`QTabWidget` 4탭)
+- 형태: 아키텍처 (B) — Maya 내 PySide 툴(`QTabWidget` 5탭)
 - 원본 `A00140_ConnectClosest` / MEL 파일은 그대로 보존(미수정)
 
 ---
@@ -27,7 +27,29 @@ A00145_RigConnect.run(True)   # True = DEV_MODE 면 reload 후 실행
 
 ## 2. 탭 구성
 
+### Match
+(MEL `Match Tool V05.04` 이식·리팩토링) follower 를 target 의 **위치/회전에 맞춘다**. 첫 번째 탭.
+
+- `Targets` / `Followers` 리스트(Select/Add/Del/Up/Down). 버텍스를 선택하면 `cmds.ls(fl=True)` 로
+  **각 버텍스가 개별 항목**(`mesh.vtx[i]`)으로 들어간다(`mesh.vtx[0:13]` 처럼 하나로 묶이지 않음).
+- **Match**: `Targets[i] → Followers[i]` 인덱스 1:1 매칭. **rotateOrder 가 달라도** 안전
+  (`cmds.matchTransform`, 임시 transform 경유). 개수가 다르면 적은 쪽만 매칭하고 경고.
+  target 종류별 동작:
+  - transform/joint/curve → 위치+회전 매칭.
+  - mesh(오브젝트 전체) → 월드 정점 평균(centroid)으로 위치만.
+  - clusterHandle → 월드 rotatePivot 으로 위치만.
+  - **vertex(`.vtx[i]`) → 정점 월드 위치로 이동 + follower 의 `+Y` 축을 정점 노말에 정렬**
+    (`maya.api.OpenMaya` 의 `MFnMesh.getVertexNormal`).
+- **Create (at target positions)** — `Locators` / `Sphere` / `Cube`: 타겟 **수만큼** 컨트롤을 만들어
+  **곧바로 타겟 위치/방향에 매칭**하고, 생성된 컨트롤을 **Followers 목록에 채운다**(씬에서도 선택).
+- **Swap**: Targets ↔ Followers 목록 교환.
+- (MEL 의 Blend Shape 버튼은 제거됨.)
+
 ### Constrain
+접이식 섹션 2개로 구성된다(`CollapsibleBox`). **`Constraint`(기본 펼침)** / **`Skin Weight to
+Constraint`(기본 접힘)**.
+
+#### Constraint
 타겟(드라이버) → 팔로워로 constraint 를 건다.
 
 - `Targets` / `Followers` 리스트에 오브젝트 추가(Select/Add/Del/Up/Down).
@@ -35,6 +57,45 @@ A00145_RigConnect.run(True)   # True = DEV_MODE 면 reload 후 실행
   (`Parent` / `Scale` / `Point` / `Orient` / `Point On Poly`).
 - `Constrain` 클릭.
 - **브로드캐스트**: target 이 1개면 모든 follower 에 동일 target 적용, 아니면 인덱스 1:1.
+
+##### Matrix Constraint (v01.07)
+`Matrix Constraint` 체크 시 일반 `*Constraint` 노드 대신 **`multMatrix` + `decomposeMatrix`
+노드 네트워크**로 구속한다(레거시 `JUN_PY_MatrixCon_01_01.py` 이식). 컨스트레인트 노드가 쌓이지
+않아 가볍고 부모공간/오프셋을 명시적으로 제어한다.
+
+- 체크하면 **`Translate` / `Rotate` / `Scale` 채널 체크박스**(기본 전부 on)가 활성화되고,
+  일반 constraint 종류 라디오는 비활성된다. 연결할 채널을 자유 조합한다.
+- `Maintain Offset` 체크박스는 일반 모드와 **공유**한다.
+  - on: 현재 오프셋을 유지하며 추종(offset = `follower.worldMatrix * target.worldInverseMatrix`).
+  - off: follower 가 target 에 스냅.
+- 부모 공간은 `follower.parentInverseMatrix[0]` 로 처리한다(부모가 없으면 자동 단위행렬).
+- **jointOrient 보정**: follower 가 joint 면 `jointOrient` 역행렬로 rotate 출력만 보정해 회전이
+  어긋나지 않는다(translate/scale 은 보정 전 행렬에서 가져옴).
+- 구운 offset 행렬 그룹은 `JUN_matAll_grp` 아래로 정리된다.
+- 브로드캐스트 규칙은 일반 모드와 동일(target 1개 → 다수 follower).
+- 원본 대비 수정: scale 채널이 translate 플래그로 잘못 게이팅되던 버그, `Maintain Offset` 이 무시되던
+  버그를 고쳤다.
+
+#### Skin Weight to Constraint
+선택한 버텍스의 **스킨 웨이트 비율**대로 영향 joint 들을 weight 로 follower 에
+`parentConstraint` 한다. (예: 버텍스 웨이트가 `hip:0.2 / spine_01:0.5 / spine_02:0.3` 이면
+세 joint 를 그 비율의 constraint weight 로 연결.)
+
+- `Vertices` 리스트: 선택한 버텍스 컴포넌트(`mesh.vtx[i]`)를 담는다. `Followers` 리스트: 구속될 오브젝트.
+- Options:
+  - `Max Influence`(정수, 0 = 제한 없음): 웨이트 상위 N개 joint 만 남기고 합=1 로 정규화.
+  - `Maintain Offset`.
+  - `Per-vertex (vertex[i] -> follower[i], 1:1)`:
+    - **해제(기본, average)**: 선택한 모든 버텍스의 joint 별 웨이트를 평균/정규화 → 모든 follower 에 동일 적용.
+    - **체크(per-vertex)**: `vertices[i]` 웨이트 → `followers[i]` 에 1:1 적용(개수 일치 필요).
+- `Skin Weight to Constraint` 클릭.
+- 생성되는 `parentConstraint` 의 **Interp Type 은 항상 `Shortest`(2)** 로 설정된다(v01.05). 여러 joint 가
+  가중 평균될 때 기본 `Average` 가 일으키는 회전 튐(짐벌)을 피한다.
+- **`Locators` 버튼(v01.06)**: `Followers` 를 직접 만들 필요 없이 **로케이터를 자동 생성**해 동일한 스킨
+  웨이트 constraint 를 건다. 생성된 로케이터는 `RigConnect_skinLoc_grp#` 그룹으로 묶이고, `Followers`
+  목록에 자동으로 채워지며 씬에서 선택된다.
+    - **average(기본)**: 선택 버텍스 전체의 **centroid** 에 로케이터 1개를 만들어 평균 웨이트로 구속.
+    - **per-vertex 체크**: 버텍스마다 로케이터 1개를 그 **버텍스 월드 위치**(`mesh_vtxN_loc`)에 만들어 1:1 구속.
 
 ### Connect
 어트리뷰트를 source → destination 으로 연결한다.
@@ -63,6 +124,12 @@ A00145_RigConnect.run(True)   # True = DEV_MODE 면 reload 후 실행
 - `Driven` / `Driver` 리스트 구성.
 - constraint 종류 체크박스(`Parent` / `Point` / `Orient` / `Scale`, 다중) + `Maintain Offset`.
 - `Connect`: 월드 좌표 유클리드 거리 기준 최근접 매칭. 각 driven 은 한 번만 사용.
+- **`Get Closest`(v01.08, Driver 리스트 버튼 행)**: 각 driver 에 가장 가까운 오브젝트를 찾아
+  `Driven` 을 **driver 순서대로** 채운다. "어떤 오브젝트가 각 driver 와 가장 가까운지" 발견용.
+  - **후보 풀**: `Driven` 에 항목이 있으면 그걸 풀로, 비어 있으면 **현재 씬 선택**을 풀로 사용.
+  - driver 자신은 풀에서 자동 제외(거리 0 회피). 매칭은 **greedy 1:1**(쓰인 후보는 제거)로
+    `Connect` 와 동일한 로직 → 채워진 `Driven` 은 곧 `Connect` 가 연결할 페어의 **미리보기**.
+  - 찾은 오브젝트는 로그(`driver -> closest (dist)`)에 남고 **뷰포트에서도 선택**돼 눈으로 확인 가능.
 
 ---
 
@@ -75,7 +142,9 @@ A00145_RigConnect/
 └── app/
     ├── config/version.py
     ├── core/                       # UI 비의존 maya.cmds 로직
+    │   ├── match_manager.py        # Match (MEL Match Tool 포팅: 위치/회전 매칭·컨트롤 생성·버텍스 노말)
     │   ├── constrain_manager.py    # Constrain  (MEL 포팅)
+    │   ├── skin_constraint_manager.py # Skin Weight to Constraint (스킨 웨이트 → weighted parentConstraint)
     │   ├── connect_manager.py      # Connect    (MEL 포팅: attr 나열/검색/연결, 52 facial)
     │   ├── stream_manager.py       # List Connected (MEL 포팅: hyperShade up/down)
     │   ├── maya_scene.py           # Connect Closest (A00140 복사)

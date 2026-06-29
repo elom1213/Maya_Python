@@ -5,6 +5,11 @@
 
 > **하위 폴더 `plans/`** — 사용법이 아니라 **기능 개발 계획 · 설계 결정 기록**(개발 문서)을 모은다.
 > 파일명은 `<툴 폴더명>_<기능>.md` 규칙(예: `A00150_remapVal_sine_wave_mode.md`).
+>
+> **하위 폴더 `study/`** — 특정 툴 안내가 아닌 **작업 방법론 · 기법 학습 노트**(공부용 문서)를 모은다.
+> 예: `study/skinWeight_transfer_workflow.md`. 목록은 [study/README.md](study/README.md) 참고.
+
+> 정리하면 — `docs/*.md`=툴 안내, `docs/plans/`=개발 계획, `docs/study/`=학습 노트.
 
 ---
 
@@ -12,11 +17,16 @@
 
 | 툴 | 도메인 | 문서 |
 |----|--------|------|
+| `A00080_KWI_creator_V03` | 언리얼 / KawaiiPhysics | [A00080_KWI_creator_V03](A00080_KWI_creator_V03.md) |
 | `A00110_animTool` | 애니메이션 | [A00110_animTool](A00110_animTool.md) |
 | `A00140_ConnectClosest` | 리깅 / 페이셜 | [A00140_ConnectClosest](A00140_ConnectClosest.md) |
 | `A00150_remapVal` | 리깅 | [A00150_remapVal](A00150_remapVal.md) |
 | `A00160_sphericalEye` | 리깅 / 페이셜 | [A00160_sphericalEye](A00160_sphericalEye.md) |
 | `A00180_abSymMesh` | 모델링 / 블렌드셰이프 | [A00180_abSymMesh](A00180_abSymMesh.md) |
+| `A00260_ConstraintConverter` | 리깅 / 언리얼 | [A00260_ConstraintConverter](A00260_ConstraintConverter.md) |
+| `A00270_skinMigrate` | 리깅 / 스킨 | [A00270_skinMigrate](A00270_skinMigrate.md) |
+| `A00280_correctiveFromCache` | 페이셜·리깅 / RBF 코렉티브 | [A00280_correctiveFromCache](A00280_correctiveFromCache.md) |
+| `A00290_BSTool` | 블렌드셰이프 / 페이셜 | [A00290_BSTool](A00290_BSTool.md) |
 
 ---
 
