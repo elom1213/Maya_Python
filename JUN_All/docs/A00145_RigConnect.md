@@ -4,9 +4,9 @@ MEL `ConnectionTool V04.02`(탭: Constrain / Connect / List Connected) · `Match
 `A00140_ConnectClosest`(최근접 1:1 constraint)를 하나로 합친 툴이다.
 **UI 는 PySide(Qt)**, 로직은 `maya.cmds`(일부 `maya.api.OpenMaya`) 로 작성되었다.
 
-- 버전: `v01.08` (`app/config/version.py`)
+- 버전: `v01.17` (`app/config/version.py`)
 - 위치: `JUN_All/tools/A00145_RigConnect`
-- 형태: 아키텍처 (B) — Maya 내 PySide 툴(`QTabWidget` 5탭)
+- 형태: 아키텍처 (B) — Maya 내 PySide 툴(`QTabWidget` 6탭)
 - 원본 `A00140_ConnectClosest` / MEL 파일은 그대로 보존(미수정)
 
 ---
@@ -35,19 +35,29 @@ A00145_RigConnect.run(True)   # True = DEV_MODE 면 reload 후 실행
 - **Match**: `Targets[i] → Followers[i]` 인덱스 1:1 매칭. **rotateOrder 가 달라도** 안전
   (`cmds.matchTransform`, 임시 transform 경유). 개수가 다르면 적은 쪽만 매칭하고 경고.
   target 종류별 동작:
-  - transform/joint/curve → 위치+회전 매칭.
+  - transform/joint/curve → 위치+회전(+옵션 스케일) 매칭.
   - mesh(오브젝트 전체) → 월드 정점 평균(centroid)으로 위치만.
   - clusterHandle → 월드 rotatePivot 으로 위치만.
   - **vertex(`.vtx[i]`) → 정점 월드 위치로 이동 + follower 의 `+Y` 축을 정점 노말에 정렬**
     (`maya.api.OpenMaya` 의 `MFnMesh.getVertexNormal`).
+- **Match Options** (레거시 `DOOTOOL_PY_TOOL_Match.py` 이식, v01.10). 기본 체크 상태는 원본을 따름:
+  - **Translation**(기본 ON) — follower 의 월드 위치를 타겟에 맞춘다.
+  - **Rotation**(기본 ON) — follower 의 월드 회전을 타겟에 맞춘다(vertex 타겟이면 노말 정렬).
+  - **Scale (world space)**(기본 OFF) — follower 의 **월드 스케일**을 타겟에 맞춘다. transform/joint
+    타겟에만 의미가 있고 mesh/cluster/component/vertex 타겟에는 무시된다.
+  - **Parent Followers to Targets**(기본 OFF) — 매칭 후 각 follower 를 타겟(컴포넌트면 소유
+    오브젝트) 아래로 `parent` 한다. 이미 그 자식이면 스킵, 매칭된 월드 위치는 유지된다.
+  - 원본의 **Rotate Order / Rotate Axis 는 제외**했다 — 이 툴은 월드 행렬 기반 매칭이라 두 옵션이
+    의미가 없다. 채널을 하나도 안 켜면 경고만 남기고 아무 동작도 하지 않는다.
 - **Create (at target positions)** — `Locators` / `Sphere` / `Cube`: 타겟 **수만큼** 컨트롤을 만들어
   **곧바로 타겟 위치/방향에 매칭**하고, 생성된 컨트롤을 **Followers 목록에 채운다**(씬에서도 선택).
 - **Swap**: Targets ↔ Followers 목록 교환.
 - (MEL 의 Blend Shape 버튼은 제거됨.)
 
 ### Constrain
-접이식 섹션 2개로 구성된다(`CollapsibleBox`). **`Constraint`(기본 펼침)** / **`Skin Weight to
-Constraint`(기본 접힘)**.
+접이식 섹션 4개로 구성된다(`CollapsibleBox`). **`Constraint`(기본 펼침)** / **`Skin Weight to
+Constraint`(기본 접힘)** / **`Group Create`(기본 접힘, v01.12, 옵션 확장 v01.13)** / **`Constraint
+Transfer`(기본 접힘, v01.14)**.
 
 #### Constraint
 타겟(드라이버) → 팔로워로 constraint 를 건다.
@@ -77,11 +87,14 @@ Constraint`(기본 접힘)**.
   버그를 고쳤다.
 
 #### Skin Weight to Constraint
-선택한 버텍스의 **스킨 웨이트 비율**대로 영향 joint 들을 weight 로 follower 에
-`parentConstraint` 한다. (예: 버텍스 웨이트가 `hip:0.2 / spine_01:0.5 / spine_02:0.3` 이면
-세 joint 를 그 비율의 constraint weight 로 연결.)
+선택한 버텍스의 **스킨 웨이트 비율**대로 영향 joint 들을 weight 로 follower 에 constraint 한다.
+(예: 버텍스 웨이트가 `hip:0.2 / spine_01:0.5 / spine_02:0.3` 이면 세 joint 를 그 비율의
+constraint weight 로 연결.)
 
 - `Vertices` 리스트: 선택한 버텍스 컴포넌트(`mesh.vtx[i]`)를 담는다. `Followers` 리스트: 구속될 오브젝트.
+- **constraint 타입 라디오(v01.16)**: `Parent`(기본) / `Scale` / `Point` / `Orient` 중 선택. 위
+  `Constraint` 박스와 같은 라디오 패턴이며, 어떤 타입이든 영향 joint 들의 **가중치(weight) 배분 방식은
+  동일**하다. `pointOnPoly` 는 mesh 를 타겟으로 삼아 joint 가중 방식에 쓸 수 없으므로 목록에서 빠진다.
 - Options:
   - `Max Influence`(정수, 0 = 제한 없음): 웨이트 상위 N개 joint 만 남기고 합=1 로 정규화.
   - `Maintain Offset`.
@@ -89,13 +102,76 @@ Constraint`(기본 접힘)**.
     - **해제(기본, average)**: 선택한 모든 버텍스의 joint 별 웨이트를 평균/정규화 → 모든 follower 에 동일 적용.
     - **체크(per-vertex)**: `vertices[i]` 웨이트 → `followers[i]` 에 1:1 적용(개수 일치 필요).
 - `Skin Weight to Constraint` 클릭.
-- 생성되는 `parentConstraint` 의 **Interp Type 은 항상 `Shortest`(2)** 로 설정된다(v01.05). 여러 joint 가
-  가중 평균될 때 기본 `Average` 가 일으키는 회전 튐(짐벌)을 피한다.
+- 회전을 다루는 타입(`Parent` / `Orient`)은 **Interp Type 이 항상 `Shortest`(2)** 로 설정된다(v01.05).
+  여러 joint 가 가중 평균될 때 기본 `Average` 가 일으키는 회전 튐(짐벌)을 피한다.
+  (`Point` / `Scale` constraint 에는 `interpType` 어트리뷰트가 없으므로 건너뛴다.)
 - **`Locators` 버튼(v01.06)**: `Followers` 를 직접 만들 필요 없이 **로케이터를 자동 생성**해 동일한 스킨
   웨이트 constraint 를 건다. 생성된 로케이터는 `RigConnect_skinLoc_grp#` 그룹으로 묶이고, `Followers`
   목록에 자동으로 채워지며 씬에서 선택된다.
     - **average(기본)**: 선택 버텍스 전체의 **centroid** 에 로케이터 1개를 만들어 평균 웨이트로 구속.
     - **per-vertex 체크**: 버텍스마다 로케이터 1개를 그 **버텍스 월드 위치**(`mesh_vtxN_loc`)에 만들어 1:1 구속.
+
+#### Group Create (v01.12, 옵션 확장 v01.13)
+리스트업된 각 오브젝트에 대해, **그 오브젝트와 위치·회전이 같은 오프셋 노드**를 계층에 삽입한다.
+오프셋(zero-out) 노드를 만드는 리깅 상용 패턴이다. **부모 쪽(Parent)** 과 **자식 쪽(Child)** 을
+따로/함께 만들 수 있다.
+
+```
+Parent (기본):  parent 와 obj 사이에 삽입 (obj 가 아래로 밀린다)
+  before:  parent ─ obj
+  after :  parent ─ obj_zro_01 ─ obj               (Count = 1)
+           parent ─ obj_zro_02 ─ obj_zro_01 ─ obj  (Count = 2)
+
+Child       :  obj 와 그 자식들 사이에 삽입 (자식들이 아래로 밀린다)
+  before:  obj ─ child
+  after :  obj ─ obj_zro_01 ─ child                (Count = 1)
+           obj ─ obj_zro_01 ─ obj_zro_02 ─ child   (Count = 2)
+  (자식이 없으면 오프셋 노드 체인이 obj 아래에 그냥 매달린다.)
+```
+
+- `Objects` 리스트에 대상 오브젝트 추가(Select/Add/Del/Up/Down).
+- Options (v01.13):
+  - **`Suffix`**(기본 `zro`) — 노드 이름 접미사. 노드명 = `<오브젝트>_<suffix>_01`.
+  - **`Count`**(1~50) — **방향당** 만들 **중첩** 노드 수.
+  - **`Padding`**(1~6, 기본 2) — 번호 자릿수(`2` → `01, 02`; `3` → `001, 002`).
+  - **`Type`** — `Group`(기본, 빈 그룹=transform) 또는 `Match object type`(오브젝트와 **같은 타입**으로
+    생성). shape 없는 타입(joint 등)은 같은 nodeType 으로 `createNode`(**joint → joint**), shape 있는
+    타입(curve/mesh/locator 등)은 오브젝트를 **복제**해 하위 자식만 지우고 자신의 shape 만 남긴다
+    (**curve → curve, mesh → mesh**; 스케일은 1 로 초기화). 순수 그룹은 빈 그룹.
+  - **`Side`** — `Parent`(기본 on, 오브젝트 위) / `Child`(오브젝트 아래). 둘 다 켜면 양쪽 모두 삽입.
+- `Create Groups` 클릭 → 생성된 노드들이 씬에서 선택된다.
+- **노드 이름**: `<오브젝트>_<suffix>_01`(중첩이면 `_02`, `_03` …). Parent 쪽은 **`_01` 이 오브젝트의
+  바로 위 부모**, Child 쪽은 **`_01` 이 오브젝트의 바로 아래 자식**이다(번호가 커질수록 바깥/깊은 쪽).
+- 노드는 오브젝트의 **월드 위치·회전**을 가지며(**스케일은 1**, `matchTransform` position/rotation),
+  오브젝트·자식의 **월드 트랜스폼과 기존 계층은 그대로 유지**된다(노드가 사이에만 삽입).
+- **UUID 기반**: 씬에 같은 이름의 오브젝트가 여럿이거나 재부모(reparent)로 DAG 경로가 바뀌어도
+  안전하도록, 대상 오브젝트·부모·자식·생성한 노드를 **UUID 로 잡아두고 매번 UUID → 현재 경로로
+  해석**해 조작한다(중복 이름이면 경고를 남기고 첫 매치 사용).
+- 존재하지 않거나(이름 못 찾음) 잠금/참조 등으로 재부모가 실패한 오브젝트는 건너뛰고 경고를 로그에 남긴다.
+
+#### Constraint Transfer (v01.14)
+이미 걸려 있는 constraint 를 **다른 오브젝트에 걸리도록 옮긴다**. 원본 constraint 를 지우고, **세팅이
+같은** constraint 를 오른쪽(대상) 오브젝트에 새로 만든다.
+
+```
+before:  [targets] ─(parentConstraint, MO)→ objA     (objA 가 driven)
+after :  [targets] ─(parentConstraint, MO)→ objB     (원본 삭제, objB 로 이관)
+```
+
+- 왼쪽 `Constraints` 리스트: 옮길 **constraint 노드**(또는 constraint 가 걸린 **트랜스폼** — 그 오브젝트의
+  자식 constraint 로 자동 확장). 오른쪽 `Apply To` 리스트: 새로 constraint 를 받을(**driven**) 오브젝트.
+- `Transfer Constraint` 클릭 → 옮겨진(새로 만든) constraint 들이 씬에서 선택된다.
+- **Maintain Offset 보장**: 새 constraint 는 항상 `maintainOffset=True` 로 만들어 **대상 오브젝트가 튀지
+  않는다**. 원본 driven 오브젝트도 삭제 후 월드 트랜스폼을 복원 → **명령 전후 두 오브젝트 모두 위치·회전 불변**.
+- **세팅 복제**: constraint **타입**, **타깃(드라이버) 목록**, **타깃별 weight**, aim 계열의 `aim/up/worldUp`
+  설정, parent/orient 의 `interpType` 을 그대로 옮긴다. `maintainOffset` 을 지원하지 않는 타입
+  (geometry/poleVector 등)은 자동으로 MO 없이 재시도한다.
+- **매핑**: 오른쪽이 **1개면 모든 constraint 를 그 오브젝트로**, 개수가 **같으면 인덱스 1:1**, 그 외에는 적은
+  쪽 개수만큼 1:1 하고 경고.
+- **UUID 기반**: constraint 노드·타깃·driven·대상 오브젝트를 모두 UUID 로 잡아, **같은 이름의 오브젝트가
+  여럿이어도** 안전하게 동작한다(중복 이름이면 경고 후 첫 매치 사용).
+- 어떤 종류의 constraint 든 동작한다(parent/point/orient/scale/aim/poleVector/geometry/pointOnPoly/
+  normal/tangent). 읽기/재생성이 불가한 항목은 건너뛰고 경고를 남긴다.
 
 ### Connect
 어트리뷰트를 source → destination 으로 연결한다.
@@ -104,11 +180,54 @@ Constraint`(기본 접힘)**.
   - `Objects` 리스트에 오브젝트 추가 → `List Attributes` 로 첫 오브젝트의 어트리뷰트를 우측 목록에 채움.
   - `search` 입력 + `Search`: 현재 목록에서 일치 항목을 **선택**하고, 없으면 검색어로 어트리뷰트를 다시 질의.
   - 우측 어트리뷰트 목록에서 연결할 항목을 **선택(다중 가능)**.
+- **blendShape 노드를 리스트업하면 `List Attributes` 가 타겟 이름을 나열한다(v01.17).**
+  타겟은 `weight[i]` 멀티에 걸린 **별칭(alias)** 이라 일반 멀티 확장으로는 인덱스 0(첫 타겟) 하나만
+  잡혔다. 이제 `aliasAttr` 에서 별칭을 직접 읽어 **weight 인덱스 순으로 전부** 목록 맨 앞에 놓는다.
+  → 컨트롤러 어트리뷰트 → 블렌드셰이프 타겟 연결을 목록에서 바로 고를 수 있다.
 - `Connect Source to Destination`: 선택된 src/dst 어트리뷰트 수에 따라 3가지 패턴으로 연결.
   1. src obj 1개 & src/dst attr 수 동일 → 한 src 를 각 dst obj 의 attr 별로
   2. src/dst attr 각각 1개 → obj 쌍 1:1
   3. src/dst attr 수 동일 → obj 쌍 × attr 모두
 - `Connect 52 Facial Target`: 52 ARKit 페이셜 어트리뷰트를 같은 이름끼리 obj 쌍 1:1 로 일괄 연결(없는 attr 은 스킵).
+
+### Attribute (v01.17)
+**소스 오브젝트의 어트리뷰트를 골라, 다른 오브젝트들에 같은 정의로 새로 만든다.**
+이름은 그대로 쓰거나 **Prefix / Suffix** 를 붙일 수 있다.
+
+```
+SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
+    ──▶  TGT.L_stretch_ctrl   (Prefix "L_", Suffix "_ctrl" → 정의·값 그대로 복제)
+```
+
+- **Source**: `Source Object` 리스트(첫 항목을 소스로 사용) → `List Attributes` 로 어트리뷰트 목록을
+  오른쪽에 채운다. 목록에서 복사할 항목을 **다중 선택**(`Select All` 버튼 제공).
+  - **`User defined only`**(기본 ON): 사용자 정의(커스텀) 어트리뷰트만 나열. 끄면 `translateX` 같은
+    기본 어트리뷰트까지 전부 나온다.
+  - `search` 입력 후 Enter/`List Attributes`: 이름에 검색어가 든 것만(대소문자 무시) 나열.
+  - 컴파운드 **자식**(`tintR`/`translateX` 등)은 목록에서 제외된다. 부모를 복사하면 자식도 같이
+    만들어지고, 자식만 따로는 `addAttr` 로 만들 수도 없다.
+  - **blendShape 노드를 소스로 넣으면 타겟 이름들이 나열된다.** 타겟은 `weight[i]` 의 별칭이라
+    `listAttr(userDefined=True)` 로는 `attributeAliasList` 밖에 안 나온다 → `aliasAttr` 에서 직접
+    읽는다. `User defined only` ON 이면 **타겟만**, OFF 면 타겟 + 노드의 모든 어트리뷰트.
+    - 타겟을 복사하면 컨트롤러에 **타겟 이름 그대로의 float 어트리뷰트**가 생긴다(키어블, 값 복사).
+      blendShape weight 의 정의를 그대로 가져오므로 **soft range 0~1 / hard range -10~10** 이다.
+    - 이렇게 만든 어트리뷰트를 `Connect` 탭에서 blendShape 타겟에 이어주면 페이셜 드라이버가 된다.
+- **Targets**: 어트리뷰트를 **새로 만들** 오브젝트들(여러 개).
+- **New Attribute Name**: `Prefix` / `Suffix`. 둘 다 비우면 **소스와 같은 이름**. 아래 `Preview` 가
+  선택한 첫 항목의 결과 이름을 실시간으로 보여준다.
+- **`Copy current value`**(기본 ON): 소스의 **현재 값**도 새 어트리뷰트에 넣는다.
+- `Copy Attributes to Targets` 클릭.
+
+보존되는 정의: **타입**(double/float/long/short/bool/enum/string/message/doubleAngle/doubleLinear/
+컴파운드 `double3`·`float3`/multi), **min·max·soft min·soft max**, **default**, **keyable**,
+**channel box 표시**, **hidden**, **enum 이름 목록**, **usedAsColor**(컬러 어트리뷰트).
+
+- 같은 이름이 **이미 있는 타겟은 건너뛰고** 로그에 `[WARN]` 을 남긴다(덮어쓰지 않는다).
+- 이름을 바꾸지 않은 경우에만 원본 **short name** 을 유지한다. Prefix/Suffix 로 이름이 바뀌면
+  short name 은 Maya 가 새로 만들게 둔다(그대로 쓰면 다른 어트리뷰트와 **충돌**).
+- 컴파운드 자식 이름은 부모의 새 이름을 따라간다(`tint`→`L_tint_ctrl` 이면 자식은
+  `L_tint_ctrlR/G/B`).
+- 전체가 하나의 **undo chunk** 라 `Ctrl+Z` 한 번으로 되돌아간다.
 
 ### List Connected
 노드 그래프(up/down stream)를 타입별로 탐색한다.
@@ -130,6 +249,11 @@ Constraint`(기본 접힘)**.
   - driver 자신은 풀에서 자동 제외(거리 0 회피). 매칭은 **greedy 1:1**(쓰인 후보는 제거)로
     `Connect` 와 동일한 로직 → 채워진 `Driven` 은 곧 `Connect` 가 연결할 페어의 **미리보기**.
   - 찾은 오브젝트는 로그(`driver -> closest (dist)`)에 남고 **뷰포트에서도 선택**돼 눈으로 확인 가능.
+- **cluster handle 위치 처리(v01.15)**: 거리 계산에 쓰는 월드 좌표는 기본적으로 transform 의 월드
+  translate 지만, **`clusterHandle` 은 translate 가 `(0,0,0)` 인 채로 실제 중심이 shape 의 `origin`**
+  (아이콘이 그려지고 rotate pivot 이 놓이는 지점)에 있다. 그래서 클러스터는 `origin` 을 월드로 변환해
+  쓴다(폴백: rotate pivot → translate). 이 처리가 없으면 클러스터 후보가 전부 월드 원점으로 잡혀
+  `Get Closest` / `Connect` 가 거리와 무관하게 **리스트 순서대로** 짝지어진다.
 
 ---
 
@@ -144,8 +268,12 @@ A00145_RigConnect/
     ├── core/                       # UI 비의존 maya.cmds 로직
     │   ├── match_manager.py        # Match (MEL Match Tool 포팅: 위치/회전 매칭·컨트롤 생성·버텍스 노말)
     │   ├── constrain_manager.py    # Constrain  (MEL 포팅)
-    │   ├── skin_constraint_manager.py # Skin Weight to Constraint (스킨 웨이트 → weighted parentConstraint)
+    │   ├── skin_constraint_manager.py # Skin Weight to Constraint (스킨 웨이트 → weighted Parent/Scale/Point/Orient constraint)
+    │   ├── group_create_manager.py # Group Create (부모/자식 쪽 오프셋 노드 _<suffix>_NN 삽입, 그룹·오브젝트 타입, UUID 기반)
+    │   ├── constraint_transfer_manager.py # Constraint Transfer (constraint 를 다른 오브젝트로 이관: 삭제+동일세팅 재생성, MO 유지, UUID 기반)
     │   ├── connect_manager.py      # Connect    (MEL 포팅: attr 나열/검색/연결, 52 facial)
+    │   ├── attribute_manager.py    # Attribute  (어트리뷰트 정의를 읽어 다른 오브젝트에 재생성, prefix/suffix)
+    │   ├── blendshape_utils.py     # blendShape 타겟(weight 별칭) 조회 — Attribute / Connect 탭 공용
     │   ├── stream_manager.py       # List Connected (MEL 포팅: hyperShade up/down)
     │   ├── maya_scene.py           # Connect Closest (A00140 복사)
     │   └── closest_connector.py    # Connect Closest (A00140 복사)

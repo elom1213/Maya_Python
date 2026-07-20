@@ -1,0 +1,21 @@
+{
+  "categories": [
+    {
+      "name": "Main",
+      "buttons": [
+        {
+          "name": "uvTool",
+          "path": "tools/A00050_uvTool"
+        },
+        {
+          "name": "meshDoctor",
+          "path": "tools/A00300_meshDoctor"
+        },
+        {
+          "name": "abSymMesh",
+          "path": "tools/A00180_abSymMesh"
+        }
+      ]
+    }
+  ]
+}

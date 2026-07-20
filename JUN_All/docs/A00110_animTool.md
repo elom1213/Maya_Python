@@ -2,12 +2,15 @@
 
 ## 1. 개요
 
-애니메이션 키 작업을 돕는 PySide(Qt) 툴이다. **여섯 개의 탭**과 **공유 로그창**으로 구성된다.
+애니메이션 키 작업을 돕는 PySide(Qt) 툴이다. **일곱 개의 탭**과 **공유 로그창**으로 구성된다.
 
-1. **Key Edit** — (v01.14~) **접이식 섹션 4개**로 구성된다. **Move Keys**: 키를 시간 범위로
+1. **Key Edit** — (v01.14~) **접이식 섹션 5개**로 구성된다. **Move Keys**: 키를 시간 범위로
    **이동(앞/뒤 offset)·삭제**. **Graph Editor**: 선택한 키 구간을 **평평하게 유지(Hold)**
    (`Shift+A` 핫키 호출 가능). **Offset & Hold**(기본 접힘): **리스트업한 컨트롤러**의 키를
-   **포즈 유지(hold) + 보간(offset)** 구조로 재배치. **Delete All Keys**(v01.18~, 기본 접힘):
+   **포즈 유지(hold) + 보간(offset)** 구조로 재배치. **Stagger Offset**(v01.31~, 기본 접힘):
+   **리스트업한 컨트롤러**의 구간 키를 **리스트 순서 × Offset** 만큼 **계단식으로 밀어** 팔로우스루·웨이브를
+   만든다(**슬라이더 + 스핀박스**로 실시간 조절, 조작이 멎으면 자동 기록되어 **Ctrl+Z 한 번**으로 복귀).
+   **Delete All Keys**(v01.18~, 기본 접힘):
    **리스트업한 오브젝트의 모든 키프레임을 일괄 삭제**. 섹션을 접고 펼치면 **창 크기가 자동 조정**된다.
 2. **Pose Key** — 선택 오브젝트(들)의 **현재 프레임**에 6축(rotate X/Y/Z, translate X/Y/Z)
    값을 키프레임으로 설정한다. 축마다 체크박스가 있어 체크된 축만 적용된다.
@@ -26,6 +29,78 @@
    으로 target 1개를 **모든 follower 가 추종**(off 면 인덱스 1:1 n<-n). **blend(0~1)** 로 원본
    follower 애니메이션과 매치 결과를 섞으며(0=원본 유지, 1=덮어쓰기, 0.5=반반), 선택된
    **애니메이션 레이어**(override/additive)에 키가 들어간다.
+7. **Graph Focus** (v01.25~) — 컨트롤러를 선택하면 그 컨트롤러의 **전체 키 구간**(예: 0~6000f)을
+   다 보여주는 대신, **현재 프레임 기준 ± margin 프레임**만 그래프 에디터에 확대해서 보여준다
+   (예: 현재 500f, margin 80 → `420f~580f`). **Auto-Focus 토글**을 켜면 **컨트롤러(오브젝트)를
+   새로 선택할 때만** 자동으로 프레이밍하고(v01.30~), margin 값은 **스핀박스로 사용자가 지정**한다.
+
+> **v01.32 — Stagger Offset: Ctrl+Z 로 되돌아가게 + 슬라이더 추가**: v01.31 은 미리보기를 undo 큐에
+> 전혀 올리지 않아, 값을 조절한 뒤 **Ctrl+Z 를 눌러도 되돌아가지 않았다**(엉뚱한 이전 작업이 취소됨).
+> 이제 조작이 **멎으면**(`STAGGER_SETTLE_MS` = 350ms, 슬라이더를 놓거나 스핀박스 편집을 끝내면 즉시)
+> 그때까지의 결과를 **undo 큐에 한 항목으로 기록(settle)** 한다 → **Ctrl+Z 한 번이면 조작 직전 상태**로
+> 돌아간다(첫 조작이면 원위치 = **Reset 과 같은 결과**). 드래그 중에는 기록하지 않아 undo 항목이
+> 쌓이지 않는다. 기록 직전 항상 **마지막 기록 상태로 되돌린 뒤** 기록하므로 Ctrl+Z 가 정확히 그 지점으로
+> 온다. 사용자가 Ctrl+Z 를 눌러 씬이 세션의 가정과 어긋나면 **탐침 키로 감지해 세션을 버린다**
+> (되돌리려 들지 않는다 — 그래야 키가 엉뚱한 곳으로 밀리지 않는다).
+> 또 **Offset per Item 을 슬라이더 + 스핀박스**로 바꿨다(A00290_BSTool Shape Editor 패턴 — 같은 값의
+> 두 얼굴, 어느 쪽을 움직이든 즉시 반영하고 반대쪽을 맞춘다). 슬라이더는 ±60f, 그보다 큰 값은 스핀박스로.
+
+> **v01.31 — Key Edit: Stagger Offset 섹션 추가**: 리스트업한 컨트롤러들의 `[Start, End]` 구간 키를
+> **리스트 순서대로 Offset 배수만큼** 밀어 순차 지연(팔로우스루·웨이브)을 만든다. 0번은 제자리, 1번은
+> +1×Offset, 2번은 +2×Offset … 예) ctl_01/02/03 이 모두 0~5f 에 키가 있고 구간 0~5f, Offset 3 →
+> `[0,5] / [3,8] / [6,11]`. **스핀박스로 실시간 반영**되며 값이 **누적되지 않는다**(항상 원래 위치 기준
+> 재계산). 미리보기는 undo 큐에 올리지 않고, **Apply** 로 확정하면 **Ctrl+Z 한 번**에 전부 되돌아간다.
+> 키 이동은 `cmds.keyframe(relative=True)` **상대 이동만** 쓰므로 커브를 재생성하지 않아
+> **탄젠트·인피니티·애님 레이어가 보존**된다. `app/core/stagger_offset_manager.py` 신규.
+
+> **v01.30 — Graph Focus: 자동 확대를 오브젝트 선택에만 엄격히 한정**: Auto-Focus 가 켜진 상태에서
+> 그래프 에디터의 **키프레임을 찍었다 풀거나** undo(`z`) 를 해도 `SelectionChanged` 가 발생해 자동 확대가
+> 걸리던 문제를 고쳤다. 마야의 `SelectionChanged` 는 씬 오브젝트 선택뿐 아니라 **키 선택/해제·undo** 로도
+> 발생하는데, v01.27 의 "선택된 키가 있으면 건너뛰기"는 키를 **해제한** 순간(선택 키가 0개)을 막지 못했다.
+> 이제 **직전에 프레이밍한 오브젝트 선택 목록을 캐시**해두고, `cmds.ls(sl=True, long=True)` 가 실제로
+> **달라졌을 때만** 프레이밍한다(선택이 비면 무시). 키 선택/해제·undo 는 오브젝트 선택이 그대로라 무시되고,
+> 컨트롤러를 새로 선택했을 때만 확대된다. `app/core/graph_focus_manager.py` 만 변경.
+
+> **v01.29 — Graph Focus: 세로 여백(Value margin %)을 UI 로 조절**: v01.28 에서 여백을 아예 없앴더니
+> 최댓값/최솟값이 뷰 위아래 가장자리에 딱 붙었는데, 살짝 여백을 두고 싶다는 요청에 따라 **`Value margin (%)`
+> 스핀박스**(기본 10%, 0~100)를 추가했다. 세로 값 범위에 이 퍼센트만큼 위/아래 여백을 두고 프레이밍한다
+> (5~10% 권장). `frame_around_current(..., value_pad_pct)` 로 전달되며, Auto-Focus·Focus Now 공통. 평평한
+> 구간은 값 크기에 비례한(또는 1.0) 여백을 유지. `graph_view_manager.py` · `graph_focus_manager.py` ·
+> `main_window.py` 변경.
+
+> **v01.28 — Graph Focus: Fit value 를 여백 없이 꽉 채우도록**: 세로 값 범위에 위아래 10% 여백을
+> 주던 것을 없애, 구간 내 **최댓값이 뷰 맨 위·최솟값이 맨 아래에 닿도록**(`animView` minValue/maxValue =
+> vmin/vmax) 값을 최대한 크게 보여준다(값이 줄어들어 잘 안 보이던 문제 해소). 평평한 구간(min==max)만
+> `animView` 가 범위를 만들 수 없어 예외로 최소 여백을 유지한다. `app/core/graph_view_manager.py` 만 변경.
+
+> **v01.27 — Graph Focus: 키 선택 후 `f`(Frame Selection)를 존중**: Auto-Focus 가 켜진 상태에서
+> 그래프 에디터의 **특정 키를 선택해 `f` 로 그 범위만 보려 하면**, 키 선택으로 발생한 `SelectionChanged`
+> 의 지연 콜백이 뒤늦게 **현재 프레임으로 덮어써** 원하는 프레임(예: 300f)이 아니라 현재 프레임(400f)으로
+> 튀던 문제를 고쳤다. 이제 자동 프레이밍 콜백은 **그래프 에디터에 선택된 키가 있으면 건너뛴다**
+> (`cmds.keyframe(q, selected, name)` 로 감지). 컨트롤러만 새로 선택했을 땐 선택 키가 없어 정상 동작하고,
+> `Focus Now`·토글 ON 같은 명시적 조작은 영향받지 않는다. `app/core/graph_focus_manager.py` 만 변경.
+
+> **v01.26 — Graph Focus: Fit value 세로축이 항상 맞도록 수정**: 이전(v01.25)에는 세로 값 범위를
+> **구간 안에 있는 키 값**만으로 구해서, 현재 프레임 ±margin 구간 **안에 키가 없으면**(멀리 떨어진
+> 두 키 사이를 볼 때) 세로축을 못 맞췄다 — Focus Now 가 프레임 위치에 따라 "맞을 때/안 맞을 때"로 갈렸다.
+> 이제 애니메이션 커브의 `.output` 을 **구간에 걸쳐 시간별로 평가**해(탄젠트 오버슛 포함) min/max 를 구하고
+> 구간 내 키 값도 함께 반영하므로, 키 유무와 무관하게 세로축이 구간의 실제 상/하한에 맞는다. 커브가 많으면
+> 커브당 샘플 수를 줄여 총 평가 횟수를 상한(4000) 이내로 유지한다. `app/core/graph_view_manager.py` 만 변경.
+
+> **v01.25 — Graph Focus 탭 신설**: 선택 시 그래프 에디터를 현재 프레임 ± margin 구간으로 프레이밍하는
+> 탭을 추가했다. **Auto-Focus 토글**(체크형 버튼)이 켜지면 `SelectionChanged` scriptJob 으로 선택 변경을
+> 감시하다가, 마야 자체 프레이밍 뒤(`evalDeferred`)에 `animView` 로 `[현재-margin, 현재+margin]` 을
+> 덮어쓴다. **Frame margin(±)** 스핀박스로 프레임 수를 정하고(기본 80), **Fit value** 체크 시 세로(값)
+> 축도 구간 내 키 값 범위에 맞춘다. **Focus Now** 버튼은 토글과 무관하게 즉시 1회 프레이밍. 창을 닫으면
+> `closeEvent` 에서 scriptJob 을 정리한다. 새 매니저 `graph_view_manager.py`(프레이밍 로직) +
+> `graph_focus_manager.py`(scriptJob 라이프사이클), `app/ui/main_window.py` 변경.
+
+> **v01.24 — Always on Top(Pin) 토글 버튼 추가**: 상단 헤더 행 오른쪽에 체크형 `Pin` 버튼을 두었다.
+> 켜면 이 창이 다른 마야 창들보다 **항상 위**에 유지되고(`Qt.WindowStaysOnTopHint`) 라벨이 `Pinned`
+> 로 바뀐다. 다시 누르면 해제. 이 툴은 기본적으로 정상 Z-order(밑 창을 클릭하면 위로 올라옴)를 쓰므로,
+> 필요할 때만 켜는 방식이다. 버튼은 고정 크기라 토글해도 위치·크기가 변하지 않는다(A00340_SelectionTool
+> 과 동일 패턴). 플래그 변경 후 창이 숨는 Qt 특성을 피하려 내부에서 `show()` 를 재호출한다.
+> `app/ui/main_window.py` 만 변경.
 
 > **v01.23 — 확장된 `Get Current` 버튼이 동작하지 않던 버그 수정**: v01.22 에서 추가한 (Follow 외)
 > 모든 `Get Current` 버튼이 눌러도 입력이 갱신되지 않았다. 원인은 `_make_get_current_btn` 의 슬롯이
@@ -169,8 +244,11 @@ A00110_animTool/
     │   ├── mirror_token_store.py # mirror_tokens.json 입출력 + 폴백
     │   ├── bake_manager.py       # 리스트 노드 구간 bake (Bake 탭, native bakeResults)
     │   ├── follow_match_manager.py # follower→target 월드 매치 베이크 (Follow 탭, OpenMaya + blend, maintain offset, 1<-n)
-    │   └── offset_hold_manager.py # 키를 hold+offset 구조로 재배치 (Key Edit 탭 > Offset & Hold)
-    └── ui/main_window.py  # 전체 UI (6개 탭 + 공유 로그창 + 메뉴 바)
+    │   ├── offset_hold_manager.py # 키를 hold+offset 구조로 재배치 (Key Edit 탭 > Offset & Hold)
+    │   ├── stagger_offset_manager.py # 리스트 순서대로 구간 키를 계단식 오프셋 (Key Edit 탭 > Stagger Offset)
+    │   ├── graph_view_manager.py  # 그래프 에디터 현재±margin 프레이밍 로직 (Graph Focus 탭)
+    │   └── graph_focus_manager.py # SelectionChanged scriptJob 라이프사이클 (Graph Focus 탭)
+    └── ui/main_window.py  # 전체 UI (7개 탭 + 공유 로그창 + 메뉴 바)
 ```
 
 - 각 manager 는 **UI 비의존 정적 메서드**(`@staticmethod`)로 작성되고 `(count, msg)` 를 반환한다.
@@ -202,7 +280,8 @@ A00110_animTool.run(True)   # True = reload
 
 ```
 ┌ Help ────────────────────────────────────────────────────────┐  ← 메뉴 바 (Help > About)
-│ [Key Edit][Pose Key][Copy Key][Mirror Key][Bake][Follow]      │  ← 탭 (6개)
+│ [Key Edit][Pose Key][Copy Key][Mirror Key][Bake][Follow]      │  ← 탭 (7개)
+│ [Graph Focus]                                                 │
 ├───────────────────────────────────────────────────────────────┤
 │  (선택된 탭 내용)                                             │
 ├ Log (모든 탭 공유) ───────────────────────────────────────────┤
@@ -217,9 +296,10 @@ A00110_animTool.run(True)   # True = reload
 
 ### 5.1 Key Edit 탭
 
-**접이식 섹션 4개**(v01.14~, Delete All Keys 는 v01.18~)로 구성된다. 각 섹션 **헤더(▼/▶ + 제목)를
-클릭하면 접고/펼칠 수 있고**(레거시 `frameLayout` 패턴), 토글하면 **창 전체 크기가 콘텐츠에 맞춰 자동으로
-줄고 늘어난다**. **Offset & Hold / Delete All Keys 섹션은 기본 접힘**이다.
+**접이식 섹션 5개**(v01.14~, Delete All Keys 는 v01.18~, Stagger Offset 은 v01.31~)로 구성된다.
+각 섹션 **헤더(▼/▶ + 제목)를 클릭하면 접고/펼칠 수 있고**(레거시 `frameLayout` 패턴), 토글하면
+**창 전체 크기가 콘텐츠에 맞춰 자동으로 줄고 늘어난다**.
+**Offset & Hold / Stagger Offset / Delete All Keys 섹션은 기본 접힘**이다.
 
 ```
 ┌───────────────────────────────────────────────────┐
@@ -234,6 +314,12 @@ A00110_animTool.run(True)   # True = reload
 │    [Offset/Hold List]  (Select/Add/Del/Up/Down)   │
 │    Hold [ 10 ] Offset [ 30 ] Start [(first key)]  │
 │    [ Apply Offset & Hold ]                        │
+│ ▶ Stagger Offset             (기본 접힘)          │
+│    [Stagger List]  (List Selected/Up/Down/Rev.)   │
+│    Start [ 0 ][Get Current] End [ 5 ][Get Current]│
+│    Offset per Item [==|====슬라이더===] [ 3 f]▲▼  │
+│                                       [ Reset ]   │
+│    [ Apply Stagger Offset ]                       │
 │ ▶ Delete All Keys            (기본 접힘)          │
 │    [Delete-All List]  (List Selected/Add/Del/...) │
 │    [ Delete All Keyframes of Listed ]             │
@@ -280,6 +366,41 @@ plateau_end_i   = start + i·P + Hold    (유지 끝)
 ```
 
 예) Hold=10, Offset=30, 포즈 3개, Start=0 → `0~10 유지 / 10~40 보간 / 40~50 유지 / 50~80 보간 / 80~90 유지`.
+
+#### Stagger Offset 섹션 (v01.31~, 접이식·기본 접힘)
+
+리스트업한 컨트롤러의 `[Start, End]` 구간 키를 **리스트 순서 × Offset** 만큼 계단식으로 민다.
+캐릭터의 꼬리·촉수·머리카락·천처럼 **앞 요소를 뒤 요소가 지연해서 따라오는 움직임**(팔로우스루/웨이브)을
+만들 때 쓴다. 대상은 씬 선택이 아니라 **그룹 안 리스트의 항목**이다.
+
+- **Stagger List (order = offset step)** (재사용 위젯 `JUN_mod_tsl_qt_v01`): `List Selected Objects` 로
+  현재 씬 선택을 채운다. **리스트 순서가 곧 오프셋 배수**이므로 Up/Down/Sort/**Reverse** 로 순서를 잡는다
+  (0번 = 제자리, 1번 = +1×Offset, 2번 = +2×Offset …).
+- **Start / End** (+ **Get Current**): 밀어낼 키가 들어 있는 구간. `Get Current` 는 현재 마야 프레임을 넣는다.
+  **이 구간 안의 키만** 움직이고, 구간 밖의 키는 제자리에 있는다.
+- **Offset per Item** (v01.32~ **슬라이더 + 스핀박스**): 항목당 오프셋 프레임. 둘은 **같은 값의 두 얼굴**로,
+  어느 쪽을 움직이든 **즉시 씬에 반영**되고 반대쪽이 따라온다(A00290_BSTool Shape Editor 와 같은 방식).
+  슬라이더는 **±60f** 를 담당하고, 그보다 큰 값은 스핀박스로 넣는다(슬라이더는 끝에 붙는다).
+  값은 **누적되지 않는다**(3 → 5 로 바꾸면 8이 아니라 5 기준으로 다시 계산). 음수도 된다.
+- **Ctrl+Z**: 조작이 **멎은 시점**(약 350ms, 슬라이더를 놓거나 스핀박스 편집을 끝내면 즉시)에 결과가
+  **undo 큐에 한 항목으로 기록**된다. 그래서 슬라이더를 아무리 흔들어도 **Ctrl+Z 한 번이면 조작 직전
+  상태**로 돌아간다 — 첫 조작이라면 **Reset 을 누른 것과 같은 결과**. 두 번 조절했다면 Ctrl+Z 는 한 번에
+  한 단계씩 되짚는다.
+- **Reset**: 키를 **원위치(0)** 로 되돌리고 세션 종료. (이 되돌리기 자체도 undo 가능)
+- **Apply Stagger Offset**: 현재 값을 **못박고** 세션을 닫는다(조작이 멎으면 이미 기록되므로 확인용).
+  확정 후 슬라이더/스핀박스는 0 으로 초기화된다(같은 값이 두 번 적용되는 사고 방지).
+
+> 툴 밖에서 씬이 바뀌면(주로 **사용자가 Ctrl+Z**) 세션의 가정이 깨진다. 이때는 **탐침 키로 감지해 세션을
+> 버리고** 로그에 알린다(키를 되돌리려 들지 않는다 — 잘못 알고 되돌리면 오히려 엉뚱한 곳으로 밀린다).
+> 이어서 슬라이더를 움직이면 **현재 상태를 기준으로 새 세션**이 시작된다.
+
+예) `ctl_01 / ctl_02 / ctl_03` 이 모두 0~5f 에 키, 구간 `0~5`, Offset `3`
+→ `ctl_01 [0, 5]` / `ctl_02 [3, 8]` / `ctl_03 [6, 11]`
+
+> **주의**: 구간 **밖에도 키가 있는** 오브젝트는, 밀려온 키가 그 위에 얹히면서 원래 키를 **덮어쓸 수 있다**
+> (마야의 키 이동 기본 동작). 세션 시작 시 그런 오브젝트가 있으면 로그에 `WARNING ...` 으로 알린다.
+> **Apply 로 확정한 결과는 Ctrl+Z 로 전부 복구**되지만, 미리보기 상태에서 **Reset** 으로 되돌릴 때는
+> 덮어써 사라진 키까지는 복구되지 않는다.
 
 #### Delete All Keys 섹션 (v01.18~, 접이식·기본 접힘)
 
@@ -479,6 +600,42 @@ plateau_end_i   = start + i·P + Hold    (유지 끝)
 - **Match Follow**: 실행. 결과(매치한 follower 수 / 구간 / 프레임 수 / blend / 사용 레이어 / skip)가
   로그에 출력.
 
+### 5.7 Graph Focus 탭 (v01.25~)
+
+```
+┌ Focus Graph Editor around Current Frame ──────────┐
+│ [ Auto-Focus on Selection : OFF ]                 │  ← 체크형 토글 버튼
+│ Frame margin (±) [ 80 f ]                         │  ← 스핀박스 (사용자 지정)
+│ [x] Fit value (vertical) axis too                 │
+│ Value margin (%) [ 10 % ]                         │  ← 세로 위/아래 여백 (v01.29~)
+│ [ Focus Now ]                                     │
+└───────────────────────────────────────────────────┘
+```
+
+컨트롤러를 선택했을 때, 그 컨트롤러에 걸린 **전체 키 구간**(예: 0~6000f)을 다 보여주는 마야 기본
+동작 대신 **현재 프레임 ± margin 프레임**만 그래프 에디터에 확대해서 보여준다.
+
+- **Auto-Focus on Selection**(토글): 켜면 `SelectionChanged` 를 감시하다가 **컨트롤러(오브젝트)
+  선택이 실제로 바뀔 때마다** 그래프 에디터를 `[현재프레임 - margin, 현재프레임 + margin]` 구간으로
+  프레이밍한다. 켠 순간의 현재 선택에도 즉시 1회 적용된다. 끄면 감시(scriptJob)를 중단한다. 창을
+  닫으면 자동 정리된다. (v01.30~) 그래프 에디터의 **키프레임 선택/해제나 undo(`z`)** 로도
+  `SelectionChanged` 가 발생하지만, 이때는 씬 오브젝트 선택이 그대로라 **자동 확대되지 않는다**.
+- **Frame margin (±)**: 현재 프레임 앞/뒤로 몇 프레임을 보여줄지. 예) 현재 500f, margin 80 →
+  `420f ~ 580f`. 토글이 켜진 상태에서 값을 바꾸면 **즉시 다시 프레이밍**된다.
+- **Fit value (vertical) axis too**(기본 ON): 가로(시간) 구간에서 선택 오브젝트의 애니메이션 커브를
+  실제로 평가한 값 범위에 맞춰 **세로(값) 축**도 자동으로 프레이밍한다(v01.26~ 구간에 키가 없어도
+  맞는다). 끄면 세로 줌은 건드리지 않고 가로만 바꾼다.
+- **Value margin (%)**(v01.29~, 기본 10%): 세로 값 범위에 위/아래로 이 퍼센트만큼 여백을 두고
+  프레이밍한다. 최댓값/최솟값이 뷰 위아래 가장자리에 딱 붙지 않게 하는 값으로 **5~10% 정도 권장**.
+  `Fit value` 가 켜져 있을 때만 의미가 있다.
+- **Focus Now**: 토글과 무관하게 **지금 한 번만** 현재 프레임 ± margin 으로 프레이밍한다.
+
+> 구현: 마야가 (Auto Frame 등으로) 선택 시 자체 프레이밍을 하므로, scriptJob 콜백은
+> `evalDeferred` 로 한 틱 미뤄 **마야 처리 뒤에 우리 `animView` 프레이밍이 마지막으로 적용**되게
+> 한다. 그래프 에디터가 열려 있지 않으면(패널 없음) 조용히 무시된다. (v01.30~) 콜백은 직전에
+> 프레이밍한 **오브젝트 선택 목록**(`cmds.ls(sl=True, long=True)`)을 캐시해두고, 목록이 실제로
+> 달라졌을 때만 프레이밍한다 — 키 선택/해제·undo 로 온 `SelectionChanged` 는 목록이 그대로라 무시된다.
+
 ---
 
 ## 6. 사용 순서
@@ -560,6 +717,18 @@ plateau_end_i   = start + i·P + Hold    (유지 끝)
    각 오브젝트의 첫 키) 입력.
 3. **Apply Offset & Hold** → 각 오브젝트의 포즈가 hold 만큼 유지되고 사이가 offset 으로 보간되도록
    키가 재배치된다(단일 Undo).
+
+### Stagger Offset (Key Edit 탭 > Stagger Offset 그룹)
+1. 지연시킬 컨트롤러들을 **선두부터 순서대로** 씬에서 선택 → **List Selected Objects** 로
+   **Stagger List** 에 채운다. 순서가 반대면 **Reverse**, 개별 조정은 **Up/Down**.
+   (특정 채널만 작업하려면 채널박스에서 어트리뷰트 선택 — 세션 시작 시점의 선택이 고정된다)
+2. **Start / End** 로 밀어낼 키 구간을 정한다(**Get Current** 로 현재 프레임 입력).
+3. **Offset per Item** 슬라이더를 끌거나 스핀박스를 돌린다 → **즉시 씬에 반영**되어 결과를 보면서 정할 수 있다.
+   마음에 안 들면 값을 다시 바꾸거나, **Ctrl+Z**(조작 직전으로) 또는 **Reset**(원위치).
+4. **Apply Stagger Offset** → 값을 못박고 세션 종료. 슬라이더/스핀박스는 0 으로 초기화된다.
+
+> 리스트나 Start/End 를 바꾸면 진행 중인 미리보기는 **자동으로 원위치**되고 세션이 새로 시작된다.
+> 창을 닫을 때도 확정하지 않은 미리보기는 되돌려진다.
 
 ---
 
@@ -702,6 +871,44 @@ plateau_end_i   = start + i·P + Hold    (유지 끝)
   보간 구간은 spline 가속·감속(첫 키 in / 마지막 키 out 은 무의미하므로 영향 없음). Hold=0 이면
   포즈당 키 1개(spline)로 순수 리타이밍.
 - **단일 Undo 청크** — Ctrl+Z 한 번으로 전체 취소.
+
+### Stagger Offset (`stagger_offset_manager.StaggerOffsetSession`)
+
+- **배치 공식**: 리스트 i 번째 오브젝트의 `[Start, End]` 구간 키를 `i × Offset` 만큼 민다
+  (i = 0 은 제자리). 결과 구간은 `[Start + i·Offset, End + i·Offset]`.
+- **이동 방식**: `cmds.keyframe(..., time=(s, e), relative=True, timeChange=i·delta)` **상대 이동만**
+  쓴다. 커브를 `cutKey` 로 지웠다 `setKeyframe` 으로 재생성하지 않으므로 **탄젠트(타입/각도/weight)·
+  인피니티·애님 레이어 소속이 그대로 보존**된다. (재생성 방식은 커브 노드가 새로 만들어져 애님 레이어
+  소속이 바뀔 수 있어 쓰지 않는다.)
+- **세션 / 비누적**: 세션은 (리스트 순서 + 구간 + 채널 스코프)를 **시작 시점에 고정**하고, 지금 적용된
+  offset(`applied`)을 들고 있는다. 스핀박스가 바뀌면 **차이(delta)만** 이동시킨다 — i 번째 키는 항상
+  `[Start + i·applied, End + i·applied]` 에 있으므로 그 구간을 `i·delta` 만큼 밀면 정확히
+  `[Start + i·new, End + i·new]` 가 된다. 그래서 값을 왕복해도 **누적되지 않는다**.
+  리스트/구간이 바뀌면 세션을 버리고(미리보기는 원위치) 새로 만든다.
+- **인덱스 보존**: 리스트 항목 중 **씬에 없거나 키가 없는** 것은 제외되지만, 나머지 항목은
+  **리스트에서의 원래 위치**를 배수로 그대로 쓴다(제외된 항목 때문에 뒤 항목의 배수가 당겨지지 않음).
+  제외 개수는 로그에 `(N skipped: missing or no keys)` 로 표시.
+- **채널 스코프**: 세션 시작 시점의 채널박스 선택 어트리뷰트가 있으면 그 채널만, 없으면 모든 커브.
+  (도중에 채널박스 선택이 바뀌어도 진행 중인 세션은 흔들리지 않는다.)
+- **Undo (v01.32~, settle 모델)**: 세션은 두 값을 들고 있다 — `applied`(지금 씬에 보이는 값)와
+  `settled`(undo 큐에 기록까지 끝난 값).
+  - `preview()` 는 `cmds.undoInfo(stateWithoutFlush=False)` 로 **undo 큐에 올리지 않고** 즉시 반영만 한다
+    (드래그 중 undo 항목이 수백 개 쌓이는 걸 막는다). `state=False` 는 히스토리를 통째로 날리므로 쓰지 않는다.
+  - 조작이 멎으면 UI 가 `settle(v)` 를 부른다: **undo 를 끈 채 `settled` 로 되돌린 뒤**, undo 청크 안에서
+    `settled → v` 를 한 번에 이동시키고 `settled = v` 로 갱신한다. undo 는 '그 명령의 역연산' 을 현재
+    상태에 적용하므로, 이렇게 해야 **Ctrl+Z 가 정확히 이전 `settled` 로** 돌아온다
+    (restore-before-commit — A00380_MeshTool 에서 검증한 패턴).
+  - 그 결과 **슬라이더를 아무리 흔들어도 조작 한 번 = undo 항목 한 개**이고, 첫 조작이면
+    Ctrl+Z = 원위치 = **Reset 과 동일**하다.
+  - `restore()` = `settle(0)`. 이미 기록된 게 있으면 되돌리기도 **기록해야** 큐가 어긋나지 않기 때문이다
+    (기록된 적이 없으면 undo 항목을 만들지 않는다).
+- **씬 동기화 탐침(`scene_in_sync`)**: 사용자가 Ctrl+Z 를 누르면 씬은 이전 상태인데 세션은 그걸 모른다.
+  그 상태로 계속 밀면 엉뚱한 구간을 건드리므로, **첫 움직이는 항목(index>0)의 구간 내 첫 키**를 탐침으로
+  잡아 두고 "있어야 할 자리(`probe_base + index*applied`)에 키가 있는가" 를 확인한다. 어긋나면 UI 가
+  **세션을 버리고**(되돌리기 시도 없이) 로그로 알린 뒤, 다음 조작에서 현재 상태 기준으로 새 세션을 만든다.
+- **덮어쓰기 주의**: 구간 밖에 키가 있는 오브젝트는 밀려온 키가 그 위를 덮을 수 있다. 세션 생성 시
+  이를 검사해 로그에 `WARNING ... may overwrite` 로 알린다. Apply 결과는 Ctrl+Z 로 복구되지만,
+  미리보기 중 **Reset** 은 덮여 사라진 키까지 되살리지 못한다.
 
 ---
 

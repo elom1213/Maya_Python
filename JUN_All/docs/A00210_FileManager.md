@@ -20,8 +20,7 @@ Maya 씬 파일(`.mb` / `.ma`)의 **버전·작업 기록 추적** 파이프라�
 |------|------|
 | **Project Root** | Maya 파일들이 모여 있는 작업 루트. 기록 키(key)를 이 기준 **상대경로**로 만든다. |
 | **Source Mode** | 기록·썸네일을 어디서 읽고 쓸지: **Remote (Git)** = 중앙 git 데이터 리포(Pull/Push), **Local (Shared / NAS)** = 공유 폴더 직접 사용(git 미사용). 프로파일별로 저장(v01.23). |
-| **Store Repo** | (git 모드) 기록(JSON)·썸네일(PNG)을 모아두는 **중앙 git 데이터 리포**의 로컬 clone(예: `JUN_FileManager_data`). |
-| **Shared Folder** | (local 모드) 기록·썸네일을 직접 읽고 쓰는 **공유/NAS 폴더**. git 없이 폴더 자체를 데이터 스토어로 쓴다. |
+| **Store Repo / Shared Folder** | 데이터 스토어 폴더 입력 **한 칸**(v01.26). Source Mode 에 따라 라벨/설명이 바뀐다 — Remote 면 **Store Repo**(중앙 git 데이터 리포의 로컬 clone, 예: `JUN_FileManager_data`), Local 이면 **Shared Folder**(git 없이 직접 쓰는 공유/NAS 폴더). 두 모드의 경로는 프로파일에 각각(`store_dir`/`local_dir`) 저장돼, 모드를 오가도 상대 경로가 지워지지 않는다. |
 | **key** | `Project Root` 기준 상대경로(예: `chars/charA_rig.mb`). PC 가 달라도(예: `P:/proj` vs `D:/work`) **같은 파일이 같은 기록**에 매핑된다. |
 | **원본 제외** | 원본 mb/ma 는 데이터 스토어에 애초에 들어가지 않는다(git 모드는 `.gitignore` 로 `*.mb`/`*.ma` 이중 차단). |
 
@@ -48,6 +47,10 @@ PC 마다 다른 절대경로·작업자명은 git 으로 공유하지 않고 **
 - **개발 실행**: `python JUN_All/tools/A00210_FileManager/launch.py`
 - **exe 빌드**: 툴 폴더의 `build_exe.bat`(PyInstaller, `launch.spec`) → `dist/A00210_FileManager.exe`
 - 필요 패키지: `PySide6`, `pyinstaller`. git sync 는 **시스템 git(PATH)** 을 사용한다(별도 패키지 없음).
+- **작업표시줄 아이콘(v01.27)**: `icon/A00210_FileManager.ico`(16~256px 멀티 사이즈)를 앱/창 아이콘으로 쓴다.
+  터미널에서 `python launch.py` 로 띄우면 프로세스가 `python.exe` 라 기본으로 python 아이콘이 뜨는데,
+  `launch.py` 가 Windows **AppUserModelID**(`Dnable.JUN.A00210.FileManager`)를 지정해 **이 앱 아이콘**이
+  작업표시줄에 뜨도록 한다. 아이콘 경로 해석은 dev·exe 양쪽 대응(`app/config/app_meta.py`).
 
 ---
 
@@ -60,8 +63,8 @@ PC 마다 다른 절대경로·작업자명은 git 으로 공유하지 않고 **
 ┌ Settings ─────────────────────────────────────────────┐
 │ Source Mode  [ Remote (Git) ▾]                         │
 │ Project Root [............] [Browse]                   │
-│ Store Repo   [............] [Browse]   ← git 모드       │
-│ Shared Folder[............] [Browse]   ← local 모드     │
+│ Store Repo   [............] [Browse]   ← 라벨은 모드에  │
+│  (Local 모드에선 'Shared Folder' 로 바뀜)   따라 전환   │
 │ Scan Dir     [............] [Browse]                   │
 │  [Recursive] [Show Recorded Only] [File Types ▾]  [Scan]│
 │ Remote [..] Branch [..] Author [.....]  [Save Settings]│
@@ -85,10 +88,12 @@ PC 마다 다른 절대경로·작업자명은 git 으로 공유하지 않고 **
 
 ## 4. 사용 흐름
 
-1. **설정**: `Source Mode` 를 고른 뒤 `Project Root`·`Author` 와 모드별 경로를 채우고 **Save Settings**.
-   - **Remote (Git)**: `Store Repo`, `Remote`/`Branch`(필요 시 `Remote URL`)를 채운다.
-   - **Local (Shared / NAS)**: `Shared Folder` 에 공유/NAS 폴더만 지정하면 된다(git 입력·Pull/Push 비활성).
+1. **설정**: `Source Mode` 를 고른 뒤 `Project Root`·`Author` 와 데이터 폴더 경로를 채우고 **Save Settings**.
+   데이터 폴더 입력은 한 칸이며 모드에 따라 라벨이 바뀐다(v01.26).
+   - **Remote (Git)**: 데이터 폴더 칸(**Store Repo**)에 로컬 clone 경로, `Remote`/`Branch`(필요 시 `Remote URL`)를 채운다.
+   - **Local (Shared / NAS)**: 데이터 폴더 칸(**Shared Folder**)에 공유/NAS 폴더만 지정하면 된다(git 입력·Pull/Push 비활성).
      자세한 흐름은 **5-C** 참고.
+   - 두 모드 경로는 각각 기억되므로 모드를 바꿔도 앞서 넣어둔 경로가 사라지지 않는다.
    - 처음이라면 **Pull**(또는 Push) 시 Store Repo 가 git repo 가 아니면 자동으로 `git init` + 스켈레톤(`records/`,
      `thumbs/`, `.gitignore`)을 만든다. 원격에서 받아오려면 Store Repo 를 비운 폴더로 두고 원격 URL 을 사용한다.
    - **Profile(v01.20)**: 상단 **Profile** 그룹의 콤보에서 환경(예: Home/Work)을 고르면 그 프로파일의 모든
@@ -254,11 +259,11 @@ PC 마다 다른 절대경로·작업자명은 git 으로 공유하지 않고 **
 
 ---
 
-## 4-C. Path Structure 탭 — 폴더 구조 템플릿 (v01.01, 선택 기록 v01.07)
+## 4-C. Path Structure 탭 — 폴더 구조 템플릿 (v01.01, 선택 기록 v01.07, 깊이·선택 재생성 v01.24, Rename·Recreate To v01.28)
 
 베이스 폴더의 **하위 폴더 구조**를 JSON 으로 저장(`<store_dir>/path_structures/<name>.json`, git 동기화)하고,
-다른 PC 의 `Project Root` 아래에 **폴더만 재생성**한다(파일 미생성). 베이스는 project_root 상대경로로
-저장되어 PC 가 달라도 동작한다.
+다른 PC 에서 **원하는 목적지 폴더**(`Recreate To`) 안에 **폴더만 재생성**한다(파일 미생성). 베이스는
+project_root 상대경로(`base_rel`)로도 저장되어 목적지를 자동 제안하는 데 쓰인다.
 
 ```
 ┌ Save Structure ───────────────────────────────────────┐
@@ -270,11 +275,18 @@ PC 마다 다른 절대경로·작업자명은 git 으로 공유하지 않고 **
 │ │ [v] 02_output                                      │ │
 │ └──────────────────────────────────────────────────┘ │
 │ Name [................]                                │
-│ [ ] Recursive (capture full nested tree)  [Capture][Save]│
+│ Capture Depth [ 1 ]                       [Capture][Save]│
 └────────────────────────────────────────────────────────┘
 ┌ Saved Structures ─────────────────────────────────────┐
-│ (저장된 구조 목록)   [Refresh][Recreate][Delete]      │
-│ Preview (트리뷰)                                       │
+│ (저장된 구조 목록)                                     │
+│ [Refresh][Rename][Delete]              [ Recreate ]   │  ← Recreate=녹색, 우측 정렬
+│ Recreate To [........................] [Browse...]    │  ← 목적지 베이스 폴더 (v01.28)
+│ Preview       Depth[All] [ ] Show files   [Expand]    │
+│ ┌──────────────────────────────────────────────────┐ │
+│ │ [v] 00_asset                                       │ │  ← 폴더=체크박스, 파일=표시만
+│ │   [v] char                                         │ │     (체크 해제 = Recreate 제외)
+│ │ [ ] 02_output                                      │ │
+│ └──────────────────────────────────────────────────┘ │
 └────────────────────────────────────────────────────────┘
 ```
 
@@ -283,13 +295,39 @@ PC 마다 다른 절대경로·작업자명은 git 으로 공유하지 않고 **
 - **Folders to record**: Base 의 **최상위 하위 폴더 이름**이 체크박스와 함께 리스트업된다(파일 무시).
   Base 를 고르거나 바꾸면(또는 **Scan**) 목록이 채워지고, 재스캔해도 기존 체크 상태는 이름 기준으로 보존된다.
 - **All** 체크박스: 전체 폴더를 한 번에 선택/해제(= 전체 기록). 모든 항목이 체크돼 있을 때만 켜진 상태로 표시된다.
-- **Recursive**: 체크된 최상위 폴더의 **하위 트리 전체**까지 캡처(끄면 최상위 폴더만).
-- **Capture**: 체크된 폴더만 모아 (미저장 상태로) Preview 에 트리로 보여준다. 폴더가 있는데 하나도
-  체크 안 하면 경고. → **Name** 입력 후 **Save** 로 JSON 저장(File Manager 탭의 **Push** 로 동기화).
-- **Recreate**: 저장된 구조를 선택해 현재 `Project Root` 아래에 폴더를 생성(이미 있으면 건너뜀).
+- **Capture Depth**(v01.24, 기존 *Recursive* 대체): base 기준 **몇 단계 깊이까지 캡처**할지 결정한다.
+  **1 = 최상위 폴더만**, `2` = 그 아래 한 단계 더, **0 = All**(전체 트리). 기본값 1.
+- **Capture**: 체크된 폴더를 지정 깊이까지 모아 (미저장 상태로) Preview 트리에 보여준다. 폴더가 있는데
+  하나도 체크 안 하면 경고. → **Name** 입력 후 **Save** 로 JSON 저장(File Manager 탭의 **Push** 로 동기화).
 
-**사용 흐름**: Base 지정 → (Scan) → 기록할 폴더 체크(또는 **All**) → (필요 시 Recursive) →
-**Capture** → **Name** 입력 → **Save** → **Push**. 받는 PC 에서 같은 구조 선택 → **Recreate**.
+**Preview 트리뷰(v01.24)**: 선택한(또는 방금 Capture 한) 구조를 **트리 위젯**으로 보여준다
+(A00240 PathTool 의 *Tree* 탭과 동일한 형태).
+
+- **Depth**: Preview 에 보이는 **동시에 Recreate 가 생성하는** 폴더 깊이 제한(0 = All).
+- **Show files**(기본 **끔**): 켜면 로컬 파일시스템(현재 base 폴더)에서 실제 **파일**도 함께 보여준다.
+  파일은 **확인용**일 뿐 Recreate 대상이 아니다(폴더만 생성).
+- **Expand**: 같은 트리를 **큰 창**으로 연다. 큰 창에서 바꾼 체크 상태는 탭에 그대로 반영된다.
+- 각 **폴더 항목의 체크박스**: 체크를 **해제하면 Recreate 에서 제외**된다(루트=base 는 항상 생성).
+  단, 체크된 하위 폴더가 필요로 하는 **상위 폴더는 자동 생성**된다.
+- **다중 선택 일괄 토글**: 트리에서 **Shift/Ctrl** 로 여러 행을 선택한 뒤 선택된 항목 중 하나의
+  체크박스를 누르면 **선택된 폴더 전체가 동시에 체크/해제**된다.
+
+- **Recreate To**(v01.28): 재생성 **목적지 베이스 폴더**. 체크된 폴더가 **이 폴더 바로 안**에 생성된다.
+  구조를 선택하면 `<Project Root>/<base_rel>`(= 기존 v01.24 동작과 동일한 경로)로 **자동 채워지며**,
+  직접 입력하거나 **Browse** 로 **아무 폴더로나 바꿀 수 있다**. 목적지가 File Manager 탭의 `Scan Dir` 인지
+  이 탭의 `Base Folder`(캡처 소스)인지 헷갈리던 문제를 이 칸이 없앤다 — 생성될 경로가 항상 눈에 보인다.
+  목적지 폴더가 아직 없으면 만들지 확인을 묻는다.
+- **Recreate**(v01.24, v01.28~ 우측 정렬·녹색): 저장된 구조를 선택해 **`Recreate To` 폴더 안**에,
+  **Depth 이내 + 체크된 폴더만** 생성한다(이미 있으면 건너뜀). 실제로 폴더를 **생성**하는 버튼이라
+  Refresh/Rename/Delete 와 색·위치로 구분된다.
+- **Rename**(v01.28): 선택한 저장 구조의 이름을 바꾼다(JSON 파일명 + 내부 `name` 동기화). 이미 있는
+  이름과 충돌하면 거부. 로컬 변경이므로 File Manager 탭의 **Push** 로 동기화한다.
+
+**사용 흐름**: Base 지정 → (Scan) → 기록할 폴더 체크(또는 **All**) → **Capture Depth** 지정 →
+**Capture** → **Name** 입력 → **Save** → **Push**. 받는 PC 에서 같은 구조 선택 →
+(**Recreate To** 확인/변경 · **Depth** 조절 · 필요 없는 폴더 체크 해제) → **Recreate**.
+
+> 구버전(이전 저장분)도 그대로 열린다: `recursive: true` → Depth **All**, `recursive: false` → Depth **최상위**.
 
 ---
 

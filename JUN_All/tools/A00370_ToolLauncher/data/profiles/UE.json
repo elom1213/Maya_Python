@@ -1,0 +1,21 @@
+{
+  "categories": [
+    {
+      "name": "Main",
+      "buttons": [
+        {
+          "name": "KWI_creator_V03",
+          "path": "tools/A00080_KWI_creator_V03"
+        },
+        {
+          "name": "ConstraintConverter",
+          "path": "tools/A00260_ConstraintConverter"
+        },
+        {
+          "name": "ArrayCreator",
+          "path": "tools/A00350_ArrayCreator"
+        }
+      ]
+    }
+  ]
+}

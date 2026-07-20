@@ -1,0 +1,16 @@
+{
+  "open_missing": false,
+  "folders": [
+    { "path": "G:\\D_link_dir\\02_Maya_python_Jun", "enabled": true }
+  ],
+  "tools": [
+    { "tool": "A00210_FileManager", "enabled": true },
+    { "tool": "A00220_BackupTool", "enabled": true },
+    { "tool": "A00240_PathTool", "enabled": true }
+    // 새 툴 추가는 여기에 한 줄: { "tool": "A002NN_XXX", "enabled": true }
+    // 또는 커스텀 경로: { "launch": "%USERPROFILE%\\tools\\my\\launch.py", "enabled": true }
+  ]
+}
+
+// 부팅시 실행하는 경로, 툴 관련 템플릿 json 파일입니다. 원격 저장소에 공유됩니다.
+// pc 마다의 세팅은 startup.json 파일을 통해 적용되고 원격저장소에 공유되지 않습니다.

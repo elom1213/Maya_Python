@@ -23,10 +23,20 @@ from tools.A00110_animTool.app.core import MirrorTokenStore
 from tools.A00110_animTool.app.core import BakeManager
 from tools.A00110_animTool.app.core import FollowMatchManager
 from tools.A00110_animTool.app.core import OffsetHoldManager
+from tools.A00110_animTool.app.core import StaggerOffsetSession
+from tools.A00110_animTool.app.core import GraphViewManager
+from tools.A00110_animTool.app.core import GraphFocusManager
 
 
 # 리로드/재실행 시 기존 창을 찾아 닫기 위한 고유 objectName
 WINDOW_OBJECT_NAME = "JUN_A00110_animTool_window"
+
+# Stagger Offset 슬라이더가 담당하는 프레임 범위(±). 더 큰 값은 옆 스핀박스로 넣는다.
+STAGGER_SLIDER_RANGE = 60
+
+# 슬라이더/스핀박스 조작이 이만큼 멎으면 그때까지의 미리보기를 undo 큐에 '한 항목' 으로
+# 기록한다. 드래그 중에는 기록하지 않아 undo 항목이 수백 개 쌓이는 걸 막는다.
+STAGGER_SETTLE_MS = 350
 
 
 class MainWindow(QWidget):
@@ -45,11 +55,27 @@ class MainWindow(QWidget):
 
         self.resize(self.win_width, self.win_height)
 
+        # Stagger Offset 라이브 세션. 슬라이더/스핀박스를 만지는 동안만 살아 있고,
+        # Apply/Reset/리스트·구간 변경/창 닫기에서 정리된다. (build_ui 보다 먼저 —
+        # 위젯 시그널이 곧바로 이 값을 참조한다)
+        self._stagger_session = None
+        self._stagger_updating = False
+
+        # 조작이 멎으면 그때까지의 미리보기를 undo 큐에 한 항목으로 기록하는 디바운스 타이머.
+        # (드래그 중 매 틱마다 기록하면 Ctrl+Z 를 수백 번 눌러야 원위치가 된다)
+        self._stagger_settle_timer = QTimer(self)
+        self._stagger_settle_timer.setSingleShot(True)
+        self._stagger_settle_timer.setInterval(STAGGER_SETTLE_MS)
+        self._stagger_settle_timer.timeout.connect(self._stagger_settle)
+
         self.build_ui()
 
         # 툴 실행 중 Shift+A 핫키 바인딩 (창 종료 시 closeEvent 에서 복원)
         self.hotkey_mgr = HotkeyManager()
         self._enable_hotkey(self.cb_hotkey.isChecked())
+
+        # 선택 시 그래프 에디터 자동 프레이밍 (기본 OFF, 창 종료 시 scriptJob 정리)
+        self.graph_focus_mgr = GraphFocusManager()
 
     # --------------------------------------------------
     # UI
@@ -66,15 +92,30 @@ class MainWindow(QWidget):
         main_layout = QVBoxLayout(self)
 
         # -------------------------
-        # 메뉴 바 (Help > About)
-        # jointTool 의 cmds.menu('Help') / cmds.menuItem('About') 패턴을 Qt 로 옮김
+        # 상단 헤더 행 : 메뉴 바(좌, Help > About) + Always on Top 토글(우)
+        # jointTool 의 cmds.menu('Help') / cmds.menuItem('About') 패턴을 Qt 로 옮김.
+        # 코너 위젯 대신 QHBoxLayout 으로 배치해 토글 시 위치/크기가 고정되도록 한다.
         # -------------------------
 
         self.menu_bar = QMenuBar()
         help_menu = self.menu_bar.addMenu("Help")
         act_about = help_menu.addAction("About")
         act_about.triggered.connect(self.show_about)
-        main_layout.setMenuBar(self.menu_bar)
+
+        # 항상 위(Always on Top) 토글 버튼 — 켜면 이 창이 다른 마야 창 위에 유지된다.
+        # (이 툴은 기본적으로 WindowStaysOnTopHint 를 쓰지 않는 정상 Z-order 라, 필요할 때만 켠다)
+        self.pin_button = QPushButton("Pin")
+        self.pin_button.setCheckable(True)
+        self.pin_button.setToolTip("Keep this window above other Maya windows")
+        # 고정 크기 — "Pin"/"Pinned" 토글 시 버튼 크기가 변하지 않도록 (넓은 라벨 기준)
+        self.pin_button.setFixedSize(72, 28)
+        self.pin_button.toggled.connect(self.toggle_always_on_top)
+
+        header_row = QHBoxLayout()
+        header_row.setContentsMargins(0, 0, 6, 0)
+        header_row.addWidget(self.menu_bar, stretch=1)
+        header_row.addWidget(self.pin_button)
+        main_layout.addLayout(header_row)
 
         # -------------------------
         # 로그 (모든 탭 공유)
@@ -102,6 +143,7 @@ class MainWindow(QWidget):
         self.tabs.addTab(self._build_mirror_key_tab(), "Mirror Key")
         self.tabs.addTab(self._build_bake_tab(), "Bake")
         self.tabs.addTab(self._build_follow_tab(), "Follow")
+        self.tabs.addTab(self._build_graph_focus_tab(), "Graph Focus")
         main_layout.addWidget(self.tabs)
 
         # 탭 전환 시에는 '현재 탭' 콘텐츠에 맞추되 줄이지 않고 필요할 때만 늘린다(grow_only).
@@ -274,7 +316,77 @@ class MainWindow(QWidget):
         tab_layout.addWidget(sec_offhold)
 
         # =========================================================
-        # 섹션 4 : Delete All Keys (기본 접힘)
+        # 섹션 4 : Stagger Offset (기본 접힘)
+        #   리스트업한 컨트롤러의 [Start, End] 구간 키를 '리스트 순서 x Offset' 만큼
+        #   계단식으로 민다(0번 제자리 / 1번 +1배 / 2번 +2배 ...). 팔로우스루·웨이브용.
+        #   스핀박스를 돌리면 즉시 반영되며(누적 안 됨), Apply 로 확정한다.
+        #   로직은 StaggerOffsetSession.
+        # =========================================================
+
+        sec_stagger = JUN_mod_collapsible_qt.JUN_mod_collapsible_qt_v01(
+            "Stagger Offset", expanded=False)
+
+        self.st_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Stagger List (order = offset step)",
+            select_label="List Selected Objects",
+            show_reverse=True, log_callback=self.log)
+        sec_stagger.add_widget(self.st_tsl)
+
+        st_row = QHBoxLayout()
+        st_row.addWidget(QLabel("Start"))
+        self.le_st_start = QLineEdit()
+        self.le_st_start.setValidator(validator)
+        self.le_st_start.setPlaceholderText("0")
+        st_row.addWidget(self.le_st_start)
+        st_row.addWidget(self._make_get_current_btn(self.le_st_start))
+
+        st_row.addWidget(QLabel("End"))
+        self.le_st_end = QLineEdit()
+        self.le_st_end.setValidator(validator)
+        self.le_st_end.setPlaceholderText("5")
+        st_row.addWidget(self.le_st_end)
+        st_row.addWidget(self._make_get_current_btn(self.le_st_end))
+        sec_stagger.add_layout(st_row)
+
+        # 슬라이더 + 스핀박스 = 같은 값을 가리키는 두 얼굴(A00290_BSTool Shape Editor 패턴).
+        # 어느 쪽을 움직이든 즉시 씬에 반영하고 반대쪽 위젯을 맞춘다. 슬라이더는 손으로 훑기
+        # 좋은 범위(±STAGGER_SLIDER_RANGE)만 담당하고, 그보다 큰 값은 스핀박스로 넣는다.
+        st_row2 = QHBoxLayout()
+        st_row2.addWidget(QLabel("Offset per Item"))
+
+        self.sld_stagger = QSlider(Qt.Horizontal)
+        self.sld_stagger.setRange(-STAGGER_SLIDER_RANGE, STAGGER_SLIDER_RANGE)
+        self.sld_stagger.setValue(0)
+        # 양 끝과 중앙(0)에 눈금을 찍어 0 위치를 눈으로 찾을 수 있게 한다.
+        self.sld_stagger.setTickPosition(QSlider.TicksBelow)
+        self.sld_stagger.setTickInterval(STAGGER_SLIDER_RANGE)
+        self.sld_stagger.setSingleStep(1)
+        self.sld_stagger.setPageStep(5)
+        self.sld_stagger.setMinimumWidth(140)
+        st_row2.addWidget(self.sld_stagger, 1)
+
+        self.sb_stagger = QSpinBox()
+        self.sb_stagger.setRange(-10000, 10000)
+        self.sb_stagger.setValue(0)
+        self.sb_stagger.setSuffix(" f")
+        self.sb_stagger.setFixedWidth(78)
+        self.sb_stagger.setKeyboardTracking(False)   # 타이핑 도중 매 글자마다 반영되지 않게
+        st_row2.addWidget(self.sb_stagger)
+
+        self.btn_st_reset = QPushButton("Reset")
+        self.btn_st_reset.setToolTip("Move the keys back to their original frames (undoable).")
+        st_row2.addWidget(self.btn_st_reset)
+        sec_stagger.add_layout(st_row2)
+
+        self.btn_st_apply = QPushButton("Apply Stagger Offset")
+        self.btn_st_apply.setToolTip(
+            "Commit the current preview as one undoable step (Ctrl+Z restores everything).")
+        sec_stagger.add_widget(self.btn_st_apply)
+
+        tab_layout.addWidget(sec_stagger)
+
+        # =========================================================
+        # 섹션 5 : Delete All Keys (기본 접힘)
         #   리스트업한 오브젝트의 '모든' 키프레임을 일괄 삭제.
         #   대상은 씬 선택이 아니라 리스트의 항목. 파괴적이라 확인 다이얼로그를 둔다.
         # =========================================================
@@ -297,7 +409,7 @@ class MainWindow(QWidget):
         # -------------------------
 
         # 섹션 토글 -> 창 크기 자동 조정
-        for sec in (sec_move, sec_graph, sec_offhold, sec_delall):
+        for sec in (sec_move, sec_graph, sec_offhold, sec_stagger, sec_delall):
             sec.toggled.connect(self._fit_window_later)
 
         self.btn_move_back.clicked.connect(lambda: self.on_move(-1))
@@ -307,6 +419,25 @@ class MainWindow(QWidget):
         self.cb_hotkey.toggled.connect(self.on_toggle_hotkey)
         self.btn_oh_apply.clicked.connect(self.on_offset_hold)
         self.btn_delete_all.clicked.connect(self.on_delete_all)
+
+        # Stagger Offset : 슬라이더/스핀박스 = 실시간 미리보기(같은 값의 두 얼굴),
+        # 조작이 멎으면 자동으로 undo 큐에 기록(settle), Apply = 확정 후 세션 종료.
+        # valueChanged 는 바인딩/버전에 따라 인자 타입이 달라 위젯에서 직접 읽는다.
+        self.sld_stagger.valueChanged.connect(self.on_stagger_slider_changed)
+        self.sb_stagger.valueChanged.connect(self.on_stagger_spin_changed)
+        # 드래그를 놓거나 타이핑을 끝낸 순간은 기다릴 것 없이 바로 기록한다.
+        self.sld_stagger.sliderReleased.connect(self._stagger_settle)
+        self.sb_stagger.editingFinished.connect(self._stagger_settle)
+        self.btn_st_reset.clicked.connect(self.on_stagger_reset)
+        self.btn_st_apply.clicked.connect(self.on_stagger_apply)
+
+        # 리스트/구간이 바뀌면 진행 중인 미리보기는 무효 -> 되돌리고 세션을 버린다.
+        self.le_st_start.textChanged.connect(self._stagger_invalidate)
+        self.le_st_end.textChanged.connect(self._stagger_invalidate)
+        st_model = self.st_tsl.list_widget.model()
+        st_model.rowsInserted.connect(self._stagger_invalidate)
+        st_model.rowsRemoved.connect(self._stagger_invalidate)
+        st_model.modelReset.connect(self._stagger_invalidate)
 
         return tab
 
@@ -894,6 +1025,104 @@ class MainWindow(QWidget):
 
         return tab
 
+    def _build_graph_focus_tab(self):
+        """선택한 컨트롤러의 전체 키 구간을 다 보여주는 대신, 현재 프레임 기준
+        ± margin 프레임만 그래프 에디터에 확대해서 보여주는 탭.
+
+        토글이 켜져 있으면 SelectionChanged 를 감시하다가 선택이 바뀔 때마다
+        그래프 에디터를 [현재프레임-margin, 현재프레임+margin] 구간으로 프레이밍한다.
+        margin(예: 80) 은 아래 스핀박스로 사용자가 지정한다."""
+
+        tab = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
+        tab_layout = QVBoxLayout(tab)
+
+        grp = QGroupBox("Focus Graph Editor around Current Frame")
+        grp_layout = QVBoxLayout(grp)
+
+        # -------------------------
+        # On/Off 토글 버튼 (선택 시 자동 프레이밍)
+        # -------------------------
+
+        self.btn_graph_focus = QPushButton("Auto-Focus on Selection : OFF")
+        self.btn_graph_focus.setCheckable(True)
+        self.btn_graph_focus.setToolTip(
+            "When ON, selecting a controller frames the Graph Editor to\n"
+            "[current frame - margin, current frame + margin] instead of its\n"
+            "whole keyed range.")
+        grp_layout.addWidget(self.btn_graph_focus)
+
+        # -------------------------
+        # margin(± 프레임) 입력. 사용자가 '80' 같은 값을 여기서 정한다.
+        # -------------------------
+
+        margin_row = QHBoxLayout()
+        margin_row.addWidget(QLabel("Frame margin (±)"))
+        self.sb_graph_margin = QSpinBox()
+        self.sb_graph_margin.setRange(1, 100000)
+        self.sb_graph_margin.setValue(80)
+        self.sb_graph_margin.setSuffix(" f")
+        self.sb_graph_margin.setToolTip(
+            "Frames to show before and after the current frame.\n"
+            "e.g. current 500f, margin 80  ->  shows 420f ~ 580f")
+        margin_row.addWidget(self.sb_graph_margin)
+        margin_row.addStretch(1)
+        grp_layout.addLayout(margin_row)
+
+        # -------------------------
+        # 세로(값) 축도 구간에 맞춰 자동으로 프레이밍할지 (기본 ON)
+        # -------------------------
+
+        self.cb_graph_fit_value = QCheckBox("Fit value (vertical) axis too")
+        self.cb_graph_fit_value.setChecked(True)
+        self.cb_graph_fit_value.setToolTip(
+            "Also fit the vertical (value) axis to the curve values inside\n"
+            "the visible window. Off: keep the current vertical zoom.")
+        grp_layout.addWidget(self.cb_graph_fit_value)
+
+        # -------------------------
+        # 세로(값) 위/아래 여백(%) — 최댓값/최솟값이 뷰 가장자리에 딱 붙지 않도록.
+        # 사용자가 5~10% 정도로 조절한다(기본 10%).
+        # -------------------------
+
+        pad_row = QHBoxLayout()
+        pad_row.addWidget(QLabel("Value margin (%)"))
+        self.sb_graph_value_pad = QSpinBox()
+        self.sb_graph_value_pad.setRange(0, 100)
+        self.sb_graph_value_pad.setValue(10)
+        self.sb_graph_value_pad.setSuffix(" %")
+        self.sb_graph_value_pad.setToolTip(
+            "Top/bottom padding for the value axis, as a % of the value range.\n"
+            "e.g. 10% keeps the min/max a little inside the top/bottom edges.")
+        pad_row.addWidget(self.sb_graph_value_pad)
+        pad_row.addStretch(1)
+        grp_layout.addLayout(pad_row)
+
+        # -------------------------
+        # 토글과 무관하게 지금 한 번만 프레이밍
+        # -------------------------
+
+        self.btn_graph_focus_now = QPushButton("Focus Now")
+        self.btn_graph_focus_now.setToolTip(
+            "Frame the Graph Editor around the current frame once, without\n"
+            "turning on the auto-focus toggle.")
+        grp_layout.addWidget(self.btn_graph_focus_now)
+
+        tab_layout.addWidget(grp)
+        tab_layout.addStretch(1)
+
+        # -------------------------
+        # Signal
+        # -------------------------
+
+        self.btn_graph_focus.toggled.connect(self.on_toggle_graph_focus)
+        self.btn_graph_focus_now.clicked.connect(self.on_graph_focus_now)
+        # margin / fit / 여백 값이 바뀌면, 토글이 켜져 있을 때 즉시 다시 프레이밍한다.
+        self.sb_graph_margin.valueChanged.connect(self._graph_focus_reapply)
+        self.cb_graph_fit_value.toggled.connect(self._graph_focus_reapply)
+        self.sb_graph_value_pad.valueChanged.connect(self._graph_focus_reapply)
+
+        return tab
+
     # --------------------------------------------------
     # Helper
     # --------------------------------------------------
@@ -1419,6 +1648,202 @@ class MainWindow(QWidget):
         count, msg = OffsetHoldManager.apply_offset_hold(objs, offset, hold, start=start)
         self.log(msg)
 
+    # --------------------------------------------------
+    # Stagger Offset
+    #   스핀박스를 돌리면 세션이 시작되어 '원래 위치 기준' 결과가 즉시 보인다(누적 안 됨).
+    #   Apply 로 확정(undo 1회), Reset 으로 원위치. 리스트/구간이 바뀌면 세션은 무효.
+    # --------------------------------------------------
+
+    def _stagger_read_range(self):
+        """Stagger 구간(start, end) 파싱. 실패 시 None."""
+        s_txt = self.le_st_start.text().strip()
+        e_txt = self.le_st_end.text().strip()
+
+        if s_txt == "" or e_txt == "":
+            self.log("[Warning] Enter Stagger Start / End.")
+            return None
+
+        start = int(s_txt)
+        end = int(e_txt)
+
+        if start > end:
+            self.log(f"[Warning] Start ({start}) is greater than End ({end}).")
+            return None
+
+        return (start, end)
+
+    def _stagger_show_value(self, value):
+        """슬라이더/스핀박스에 값을 표시한다(시그널을 막아 되울림·재진입 없이).
+
+        슬라이더는 담당 범위를 벗어나면 끝에 붙고, 실제 값은 스핀박스가 보여준다.
+        (A00290_BSTool Shape Editor 의 _show_weight 와 같은 처리)
+        """
+        clamped = max(-STAGGER_SLIDER_RANGE, min(STAGGER_SLIDER_RANGE, value))
+        self._stagger_updating = True
+        try:
+            for widget, new in ((self.sld_stagger, clamped), (self.sb_stagger, value)):
+                widget.blockSignals(True)
+                widget.setValue(new)
+                widget.blockSignals(False)
+        finally:
+            self._stagger_updating = False
+
+    def _stagger_reset_spin(self):
+        """오프셋 위젯을 0 으로 되돌린다(valueChanged 로 인한 재진입 없이)."""
+        self._stagger_settle_timer.stop()
+        self._stagger_show_value(0)
+
+    def _stagger_begin(self):
+        """세션이 없으면 현재 리스트/구간으로 만든다. 실패하면 None."""
+        if self._stagger_session is not None:
+            return self._stagger_session
+
+        objs = self.st_tsl.get_all_nodes()   # 리스트업된 항목만 (씬 선택 아님)
+        if not objs:
+            self.log("[Warning] Add objects to the Stagger List first.")
+            return None
+
+        rng = self._stagger_read_range()
+        if rng is None:
+            return None
+
+        session, msg = StaggerOffsetSession.create(objs, rng[0], rng[1])
+        self.log(msg)
+        self._stagger_session = session
+        return session
+
+    def _stagger_drop_stale_session(self):
+        """씬이 세션의 가정과 어긋났으면(주로 사용자가 Ctrl+Z) 세션을 조용히 버린다.
+
+        이때 restore() 를 부르면 안 된다 — 세션은 이미 씬을 잘못 알고 있어서, 되돌리려는
+        시도가 오히려 키를 엉뚱한 곳으로 민다. 씬은 undo 가 만든 상태 그대로 두고 세션만
+        버린 뒤, 다음 조작에서 현재 상태를 기준으로 새 세션을 만든다.
+
+        반환: 버렸으면 True.
+        """
+        session = self._stagger_session
+        if session is None or session.scene_in_sync():
+            return False
+
+        self._stagger_session = None
+        self._stagger_reset_spin()
+        self.log("Stagger session dropped (scene changed outside the tool, e.g. undo).")
+        return True
+
+    def _stagger_invalidate(self, *args):
+        """리스트/구간이 바뀌면 키를 원위치로 되돌리고 세션을 버린다.
+
+        (세션은 시작 시점의 순서·구간을 고정하므로, 바뀐 채로 계속 쓰면 엉뚱한 구간을 민다.)
+        """
+        if self._stagger_session is None:
+            return
+        if self._stagger_drop_stale_session():
+            return
+
+        self._stagger_settle_timer.stop()
+        self._stagger_session.restore()
+        self._stagger_session = None
+        self._stagger_reset_spin()
+        self.log("Stagger offset reset to 0 (list or range changed).")
+
+    def on_stagger_slider_changed(self, *_args):
+        """슬라이더 조작 -> 스핀박스를 맞추고 즉시 반영."""
+        if self._stagger_updating:
+            return
+        value = self.sld_stagger.value()
+        self._stagger_show_value(value)
+        self._stagger_apply_live(value)
+
+    def on_stagger_spin_changed(self, *_args):
+        """스핀박스 조작 -> 슬라이더를 맞추고 즉시 반영."""
+        if self._stagger_updating:
+            return
+        value = self.sb_stagger.value()
+        self._stagger_show_value(value)
+        self._stagger_apply_live(value)
+
+    def _stagger_apply_live(self, value):
+        """실시간 반영. 값이 바뀔 때마다 '원래 위치 기준' 으로 다시 계산된다(비누적).
+
+        기록(undo)은 여기서 하지 않는다. 조작이 멎으면 디바운스 타이머가 _stagger_settle 을
+        불러 그때까지의 결과를 **한 항목으로** 기록한다.
+        """
+        self._stagger_drop_stale_session()
+
+        session = self._stagger_begin()
+        if session is None:
+            self._stagger_reset_spin()
+            return
+
+        session.preview(value)
+        self._stagger_settle_timer.start()
+
+    def _stagger_settle(self):
+        """조작이 멎은 시점에 지금까지의 미리보기를 undo 큐에 한 항목으로 기록한다.
+
+        이 덕분에 슬라이더를 아무리 흔들어도 **Ctrl+Z 한 번이면 조작 직전 상태**로 돌아간다
+        (첫 조작이라면 곧 원위치 = Reset 과 같은 결과).
+        """
+        self._stagger_settle_timer.stop()
+
+        session = self._stagger_session
+        if session is None:
+            return
+        if self._stagger_drop_stale_session():
+            return
+
+        count, msg = session.settle(self.sb_stagger.value())
+        if msg:
+            self.log(msg)
+
+    def on_stagger_reset(self):
+        """키를 원위치(offset 0)로 되돌리고 세션 종료."""
+        if self._stagger_session is None:
+            self._stagger_reset_spin()
+            self.log("No stagger offset to reset.")
+            return
+        if self._stagger_drop_stale_session():
+            return
+
+        self._stagger_settle_timer.stop()
+        self._stagger_session.restore()
+        self._stagger_session = None
+        self._stagger_reset_spin()
+        self.log("Stagger offset reset to 0.")
+
+    def on_stagger_apply(self):
+        """현재 값을 확정하고 세션을 닫는다.
+
+        조작이 멎으면 이미 자동으로 기록되므로, Apply 는 '여기까지' 를 못박는 버튼이다.
+        """
+        value = self.sb_stagger.value()
+        if value == 0:
+            self.log("[Warning] Set an offset first (it is 0).")
+            return
+
+        self._stagger_drop_stale_session()
+
+        session = self._stagger_begin()
+        if session is None:
+            self._stagger_reset_spin()
+            return
+
+        self._stagger_settle_timer.stop()
+        count, msg = session.settle(value)
+        self.log(msg or "Stagger offset {0:+d}f already applied.".format(value))
+
+        # 확정된 뒤에는 키가 이미 옮겨져 있다. 위젯을 0 으로 되돌려 다음 조작이
+        # '지금 상태 기준' 으로 다시 시작되게 한다(같은 값이 두 번 적용되는 사고 방지).
+        self._stagger_session = None
+        self._stagger_reset_spin()
+
+    def toggle_always_on_top(self, enabled):
+        # WindowStaysOnTopHint 를 켜고/끄고, 플래그 변경 후 다시 show() (안 하면 창이 사라짐)
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, enabled)
+        self.pin_button.setText("Pinned" if enabled else "Pin")
+        self.show()
+        self.log("Always on Top: " + ("ON" if enabled else "OFF"))
+
     def show_about(self, *args):
         # jointTool 의 show_about(confirmDialog) 패턴을 Qt 로 옮김
         QMessageBox.information(
@@ -1447,6 +1872,49 @@ class MainWindow(QWidget):
         self.log(msg)
 
     # --------------------------------------------------
+    # Graph Focus (선택 시 그래프 에디터 자동 프레이밍)
+    # --------------------------------------------------
+
+    def _graph_margin(self):
+        """현재 margin 스핀박스 값(±프레임)."""
+        return self.sb_graph_margin.value()
+
+    def _graph_fit_value(self):
+        """세로(값) 축도 맞출지 여부."""
+        return self.cb_graph_fit_value.isChecked()
+
+    def _graph_value_pad(self):
+        """세로(값) 위/아래 여백 퍼센트."""
+        return self.sb_graph_value_pad.value()
+
+    def on_toggle_graph_focus(self, checked):
+        """Auto-Focus 토글 ON/OFF. ON 이면 SelectionChanged 감시 시작 + 즉시 1회 적용."""
+        self.btn_graph_focus.setText(
+            "Auto-Focus on Selection : ON" if checked else "Auto-Focus on Selection : OFF")
+
+        if checked:
+            ok, msg = self.graph_focus_mgr.install(
+                self._graph_margin, self._graph_fit_value, self._graph_value_pad)
+            self.log(msg)
+        else:
+            self.graph_focus_mgr.uninstall()
+            self.log("Graph focus: OFF")
+
+    def on_graph_focus_now(self):
+        """토글과 무관하게 지금 한 번만 현재 프레임 ± margin 으로 프레이밍."""
+        count, msg = GraphViewManager.frame_around_current(
+            self._graph_margin(), fit_value=self._graph_fit_value(),
+            value_pad_pct=self._graph_value_pad())
+        self.log(msg)
+
+    def _graph_focus_reapply(self, *args):
+        """margin / fit / 여백 값이 바뀌면 토글이 켜져 있을 때만 즉시 다시 프레이밍(로그 없음)."""
+        if self.graph_focus_mgr.is_active():
+            GraphViewManager.frame_around_current(
+                self._graph_margin(), fit_value=self._graph_fit_value(),
+                value_pad_pct=self._graph_value_pad())
+
+    # --------------------------------------------------
     # Teardown
     # --------------------------------------------------
 
@@ -1459,9 +1927,20 @@ class MainWindow(QWidget):
             self._fit_window_later()
 
     def closeEvent(self, event):
-        # 창이 닫힐 때 Shift+A 를 원래 바인딩으로 복원
+        # 창이 닫힐 때 Shift+A 를 원래 바인딩으로 복원 + 그래프 포커스 scriptJob 정리
         try:
             if getattr(self, "hotkey_mgr", None):
                 self.hotkey_mgr.restore()
+            if getattr(self, "graph_focus_mgr", None):
+                self.graph_focus_mgr.uninstall()
+            # 아직 기록되지 않은 Stagger 미리보기가 남아 있으면 마지막으로 기록해 둔다.
+            # (미리보기는 undo 큐에 없어서, 그냥 두면 Ctrl+Z 로도 못 되돌린다.)
+            session = getattr(self, "_stagger_session", None)
+            if session is not None:
+                if getattr(self, "_stagger_settle_timer", None):
+                    self._stagger_settle_timer.stop()
+                if session.scene_in_sync():
+                    session.settle(self.sb_stagger.value())
+                self._stagger_session = None
         finally:
             super().closeEvent(event)

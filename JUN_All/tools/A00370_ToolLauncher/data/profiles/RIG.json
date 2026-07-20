@@ -1,0 +1,25 @@
+{
+  "categories": [
+    {
+      "name": "Main",
+      "buttons": [
+        {
+          "name": "jointTool_V02",
+          "path": "tools/A00060_jointTool_V02"
+        },
+        {
+          "name": "RigConnect",
+          "path": "tools/A00145_RigConnect"
+        },
+        {
+          "name": "driverTool",
+          "path": "tools/A00170_driverTool"
+        },
+        {
+          "name": "skinMigrate",
+          "path": "tools/A00270_skinMigrate"
+        }
+      ]
+    }
+  ]
+}

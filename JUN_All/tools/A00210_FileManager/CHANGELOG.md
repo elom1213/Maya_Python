@@ -2,6 +2,55 @@
 
 All notable changes to this tool are documented here.
 
+## [01.27] - 2026-07-03
+### Added
+- **App / taskbar icon.** Added a blue folder + record-card + sync-badge icon
+  (`icon/A00210_FileManager.svg` → `.png` + multi-size `.ico` 16–256px) matching the
+  blue_dark theme. `launch.py` now sets it as the application/window icon and — on
+  Windows — sets an explicit **AppUserModelID** (`Dnable.JUN.A00210.FileManager`) so
+  the taskbar shows this icon instead of the generic `python.exe` icon when the tool
+  is run from a terminal. Icon path resolves in both dev and PyInstaller builds
+  (`app/config/app_meta.py`); `build_exe.bat` embeds the `.ico` and bundles it.
+### Changed
+- **Settings** — merged the separate **Store Repo** and **Shared Folder** rows into
+  a **single data-folder input** that adapts to the Source Mode. The label and hints
+  switch between *Store Repo* (Remote/Git) and *Shared Folder* (Local) as you change
+  the mode. Each mode still remembers its own path independently (kept in the profile
+  as `store_dir` / `local_dir`), so switching modes never clears the other path. No
+  profile migration needed — existing profiles load unchanged.
+
+## [01.25] - 2026-07-02
+### Fixed
+- **Path Structure** tab — multi-select checkbox toggle now **keeps the selection
+  across repeated clicks**. Previously the selected rows stayed selected only for
+  the first checkbox click and collapsed to a single row afterwards. The pre-click
+  selection is now captured on mouse-press (before Qt collapses it), so you can keep
+  toggling the same multi-selection over and over.
+
+## [01.24] - 2026-07-02
+### Changed
+- **Path Structure** tab — **Preview** is now an interactive **tree view**
+  (QTreeWidget) instead of plain text, like the A00240 PathTool *Tree* tab:
+  - **Show files** checkbox (default **off**) — folders only by default; when on,
+    files found on disk (under the local base folder) are shown too. Files are for
+    inspection only and are never recreated.
+  - **Expand** button — opens the same tree in a large window. Check-state changes
+    made there are reflected back into the tab.
+### Added
+- **Path Structure** tab — **depth + selective recreate** control:
+  - **Capture Depth** spinbox on the *Save Structure* group (1 = top-level only,
+    0 = All) replaces the old **Recursive** checkbox — capture the folder tree only
+    as deep as you want.
+  - **Depth** spinbox on the *Saved Structures* group limits how deep the preview
+    shows **and** how deep **Recreate** creates (0 = All).
+  - Each folder in the preview tree has a **checkbox**; unchecking excludes it from
+    **Recreate**. So you can recreate only the depth and paths you want. (Ancestor
+    folders needed by a checked child are still created.)
+  - **Multi-select** the tree rows with **Shift/Ctrl**, then toggle one of the
+    selected checkboxes to check/uncheck **all selected folders at once**.
+  - Older structures saved before this version load fine — `recursive: true` maps
+    to depth *All*, `recursive: false` to depth *top-level*.
+
 ## [01.23] - 2026-06-26
 ### Added
 - **File Manager** tab — **Source Mode** selector (Settings group). Choose where

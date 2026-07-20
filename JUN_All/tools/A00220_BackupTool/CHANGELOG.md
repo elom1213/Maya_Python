@@ -1,6 +1,83 @@
 # Changelog — A00220_BackupTool
 
-## [01.07] - 2026-06-22
+## [01.13] - 2026-07-06
+
+### Added
+- **Always on Top (Pin) toggle.** Added a checkable `Pin` button at the top-right of
+  the window (header row). When on, the window stays above other windows
+  (`Qt.WindowStaysOnTopHint`) and the label switches to `Pinned`; press again to
+  release. The tool defaults to normal Z-order, so this is opt-in. Fixed-size button so
+  toggling doesn't change its size. Same pattern as `A00110_animTool` (v01.24).
+  `app/ui/main_window.py` only.
+
+## [01.12] - 2026-07-03
+
+### Added
+- **App / taskbar icon.** Added a green document-stack + backup-cycle icon
+  (`icon/A00220_BackupTool.svg` → `.png` + multi-size `.ico` 16–256px) matching the
+  green_dark theme. `launch.py` now sets it as the application/window icon and — on
+  Windows — sets an explicit **AppUserModelID** (`Dnable.JUN.A00220.BackupTool`) so
+  the taskbar shows this icon instead of the generic `python.exe` icon when run from a
+  terminal. Path resolves in dev and PyInstaller builds (`app/config/app_meta.py`);
+  `build_exe.bat` embeds/bundles the icon. (Method: `docs/taskbar_icon_guide.md`.)
+
+## [01.11] - 2026-07-03
+
+### Fixed
+- **The save-moment dino hop now turns red on Windows 10 too.** The accent color
+  was taken from the OS palette highlight (`palette().highlight()`), which differs
+  by Windows version (red-ish on the Win11 setup, the system blue on Win10), so the
+  hop never looked red on Win10. The accent is now a **fixed red** (`#E53935`) drawn
+  directly, independent of the OS/theme palette, so the save hop is consistently red
+  on every OS. Timing/height of the hop are unchanged.
+
+## [01.10] - 2026-07-02
+
+### Fixed
+- **Save detection now works on Windows 10** (and for atomic/temp-file-replace
+  saves). Previously the save moment — the dino's accent-colored hop and the
+  scheduled per-save backup — relied solely on `QFileSystemWatcher.fileChanged`,
+  which does not fire reliably on Win10 or when apps save by writing a temp file
+  and replacing the original, so the hop never played there. Added an **mtime
+  polling fallback** (`_save_poll_timer`, 0.5s, active only while watching): it
+  checks each watched file's modified-time against a baseline and detects saves
+  regardless of the OS watcher. Both the watcher and the poll now funnel through a
+  shared `_on_save_detected()` that **de-duplicates by mtime**, so on Windows 11
+  (where the watcher fires) the hop still plays exactly once.
+
+### Added
+- **The dino now marks the moment a user saves a watched file** with a short
+  accent-colored hop (`DinoWidget.notify_save()`), triggered from `_on_fs_changed`
+  the instant a save is detected on disk. This is visually distinct from the two
+  existing states — grey running/auto-jump (tool active) and the 360° spin (a
+  backup actually happened) — so you can now tell the *save* moment apart from the
+  *backup* moment, which the Save Delay (v01.08) separates by several seconds. The
+  hop is shorter and lower than the periodic auto-jump and is drawn in the theme
+  highlight color (falls back to `#4CAF50`). Priority ladder is spin > save-hop >
+  jump > auto-jump; a save-hop yields to an in-progress backup spin. Only appears
+  in Auto Backup mode (the periodic mode has no per-save detection).
+
+### Removed
+- Dead `DinoWidget.hop()` method (unused since v01.06 replaced it with `spin()`);
+  its role is now filled by the distinct `notify_save()` hop.
+
+## [01.08] - 2026-07-01
+
+### Changed
+- **Auto Backup now waits a settle delay before backing up a saved file**, instead
+  of copying it almost immediately (~300ms debounce). When a save is detected, the
+  file's backup is scheduled for `now + Save Delay` seconds; if the same file is
+  saved again during the wait, its schedule is pushed to `last save + delay` (it
+  backs up only once it has been quiet). This guards against the PC crashing at
+  the moment of a save: the crash leaves the Maya file half-written/corrupted, but
+  because the pending backup is an in-process timer, a crash within the delay
+  window kills it too — so the corrupted file is **not** copied over the last good
+  backup. The scheduler is a per-file due-time map polled once a second (only runs
+  while backups are pending); the periodic interval timer is unchanged.
+
+### Added
+- **Save Delay (sec) setting** (Settings, default `10`, range `0–600`). Auto Backup
+  only. `0` backs up on the next poll (~1s). Persisted in prefs (`save_delay`).
 
 ### Changed
 - **Target Files list now shows file names only**, not full paths. Each entry

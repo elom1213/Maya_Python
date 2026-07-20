@@ -1,5 +1,59 @@
 # Changelog — A00290_BSTool
 
+## v01.05 (2026-07-10)
+- **Shape Editor 탭 — `Expand` 버튼 추가**: 탭 안에서 좁던 `Targets` 영역을 **별도의 큰 창**
+  (`BS Tool - Targets`, 기본 640x900, 크기 조절 가능)으로 띄운다. 창을 닫으면 탭의 제자리로 돌아온다.
+  - 타겟 행을 **복제하지 않고 스크롤 영역 자체를 옮긴다**. 그래서 Edit 토글 / 슬라이더 / weight
+    실시간 폴링이 그대로 동작하고, 두 벌을 동기화할 일이 없다.
+  - 확장 창에도 `Filter` 와 타겟 개수 표시. 탭 쪽 필터와 **양방향 동기화**(같은 값이면 쓰지 않아
+    `textChanged` 가 서로를 부르며 맴돌지 않는다).
+  - 확장 창이 떠 있으면 **본 창이 가려지거나 다른 탭이어도** 폴링을 계속한다(타겟이 화면에 있으므로).
+  - 본 창을 닫으면 확장 창도 함께 닫혀 스크롤 영역이 탭으로 되돌아온다(고아 창 방지).
+
+## v01.04 (2026-07-10)
+- **Shape Editor 탭 — weight 슬라이더 추가**: 타겟마다 숫자 스핀박스 옆에 가로 슬라이더가 붙는다.
+  **중앙이 0**, 오른쪽 끝이 `+1`, 왼쪽 끝이 `-1` (양 끝과 중앙에 눈금). 음수 타겟도 밀 수 있다.
+  - 슬라이더와 스핀박스는 같은 weight 의 두 얼굴 — 어느 쪽을 움직이든 씬에 쓰고 반대쪽을 맞춘다
+    (`_show_weight` 가 `blockSignals` 로 되울림을 막는다).
+  - `QSlider` 는 정수만 다루므로 `WeightSlider` 가 1000배 스케일로 매핑(해상도 `0.001`).
+  - 슬라이더 범위(`-1~1`)를 넘는 weight 는 슬라이더가 끝에 붙고 **실제 값은 스핀박스**(`-10~10`)가
+    보여 준다. 이때 폴링이 클램프된 값을 씬에 되쓰지 않는다.
+  - 잠금/구동된 weight 를 밀면 씬에 쓰이지 않고, 다음 폴링이 실제 값으로 되돌린다.
+  - 슬라이더를 **잡고 있는 동안**(`isSliderDown`)은 폴링이 값을 덮지 않는다.
+  - 행이 넓어져 기본 창 폭 460 → 580.
+
+## v01.03 (2026-07-10)
+- **Shape Editor 탭 — weight 실시간 반영**: 씬에서 타겟 weight 가 바뀌면(채널박스, 어트리뷰트
+  에디터, 애니메이션 재생, 다른 스크립트 등) 툴의 스핀박스가 곧바로 따라온다. 이전에는 `Refresh`
+  를 눌러야만 갱신됐다.
+  - Maya 는 어트리뷰트 변경을 Qt 에 알려 주지 않으므로 `QTimer` 로 `120ms` 마다 다시 읽는다
+    (`main_window._sync_se_weights`).
+  - 폴링은 **Shape Editor 탭이 보이고 표시할 행이 있을 때만** 돈다(`_update_se_timer` +
+    `showEvent`/`hideEvent`/`closeEvent`).
+  - 스핀박스에 쓸 때 `blockSignals` 로 `valueChanged` 를 막아 씬으로 **되쓰지 않는다**
+    (막지 않으면 잠금/구동된 weight 에서 매 틱 경고 로그가 쌓인다). 씬 → UI 단방향.
+  - 사용자가 **입력 중인(포커스가 있는)** 스핀박스와, 표시 자릿수(`decimals=3`) 아래의
+    미세한 차이는 건드리지 않는다.
+
+## v01.02 (2026-07-10)
+- **`Shape Editor` 탭 신규 (탭 1)** — Maya 기본 Shape Editor 의 대체. Shape Editor 에 타겟이
+  노출되지 않아 Edit 버튼조차 없는 경우를 대응한다.
+  - blendShape 노드를 씬에서 고르고 `Select BlendShape Nodes` → 노드의 **모든 타겟**을
+    별칭(`aliasAttr`)에서 직접 읽어 리스트업. 타겟마다 **`Edit` 토글 버튼 + weight 스핀박스**.
+  - `Edit` ON → `cmds.sculptTarget(bs, e=True, target=weightIdx)`. 이후 베이스 메시를 조각하면
+    그 타겟의 델타로 기록되고, `Edit` OFF(`target=-1`) 하면 편집 결과가 타겟 모양으로 확정된다.
+    (`sculptTargetIndex` 어트리뷰트를 `setAttr` 로 직접 쓰면 디포머가 편집을 가로채지 않아
+    베이스 shape 의 tweak `.pnts` 로 들어간다 → 반드시 커맨드를 쓴다. 읽기만 어트리뷰트로.)
+  - Edit 진입 시 타겟이 보이도록 weight 를 1.0 으로 올리고(이전 값 저장), 해제 시 원복.
+    `envelope` 도 1.0 으로 맞춘다. weight 가 잠기거나 다른 노드에 구동되면 로그로 안내.
+  - 노드당 한 타겟만 편집 가능(Maya 와 동일) — 다른 타겟 Edit 을 켜면 이전 것이 자동 해제된다.
+  - 편집 중인 버튼은 **주황색 + `Edit ON` 라벨**로 표시되고, 해제하면 테마 기본 색/`Edit` 로 돌아온다
+    (테마 qss 의 `:hover`/`:pressed` 가 색을 덮지 않도록 버튼 자신의 스타일시트로 pseudo-state 까지 지정).
+  - 타겟 이름 `Filter`, `Refresh`, `Exit Edit Mode (all blendShapes)` 제공.
+    Maya 뷰포트의 편집 HUD(`updateBlendShapeEditHUD`)도 함께 갱신.
+  - 창을 닫으면 씬에 열린 편집 모드를 모두 해제(편집 결과 확정)한다.
+  - 로직 `core/shape_editor_manager.py` (`ShapeEditorManager`).
+
 ## v01.01 (2026-06-25)
 - **Edit BS 탭에 `Copy every frame` 추가**: 정해진 `[Start, End]` 구간을 **1프레임마다** 현재 씬에서
   **선택한 메시**를 복제(visibility off)해 `<mesh>_f<frame>` 이름으로 추출하고 `<mesh>_frames` 그룹으로

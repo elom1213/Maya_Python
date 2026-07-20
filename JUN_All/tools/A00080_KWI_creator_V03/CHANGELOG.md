@@ -1,5 +1,46 @@
 # Changelog
 
+## V01.04 (2026-07-13)
+
+### Added
+- **Constraints tab — skip pairs missing from the scene**: a new checkbox
+  *"Only generate pairs whose objects exist in the scene"* (default **ON**). When on,
+  a bone pair is left out of the generated data if **either** object (Chain A or Chain B)
+  is not in the current Maya scene, so patterns like `dyn_necklace_n_[01-10]_0[1-4]` no
+  longer emit rows for bones that don't exist (e.g. a missing `dyn_necklace_n_01_04`).
+  Skipped pairs and which object was missing are listed in the log. Turn the checkbox off
+  to generate every pair the patterns expand to (previous behavior).
+  - Scene check is injected from the UI (`cmds.objExists`); the core
+    `ConstraintCreator.build_text` / `create_file` take an optional `exists_fn` and stay
+    DCC-independent (no filtering when run outside Maya).
+
+## V01.03 (2026-07-13)
+
+### Fixed
+- **Constraints tab — zero-padding in bracket patterns**: a bracket bound written with a
+  leading zero now zero-pads the expanded values to that width. `[01-10]` &rarr;
+  `01,02,…,10` (previously `1,2,…,10`), so `dyn_necklace_n_[01-10]_0[1-4]` expands to
+  `dyn_necklace_n_01_01 … dyn_necklace_n_10_04`. Bounds without a leading zero keep the
+  old behavior (`[1-10]` &rarr; `1..10`), so existing patterns are unaffected.
+
+## V01.02 (2026-06-29)
+
+### Added
+- New **Constraints** tab: generates the **Bone Constraints** content for a KawaiiPhysics
+  **Data Asset** from bracket patterns. Two patterns (Chain A / Chain B) are paired
+  index-by-index (1:1), e.g. `dyn_asset_side_0[1-7]_0[1-5]` ↔ `dyn_asset_side_0[2-8]_0[1-5]`.
+  - `[a-b]` expands to integers a..b (leftmost bracket is the outer loop); a leading `0`
+    is literal, so values are not zero-padded (single-digit indices).
+  - **+ Add pair** adds more pattern rows; all rows are merged into one output wrapped in
+    a single outer `( )`.
+  - **Generate & Copy** writes `0020_out/A020_LDA_constraint_out.py`, shows a preview and
+    copies the text to the clipboard for pasting into the Unreal Data Asset.
+- New core `ConstraintCreator` (`app/core/constraint_creator.py`) and entry template
+  `app/core/0010_src/A0202_Src_LDA_constraint_entry.py`.
+
+### Changed
+- Main window is now **tabbed** (`KWI Nodes` / `Constraints`) with a shared log at the bottom.
+
 ## V01.01 (2026-06-25)
 
 ### Added

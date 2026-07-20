@@ -1,12 +1,12 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-06-22
+# last Update date : 2026-07-01
 # A00220_BackupTool - main window (Qt, standalone)
 #
 # 컴퓨터 비정상 종료에 대비해 지정 파일들을 주기적으로 자동 백업한다.
 #  - 대상 파일 목록 / 백업 폴더명 / 접미사 / 분·초 주기 설정
 #  - 덮어쓰기 또는 버전업(최근 N개 유지) 모드
 #  - 상태 표시: Chrome-Dino 애니메이션(정지=서있음 / 동작=달리기 /
-#    백업 성공=공중 360° 회전)
+#    저장 감지=강조색 톡 점프 / 백업 성공=공중 360° 회전)
 
 import os
 import time
@@ -34,12 +34,14 @@ from Framework.qt.qt import (
     QTimer,
     QFileSystemWatcher,
     QApplication,
+    QIcon,
     Qt,
 )
 
 from Framework.qt import JUN_mod_collapsible_qt
 
 from ..config.version import VERSION
+from ..config.app_meta import icon_path
 from ..core import backup_manager, prefs as prefs_mod
 from .dino_widget import DinoWidget
 
@@ -56,6 +58,12 @@ class MainWindow(QWidget):
         super().__init__()
 
         self.setWindowTitle(f"JUN Backup Tool  v{VERSION}")
+
+        # 창/작업표시줄 아이콘. launch.py 가 app 전역으로도 설정하지만, 다른 진입점으로
+        # 이 창을 직접 띄우는 경우까지 대비해 창 자체에도 지정한다(없으면 조용히 무시).
+        _sIcon = icon_path()
+        if _sIcon:
+            self.setWindowIcon(QIcon(_sIcon))
         # 원본(560)보다 좁은 세로형 창. (좌우 나열 grid 구조라 정확히 절반까지는
         # 못 줄지만, 라디오/분·초를 세로로 쌓아 최대한 좁혔다.)
         self.resize(350, 680)
@@ -73,17 +81,29 @@ class MainWindow(QWidget):
         self._backup_timer = QTimer(self)
         self._backup_timer.timeout.connect(self._do_backup_cycle)
 
-        # Auto Backup 용 파일 감시자: 대상 파일이 디스크에서 바뀌는 즉시(=사용자가
-        # 저장하는 순간) 백업한다. 주기 타이머는 감시자가 놓친 변경을 잡는 fallback.
+        # Auto Backup 용 파일 감시자: 대상 파일이 디스크에서 바뀌는 순간(=사용자가
+        # 저장하는 순간)을 감지한다. 주기 타이머는 감시자가 놓친 변경을 잡는 fallback.
         self._fs_watcher = QFileSystemWatcher(self)
         self._fs_watcher.fileChanged.connect(self._on_fs_changed)
-        # 한 번의 저장이 fileChanged 를 여러 번 쏘거나(에디터마다 다름), 임시파일
-        # 교체식 저장은 변경 직후 잠깐 파일이 없으므로, 살짝 모았다가 처리한다.
-        self._pending_changes = set()
-        self._debounce_timer = QTimer(self)
-        self._debounce_timer.setSingleShot(True)
-        self._debounce_timer.setInterval(300)
-        self._debounce_timer.timeout.connect(self._flush_pending_changes)
+        # 저장을 감지해도 '즉시' 백업하지 않고 파일별로 (지금 + Save Delay)초 뒤에
+        # 백업을 예약한다({path: due_monotonic}). PC 가 저장 직후 크래시로 종료되면
+        # 이 예약 백업도 프로세스와 함께 사라져 손상된 파일을 백업하지 않는다(직전의
+        # 정상 백업본이 보존됨). 지연 중 같은 파일이 다시 저장되면 그 파일만 재예약해
+        # '마지막 저장 + Delay' 시점에 settle 된 상태로 백업한다.
+        self._pending_backup = {}
+        self._delay_timer = QTimer(self)
+        self._delay_timer.setInterval(1000)   # 1초 폴링(예약이 있을 때만 동작)
+        self._delay_timer.timeout.connect(self._process_pending_backups)
+
+        # 저장 감지 mtime 폴링(fallback). QFileSystemWatcher.fileChanged 는 Windows 10
+        # 이나 임시파일 교체식(atomic replace) 저장에서 안정적으로 발화하지 않아, 저장
+        # 순간을 놓치는 일이 있다. 감시 중인 파일의 mtime 을 주기적으로 직접 확인해
+        # 변화를 잡으면 OS/저장 방식과 무관하게 저장을 감지한다(공룡 톡 점프 + 백업 예약).
+        # {path: 마지막으로 관측한 mtime} — 저장 감지 전용 기준선(백업용 _last_mtimes 와 별개).
+        self._watch_mtimes = {}
+        self._save_poll_timer = QTimer(self)
+        self._save_poll_timer.setInterval(500)   # 0.5초 폴링(감시 중일 때만 동작)
+        self._save_poll_timer.timeout.connect(self._poll_saves)
 
         # (상태 표시는 텍스트 대신 Chrome-Dino 애니메이션. 자체 타이머로 동작.)
 
@@ -100,6 +120,24 @@ class MainWindow(QWidget):
 
     def _build_ui(self):
         root = QVBoxLayout(self)
+
+        # -------------------------
+        # 상단 헤더 행 : Always on Top(Pin) 토글(우측). A00110_animTool 과 동일 패턴 —
+        # 켜면 이 창이 다른 창들보다 항상 위에 유지된다(Qt.WindowStaysOnTopHint).
+        # 기본은 정상 Z-order 라, 필요할 때만 켠다.
+        # -------------------------
+        self.pin_button = QPushButton("Pin")
+        self.pin_button.setCheckable(True)
+        self.pin_button.setToolTip("Keep this window above other windows")
+        # 고정 크기 — "Pin"/"Pinned" 토글 시 버튼 크기가 변하지 않도록 (넓은 라벨 기준)
+        self.pin_button.setFixedSize(72, 28)
+        self.pin_button.toggled.connect(self.toggle_always_on_top)
+
+        header_row = QHBoxLayout()
+        header_row.setContentsMargins(0, 0, 0, 0)
+        header_row.addStretch(1)
+        header_row.addWidget(self.pin_button)
+        root.addLayout(header_row)
 
         root.addWidget(self._build_files_group())
         root.addWidget(self._build_settings_group())
@@ -238,6 +276,24 @@ class MainWindow(QWidget):
         sec_row.addStretch(1)
         grid.addLayout(sec_row, 5, 1, 1, 3)
 
+        # Save Delay (Auto Backup 전용): 저장 감지 후 실제 백업까지의 지연.
+        grid.addWidget(QLabel("Save Delay"), 6, 0)
+        self.spn_delay = QSpinBox()
+        self.spn_delay.setRange(0, 600)
+        self.spn_delay.setValue(10)
+        self.spn_delay.setFixedWidth(60)
+        self.spn_delay.setToolTip(
+            "Auto Backup only. Wait this many seconds after a save is detected "
+            "before backing the file up. If the PC crashes within this window "
+            "the pending backup dies with the tool, so a corrupted half-saved "
+            "file is not copied over the last good backup. 0 = back up on the "
+            "next poll (~1s).")
+        delay_row = QHBoxLayout()
+        delay_row.addWidget(self.spn_delay)
+        delay_row.addWidget(QLabel("sec"))
+        delay_row.addStretch(1)
+        grid.addLayout(delay_row, 6, 1, 1, 3)
+
         section.add_layout(grid)
         return section
 
@@ -263,7 +319,8 @@ class MainWindow(QWidget):
         layout.addLayout(row)
 
         # 상태 표시: 글자 대신 Chrome-Dino. Active 면 달리며 주기적으로 점프,
-        # 정지면 가만히 서 있는다. (Saving 순간엔 hop 으로 강조.)
+        # 정지면 가만히 서 있는다. 저장 감지 순간엔 강조색 톡 점프(notify_save),
+        # 실제 백업 순간엔 360° 스핀(spin)으로 구분해 알린다.
         self.dino = DinoWidget(px=3)
         layout.addWidget(self.dino)
 
@@ -274,6 +331,16 @@ class MainWindow(QWidget):
         layout.addWidget(self.lbl_countdown)
 
         return group
+
+    # ========================================================== always-on-top
+
+    def toggle_always_on_top(self, enabled):
+        """Always on Top(Pin) 토글. WindowStaysOnTopHint 를 켜고/끄고, 플래그 변경 후
+        다시 show() 한다(플래그를 바꾸면 창이 숨는 Qt 특성 회피). A00110_animTool 과 동일."""
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, enabled)
+        self.pin_button.setText("Pinned" if enabled else "Pin")
+        self.show()
+        self.log(f"Always on Top: {'ON' if enabled else 'OFF'}")
 
     # ============================================================== prefs
 
@@ -288,6 +355,7 @@ class MainWindow(QWidget):
         self.spn_max.setValue(int(self._prefs.get("max_versions", 10)))
         self.spn_min.setValue(int(self._prefs.get("minutes", 5)))
         self.spn_sec.setValue(int(self._prefs.get("seconds", 0)))
+        self.spn_delay.setValue(int(self._prefs.get("save_delay", 10)))
         self.chk_auto.setChecked(bool(self._prefs.get("auto_backup", True)))
 
     def _collect_prefs(self):
@@ -299,6 +367,7 @@ class MainWindow(QWidget):
             "max_versions": self.spn_max.value(),
             "minutes": self.spn_min.value(),
             "seconds": self.spn_sec.value(),
+            "save_delay": self.spn_delay.value(),
             "auto_backup": self.chk_auto.isChecked(),
         }
 
@@ -512,33 +581,91 @@ class MainWindow(QWidget):
         if paths:
             self._fs_watcher.addPaths(paths)
 
+        # mtime 폴링 fallback 기준선을 현재 값으로 잡고(=지금은 '변경 없음') 폴링 시작.
+        self._watch_mtimes = {f: self._safe_mtime(f) for f in paths}
+        self._save_poll_timer.start()
+
     def _stop_watching(self):
-        self._debounce_timer.stop()
-        self._pending_changes.clear()
+        self._delay_timer.stop()
+        self._save_poll_timer.stop()
+        self._watch_mtimes = {}
+        self._pending_backup.clear()
         current = self._fs_watcher.files()
         if current:
             self._fs_watcher.removePaths(current)
 
     def _on_fs_changed(self, path):
-        """감시 중인 파일이 디스크에서 바뀌면 호출된다(저장 순간). 곧바로 처리하지
-        않고 짧게 모은 뒤 _flush_pending_changes 가 백업한다."""
-        self._pending_changes.add(path)
-        self._debounce_timer.start()   # 재시작 → 연속된 변경을 한 번으로 묶음
+        """QFileSystemWatcher 가 파일 변경(저장 순간)을 알릴 때 호출된다."""
+        self._on_save_detected(path)
 
-    def _flush_pending_changes(self):
-        """디바운스된 변경 파일들을 즉시 백업하고, 감시 목록을 복원한다."""
+    def _poll_saves(self):
+        """mtime 폴링 fallback — 감시 중인 파일의 수정시각이 바뀌면 저장으로 감지한다.
+
+        QFileSystemWatcher 가 (특히 Windows 10 / 임시파일 교체식 저장에서) 놓치는 저장을
+        여기서 잡는다. 기준선(_watch_mtimes)과 달라진 파일만 저장으로 처리한다.
+        """
+        for f in self._files():
+            if not os.path.isfile(f):
+                continue
+            mtime = self._safe_mtime(f)
+            if mtime is None:
+                continue
+            if f not in self._watch_mtimes:
+                # 감시 중 새로 나타난 파일: 기준선만 잡고 이번엔 저장으로 치지 않는다.
+                self._watch_mtimes[f] = mtime
+                continue
+            if mtime != self._watch_mtimes[f]:
+                self._on_save_detected(f)
+
+    def _on_save_detected(self, path):
+        """파일이 디스크에서 바뀐(저장) 순간의 공통 처리. QFileSystemWatcher 와 mtime
+        폴링 양쪽에서 호출되며, 같은 저장이 양쪽에서 중복 발화해도 mtime 으로 한 번만 처리한다.
+
+        곧바로 백업하지 않고 (지금 + Save Delay)초 뒤로 백업을 예약한다. 지연 중 같은
+        파일이 다시 저장되면 due 를 갱신해 '마지막 저장 + Delay' 시점으로 미룬다(settle).
+        지연 중 PC 가 크래시로 종료되면 이 예약 백업도 함께 사라져, 손상된(반쯤 저장된)
+        파일이 정상 백업본을 덮어쓰는 사고를 막는다."""
+        # 중복 발화 방지: 이미 같은 mtime 을 처리했으면(watcher+폴링 동시 발화 등) 무시.
+        mtime = self._safe_mtime(path)
+        if mtime is not None:
+            if self._watch_mtimes.get(path) == mtime:
+                return
+            self._watch_mtimes[path] = mtime
+
+        delay = self.spn_delay.value()
+        self._pending_backup[path] = time.monotonic() + delay
+        if not self._delay_timer.isActive():
+            self._delay_timer.start()
+        # 사용자가 파일을 저장한 '순간' 을 공룡이 강조색 톡 점프로 알린다(실제 백업 순간의
+        # 360° 스핀과 눈으로 구분되게). 실제 백업은 Save Delay 뒤 _backup_targets 에서 일어난다.
+        self.dino.notify_save()
+        # 임시파일 교체식 저장은 감시 경로를 떨궈내므로, 다음 저장을 놓치지 않도록
+        # 지연을 기다리지 말고 곧바로 다시 등록한다.
+        self._rewatch_files()
+
+    def _process_pending_backups(self):
+        """1초마다 폴링 — due 시각이 지난 예약 파일을 백업한다.
+
+        due 가 지난 파일만 골라 백업하고, 아직 남은 예약이 없으면 타이머를 멈춘다.
+        (예약이 있을 때만 타이머가 돈다.)"""
         if self._state == STATE_DEACTIVE or not self.chk_auto.isChecked():
-            self._pending_changes.clear()
+            self._pending_backup.clear()
+            self._delay_timer.stop()
             return
 
-        paths = list(self._pending_changes)
-        self._pending_changes.clear()
+        now = time.monotonic()
+        due = [p for p, due_ts in self._pending_backup.items() if due_ts <= now]
+        for p in due:
+            self._pending_backup.pop(p, None)
 
-        targets = [p for p in paths if os.path.isfile(p)]
-        self._backup_targets(targets)
+        targets = [p for p in due if os.path.isfile(p)]
+        if targets:
+            self._backup_targets(targets)
+            # 임시파일 교체식 저장 대비 감시 경로 복원.
+            self._rewatch_files()
 
-        # 임시파일 교체식 저장은 감시 경로를 떨궈내므로 다시 등록한다.
-        self._rewatch_files()
+        if not self._pending_backup:
+            self._delay_timer.stop()
 
     def _rewatch_files(self):
         """현재 감시되지 않는 대상 파일을 다시 감시 목록에 올린다."""
@@ -600,6 +727,7 @@ class MainWindow(QWidget):
             self.spn_max,
             self.spn_min,
             self.spn_sec,
+            self.spn_delay,
         ):
             w.setEnabled(enabled)
         # Max Versions 는 Version Up 일 때만 켠다.

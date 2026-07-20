@@ -2,16 +2,19 @@
 title: A00080_KWI_creator_V03 사용법
 aliases: [KWI Creator V03, Kawaii Creator V03]
 tags: [tool, unreal, kawaii-physics, maya]
-updated: 2026-06-25
+updated: 2026-07-13
 ---
 
 # A00080_KWI_creator_V03 사용법
 
 ## 1. 개요
 
-언리얼 **KawaiiPhysics** AnimGraph 노드를 **클립보드 붙여넣기용 텍스트**로 대량 생성하는 툴이다.
-타겟 **루트 본 목록**을 입력하면 본 개수만큼 KawaiiPhysics 노드(+ 세팅/LD 노드)를 만들어
-`0020_out/` 에 파일로 쓴다. 생성된 파일 내용을 복사해 언리얼 AnimGraph 에 붙여넣으면 노드가 만들어진다.
+언리얼 **KawaiiPhysics** 관련 텍스트를 **클립보드 붙여넣기용**으로 생성하는 툴이다. **두 개의 탭**으로 구성된다.
+
+- **Tab 1 "KWI Nodes"** — KawaiiPhysics **AnimGraph 노드**(base/세팅/LD) 텍스트 생성(아래 5~8장).
+  타겟 **루트 본 목록**을 입력하면 본 개수만큼 노드를 만들어 `0020_out/` 에 쓰고, 내용을 언리얼
+  AnimGraph 에 붙여넣으면 노드가 만들어진다.
+- **Tab 2 "Constraints"** — KawaiiPhysics **Bone Constraints Data Asset** 내용 생성(9장). v01.02 신규.
 
 - **V02 → V03 차이점**:
   - V02 는 **standalone PySide 앱**(`launch.py` 의 `run()` 직접 호출, exe 빌드)이었다.
@@ -38,11 +41,14 @@ A00080_KWI_creator_V03/
 └── app/
     ├── config/version.py        # VERSION / LAST_UPDATE
     ├── core/                    # 로직 (UI 비의존, 텍스트 처리)
-    │   ├── KWI_creator.py           # 노드 텍스트 생성 본체 (+ set_tgt_bones)
+    │   ├── KWI_creator.py           # Tab 1 노드 텍스트 생성 본체 (+ set_tgt_bones)
+    │   ├── constraint_creator.py    # Tab 2 ConstraintCreator (패턴 확장·zip·합본)
     │   ├── template_engine.py       # {{KEY}} 치환
     │   ├── tool_path.py / utility.py / file_processor.py
     │   └── 0010_src/            # 소스 템플릿 + A0101_tgtBones.py(예시 본 목록)
-    └── ui/main_window.py        # PySide UI (메뉴바 Help + 본 TSL + 생성 버튼 + 로그)
+    │       ├── A0201_Src_LDA_contraint.py          # 제약 골든 샘플(참조용)
+    │       └── A0202_Src_LDA_constraint_entry.py   # 제약 단일 항목 템플릿
+    └── ui/main_window.py        # PySide UI (QTabWidget: KWI Nodes / Constraints + 공유 로그)
 ```
 
 - `core` 는 DCC 비의존 텍스트 처리만 한다. `Add Selected` 만 `maya.cmds` 를 lazy import 한다.
@@ -147,3 +153,58 @@ A00080_KWI_creator_V03.run(True)   # True = reload
   노드를 선택한 상태로 눌러야 한다.
 - `Combined file created : <path>` — 생성 완료. 합본 코드는 클립보드에도 복사된다
   (`Copied combined code to clipboard...`). 언리얼 AnimGraph 에 Ctrl+V 로 붙여넣는다.
+
+---
+
+## 9. Constraints 탭 (v01.02 신규)
+
+언리얼 KawaiiPhysics **Bone Constraints** Data Asset 에 들어갈 내용을 **브래킷 패턴**으로 생성한다.
+언리얼에서 두 줄 패턴으로 자동 생성하는 기능이 **가끔 에러**가 나서, Maya 에서 동일 텍스트를 직접 만든다.
+
+### 입력
+
+| 항목 | 설명 |
+|------|------|
+| **Chain A pattern** | 첫 본 체인 브래킷 패턴 (예: `dyn_asset_side_0[1-7]_0[1-5]`) |
+| **Chain B pattern** | 짝이 되는 본 체인 패턴 (예: `dyn_asset_side_0[2-8]_0[1-5]`) |
+| **+ Add pair** | 패턴 쌍 행 추가. 여러 쌍을 입력하면 **하나의 출력으로 병합** |
+| **-** | 해당 행 제거(최소 1행 유지) |
+
+### 브래킷 문법
+
+- **`[a-b]`** → 정수 `a..b` 로 확장. 다중 브래킷은 **왼쪽이 바깥 루프**(카테시안 곱).
+  - 예: `0[1-7]_0[1-5]` → `01_01, 01_02, …, 01_05, 02_01, …, 07_05` (35개).
+- **제로패딩 (v01.03~)**: 브래킷 경계 중 한쪽이라도 **리딩 0 으로 쓰면** 그 폭으로 제로패딩한다.
+  - `[01-10]` → `01, 02, …, 10` (두 자리). 즉 `dyn_necklace_n_[01-10]_0[1-4]` →
+    `dyn_necklace_n_01_01 … dyn_necklace_n_10_04`.
+  - 리딩 0 이 없으면 **패딩하지 않는다**: `[1-10]` → `1, 2, …, 10` (기존 동작 유지).
+  - `0[1-4]` 처럼 **0 이 브래킷 밖**이면 예전처럼 리터럴 접두사로 붙는다(`01, 02, 03, 04`).
+
+### 페어링 / 출력
+
+- Chain A·B 확장 리스트를 **인덱스 1:1 zip** 한다(`A[i] ↔ B[i]`). 두 리스트 **개수가 다르면 에러**.
+- **씬 존재 필터 (v01.04~)**: 체크박스 **"Only generate pairs whose objects exist in the scene"**
+  (기본 **ON**). 켜면 쌍의 **두 본 중 하나라도** 현재 마야 씬에 없으면 그 쌍은 출력에서 **제외**한다.
+  예: `dyn_necklace_n_01_04` 가 씬에 없으면 그 본이 낀 쌍은 생성되지 않는다. 제외된 쌍과 없는 이름은
+  로그에 표시된다. 끄면 패턴이 펼치는 **모든 쌍**을 생성(예전 동작).
+- 출력은 한 줄 문자열(바깥을 `( )` 로 감싸고 각 항목 콤마 구분, 마지막 콤마 없음):
+
+  ```
+  ((BoneReference1=(BoneName="A1"),BoneReference2=(BoneName="B1")),(BoneReference1=(BoneName="A2"),BoneReference2=(BoneName="B2")), … )
+  ```
+
+- **Generate & Copy** → 미리보기 표시 + 클립보드 복사 + `0020_out/A020_LDA_constraint_out.py` 기록.
+  언리얼 Data Asset 에 붙여넣는다.
+
+> 예시 입력(`dyn_asset_side_0[1-7]_0[1-5]` / `dyn_asset_side_0[2-8]_0[1-5]`) 결과는
+> 골든 샘플 `0010_src/A0201_Src_LDA_contraint.py`(35개 항목, 3501자)와 정확히 일치한다.
+
+### 핵심 진입점 (`ConstraintCreator`)
+
+- `expand_pattern(pattern) -> list[str]` — `[a-b]` 브래킷 카테시안 확장. 경계에 리딩 0 이 있으면
+  그 폭으로 제로패딩(`[01-10]`→`01..10`), 없으면 패딩 없음(`[1-10]`→`1..10`).
+- `build_pairs(a, b) -> list[(a,b)]` — 확장 후 길이 검증 + 1:1 zip.
+- `build_text(rows, exists_fn=None) -> (text, skipped)` — 여러 쌍을 합쳐 한 줄 출력.
+  `exists_fn(name)->bool` 을 주면 씬에 없는 본이 낀 쌍을 제외하고 그 목록을 `skipped` 로 반환
+  (`None` 이면 필터 안 함 = DCC 비의존). `skipped = [(bone_a, bone_b, [없는 이름들]), ...]`.
+- `create_file(rows, exists_fn=None) -> (out_path, text, skipped)` — `0020_out` 기록 + 텍스트/제외목록 반환.

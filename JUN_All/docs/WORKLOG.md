@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-06-29
+updated: 2026-07-20
 ---
 
 # 작업 일지 (WORKLOG)
@@ -15,7 +15,1192 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-06-29 (오늘)
+## 2026-07-20 (오늘)
+
+> [!summary] `A00275_skinTool_V01` **신규 v01.00→01.03** — `A00270_skinMigrate` 기능 + **Bind Pose 탭**(현재 포즈를 새 바인드 포즈로)
+- **요청**: 스킨 범용 툴에 `A00270_skinMigrate` 기능을 담고, **조인트를 이동·회전한 현재 상태가
+  바인드 포즈가 되는** 기능을 추가할 것. blendShape 등 다른 히스토리가 있어도 동작해야 함.
+  "마야에서 간단히 되면 방법만 알려달라" 는 단서 포함.
+- **먼저 확인 — 마야 네이티브로는 안 된다**(mayapy 실측):
+  - `skinCluster -e -recacheBindMatrices` → `bindPreMatrix` 를 **전혀 바꾸지 않는다**. 무효.
+  - `dagPose -reset` → **bindPose 가 갱신되지 않는다**(Go to Bind Pose 가 옛 포즈로).
+  - `Move Skinned Joints Tool` → 목적이 다름("메시를 변형시키지 않고 조인트만 이동").
+- **구현** — `A00270` 복사(원본 유지) + 새 core `app/core/bind_pose_manager.py`, 3단계:
+  ① `bindPreMatrix[i] = 인플루언스의 현재 worldInverseMatrix`
+  ② (Keep 모드) `skinCluster 출력 − 입력` 델타를 **체인 헤드 셰이프**에 굽기
+  ③ `bindPose`(dagPose) 재생성 + `skinCluster.bindPose` 재연결.
+  모드 2종(**Keep current shape** 기본 / **Snap mesh to rest shape**), 메시·조인트 아무거나 선택,
+  여러 skinCluster 동시 처리, 전체 단일 undo.
+- **v01.01 — 실제 리그에서 보고된 버그 3건 수정**(전부 단순 테스트 씬에선 우연히 통과하던 것):
+  - **더블 트랜스폼**: `bindPreMatrix` 인덱스를 `enumerate(skinCluster -q -inf)` 로 매긴 게 원인.
+    인플루언스 목록 순서는 `matrix[]` **논리 인덱스와 다를 수 있다**(뺐다 넣은 리그는 `[0,1,3,4,5,6]`).
+    → **엉뚱한 조인트 슬롯에 행렬이 들어갔다.** `matrix[i]` 연결에서 매핑을 읽도록 수정.
+  - **`(kInvalidParameter)`**: `input[0]`/`outputGeometry[0]` 인덱스 하드코딩 + 비(非)메시 지오.
+    대상 shape 으로 이어지는 실제 인덱스를 찾고, 메시가 아니면 안내 후 계속 진행.
+  - **`bindPoseXXX` 노드 증식**: 재생성 시 **원래 이름을 물려주도록** 수정.
+- **v01.02 — 원인을 툴이 스스로 말하게**: 요약 줄에 `shape NOT kept: <이유>` 를 함께 출력,
+  **Diagnose 버튼**(읽기 전용, 디포머 체인을 실제 연결 그대로 출력) 추가, 입력 셰이프 fallback
+  (버텍스 수가 같은 intermediate) 추가. 동시에 **체인 워크가 `groupParts` 에서 끊기던 결함**을 수정 —
+  디포머는 `input[i].inputGeometry`, `groupParts` 류는 `inputGeometry` **스칼라**를 쓴다.
+- **v01.03 — 원인 확정 + 후속**: 실제 리그(`CHN_Face`, 22,644 verts) Diagnose 결과
+  **`groupParts` 13개 연쇄**(`face_BS` → `groupParts246`…`235` → `Orig`)에서 워크가 멈춘 것이 확인됨.
+  v01.02 수정으로 해결됨을 실측. 라이브 blendShape 타겟 경고에 **실제 weight 값**을 표시하도록 개선
+  (상쇄량이 weight 에 **정비례**함을 실측: w 0.25/0.5/0.75/1.0 → 오차 0.103/0.220/0.352/0.498.
+  부분 weight 면 **조용히 조금만 틀린** 결과라 값을 봐야 판단 가능). Diagnose 깊이 상한 16→64.
+- **구현 함정**(코드 주석·가이드 문서에 기록): 델타를 `MFnMesh.setPoints` 로 구우면 **undo 큐에 안
+  올라가** Ctrl+Z 시 `bindPreMatrix` 만 되돌아가고 구운 형상이 남아 **메시가 어긋난 채 방치**된다
+  → `pnts` 구간 `setAttr`. 그리고 `pnts` 는 **기존 값에 더해야** 한다(프리즈한 `ty=2` 가 전 버텍스에
+  `(0,2,0)` 으로 남아 있는 경우가 흔하다).
+- **검증**: headless 5개 스위트 — 두 모드, Go to Bind Pose 복귀, blendShape 스킨 앞/뒤, 메시 트랜스폼
+  비원점, 루트 조인트 이동, 다중 skinCluster, **undo 완전 복원**, 성긴 인플루언스 인덱스, nurbs,
+  잠긴/연결된 `bindPreMatrix`, bindPose 이름 유지, 지오 인덱스≠0, 라이브 타겟 상쇄량. 전부 통과.
+  Maya 에서 실제 아바타로 동작 확인 완료.
+- **문서**: `docs/A00275_skinTool_V01.md` 신규(경고 메시지별 대응표 + `shape NOT kept` 대응 순서 포함).
+
+> [!summary] `A00110_animTool` v01.31→01.32 — Stagger Offset **Ctrl+Z 복구** + **슬라이더 + 스핀박스** UI
+- **문제**: v01.31 은 미리보기를 undo 큐에 전혀 올리지 않아, 값을 조절한 뒤 **Ctrl+Z 를 눌러도 되돌아가지
+  않았다**(대신 무관한 이전 작업이 취소됨). 사용자 요구: 조절 후 Ctrl+Z = **Reset 을 누른 것과 동일**.
+- **해결(settle 모델)**: 세션이 `applied`(씬에 보이는 값)와 `settled`(undo 큐에 기록된 값)를 따로 든다.
+  조작이 **멎으면**(350ms 디바운스, 슬라이더 놓기/스핀박스 편집 종료 시 즉시) **undo 를 끈 채 `settled` 로
+  되돌린 뒤** undo 청크 안에서 `settled → 현재값` 을 한 번에 이동시킨다. undo 는 '역연산을 현재 상태에
+  적용' 하므로 이렇게 해야 Ctrl+Z 가 정확히 그 지점으로 온다 → **드래그를 아무리 해도 조작 1회 = undo 1개**,
+  첫 조작이면 **Ctrl+Z = 원위치 = Reset**. `restore()` 도 `settle(0)` 로 통일(기록된 게 있으면 되돌리기도
+  기록해야 큐가 안 어긋난다).
+- **씬 동기화 탐침**: 사용자가 Ctrl+Z 를 누르면 씬은 이전 상태인데 세션은 모른다. 첫 움직이는 항목의
+  구간 내 첫 키를 탐침으로 잡아 "있어야 할 자리에 키가 있나" 확인하고, 어긋나면 **되돌리기 시도 없이
+  세션만 버린다**(잘못 알고 되돌리면 키가 엉뚱한 곳으로 밀린다). 다음 조작에서 현재 상태로 새 세션.
+- **UI**: Offset per Item 을 **슬라이더 + 스핀박스**로 (요청대로 `A00290_BSTool` Shape Editor 패턴 —
+  같은 값의 두 얼굴, 어느 쪽을 움직이든 즉시 반영하고 반대쪽을 blockSignals 로 맞춤). 슬라이더 ±60f,
+  중앙/양끝 눈금, 더 큰 값은 스핀박스.
+- **검증(headless, mayapy)**: undo 시나리오 20개 체크 통과 — 화살표 여러 번 → **1회 Ctrl+Z 로 원위치**,
+  드래그 20틱 → undo 항목 1개, 2회 정착 시 단계별 복귀, Reset 자체의 undo, no-op settle 무기록,
+  탐침의 외부 undo 감지, 정착 후에도 비누적. 기존 39개 회귀 스위트도 전부 통과.
+
+> [!summary] `A00110_animTool` v01.30→01.31 — Key Edit 탭에 **Stagger Offset**(리스트 순서대로 계단식 키 오프셋) 추가
+- **요청**: TSL 에 리스트업한 컨트롤러들의 **원하는 프레임 구간** 키를 **리스트 순서대로 N프레임씩** 밀고,
+  **스핀박스로 실시간** 조절할 것. 구간은 기존 Start/End/**Get Current** UI 로 세팅.
+  예) ctl_01/02/03 모두 0~5f 키, 구간 0~5f, offset 3 → `[0,5] / [3,8] / [6,11]`.
+- **구현**: `app/core/stagger_offset_manager.py` 신규(`StaggerOffsetSession`) + Key Edit 탭에 접이식
+  섹션 5번째로 UI(TSL[Reverse 켬] / Start·End+Get Current / Offset 스핀박스 / Reset / Apply).
+- **설계 포인트**:
+  - **비누적 실시간**: 세션이 지금 적용된 offset(`applied`)을 들고, 스핀박스가 바뀌면 **차이만** 이동.
+    i 번째 키는 항상 `[Start+i·applied, End+i·applied]` 에 있으므로 `i·delta` 만 밀면 정확히 맞는다.
+    → 3→5→1 로 왕복해도 누적되지 않음.
+  - **상대 이동만 사용**: `cmds.keyframe(relative=True, timeChange=)` 만 쓰고 커브를 재생성하지 않아
+    **탄젠트·인피니티·애님 레이어 소속이 보존**된다(cutKey+setKeyframe 재생성은 커브 노드가 새로
+    만들어져 애님 레이어가 바뀔 수 있어 배제).
+  - **undo**: 미리보기는 `undoInfo(stateWithoutFlush=False)` 로 큐에 안 올리고, Apply 는
+    **원위치 복원 후** 한 번에 적용(restore-before-commit, A00380 에서 검증한 패턴) → **Ctrl+Z 한 번**.
+  - **인덱스 보존**: 씬에 없거나 키 없는 항목은 제외하되 **나머지는 리스트 원래 위치를 배수로 유지**
+    (제외 항목 때문에 뒤 항목 배수가 당겨지지 않음).
+  - 리스트/구간이 바뀌거나 창을 닫으면 확정 안 한 미리보기는 **자동 원위치**.
+- **검증(headless, mayapy)**: 39개 체크 전부 통과 — 사용자 예시 그대로, 비누적(3→5→1), 음수 offset,
+  restore, commit 후 **1회 undo 복원**, 구간 밖 키 보존 + 덮어쓰기 경고, 탄젠트/weighted 보존,
+  다중 채널 동시 이동, 실수 프레임, 스킵 항목 인덱스 보존, 리스트 역순.
+  UI 위젯 구성은 mayapy 스탠드얼론에서 크래시(exit 127)라 헤들리스 검증이 불가해,
+  스핀박스 실시간 반영·Reset·Apply·자동 무효화는 **마야에서 직접 확인(정상 동작)**.
+
+> [!summary] `A00370_ToolLauncher` v01.03→01.04 — 버튼 경로를 **상대경로로 저장**해 PC 간 git churn 제거
+- **문제**: 버튼이 `path` 에 **절대경로**를 저장하고 프로파일 JSON 이 git 추적 대상이라, JUN_All 위치가
+  다른 PC 에서 `Refresh Paths` 를 누를 때마다 모든 경로가 그 PC 기준으로 다시 쓰여 프로파일이 통째로
+  바뀌고 병합 충돌이 반복됐다.
+- **해결(사용자 제안을 완성)**: 사용자 제안(루트를 별도 파일로 분리 + gitignore)은 방향이 맞지만
+  프로파일이 절대경로면 부족 → **버튼 경로 자체를 JUN_All 루트 기준 상대경로(`tools/A000XX`)로 저장**.
+  이 값은 PC 무관 동일 → 프로파일 추적·공유해도 안 흔들림. 실제 절대경로는 실행 시점에 이 PC 루트로
+  `resolve`. 루트는 런처 실행 위치에서 **자동 감지**, 선택적 오버라이드만 **gitignore 된 `local_env.json`**,
+  `active.json`(마지막 연 프로파일)도 gitignore + untrack.
+- **구현**: `tool_launcher.to_portable`/`resolve`/`_tools_tail`(rebase_to_root 대체), `prefs.effective_root`/
+  `get/set/clear_root_override`/`make_all_portable`(rebase_all_profiles 대체), UI 는 저장 시 `to_portable`·
+  사용 시 `resolve`, Environment 박스를 Detect/Browse/**Apply Root**/**Make Paths Portable** 로 개편.
+  기존 커밋 프로파일 4종을 상대경로로 마이그레이션. `.gitignore` 에 A00370 `local_env.json`/`active.json` 추가.
+- **검증(headless)**: 10개 버튼 전부 상대경로로 저장·resolve·validate OK, `make_all_portable` 재실행 시
+  0 changed(=churn 없음), 가상 PC2 루트(`D:\x\JUN_All`)로도 정상 resolve, 외부 절대경로 self-heal.
+
+> [!summary] `A00380_MeshTool` **신규 v01.00** — **Peak 탭**(노말 방향 팽창/수축, 후디니 `peak` 노드 대응)
+- **요청**: 선택한 메시를 노말 방향으로 팽창·수축시키는 툴. 마야 기본 방식(컴포넌트 선택 → Move 툴
+  `axis = normal`)이 **너무 느린** 문제를 해결하고, **미세하게** 조절할 수 있을 것.
+- **구현** — 새 in-Maya PySide 툴(arch B). `app/core/peak_manager.py` + `app/ui/main_window.py`:
+  - 메시 통째 / 버텍스·엣지·페이스 선택(엣지·페이스는 자동 버텍스 변환) / **여러 메시 동시** 처리.
+  - **슬라이더 드래그 = 실시간 미리보기**, `Apply` 로 확정(**Ctrl+Z 한 번**), `Reset` 으로 미리보기 취소.
+  - 미세 조정: **`Range`**(슬라이더 한계, 낮출수록 미세) + **`Step` 과 `-`/`+` 넛지** 버튼.
+  - 옵션: 각도 가중 노말, **소프트 셀렉션 falloff 반영**, 선택 변경 시 자동 로드(scriptJob).
+  - 노말은 **스냅샷 시점 값으로 고정** — 드래그 중 재계산하면 결과가 자기 자신에게 먹여져 형태가 뭉개진다.
+- **성능**(19,462 버텍스, mayapy 실측): `cmds.xform` 버텍스 루프 **약 7.2초**(= 마야 기본 방식) ·
+  버텍스별 `setAttr` 6.8초 → **`shape.pnts` 구간(range) `setAttr` 0.10초**. **약 70배**.
+- **mayapy 로 확인한 함정 4가지**(전부 조용히 틀리는 종류라 코드 주석·가이드 문서에 기록):
+  - ① `MFnMesh.setPoints`(vrts 직접 쓰기)는 미리보기가 5배 빠르지만 **기존 tweak 을 지워서**,
+    이후 `setAttr` 이 "지워진 상태"를 undo 기준으로 잡는다 → **Apply 두 번 뒤 Ctrl+Z 가 첫 Apply 까지 푼다.**
+  - ② `MPlug.setFloat` 로 `pnts` 를 쓰면 **tweak 이 한 번도 없던 메시**(가장 흔한 경우)에서 **반영이 안 된다.**
+    `cmds.setAttr` 이 한 번 들어가야 평가가 트리거된다 → 쓰기를 전부 `setAttr` 로 통일.
+  - ③ 미리보기의 undo 끄기는 반드시 **`undoInfo(stateWithoutFlush=False)`**. `state=False` 는
+    **기존 undo 히스토리를 통째로 날린다.**
+  - ④ commit 은 **스냅샷 값으로 되돌린 뒤** 확정해야 한다. `setAttr` 은 실행 시점 값을 undo 기준으로
+    기억하므로, 미리보기 값이 남아 있으면 Ctrl+Z 가 미리보기 상태로 돌아간다.
+  - 그 외: `getAttr("<shape>.pnts")` 통짜 조회는 *"compound with mixed type elements"* 로 실패 →
+    `MPlug.getExistingArrayAttributeIndices` 로 읽는다(19k 메시 0.02초).
+- **검증**: headless(mayapy) **34개 검사 전부 통과** — undo/redo, 히스토리 메시, 스킨 메시, 기존 tweak 보존,
+  부분/범위/엣지/페이스 선택, 다중 메시, 소프트 셀렉션, `undo_chunk` 조합, 예외 안전성.
+  (UI 자체는 mayapy standalone 에서 `QWidget()` 생성이 죽어 헤드리스 구동 불가 → **Maya 에서 직접 확인 완료**.)
+- **문서**: `docs/A00380_MeshTool.md` 신규. 포트폴리오(국/영) 섹션 5 에 A00380 항목 추가.
+
+> [!summary] 포트폴리오 문서 갱신 — `A00170_driverTool` 로 만든 **함수 구동 트위스트·디폼 리그 에셋**(촉수·뱀) 추가
+- **대상**: `docs/portfolio/portfolio_EN.md` + `portfolio_KR.md`(국/영 동기화).
+- **추가**: 섹션 3 에 상세 서브섹션 **3-1. 함수 구동 트위스트·디폼 리그 에셋**(기존 표는 3-2 로) 신설 —
+  A00170 툴로 세운 **실제 리그 에셋**(촉수·뱀)을 어필 문장으로.
+  - 계층 드라이버(null)의 T/R/S 에 함수를 **신호처리하듯** 얹고 조인트 체인에 **additive 레이어링**.
+  - **체인 트위스트 분배로 splineIK up-vector 한계 극복**(길게 감기고 비틀리는 촉수·뱀에 유효).
+  - **매트릭스 컨스트레인트 대비 우위** — 전파 모양을 함수로 설계, 시그모이드 threshold·급격함이
+    드라이버 오브젝트의 **씬 어트리뷰트로 실시간 조절/애니메이트**.
+  - **언리얼 임포트 레디** — 실제 조인트 체인을 구동하므로 스켈레탈 애니메이션이 임포트되어 의도대로 재생
+    (Control Rig 라이브 이식은 아님을 명시). ASCII 다이어그램(신호→함수→드라이버→조인트→FBX→Unreal) 포함.
+- **상단 3줄 소개**에 "리그 거동을 튜닝 가능한 수학 함수로 오소링" 한 줄 승격, 표의 A00170 행에도 함수 구동
+  스트레치 요약 추가. `updated` 만 2026-07-20 으로(제목 기간·커밋 수 등 큐레이션 통계는 유지).
+
+---
+
+## 2026-07-16
+
+> [!summary] `list_attrs` **List Attributes 에러 스팸 제거** — `A00170_driverTool` v01.11→01.12, `A00145_RigConnect` v01.17→01.18
+- **증상**: 오브젝트를 리스트업하고 **List Attributes** 를 누르면
+  `getNextFreeMultiIndex.mel line 41: No object matches name: <obj>.<attr>[0]` 에러가 **아주 많이** 출력.
+- **원인**: `list_attrs` 가 **모든** 어트리뷰트에 대해 `getNextFreeMultiIndex` 를 호출해 multi 여부를 판정했는데,
+  그 MEL 은 non-multi(스칼라)에서 `attr[0]` 을 찾다 실패해 어트리뷰트 개수만큼 에러를 출력했다(Python 에서
+  catch 해도 Maya 출력은 남음). 로케이터 하나에 224회 호출 중 **215회 에러**.
+- **수정**: `cmds.attributeQuery(attr, node=obj, multi=True)` 로 **조용히** multi 를 판정하고,
+  multi 로 확정된 것만 `getNextFreeMultiIndex` 로 자식까지 펼친다. 결과 집합은 **동일**(로케이터 230개 그대로),
+  에러는 0. A00170(`app/core/maya_scene.py`) + A00145(`app/core/connect_manager.py`, blendShape 로직 보존) 동시 수정.
+  검증(headless): getNextFreeMultiIndex 호출 224→9, 에러 215→0, 결과 set 일치, search 경로 정상.
+
+> [!summary] `A00170_driverTool` v01.07→01.11 — **Stretch 탭 신설** + **additive 오프셋** + **시그모이드**(실시간 어트리뷰트 제어) + **다중 어트리뷰트**
+- **요청**: Default Distance 오브젝트의 임의 어트리뷰트(값 `a`)를 remap 함수에 통과시킨 결과를
+  Stretch 오브젝트 어트리뷰트의 입력으로 넣는 기능. 원본은 post=Cycle w/ Offset·pre=Constant 였는데
+  **pre/post 둘 다 사용자 지정**(기본 Cycle w/ Offset)으로, 탄젠트는 **auto→linear**, 함수는
+  기존 `f(x)=x-a+1` 에 더해 **`f(x)=-x+a+1`** 도. 원본 오류·리팩토링 개선 포함.
+- **구현** — 새 core `app/core/stretch.py` (`run_build_stretch`) + main_window `Stretch` 탭(`stc_*`):
+  - driver `default.attr` → driven `stretch.attr` 의 **set driven key(animCurveUU)**. 키 2개
+    `(a, 1)`,`(a+1, 2|0)` → linear 탄젠트 → `setInfinity(driven_plug, pri/poi)`. Default 1개면 1:n,
+    아니면 n:n. 함수 콤보 + Pre/Post Infinity 콤보(Constant/Linear/Cycle/Cycle with Offset/Oscillate).
+  - **원본 대비 개선**: ① pre/post infinity 사용자 지정. ② 탄젠트 auto→linear. ③ 둘째 키 `2a`→`a+1`
+    로 **실제 `f(x)=x-a+1`**(원본 기울기는 `1/a`)이 되게 하고 `a=0`(키 입력 겹침)·`a<0`(기울기 부호
+    반전) 깨짐 제거. ④ `setDrivenKeyframe` 2회로 커브 직접 생성(`connectionInfo` 재조회 제거).
+    ⑤ 존재/self-drive/스칼라 여부 입력 검증.
+  - **검증 사실**(headless mayapy 2024): `setInfinity` 는 **커브 노드가 아니라 plug 대상**일 때만
+    적용됨(문자열 `cycleRelative`=Cycle with Offset); setAttr enum 은 `{Constant:0,Linear:1,Cycle:3,
+    Cycle w/ Offset:4}`(2 는 빈 값). animCurveUU 의 driver 축은 `keyframe -q -fc`. linear+cycleRelative
+    양방향에서 `f(x)=x-a+1`/`-x+a+1` 이 전 구간 정확히 일치. 1:n·n:n·검증 로직 모두 통과.
+  - 코어 로직·컴파일·import 체인은 headless 검증 완료. **Maya 실환경 동작 확인됨**.
+    가이드 문서(`docs/A00170_driverTool.md`) 4탭으로 갱신.
+  - 원본 MEL 의 **Distance 탭**(`distanceDimension` 생성)은 이식하지 않음(요청 범위 밖).
+- **후속(v01.08→01.09) additive 오프셋**: 커브를 driven 어트리뷰트에 직접 연결(덮어쓰기)하던 것을,
+  사이에 `addDoubleLinear` 오프셋 노드를 끼워 **원래 값 기준 additive** 로 바꿨다.
+  `curve.output → addDoubleLinear.input1`, `input2 = original - 1` → `driven = original + (x-a)`.
+  f(x) 의 rest 출력 1 을 빼고 original 을 더하므로 **rest 에서 원래 값 보존**, driver 이동 시 그 값에서
+  증감(예: `translateX` 원래 1.5 → 1.5 에서 늘거나 줆). original 은 커브 연결 **전에** getAttr 스냅샷.
+  검증(headless): disconnect 수술 후에도 커브 infinity 유지, 오브젝트별 서로 다른 original 각각 보존,
+  1:n additive 전 구간 일치, 컴파운드(translate) 부분 keying 없이 skip.
+- **후속(v01.09→01.10) 시그모이드 함수**: Function 에 `Sigmoid`/`Sigmoid rev` 추가. animCurveUU 대신
+  **해석적 노드망**(`multiplyDivide` power `base^exp` + divide + addDoubleLinear)으로
+  `driven = tmin + (tmax-tmin)/(1 + base^(±(x-a)+L))` 를 만든다. 사용자 요청 조건: x→-∞ 시 tmax,
+  x→+∞ 시 tmin(≥0, 0 밑으로 안 감)에 수렴 + 역방향 + 급격함(밑 e=Sharpness)·threshold 사용자 지정 +
+  **`sigmoid(a)=원래 값`**. 마지막 조건을 `L = log_base((tmax-original)/(original-tmin))` 수평이동으로
+  정확히 충족(→ plateau 는 리터럴 tmax/tmin, `tmin<original<tmax` 필요, 아니면 그 짝 skip+WARN).
+  UI: Function 콤보에 2개 추가, Sharpness/Thresh Min/Max 스핀박스(시그모이드 전용, 선형이면 비활성 /
+  infinity 는 반대). 검증(headless): 정상·역방향 exact, 오브젝트별 original 통과, plateau·0 하한,
+  범위 밖/ base≤1 검증, 선형 회귀 OK. **base = 1/(1+e^-x) 의 e 값**을 그대로 노출한 셈.
+  **Maya 실환경 동작 확인됨**(선형·시그모이드 전부).
+- **후속(v01.10→01.11) 다중 어트리뷰트 + 시그모이드 실시간 제어 + 검색 다중선택**:
+  ① **Stretch 어트리뷰트 다중 선택** — TSL multi_select, 페어링을 UI 에서 오브젝트(1:n/n:n)×선택
+     어트리뷰트로 확장(`build_stretch` 는 인덱스 정렬 zip 으로 단순화). ② **시그모이드 파라미터를
+     Default Distance 오브젝트의 어트리뷰트로** 추가(`stretchSharpness`/`ThreshMin`/`ThreshMax`,
+     기본값=UI 값) + 노드망에 연결 → 씬에서 실시간 조절. 이를 위해 시그모이드 노드망을
+     `driven = tmin + (tmax-tmin)/(1 + ratio·base^(±(x-a)))`, `ratio=(tmax-original)/(original-tmin)=base^L`
+     형태로 바꿔(로그 노드 불필요) base·tmin·tmax 가 live 여도 `driven(a)=original` 유지. driver
+     오브젝트당 제어 어트리뷰트 한 벌 공유(캐시). ③ **Attr Search 재질의 시 발견된 어트리뷰트 전부 선택**
+     (`select_by_texts`, 단일 리스트는 첫 항목). ④ **함수별 파라미터 UI 토글** — Sigmoid 파라미터 행과
+     Pre/Post Infinity 행을 각각 컨테이너 QWidget 으로 묶어 통째로 `setEnabled` → **라벨까지 함께** 회색
+     처리(선형이면 Sharpness/Thresh Min/Max 비활성, 시그모이드면 Infinity 비활성).
+     검증(headless): 다중 어트리뷰트 sigmoid/linear, tmax 실시간 변경 시 3개 네트워크가 각 original 유지하며
+     재타겟, 회귀 OK. **Maya 실환경 동작 확인됨.**
+
+## 2026-07-14
+
+> [!summary] `A00145_RigConnect` v01.16→01.17 — **Attribute 탭 신설** + blendShape 타겟 이름 나열(Attribute·Connect)
+- **요청**: (1) 임의의 오브젝트에서 원하는 어트리뷰트만 골라 다른 오브젝트에 같은 이름 / 원하는
+  접두사·접미사로 새로 만드는 기능을 **새 탭**으로. (2) **blendShape 노드를 소스로 넣으면 타겟
+  이름들이 나열**되게 — Attribute 탭은 물론 **Connect 탭의 Destination 에서도** 안 나오던 문제.
+- **구현 (1) Attribute 탭** — 새 core `attribute_manager.py`:
+  - `get_attr_spec` 이 어트리뷰트 정의를 읽고 `copy_attributes` 가 타겟들에 `addAttr` 로 재생성.
+    보존: 타입(double/float/long/short/bool/enum/string/message/doubleAngle/컴파운드
+    `double3`·`float3`/multi), min·max·soft min·soft max, default, keyable, 채널박스 표시, hidden,
+    enum 이름, `usedAsColor`. `Copy current value`(기본 ON)면 현재 값도 복사.
+  - UI: Source(오브젝트 + 어트리뷰트 목록, `User defined only` 기본 ON, 검색, Select All) /
+    Targets / `Prefix`·`Suffix` + 실시간 `Preview` / `Copy Attributes to Targets`.
+  - **short name**: 이름을 안 바꾼 경우에만 원본 short name 유지. prefix/suffix 로 바뀌면 Maya 가
+    새로 만들게 둔다(그대로 쓰면 **다른 어트리뷰트와 충돌**).
+  - 컴파운드 **자식은 목록에서 제외**(부모 복사 시 같이 생기고, 자식만 따로는 `addAttr` 불가).
+    자식 이름은 부모의 새 이름을 따른다(`tint`→`L_tint_ctrl` 이면 `L_tint_ctrlR/G/B`).
+  - 이미 있는 어트리뷰트는 **건너뛰고** `[WARN]` 로그(덮어쓰지 않음). 전체가 undo chunk 하나.
+- **구현 (2) blendShape 타겟** — 새 공용 core `blendshape_utils.py`(`is_blendshape` /
+  `get_blendshape_targets`), Attribute·Connect 탭이 함께 사용:
+  - **원인**: 타겟은 별도 어트리뷰트가 아니라 **`weight[i]` 멀티의 별칭(alias)**. Connect 탭의
+    `getNextFreeMultiIndex` 기반 멀티 확장은 **인덱스 0 하나만** 잡아 첫 타겟만 나왔고, Attribute 탭의
+    `listAttr(userDefined=True)` 는 `attributeAliasList` 만 돌려줬다.
+  - **수정**: `aliasAttr` 에서 별칭을 직접 읽어 **weight 인덱스 순**으로 목록 맨 앞에 놓는다.
+    Connect 는 `weight` 원시 멀티를 목록에서 빼고, 순서 유지 중복 제거.
+  - **함정**: `attributeQuery` 는 별칭을 부모 멀티(`weight`)로 해석한다 → 그대로 두면 타겟 하나를
+    복사해도 컨트롤러에 **`weight` multi 어트리뷰트**가 생긴다. 별칭이면 long/short name 을 타겟
+    이름으로, `multi=False` 로 바로잡았다.
+- **검증**: **mayapy** — (1) 13종 타입(범위/기본값/enum/컬러/벡터/string/message/multi/채널박스 전용)
+  라운드트립 **정의 전부 동일**, prefix/suffix·중복 skip 확인. (2) 타겟 4개 blendShape 에서 Attribute·
+  Connect 목록에 타겟 전부 나열, 타겟→컨트롤러 복사(float/multi=False/keyable/값 유지) 후
+  `ctrl.smile`→`bs.smile` 연결까지 값 전달 확인. 일반 오브젝트 리스팅 회귀 없음.
+  **Maya 에서 UI 동작 확인 완료.** docs 갱신. #A00145 #RigConnect #attribute #blendShape #maya #mayapy
+
+> [!summary] `A00145_RigConnect` v01.15→01.16 — Skin Weight to Constraint, **Parent 외 Scale/Point/Orient 타입 추가**
+- **요청**: Constraint 탭의 `Skin Weight to Constraint` 가 parentConstraint 만 만든다.
+  parent 를 만들듯 rotate(orient)·scale constraint 도 만들 수 있게 할 것.
+- **구현**:
+  - `constrain_manager` 에 public 헬퍼 `get_constraint_func(con_type)`(key → `cmds.*Constraint` 함수)
+    를 추가하고 기존 `constrain()` 도 이걸 쓰게 해서 **타입 매핑을 한 곳으로** 모았다.
+  - `skin_constraint_manager.SKIN_CONSTRAIN_TYPES` = `con_mgr.CONSTRAIN_TYPES` 에서 **`pointOnPoly`
+    제외**(메시를 타겟으로 삼는 constraint 라 joint 가중 방식에 쓸 수 없음) → `Parent / Scale / Point /
+    Orient`. `con_type="parent"` 기본값이라 기존 호출은 그대로 동작.
+  - `con_type` 을 `_apply_weighted_constraint` → `skin_weight_to_constraint` →
+    `create_locators_and_constrain` 까지 통과 → `Locators` 버튼도 같은 타입을 따른다.
+  - UI: Options 안에 위 `Constraint` 박스와 **동일한 라디오 패턴**(기본 Parent) 추가. 어떤 타입이든
+    influence joint 의 **웨이트 배분 방식은 동일**하다.
+- **함정**: **`interpType`(Shortest 강제)은 parentConstraint / orientConstraint 에만 있다.**
+  point/scale 엔 없어서 무조건 `setAttr` 하면 에러 → `cmds.attributeQuery(..., exists=True)` 로 가드.
+- **검증**: **mayapy** 로 3-joint 스킨 큐브를 만들어 네 타입 모두 실행 — 전부 생성 성공, 웨이트가
+  `[0.5641, 0.2692, 0.1667]`(합 1.0)로 정규화, `interpType=2` 는 parent/orient 에만 설정됨.
+  `Locators`(per-vertex) 경로와 기본값(parent) 하위호환도 확인. **Maya 에서 UI 동작 확인 완료.**
+  docs 갱신. #A00145 #RigConnect #constraint #skinWeight #maya #mayapy
+
+---
+
+## 2026-07-13
+
+> [!summary] `A00080_KWI_creator_V03` v01.03→01.04 — Constraints 탭, **씬에 없는 오브젝트 쌍 제외**
+- **요청**: Generate & Copy 로 코드를 만들면 마야 씬에 없는 본까지 코드가 생성된다.
+  `dyn_necklace_n_[01-10]_0[1-4]` / `[02-11]_0[1-4]` 로 만들 때 `dyn_necklace_n_01_04`,
+  `02_04` 가 씬에 없으면 그 쌍 코드는 만들지 말 것.
+- **구현**:
+  - core `constraint_creator.build_text/create_file` 에 `exists_fn(name)->bool` 옵션 추가 →
+    쌍의 **두 본 중 하나라도** `exists_fn` 이 False 면 그 쌍을 제외하고, 제외 목록
+    `skipped=[(a,b,[없는 이름]),...]` 을 함께 반환. `exists_fn=None` 이면 필터 안 함(**DCC 비의존 유지**).
+  - UI: 체크박스 **"Only generate pairs whose objects exist in the scene"**(기본 ON). 켜져 있고
+    마야 안이면 `cmds.objExists` 기반 `exists_fn` 을 주입한다(`_scene_exists_fn`). 제외된 쌍과 없는
+    이름을 로그에 출력. 끄면 예전처럼 전부 생성.
+- **검증**: headless(python) 필터 로직 + **mayapy** 실제 씬(01_04/02_04 만 안 만든 조인트 씬)에서
+  `cmds.objExists` 로 확인 — 없는 본이 낀 2쌍만 제외(40→38), 출력 텍스트에 없는 이름 미누출.
+  골든 예시(모두 존재)는 35개 그대로. UI 도움말/CHANGELOG/docs 갱신.
+  #A00080 #KWI #constraints #maya #mayapy
+
+> [!summary] `A00080_KWI_creator_V03` v01.02→01.03 — Constraints 탭 브래킷 패턴 **제로패딩** 수정
+- **버그**: `dyn_necklace_n_[01-10]_0[1-4]` 처럼 브래킷 안에 리딩 0 을 써도(`[01-10]`) 확장 결과가
+  `1_01, 2_01…` 로 **패딩이 빠졌다**. 기대는 `01_01, 02_01…`.
+- **원인**: `constraint_creator.expand_pattern` 이 `[01-10]` 을 `int("01")=1` 로 바꾼 뒤 `str(1)="1"` 로
+  되돌려 **리딩 0 을 잃었다**. `0[1-4]` 는 0 이 브래킷 밖(리터럴)이라 멀쩡했다.
+- **수정**: 브래킷 경계 문자열(`a_str`,`b_str`)을 보고 **한쪽이라도 리딩 0 이면** 두 경계 폭의 최대값으로
+  `str(val).zfill(width)` 제로패딩. 리딩 0 이 없으면 `width=0` → 패딩 없음(`[1-10]`→`1..10`, 기존 동작 유지).
+- **검증**: `[01-10]_0[1-4]`→`01_01…10_04`(40개), `[02-11]`→`02..11`, 하위호환 `[1-10]`→`1..10`,
+  `[01-7]`→`01..07`, 골든 예시 `0[1-7]_0[1-5]`→`01_01…07_05`(35개) 그대로. UI 도움말/CHANGELOG/docs 갱신.
+  #A00080 #KWI #constraints #bugfix
+
+> [!summary] `A00370_ToolLauncher` v01.02→01.03 — 버튼 경로 **PC 간 이식**(JUN_All Root + Refresh Paths)
+- **요청**: 한 PC 에서 만든 버튼을 다른 PC 에서 쓰면 툴이 안 뜬다. PC 마다 JUN_All 경로가 다르기
+  때문(PC1 `G:\...\JUN_All`, PC2 `C:\...\Maya_Python\JUN_All`). JUN_All 경로를 지정하고 `Refresh` 로
+  세팅을 재설정해 어느 PC 든 공유·복구할 수 있게.
+- **원인**: 버튼은 `path` 에 툴 폴더의 **절대경로**를 저장한다. JUN_All 위치가 다르면 전부 깨진다.
+- **핵심 착안**: 런처 자신이 `JUN_All/tools/A00370_ToolLauncher/...` **안**에 있으므로, 이 파일 위치에서
+  거슬러 올라가면 **실행 중인 PC 의 JUN_All 루트를 항상 정확히 자동감지**할 수 있다
+  (`tool_launcher.jun_all_root()`). 사용자가 아무것도 지정하지 않아도 되는 기본값이 된다.
+- **구현**:
+  - `Environment` 그룹(컨트롤 최상단) — **JUN_All Root** 필드(자동감지값으로 프리필) + `Browse...` +
+    `Detect` + **Refresh Paths** 버튼(`launcher_tab._build_env_group`).
+  - **Refresh Paths** → `prefs.rebase_all_profiles(root)`: **모든 프로파일의 모든 버튼**을 이 루트 기준으로
+    다시 잡는다. `tool_launcher.rebase_to_root()` 가 경로의 **마지막 `tools` 세그먼트**를 앵커로 잡아
+    그 뒤(`A000XX_name/...`)만 떼어 `<new_root>/tools/<tail>` 로 다시 잇는다. `JUN_All/tools` 밖을
+    가리키는(=`tools` 앵커 없는) 버튼은 손대지 않고 **skip** 으로 보고. 바뀐 파일만 저장.
+  - **자동 복구(self-heal)**: Refresh 를 안 눌러도 `launch()` 가 저장 경로가 깨졌을 때
+    `rebase_to_root(path, jun_all_root())` 로 한 번 리베이스해 그게 실제로 있으면 거기서 실행한다.
+    → 공유 프로파일이 대체로 그냥 동작.
+- **공유 흐름**: 프로파일 JSON(`data/profiles/*.json`)은 repo 로 공유되므로, 한 PC 에서 커밋하면 다른 PC 에서
+  pull 후 **Refresh Paths 한 번**으로 그 PC 기준으로 복구된다.
+- **검증**: headless(python) — PC1 절대경로→현재 루트 리베이스 정확, `color` 보존, 외부 경로 skip,
+  **현재 루트로 리베이스 시 파일 0개 쓰기(무손상)**, 통계(changed/unchanged/skipped/total/profiles) 일치.
+  이후 사용자가 마야에서 UI 확인 완료.
+  #A00370 #ToolLauncher #PySide #portability
+
+> [!summary] `Framework/qt/MOD_tsl_qt_v01.py` — 공용 TSL 에 **선택형 Reverse 버튼** 추가 + `A00350_ArrayCreator` 적용
+- **요청**: 공용 PySide TSL 위젯에 리스트 항목의 정렬 순서를 **통째로 뒤집는 Reverse 버튼**을
+  **선택적으로**(원하는 툴만) 넣고, `A00350_ArrayCreator` 에 그 버튼을 켜라.
+- **구현 (TSL)**: 생성자에 `show_reverse=False`(기본 꺼짐) 플래그 추가 → Sort 버튼 아래에
+  `Reverse` 버튼 생성. `_on_reverse()` 는 `_set_records(list(reversed(self._records())))` —
+  Sort 와 같은 **레코드 기반** 재배치라 각 항목의 **UUID(uuid, component) 데이터가 그대로 따라간다**
+  (리네임/리페어런트/동명 안전). 기본값이 꺼짐이라 이 위젯을 쓰는 다른 18개 툴에는 영향 없음.
+- **구현 (A00350)**: `main_window` 의 TSL 생성에 `show_reverse=True` 만 추가. 배열 요소 순서를 한 번에
+  뒤집을 수 있다(체인을 끝→루트로 골랐을 때 등). v01.00→v01.01.
+- **검증**: headless PySide — 기본값이면 `btn_reverse` 미생성, `show_reverse=True` 면 순서가 정확히
+  뒤집히고(`['a','b','c','d']`→`['d','c','b','a']`) 붙여둔 UUID 데이터가 이동 후에도 보존됨. 전부 PASS.
+  #A00350 #ArrayCreator #TSL #PySide #framework
+
+---
+
+## 2026-07-10
+
+> [!summary] `A00290_BSTool` v01.02→01.05 — Shape Editor 탭 **weight 실시간 반영** + **중앙 0 슬라이더** + **Expand 창**
+- **요청 1**: 씬에서 타겟 수치를 조정해도 툴에 반영되지 않는다 → 실시간으로 따라오게.
+- **원인**: Maya 는 어트리뷰트 변경을 Qt 에 알려 주지 않는다. 기존엔 `Refresh` 를 누르거나 노드 리스트가
+  바뀔 때만 `getAttr` 로 읽어 채웠다.
+- **구현 (v01.03)**: `QTimer` 폴링 `120ms` (`_sync_se_weights`). 채널박스·어트리뷰트 에디터·애니메이션
+  재생·다른 스크립트 등 **값을 바꾼 주체와 무관하게** 동작한다.
+  - **함정 — 되쓰기**: `setValue` 는 `valueChanged` 를 발화해 `on_se_weight_changed` 로 되돌아온다.
+    막지 않으면 방금 씬에서 읽은 값을 씬에 **다시 쓰고**, 잠금/구동된 weight 는 **매 틱 경고 로그**가 쌓인다.
+    → `blockSignals` 로 막아 **씬 → UI 단방향** 유지.
+  - 폴링은 **Shape Editor 탭이 보이고 표시할 행이 있을 때만** 돈다(`_update_se_timer` +
+    `showEvent`/`hideEvent`/`closeEvent`). 포커스가 있는(입력 중인) 위젯과 표시 자릿수(`decimals=3`)
+    아래의 미세한 차이는 건드리지 않는다.
+- **요청 2**: 숫자 대신 **중앙이 0 인 가로 막대**로 좌/우 조절.
+- **구현 (v01.04)**: `WeightSlider` — 중앙 `0`, 오른쪽 끝 `+1`, 왼쪽 끝 `-1`(양 끝·중앙에 눈금).
+  `QSlider` 는 정수만 다루므로 **1000배 스케일**로 매핑(해상도 `0.001`). 스핀박스(`-10~10`)는 유지하고
+  **양방향 동기화**(`_show_weight`) — 어느 쪽을 움직이든 씬에 쓰고 반대쪽을 맞춘다. 창 폭 460 → 580.
+- **함정 — 폴링의 "값 같으면 건너뛰기" 판정**: 잠금/구동된 weight 의 슬라이더를 밀면 씬에는 안 쓰이는데,
+  스핀박스만 보고 판정하면 **스핀박스는 씬과 일치**하므로 건너뛰어 **슬라이더만 잘못된 위치에 영영 남는다**.
+  → `WeightSlider.shows()` 를 더해 **두 위젯을 모두** 보고 판정. 잠긴 weight 를 밀면 다음 틱에 원위치.
+  (범위 밖 weight 는 슬라이더가 끝에 붙되, 클램프된 값이 씬에 되쓰이지 않는다.)
+- **요청 3**: 탭 안의 `Targets` 칸이 좁다 → 별도 창으로 크게 보는 `Expand` 버튼.
+- **구현 (v01.05)**: `TargetsWindow` (`BS Tool - Targets`, 기본 `640x900`). **행을 복제하지 않고
+  스크롤 영역(`se_scroll`) 자체를 옮긴다** — 행 위젯이 그대로라 Edit 토글·슬라이더·폴링이 전부 살아
+  있고 두 벌을 동기화할 일이 없다. 닫으면 저장해 둔 `se_scroll_index` 로 탭의 **원래 자리**에 되끼운다
+  (옮긴 동안엔 숨겨 둔 자리 표시자 라벨이 그 칸을 지킨다).
+  - 확장 창에도 `Filter`/개수 표시. 탭 쪽 필터와 **양방향 동기화**(값이 같으면 쓰지 않아 `textChanged`
+    가 서로를 부르며 맴돌지 않는다).
+  - **폴링 조건 확장**: 확장 창이 떠 있으면 본 창이 가려지거나 다른 탭이어도 계속 돈다(타겟이 화면에
+    있으니까). 본 창을 닫으면 확장 창도 함께 닫아 스크롤 영역을 되돌린다(고아 창 방지).
+- **검증**: Maya 쪽은 mayapy + maya.standalone(외부 `setAttr` 반영 / 애니메이션 구동 weight 의 현재 프레임
+  평가값 / 잠긴 weight 읽기 / 노드 삭제 시 예외 없음), Qt 쪽은 일반 python + PySide6(되쓰기 없음 /
+  포커스 보호 / eps 스킵 / 슬라이더 매핑·클램프 / 되울림 없음 / 잠긴 weight 복구 / 재부모화 후 원래
+  인덱스 복원 · 반복 시 레이아웃 순서 유지 · 행 생존 · 필터 동기화) 전부 PASS.
+  **mayapy standalone 에서는 `QApplication` 생성이 크래시**해 한 프로세스로 못 합치고 스위트를 분리했다.
+  #A00290 #BSTool #blendShape #PySide #QTimer #mayapy
+
+> [!summary] `Framework/qt/MOD_tsl_qt_v01.py` — **TSL 항목을 UUID 로 보관**해 이름 기반 씬 선택 실패를 제거 (브랜치 `dev_tsl`)
+- **발단**: `A00145_RigConnect` Constraint Transfer 의 좌/우 TSL 에 **이름은 같고 계층만 다른** 오브젝트를
+  각각 담으면 **한쪽만 씬 선택이 안 된다**.
+- **진단 (mayapy 로 재현)**: `Select` 버튼이 쓰는 `cmds.ls(sl=True, fl=True)` 는 짧은 이름이 아니라
+  **최단 고유 경로**(`grpA|pCube1`)를 준다. 그래서 **담는 시점에는** 동명이인이어도 선택이 잘 된다
+  (그룹을 통째로 duplicate 해 모든 계층 이름이 겹쳐도 OK). 실패는 **저장된 이름이 낡았을 때**만 난다:
+  - 담은 뒤 리네임/리페어런트 → `No object matches name`
+  - 담은 뒤 같은 이름 노드가 하나 더 생김 → `More than one object matches name`
+  두 경우 모두 `_on_selection_changed` 의 **`except Exception: pass` 가 예외를 삼켜서** 아무 일도 안
+  일어난 것처럼 보였다(원인 추적 불가).
+- **구현**: 표시 텍스트는 그대로 두고 씬 노드인 항목에 **`(uuid, component)` 를 `Qt.UserRole + 1` 에 병행
+  보관**. 행 클릭 시 `cmds.ls(uuid, long=True)` 로 **현재 경로를 되찾아** 선택. 예외 삼킴 제거 →
+  삭제된 항목/선택 실패를 로그로 안내. `append_unique` 의 중복 판정도 **UUID 우선**으로 (기존엔 텍스트
+  기준이라 **이름만 같은 다른 오브젝트를 같은 것으로 보고 버렸다** — 별개 버그).
+  하위호환 위해 `get_all_items()` 는 계속 텍스트 반환, 신규 `get_all_nodes()` / `selected_nodes()` 추가.
+- **함정 1 — 노드가 아닌 리스트**: 어트리뷰트명/파일명/노드 타입명을 담는 4곳(A00040 `name_tsl`,
+  A00150 `attr_tsl`, A00170 `rmp_attr_tsl`, A00310 `sel_types_tsl`)은 UUID 가 없다 → 이름 폴백,
+  씬에 없는 이름이면 선택 시도 자체를 안 한다(조용히 무시).
+- **함정 2 — 컴포넌트**: `cmds.ls("<uuid>.vtx[0]")` 는 **파싱 에러**다. 그래서 **노드 UUID + 컴포넌트
+  접미사**를 따로 보관했다가 선택 시 재조립 → A00145 `tsl_skin_verts` 도 폴백이 아니라 UUID 이점을 받는다.
+- **함정 3 — 재정렬이 UUID 를 날린다**: Up/Down/Sort 가 `set_items(get_all_items())` 로 리스트를 다시
+  만든다 → `(텍스트, UUID)` 레코드 단위로 옮기도록 수정.
+- **함정 4 — `rowsInserted` 폭증**: `set_items` 를 `addItem` 루프로 바꾸면 model 의 `rowsInserted` 가
+  항목 수만큼 발생해, 그걸 듣는 A00150/A00160/A00170/A00290 의 훅이 여러 번 호출된다 →
+  기존처럼 `addItems` 한 번 + `setData` 로 유지.
+- **검증**: mayapy + maya.standalone (mayapy 에서 `QApplication` 생성은 크래시 → stub 항목으로 해석 로직
+  검증). 동명이인 각각 해석 / 리네임·리페어런트 추적 / 삭제 시 None / 컴포넌트 리네임 추적 /
+  비-노드 문자열 무시 전부 PASS. **Maya 실동작 확인은 아직**(공용 위젯이라 18개 툴 영향).
+  #Framework #TSL #UUID #PySide #A00145 #mayapy
+
+> [!summary] `A00030_quickTool` V01.11→V01.13 — **Pin(always on top) 추가 + Anim Tool UI 제거** (+ `Framework/qt` 공용 헬퍼)
+- **요청**: Quick Tool 에 pin 기능 추가, Anim Tool 에 해당하는 UI 는 삭제. (직전에 작업해 둔 V01.12
+  `Cluster Each` 버튼도 함께 커밋)
+- **함정 — maya.cmds 창은 Qt 창처럼 pin 할 수 없다**: 이 툴은 아키텍처 (A)라 `cmds.window` 로 만든다.
+  `cmds.window` 에는 최상단 고정 플래그가 없어서 A00110/A00220/A00340 의 `self.setWindowFlag(
+  Qt.WindowStaysOnTopHint, ...)` 패턴을 그대로 못 쓴다.
+  → `MQtUtil.findWindow(<창 이름>)` → `wrapInstance` 로 창의 **Qt 핸들을 QWidget 으로 감싼 뒤** 같은
+  플래그를 토글한다. 플래그를 바꾸면 창이 숨는 Qt 특성 때문에 뒤에 `show()` 재호출은 동일하게 필요.
+- **공용화**: 이 다리 역할을 `Framework/qt/maya_window.py` 에 **`maya_ui_widget(ui_name)`** 로 추가
+  (`findWindow` → 없으면 `findControl`). 기존 `maya_main_window()` 와 `wrapInstance` 임포트
+  (shiboken6/shiboken2 폴백)를 `_wrap_instance()` 로 공유. **다른 maya.cmds 툴에 Pin 을 붙일 때 재사용.**
+- **UI**: Qt 툴들은 우측 상단 `Pin`/`Pinned` 토글 버튼이지만, cmds 레이아웃에서 우측 정렬 버튼을 만들려면
+  `rowLayout` 을 덧대야 해서 창 최상단 **`Pin (always on top)` 체크박스**로 넣었다.
+- **제거**: `Anim Tool` 섹션(rotate X / rotate Z / translate Y 입력 + `Rotate X Z to zero`), 콜백
+  `JUN_cmd_anim_rot_x_z_to_zero`, `JUN_mod_tfg` 임포트, `btn_specs` 항목, `idx_anim_rot_x_z_to_zro`.
+  창 높이 450 → 300(버튼 높이는 기존 `450/40` 유지). `Update window` 의 `JUN_cmd_update_window_for_anim`
+  은 이름만 anim 이고 `playbackOptions` 토글이라 **남겼다**.
+- **문서**: 가이드 문서가 없던 툴이라 `docs/A00030_quickTool.md` 신규 작성 + `docs/README.md` 목록 등록.
+  #A00030 #quickTool #pin #alwaysOnTop #mayacmds #Framework
+
+> [!summary] `A00300_meshDoctor` v01.02→01.03 — **Target Meshes 리스트 선택 → 씬 선택 연동**
+- **요청**: `Target Meshes` 에 리스트업된 오브젝트를 고르면 씬에서도 선택되게. 공용
+  `Framework/qt/MOD_tsl_qt_v01.py` 에 이미 있는 기능이니 참고할 것.
+- **구현**: `lst_targets.itemSelectionChanged` → 씬 선택(`cmds.select(..., replace=True)`).
+  공용 위젯의 `_on_selection_changed` 와 같은 동작이되 **노드를 되찾는 방식이 다르다** — 공용 위젯은
+  리스트에 담긴 **이름 문자열**로 선택하지만, A00300 은 항목의 `Qt.UserRole` 에 **UUID** 를 보관하므로
+  `cmds.ls(uuid, long=True)` 로 현재 DAG 경로를 얻어 선택한다(중복 이름 씬에서 엉뚱한 메시를 잡지 않음.
+  기존 `_listed_nodes()` 와 동일한 방식). 선택이 비면(Remove/Clear 직후) 씬 선택은 건드리지 않고,
+  씬에서 사라진 항목은 로그로 안내.
+- **정리**: CHANGELOG 에 누락돼 있던 **v01.02**(Target Meshes 리스트 + Summary 테이블) 항목도 함께 채움.
+  #A00300 #meshDoctor #TSL #UUID #PySide
+
+> [!summary] `A00290_BSTool` v01.01→01.02 — **`Shape Editor` 탭 신규**: 마야 기본 Shape Editor 대체
+- **요청**: 마야 Shape Editor 는 가끔 원하는 타겟을 트리에 노출하지 않아 **Edit 버튼조차 없어** 수정을 못 한다.
+  blendShape 노드를 골라 **모든 타겟을 리스트업**하고 타겟마다 Edit 버튼을 만들어, 이후는 기본 Shape Editor 와
+  똑같이 동작하게 해달라.
+- **구현**: 새 탭(탭 1) + `core/shape_editor_manager.py`(`ShapeEditorManager`). 타겟은 `aliasAttr` 에서 직접
+  읽으므로 마야가 감추는 타겟도 전부 나온다. 타겟마다 `Edit` 토글 + weight 스핀박스, 이름 `Filter`, `Refresh`,
+  `Exit Edit Mode (all blendShapes)`. Edit 진입 시 weight 1.0 (이전 값 백업) · `envelope` 1.0 · 베이스 메시 선택,
+  해제 시 weight 원복. 노드당 한 타겟만 편집(마야와 동일) — 다른 타겟을 켜면 이전 것 자동 해제.
+  뷰포트 HUD(`updateBlendShapeEditHUD`)도 갱신. 창을 닫으면 열린 편집 모드를 모두 해제(= 결과 확정).
+- **함정 1 — `setAttr` 로는 편집 모드가 안 걸린다**: 처음엔 `scripts/others/setSculptTargetIndex.mel` 을 근거로
+  `<bs>.inputTarget[g].sculptTargetIndex` 를 `setAttr` 했다. 어트리뷰트 값은 바뀌어 **편집 모드처럼 보이지만**,
+  디포머가 버텍스 편집을 가로채도록 세팅하는 일은 **`sculptTarget` 커맨드**가 한다. 그래서 조각한 결과가
+  베이스 shape 의 tweak(`.pnts`)으로 들어가 **원본 메시가 수정**됐다.
+  → 쓰기는 `cmds.sculptTarget(bs, e=True, target=<idx|-1>)`, **읽기만** 어트리뷰트.
+  (`sculptTarget -q -target` 은 `None` 을 돌려줘서 조회에 못 쓴다. 위 mel 은 이미 sculpt 세팅이 끝난 뒤
+  인덱스만 옮기는 용도였다.)
+- **함정 2 — `clicked` 시그널 인자**: `clicked(bool checked = false)` 는 인자 없이 발화될 수 있어
+  `lambda checked, ...` 가 `TypeError: missing 1 required positional argument`. `*_a` 로 흘리고 위젯에서
+  `isChecked()` 를 직접 읽는다. `QDoubleSpinBox.valueChanged` 도 PySide2 에 `(QString)` 오버로드가 있어 동일 처리.
+- **함정 3 — Edit 버튼 색이 안 바뀜**: 테마 qss 의 `QPushButton:hover`/`:pressed` 가 pseudo-state 규칙이라,
+  클릭 직후(마우스가 버튼 위) 테마 색이 다시 덮는다. 버튼 자신의 스타일시트에 hover/pressed 까지 지정하고
+  라벨도 `Edit` ↔ `Edit ON` 으로 바꿔 상태를 명확히 했다.
+- **검증**: `Maya2024/bin/mayapy.exe` + `maya.standalone` 헤드리스로 스피어 2타겟 blendShape 을 만들어 매니저를
+  직접 호출 — 수정 전엔 `base.pnts[5]=(0,0,2)`(원본 훼손), 수정 후엔 `deltas[0]` 에 `(0,0,2)` 기록 + `pnts` 는 0.
+  weight 원복(0.25), 타겟 전환 시 이전 타겟 자동 해제, `Exit Edit Mode (all)` 후 편집 노드 0 개까지 확인. 마야 실동작도 OK.
+  #A00290 #blendShape #ShapeEditor #sculptTarget #PySide #mayapy
+
+> [!summary] `Framework/styles` 전체 — **비활성(disabled) 위젯 표현을 테마 qss 로 이관** (+ `A00260` v01.06→01.07)
+- **요청**: A00260 에서 한 "비활성 UI 를 흐리게" 처리를 **같은 종류의 qss 파일 전부**에도 적용할 수 있는지.
+  (※ 그때는 qss 를 고친 게 아니라 `main_window.py` 안의 로컬 `DISABLED_QSS` 를 그룹박스에만 덧댔던 것)
+- **문제**: `Framework/styles/*.qss` **14 개 전부 `:disabled` 규칙이 없었다.** `QLabel { color: #e6e6e6 }` 같은
+  평면 규칙이 비활성 상태까지 적용되면서 Qt 기본 회색 처리를 덮어써, `setEnabled(False)` 를 해도 그대로 밝게 보임.
+- **구현**: 각 테마의 **기존 팔레트를 배경 쪽으로 블렌딩**해(텍스트 55%, 버튼/보더 60%, 입력 50%) 테마별 비활성
+  색을 계산하고, 14 개 qss 끝에 `:disabled` 블록 추가 — `QLabel`/`QCheckBox`/`QRadioButton`/`QGroupBox(::title)`,
+  `QPushButton`, `QLineEdit·QTextEdit·QPlainTextEdit·QListWidget·QSpinBox·QComboBox`,
+  `QCheckBox·QRadioButton::indicator(:checked)`. 색 하드코딩 없음.
+- **함정**: `dark.qss` / `red.qss` 는 원래 `QCheckBox::indicator` 를 **스타일링하지 않는다**. 비활성 상태에만
+  `::indicator` 규칙을 주면 Qt 가 네이티브 렌더링을 버려 **체크 표시가 사라진다** → 두 파일에서는 체크박스
+  인디케이터 규칙을 빼고 라디오만 남김(주석으로 이유 명시). 라디오는 14 개 전부 원래 스타일링돼 있어 안전.
+- **정리**: `A00260_ConstraintConverter` 의 로컬 `DISABLED_QSS` 제거(다크 색 하드코딩이라 라이트 테마에서 어긋남)
+  → 이제 테마가 담당. version 01.07.
+- **검증**: PySide6 offscreen 으로 `ThemeManager.load_theme_to_widget()` 을 태워 14 개 테마 전부
+  **qss 파싱 OK + 렌더링 픽셀에서 비활성 라벨 색이 활성과 다름**을 확인(14/14). 초기에 뜬 `Could not parse
+  stylesheet` 는 원본 파일의 `@STYLES@` 토큰을 로더 없이 먹여서 난 것으로, 기존 문제도 내 변경 탓도 아니었음.
+  #Framework #qss #theme #disabled #PySide
+
+> [!summary] `A00260_ConstraintConverter` v01.05→01.06 — **Position / Rotation 노드도 접힌(collapsed) 형태로 출력**
+- **요청**: v01.05 로 만든 Position / Rotation 노드가 UE 에서 **핀이 다 펼쳐진 채** 붙는다.
+  `ref_/sample_position_close.py` 처럼 접힌 형태로 나오게 할 것.
+- **분석**: `sample_position.py`(펼침) ↔ `sample_position_close.py`(접힘) 의 차이는 **딱 두 줄** —
+  `Parents` 컨테이너와 `Filter` 컨테이너의 `bIsExpanded=True`(6칸 들여쓰기). 컨테이너 **안쪽**의
+  `Parents.N` / `Child` 의 `bIsExpanded=True` 는 접힌 형태에도 그대로 남는다. Parent 템플릿(`A0001`)은
+  원래부터 이 규칙이라 손댈 필요 없음. Rotation 의 `AdvancedSettings` 컨테이너도 이미 `bIsExpanded` 없음.
+- **구현**: `A0005_Src_position_node.py` / `A0006_Src_rotation_node.py` 에서 컨테이너 레벨
+  `bIsExpanded=True` 두 줄 제거(각각 `TArray<FConstraintParent>` 앞, `FFilterOptionPerAxis` 앞).
+- **검증**: `ConstraintConverter.build_text()` 결과가 `ref_/sample_position_close.py` 와 **바이트 동일**,
+  Rotation 은 `sample_rotate.py` 에 같은 두 줄을 제거한 접힘 변환본과 **바이트 동일**. Parent 회귀 없음.
+  py_compile 통과. version 01.06, 가이드 문서 갱신.
+  #ConstraintConverter #UnrealEngine #ControlRig #template
+
+> [!summary] `A00260_ConstraintConverter` v01.04→01.05 — **Position / Rotation 컨스트레인트 노드 + 축(X/Y/Z)별 필터**
+- **요청**: 지금은 UE **Parent Constraint** 노드만 생성한다. 드롭다운으로 **Position / Rotation** 노드도
+  같은 방식으로 생성하게 하고, **Translate/Rotate/Scale 을 축(X/Y/Z) 단위로 체크**할 수 있게 할 것.
+  Position/Rotation 은 각각 Translate/Rotate 행만 활성화되고 나머지는 선택 불가.
+  레퍼런스: `ref_/sample_position.py`, `ref_/sample_rotate.py`
+  (`dyn_pants_btmL_01_01` ← `thigh_twist_02_l` 0.8 / `thigh_twist_01_l` 0.2, X 축만 필터).
+- **분석**: 세 노드는 Child / Parents(타겟+웨이트) / bMaintainOffset / Weight 구성이 같고 **두 가지만 다르다** —
+  ① `Position` 은 `AdvancedSettings`(InterpolationType) 핀 자체가 **없다** ② `Parent` 의 `Filter` 는
+  `Translation`/`Rotation`/`Scale` **3중첩**(각 `bX/bY/bZ`)인데 `Position`/`Rotation` 은 **단일 `bX/bY/bZ`**.
+  `Rotation` 은 `Position` + AdvancedSettings(구조체 `RigUnit_RotationConstraint_AdvancedSettings`).
+  Parents 배열(`A0002`/`A0003`)은 셋이 동일해 그대로 공용.
+- **구현**: 신규 템플릿 `0010_src/A0005_Src_position_node.py`, `A0006_Src_rotation_node.py`(샘플에서 기계적으로
+  추출). `A0001`(Parent) 의 채널 단위 placeholder `{{TRANS_FILTER}}` 등을 **축 단위**(`{{TRANS_X}}`…`{{SCALE_Z}}`)로
+  분리. `node_builder.py` 에 `NODE_TYPES` 스펙 테이블(채널 / interp 핀 유무 / 노드 이름 접두사) + `NodeBuilder`
+  가 `node_tmpl` 하나 대신 `node_tmpls` dict 를 받고 Parent 면 3벌 필터·나머지는 단일 `FILTER_*` 를 채움.
+  `ConvertOptions` 에 `constraint_type` + 축 플래그 9개(`trans_x`…`scale_z`) + `axes(channel)` 헬퍼.
+  `constraint_converter.py`/`tool_path.py` 는 템플릿 3종 로드 + 접두사를 타입에서 가져옴.
+  UI: `Constraint Type` 드롭다운 + Filter **3×3 그리드**, 타입 전환 시 안 쓰는 행/Interpolation Type 비활성화,
+  해당 채널 축이 전부 꺼져 있으면 자동으로 X/Y/Z 켜기(+Convert 가드).
+- **비활성 표현**: `setEnabled(False)` 는 되는데 **눈으로 구분이 안 됨** — `Framework/styles/*.qss` 17 개 모두
+  `:disabled` 규칙이 없어 `QLabel { color: #e6e6e6 }` 같은 평면 규칙이 비활성 상태까지 덮어쓰기 때문.
+  프레임워크 전체를 건드리지 않고 **옵션 그룹박스에만** `DISABLED_QSS`(라벨/체크박스/콤보 `:disabled` 색 +
+  인디케이터)를 `setStyleSheet` 으로 덧댐. 창 전체에 걸면 `launch.py` 의 `ThemeManager.load_theme_to_widget`
+  이 나중에 덮어쓰므로, 부모 테마보다 우선하는 **자식 위젯** 스타일시트로 건다.
+- **검증**: 샘플 데이터로 `ConstraintConverter.build_text()` 결과가 `sample_position.py` / `sample_rotate.py` 와
+  **바이트 동일**(round-trip, 노드명·Position 좌표 제외), Parent 축별 필터 3벌 값 확인, py_compile 통과,
+  **Maya 실기 확인 완료**(비활성 표현 포함). version 01.05, 가이드 문서 갱신.
+  #ConstraintConverter #UnrealEngine #ControlRig #template #qss
+
+---
+
+## 2026-07-09
+
+> [!summary] `A00145_RigConnect` v01.14→01.15 — **Connect Closest 의 cluster handle 위치 버그 수정**
+- **증상**: `Driven` 에 **클러스터 핸들**, `Driver` 에 (계층 안의) 조인트를 넣고 `Get Closest` 를 누르면
+  결과가 기대와 다르게 나옴.
+- **원인**: `app/core/maya_scene.py` 의 `world_position()` 이 `xform -ws -t`(transform 의 translate)만
+  읽는데, **`clusterHandle` 은 transform.translate 가 `(0,0,0)`** 이고 실제 중심은 shape 의 `origin`
+  (아이콘/rotate pivot 위치)에 있다 → 클러스터 후보가 **전부 월드 원점**으로 계산되어 거리가 사실상
+  "driver ↔ 원점" 으로 동일해지고 greedy 1:1 매칭이 **리스트 순서대로** 짝지어짐. (driver 조인트가 다른
+  조인트의 자식인 것 자체는 `-ws` 가 계층을 반영하므로 원인이 아님)
+- **구현**: `PIVOT_BASED_SHAPES = ("clusterHandle",)` 상수 추가. `world_position()` 이 해당 shape 를 가진
+  노드(또는 shape 자체)를 만나면 ① shape 의 `.origin` 을 transform 의 world matrix 로 곱해 월드 좌표 산출
+  → ② 실패 시 `xform -ws -rp` → ③ 그래도 실패 시 기존 `-ws -t` 로 폴백. 헬퍼 `_pivot_based_shape()` /
+  `_transform_of()` / `_local_to_world()` 추가. `find_closest`·`match_closest_pairs` 가 모두
+  `world_position` 을 쓰므로 **`Get Closest` 와 `Connect` 가 함께 수정**됨.
+- **검증**: py_compile 통과 + **Maya 실기 확인 완료**. version 01.15, 가이드 문서 Connect Closest 절 갱신.
+  #RigConnect #ConnectClosest #cluster #bugfix #rigging
+
+> [!summary] `A00145_RigConnect` v01.13→01.14 — Constrain 탭 **Constraint Transfer** 신규(걸린 constraint 를 다른 오브젝트로 이관)
+- **요청**: 이미 걸려 있는 constraint 를 다른 오브젝트에 걸리도록 **옮기는** 기능. 왼쪽 TSL 에 constraint,
+  오른쪽 TSL 에 오브젝트를 리스트업 → 실행하면 **어떤 종류의 constraint 든** 원본을 지우고 **세팅이 같은**
+  constraint 를 오른쪽 오브젝트에 재생성. **Maintain offset 유지**로 명령 전후 원본/신규 오브젝트 모두
+  위치·회전 불변. **UUID 기반**(동명 오브젝트 안전).
+- **구현**: 신규 코어 `app/core/constraint_transfer_manager.py` — `transfer_constraints(constraint_names,
+  object_names)`. `_read_constraint`(nodeType 로 `getattr(cmds, ctype)`, `targetList`/`weightAliasList`+getAttr
+  weight/부모=driven/aim 벡터·worldUp/parent·orient interpType 수집, 전부 UUID) → `_recreate`(타깃+새 driven 으로
+  `cmd(*targets, driven, maintainOffset=True)`, MO 미지원 타입은 예외 시 MO 없이 재시도, weight/aim/interpType
+  복원). 순서: **새 constraint 먼저 생성**(원본 살아 있는 동안) → 원본 `delete` → 원본 driven 월드행렬 복원(대상에
+  자기 자신 없을 때). 왼쪽 항목이 트랜스폼이면 `listRelatives(type='constraint')` 로 자동 확장. 매핑: 오른쪽 1개면
+  전 constraint→그 오브젝트, 개수 같으면 1:1, 아니면 min+경고. UI(`_build_constraint_transfer_box`, 접이식 기본
+  접힘, 좌 Constraints/우 Apply To 두 TSL + Transfer 버튼), 핸들러 `on_transfer_constraint`, core `__init__` 등록.
+- **검증**: 전 파일 py_compile 통과 + **Maya 실기 확인 완료**(constraint 이관 후 원본/신규 오브젝트 위치·회전
+  불변, MO 유지). version 01.14, 가이드 문서 `A00145_RigConnect.md` Constrain → Constraint Transfer 절 추가.
+  #RigConnect #ConstraintTransfer #maintainOffset #UUID #rigging
+
+> [!summary] `A00145_RigConnect` v01.12→01.13 — Constrain 탭 **Group Create** 오프셋 노드 옵션 확장(zero-out)
+- **요청**: (신규 `A00380_HierarchyTool` 로 만들려다) 이미 존재하는 **Constrain 탭 > Group Create** 기능에
+  다음을 추가: ① 접미사(**Suffix**)를 사용자 지정(`zro` 등, zero-out 의미) ② 패딩 있는 번호(01, 02) ③ 오프셋
+  노드 **개수** 지정 ④ 노드 **타입**을 기본 그룹 또는 **선택 오브젝트와 동일 타입**(joint → joint) 선택
+  ⑤ 부모뿐 아니라 **자식** 쪽도 동일 방식으로 생성.
+- **구현**: `group_create_manager.py` 를 `create_offset_nodes(objects, count, suffix, match_type,
+  create_parent, create_child, padding)` 로 확장. Parent 체인(부모↔obj 사이 삽입)에 더해 **Child 체인**(obj↔
+  자식 사이 삽입, shape 는 obj 에 유지, 기존 트랜스폼 자식만 가장 깊은 노드 아래로 재부모) 추가. `_make_node`
+  가 `group`(빈 그룹) 또는 오브젝트 nodeType(예: **joint** 은 `createNode` + select clear 로 자동부착 방지)으로
+  생성, 이름 = `<obj>_<suffix>_<번호(패딩)>`. 전부 `matchTransform`(pos/rot, scale 제외)로 월드 정렬,
+  **UUID 기반**은 유지. UI(`main_window._build_group_create_box`)에 **Suffix/Count/Padding**, **Type**(Group/
+  Match object type 라디오), **Side**(Parent 기본 on / Child 체크박스) 추가. 구버전 `create_groups()` 는 위임
+  래퍼로 남김. `on_group_create` 핸들러가 새 값 전달.
+- **후속 수정(같은 날)**: `Match object type` 에서 **커브 등 shape 기반 타입이 그룹으로 만들어지던** 문제 수정
+  (`nodeType` 이 transform 레벨에서 `transform` 을 돌려주던 게 원인). `_make_offset_node(source, match_type,
+  name)` 로 통합 — **shape 있으면 오브젝트를 복제 후 하위 자식만 삭제·월드로·스케일 1**(curve→curve, mesh→
+  mesh), **shape 없으면 같은 nodeType 으로 createNode**(joint→joint), 순수 transform 은 빈 그룹. 노드 타입
+  기준은 항상 **원본 오브젝트**(중첩 노드 전부 동일 타입).
+- **검증**: py_compile 통과 + **Maya 실기 확인 완료**(joint/curve 등 Match object type 정상, Parent/Child
+  양방향). version 01.13, 가이드 문서 `A00145_RigConnect.md` Group Create 절 갱신.
+  #RigConnect #GroupCreate #zeroOut #offset #joint #hierarchy
+
+---
+
+## 2026-07-08
+
+> [!summary] `A00370_ToolLauncher` v01.00→01.02 (신규) — 툴 폴더 경로를 담은 버튼으로 JUN 툴을 팝업시키는 숏컷 런처
+- **요청**: `A00080_KWI_creator_V03` · `A00260_ConstraintConverter` 처럼 **마야 세팅→언리얼 코드 생성** 툴들을
+  각각 셸프 아이콘으로 부르는 대신, **하나의 UI 에서 버튼을 만들어** 누르면 지정 툴이 팝업되는 숏컷 런처.
+  `A00340_SelectionTool` 과 유사한 UI/기능(**Profile · Category**)을 갖되, 툴 **폴더 경로만 지정하면**
+  그 툴을 쓸 수 있는 **확장 가능** 설계. + 각 버튼에 **그 툴의 아이콘**을 곁들이고(v01.01),
+  아이콘을 버튼 **왼쪽 정사각형**으로 크게 배치(v01.02).
+- **구현(arch B, A00340 클론)**: 프로파일/카테고리/버튼-색/Color Select/접이식 Controls 스플리터 레이아웃을 이식,
+  버튼 데이터는 `objects` 대신 `path` 를 담음. 핵심 로직 `app/core/tool_launcher.py` — `resolve_module(path)`
+  로 `(<JUN_All>, "tools.A000XX_name")` 을 뽑아 `importlib.import_module` → `run(reload_module)` 호출
+  (= 각 툴 셸프 명령의 일반화). `validate`(폴더+`__init__.py`), `find_icon`(`icon/<폴더명>.png`), Browse 폴더
+  선택, Reload-on-launch 체크(기본 ON). 버튼 렌더는 `QHBoxLayout[정사각 아이콘 QLabel(버튼높이), 버튼]`.
+  기본 `Default` 프로파일에 `Maya to Unreal` 카테고리로 A00080/A00260 예시 배선. 아이콘(로켓+실행버튼) 제작.
+- **검증**: 전 모듈 py_compile, 경로 resolve/validate·find_icon 실폴더 정확, **두 대상 툴 실제 import+run 확인**,
+  오프스크린으로 `LauncherTab` 전체 렌더(아이콘 34×34 정사각 좌측 배치)까지 확인. **Maya 실기 확인 완료**(테마
+  yellow_light). version 01.02 + 신규 가이드 문서 `JUN_All/docs/A00370_ToolLauncher.md`.
+  #ToolLauncher #shortcut #launcher #Profile #Category #신규툴
+
+> [!summary] `A00350_ArrayCreator` v01.00 (신규) — 마야 오브젝트 → UE Control Rig Item Array 노드 텍스트 생성(클립보드)
+- **요청**: TSL 에 오브젝트를 리스트업하고 그 순서대로 언리얼 Control Rig **Item Array 노드**(`TArray<FRigElementKey>`)
+  텍스트를 생성해 **클립보드 복사**(UE 에 Ctrl+V) + 파일 저장. 요소 **Type**(None/Bone/Null/Control/Curve/Reference/
+  Connector/Socket)을 고를 수 있게, **기본 Bone**. 아이콘 제작. 참고: 템플릿 `A0010_Src_Array_node_v01/v02.py`,
+  아키텍처 A00080_KWI_creator_V03 · A00260_ConstraintConverter.
+- **구현(arch B, A00260 패턴 클론)**: `0010_src` 에 조각 템플릿 3개(node/element decl/element def, `{{KEY}}`),
+  `node_builder.py` 가 decl+def+SubPins 를 요소 수만큼 조립, `array_creator.py`(PathManager 0010_src→0020_out,
+  파일 저장), `main_window.py`(TSL + Element Type 콤보[기본 Bone] + Node Title + Create→클립보드). v02 는 타입
+  카탈로그(단일요소 노드 8개)라 **전역 Type 콤보**(모든 요소 공통)로 구현.
+- **검증**: **라운드트립 — v01 의 6조인트/Bone 로 생성 시 v01 과 바이트 단위 완전 일치(204줄)**, 변형 테스트 정상,
+  전 모듈 py_compile. **Maya 붙여넣기 확인 완료.** version 01.00 + 신규 가이드 문서 `JUN_All/docs/A00350_ArrayCreator.md`.
+  #ArrayCreator #UnrealControlRig #RigVM #텍스트생성 #신규툴
+
+> [!summary] `A00360_SortTool` v01.00 (신규) — 오브젝트를 월드 X/Y/Z·이름·타입 기준 정렬 + 아웃라이너/TSL 순서 재정렬
+- **요청**: 선택 오브젝트를 TSL 에 리스트업하고, **월드 X/Y/Z 위치 중 하나**(+이름/타입) 기준으로 정렬해
+  **아웃라이너 순서(위→아래)** 를 바꾸는 in-Maya PySide 툴. 아웃라이너 재정렬은 **체크박스 on/off(기본 on)**,
+  TSL 리스트도 같은 순서로 재정렬. 위치를 가진 노드면 **조인트·메시·커브·클러스터·디포머** 등 무엇이든 동작.
+  참고 MEL: `AriSortOutliner.mel` / `AriSortOutlinerOptions.mel`.
+- **구현(arch B, A00060_V02 스켈레톤 클론)**: `app/core/sort_manager.py` — `sort_objects(items, mode, reverse,
+  reorder_outliner)`. 위치는 `xform(ws)`, 이름=짧은이름, 타입=(shape nodeType, 이름). 위치 없는 순수 DG 노드는
+  크래시 없이 스킵. 아웃라이너 재정렬은 **Ari 슬롯 스왑**(`reorder -relative`)을 이식 — 부모별 그룹으로, 선택
+  오브젝트가 원래 차지하던 슬롯을 정렬 순서로 채움(형제만 재정렬 가능한 Maya 제약과 일치). `app/ui/main_window.py`
+  — TSL(`JUN_mod_tsl_qt_v01`) + Sort By 라디오(World X/Y/Z·Name·Type) + Reverse/Reorder-in-Outliner 체크 + Sort +
+  로그, undo_chunk 로 묶음. 아이콘(`icon/*.svg` + 32px png, 정렬막대+화살표) 제작.
+- **검증**: **Maya 실기 확인 완료.** version 01.00 + 신규 가이드 문서 `JUN_All/docs/A00360_SortTool.md`.
+  #SortTool #outliner #reorder #worldSpace #AriSortOutliner #신규툴
+
+> [!summary] `A00060_jointTool_V02` v01.02→01.03 — Curve/Divide 조인트를 월드 절대 좌표로 생성(계층 아래 오브젝트 위치 오차 수정)
+- **요청**: Curve/Divide 탭의 **Match to Obj / Make Joint Divided** 로 조인트를 만들면, 오브젝트가 어떤 계층
+  아래에 있을 때 **원하는 위치에 안 생긴다**. 월드 기준 절대값으로 받아 어떤 계층이든 정확히 생성하도록 수정.
+- **원인/수정(모두 `app/core`)**: ① `divide_manager.curves_from_pairs` — `xform` 이 **object-space** translation
+  이라 커브/분할 joint 가 로컬 좌표에 생성 → `ws=True` 추가. ② `curve_joint_manager._joint_at_curve_point` —
+  `pointPosition`(이미 월드)에 커브 world translation 을 **한 번 더 가산**(이중 가산) → 커브가 원점 아니면 2배
+  오차 → 가산 제거 + `xform(ws)` 확정. ③ `obj_joint_manager._joint_at_obj`(Match to Obj) — `joint -p` 가 부모
+  체인 아래로 들어갈 때 대비해 생성 직후 `xform(jnt, ws=True, translation=pos)` 로 월드 위치 확정.
+- `aim_manager` 는 원래부터 `ws=True` 라 변경 없음. 원점/무계층 케이스는 동작 불변(하위 호환).
+- **검증**: **Maya 실기 확인 완료.** version 01.03 + 신규 가이드 문서 `JUN_All/docs/A00060_jointTool_V02.md`(§6) 갱신.
+  #jointTool #worldSpace #xform #pointPosition #rigging
+
+---
+
+## 2026-07-07
+
+> [!summary] `A00300_meshDoctor` v01.01→01.02 — 여러 메시 배치 진단 + 메시별 요약 테이블(클릭 시 상세)
+- **요청**: 여러 메시를 TSL 에 리스트업하고 한 번에 진단해, 모든 메시의 결과를 **간단하게** 보고 싶다. UI 방식 제안 요청.
+- **결정(옵션 '요약 테이블 + 클릭 상세' 선택)**: 창 상단에 **Target Meshes** TSL(Add Selected/Remove/Clear, **UUID 보관**
+  → 중복 이름/리페어런트 안전) 추가. **Diagnose Listed**(기존 Diagnose Selected 대체)가 리스트 전체를 진단하고,
+  **리스트가 비면 현재 선택**으로 폴백. 결과는 **Summary 테이블**(`Mesh|Status|Issues`, Status 색상 구분, Issues 는
+  WARN/FAIL 을 `이름(개수)` 요약)로 보여주고, **행 클릭 → 그 메시의 기존 전체 상세 리포트를 아래 로그뷰에 출력**.
+- **구현**: core `mesh_scan.py` 에 `scan_nodes(nodes)`/`_resolve_meshes()` 추가(`scan_selection` 은 이를 재사용).
+  `main_window.py` 에 TSL 그룹·Summary 테이블·핸들러(`on_add_selected`/`_listed_nodes`/`_fill_summary`/`_on_summary_row` 등).
+  JSON/TXT 리포트는 배치 전체 저장 유지.
+- **검증**: **Maya 실기 확인 완료.** version 01.02 + 신규 문서 반영 `JUN_All/docs/A00300_meshDoctor.md`(§여러 메시 한 번에 진단).
+  #meshDoctor #배치진단 #SummaryTable #UUID #weightTransfer
+
+> [!summary] `A00210_FileManager` v01.27→01.28 — Path Structure: Recreate 목적지("Recreate To") 칸 + Rename 버튼
+- **요청**: Path Structure 탭에서 (1) 저장된 구조 이름을 바꾸는 **Rename** 버튼, (2) Recreate 가 File Manager 탭의
+  `Scan Dir` 인지 이 탭의 `Base Folder` 인지 헷갈려서 **재생성 목적지를 따로 지정**하는 UI. UI 방식은 제안 요청.
+- **원인/혼동**: 기존 Recreate 는 `<File Manager 탭 Project Root>/<base_rel>` 에 생성 — 어느 경로인지 화면에 안 보였다.
+- **구현(옵션1 '베이스 폴더 직접 지정' 선택)**: Saved Structures 그룹에 **`Recreate To` 칸(+Browse)** 추가 —
+  체크된 폴더가 이 폴더 **바로 안**에 생성된다. 구조 선택 시 `<Project Root>/<base_rel>`(기존과 같은 경로)로
+  **자동 채움**, 다른 곳으로 자유롭게 변경 가능(생성 경로가 항상 노출). 목적지가 없으면 생성 확인. `Rename` 은
+  QInputDialog(파일명+내부 name 동기화, 충돌 거부). **Recreate 버튼은 녹색 액센트 + 우측 정렬**로 Refresh/Rename/
+  Delete(관리)와 구분(실제로 폴더를 생성하는 동작). core: `path_structure.rename()` 신규, `recreate(..., base_abs=)` 추가.
+- **검증**: **실기 확인 완료.** version 01.28 + 문서 `JUN_All/docs/A00210_FileManager.md`(§4-C) 갱신.
+  #FileManager #PathStructure #Recreate #Rename #UX
+
+> [!summary] `A00110_animTool` v01.29→01.30 — Graph Focus 자동 확대를 오브젝트 선택에만 엄격히 한정
+- **요청**: Graph Focus 의 Auto-Focus 자동 확대가 **컨트롤러를 선택했을 때만** 동작하게. 지금은 애니 작업 중
+  컨트롤+`z`(undo)를 눌러도, 그래프 에디터의 키프레임을 하나 선택했다 풀어도 자동 확대가 걸린다.
+- **원인**: 마야 `SelectionChanged` 는 씬 오브젝트 선택뿐 아니라 **키 선택/해제·undo** 로도 발생. v01.27 의
+  "선택된 키가 있으면 건너뛰기"는 키를 **해제한** 순간(선택 키 0개)을 막지 못했다.
+- **구현(`app/core/graph_focus_manager.py` 만 변경)**: 직전에 프레이밍한 **오브젝트 선택 목록**을 캐시
+  (`_last_selection`)해두고, `_apply_silent` 에서 `cmds.ls(sl=True, long=True)` 가 실제로 **달라졌을 때만**
+  프레이밍(선택이 비면 무시, 기존 키-선택 방어도 유지). `apply_now`(토글 ON/값 변경/Focus Now)도 캐시를 현재
+  선택으로 맞춰 재트리거 방지. 키 선택/해제·undo 는 오브젝트 선택이 그대로라 무시된다.
+- **검증**: **Maya 실기 확인 완료.** version 01.30 + 문서 `JUN_All/docs/A00110_animTool.md`(§1 changelog, §5.7) 갱신.
+  #animTool #GraphFocus #SelectionChanged #AutoFocus
+
+---
+
+## 2026-07-06
+
+> [!summary] `A00145_RigConnect` v01.10→01.12 — Constrain 탭에 Group Create 접이식 추가(오프셋 그룹 _con_NN 삽입, UUID 기반)
+- **요청**: Constraint 탭에 접이식 UI 하나 추가. 리스트업된 각 오브젝트에 **위치·회전이 같은 그룹**을 만들어 **오브젝트의 부모와
+  오브젝트 사이 계층**에 삽입(그룹명 `<obj>_con_01`, 몇 개 만들지 사용자 지정).
+- **구현(v01.11, 새 매니저 `app/core/group_create_manager.py`)**: `create_groups(objects, count)` — 오브젝트당 `Count` 개의
+  중첩 오프셋 그룹을 삽입. 각 그룹은 `matchTransform`(position/rotation, **scale 제외**)로 오브젝트 월드에 맞추고, 원래 부모 아래로
+  재부모(월드 보존) 후 대상을 그 그룹 아래로. `_con_01` 이 오브젝트 바로 위, 번호가 커질수록 바깥. 오브젝트 월드/기존 계층 유지.
+  `CollapsibleBox("Group Create", 기본 접힘)` + 전용 TSL + Count 스핀박스(1~50) + `Create Groups` 버튼(`_build_group_create_box`/`on_group_create`).
+- **UUID 기반(v01.12)**: 중복 이름·재부모로 DAG 경로가 바뀌어도 안전하도록, 대상/부모/생성 그룹을 **UUID 로 잡아두고 매번 UUID→현재 경로로
+  해석**(`_to_uuid`/`_path`, A00330_NamingTool 패턴). 중복 이름이면 경고 후 첫 매치 사용, 없거나 실패한 항목은 건너뛰고 로그.
+- **검증**: `py_compile` 통과. **Maya 실기 검증 대기.** version 01.12 + 문서 `JUN_All/docs/A00145_RigConnect.md`(Constrain > Group Create) 갱신.
+  #RigConnect #GroupCreate #offsetGroup #UUID #matchTransform
+
+> [!summary] `A00220_BackupTool` v01.12→01.13 — Always on Top(Pin) 토글 버튼 추가 (A00110 패턴 이식)
+- **요청**: `A00110_animTool` 처럼 Pin 기능을 붙여, 필요할 때 이 창을 다른 창들 위에 고정.
+- **구현(`app/ui/main_window.py`)**: 창 **우상단 헤더 행**에 체크형 `Pin` 버튼(좌측 stretch + 고정 크기 72×28) 배치.
+  `toggle_always_on_top(enabled)` 이 `Qt.WindowStaysOnTopHint` 를 켜고/끄고 라벨을 `Pinned`/`Pin` 으로 바꾼 뒤
+  `show()` 재호출(플래그 변경 시 창이 숨는 Qt 특성 회피). A00220 은 standalone Qt 창이라 A00110 과 동일하게 동작.
+  기본 OFF(정상 Z-order, opt-in), prefs 미저장(A00110 과 동일).
+- **검증**: `py_compile` 통과 + **실기 확인 완료**. version 01.13 + CHANGELOG + 문서 `JUN_All/docs/A00220_BackupTool.md`(§3) 갱신.
+  #BackupTool #Pin #AlwaysOnTop #WindowStaysOnTopHint
+
+> [!summary] `A00340_SelectionTool` v01.03→01.04 — 창을 상하 스플리터로 분리 + 컨트롤 4칸(Profile/Create/Color/Log)을 하나로 접었다 펴기 (Maya 실기 검증 완료)
+- **요청**: 컨트롤 칸(Profile/Create/Color/Log)과 생성한 버튼 모음을 분리하고, 컨트롤을 접었다 펼 수 있게. (제안 4가지 중
+  '상하 분할 + 접기' 채택 → 이후 '각 칸 개별'이 아니라 '네 칸을 한 번에' 접도록 재조정)
+- **구현(`app/ui/selection_tab.py`)**: 창을 `QSplitter(Qt.Vertical)` 로 [컨트롤 pane] / [버튼 pane] 분리(핸들 드래그로 비율 조절).
+  컨트롤은 Profile/Create/Color/Log 그룹박스 4개를 **하나의 접이식 `Controls` 박스**(신설 `CollapsibleBox` 위젯,
+  QToolButton 헤더 ▾/▸)로 묶어 **한 번에** 접었다 편다. 접으면 `_on_controls_toggled` 가 스플리터 위 pane 을 헤더 높이로
+  줄여(230→70) 버튼 영역을 넓히고(378→538), 펴면 원위치. 로그창은 이 박스 안으로 이동(기존 하단 Log 그룹 제거,
+  `main_window` 가 `log_view` 를 탭에 전달).
+- **검증**: `py_compile` + 오프스크린 PySide6 스모크(접이식 박스 1개+그룹 4개, 접기 시 전 그룹 숨김·pane 축소/확대, 펴기
+  복원, 색칠 기능 회귀 없음) 통과 + 렌더 PNG 육안 확인, **Maya 실기 검증 완료**. version 01.04 + CHANGELOG + About +
+  문서 `JUN_All/docs/A00340_SelectionTool.md` 갱신.
+  #SelectionTool #레이아웃 #QSplitter #CollapsibleBox #접기
+
+> [!summary] `A00110_animTool` v01.27→01.29 — Graph Focus 세로축 Fit value 를 값 범위에 꽉 맞추고, 위/아래 여백(%)을 UI 로 조절
+- **v01.28 — 여백 없이 꽉 채우기**: Fit value 세로 값 범위에 주던 위아래 10% 여백을 없애, 구간 내 **최댓값이 뷰 맨 위·
+  최솟값이 맨 아래에 닿도록**(`animView` minValue/maxValue = vmin/vmax) 값을 최대한 크게 보이게 함(값이 줄어 잘 안 보이던 문제).
+  평평한 구간(min==max)만 예외로 최소 여백 유지.
+- **v01.29 — 여백을 UI 로 조절**: 가장자리에 딱 붙는 게 부담스러워 살짝 여백을 두고 싶다는 요청에 따라 **`Value margin (%)`
+  스핀박스**(기본 10%, 0~100, 5~10% 권장) 추가. 세로 값 범위에 이 %만큼 위/아래 여백을 두고 프레이밍한다.
+  `frame_around_current(..., value_pad_pct)` 로 전달, Auto-Focus·Focus Now 공통, 값 변경 시 즉시 재적용.
+- **파일**: `app/core/graph_view_manager.py` · `graph_focus_manager.py`(pad_getter 배선) · `app/ui/main_window.py`(스핀박스+핸들러),
+  version 01.29, 문서 `JUN_All/docs/A00110_animTool.md`(§5.7 + 이력) 갱신. `py_compile` 통과, **Maya 실기 검증 완료**.
+  #animTool #GraphEditor #FitValue #ValueMargin #animView
+
+> [!summary] `A00340_SelectionTool` v01.02→01.03 — 선택 버튼 색을 카테고리 넘나들며 다중 선택해 일괄 적용(Color Select 모드) + 체크 누락 버그 수정 (Maya 실기 검증 완료)
+- **요청 변경**: v01.02 의 "카테고리 단위 일괄 색 변경"을, **카테고리를 넘나들며 임의의 버튼을 골라 칠하는** 방식으로 교체.
+- **구현(`app/ui/selection_tab.py`)**: `Color` 바에 **`Color Select`** 토글 추가. 켜면 모든 버튼이 체크형이 되어 클릭이 '선택'
+  대신 '체크'로 바뀐다. 카테고리와 무관하게 원하는 버튼을 체크한 뒤 **`Apply Color...`** 로 고른 한 색을 일괄 적용,
+  **`Clear Color`** 로 해제. 체크된 버튼은 강조 테두리로 표시되고 재렌더/색적용 후에도 체크 유지, 모드 OFF 시 초기화.
+  v01.02 의 카테고리 우클릭 `Set/Reset Buttons Colors` 는 제거(개별 버튼 우클릭 `Set Color...`/`Reset Color` 는 유지).
+- **버그 수정**: "버튼 2개를 체크했는데 `Apply Color` 를 누르면 *Check one or more buttons first* 팝업"이 뜨던 문제.
+  원인은 체크 상태를 `clicked` 시그널로만 내부 집합(`self._checked`)에 쌓는 구조 — 시그널 인자 신뢰도가 환경(Maya
+  PySide2)에 따라 갈려 집합이 비어 있었다. **수정**: ① `clicked`→`toggled` 시그널(새 상태를 확실히 전달),
+  ② Apply/Clear 시 렌더된 버튼 위젯의 실제 `isChecked()` 를 다시 읽어(`_sync_checked_from_widgets`) 집합을 맞춤 —
+  **화면 버튼 상태를 진실의 원천**으로. 시그널이 누락돼도 빈 집합이 되지 않는다.
+- **검증**: `py_compile` + 오프스크린 PySide6 스모크(실제 `btn.click()`·시그널 누락 복구·재렌더 체크 유지) 통과,
+  **Maya 실기 검증 완료**. version 01.03 + CHANGELOG + About + 문서 `JUN_All/docs/A00340_SelectionTool.md` 갱신.
+  #SelectionTool #버튼색 #ColorSelect #다중선택 #toggled #버그수정
+
+> [!summary] `A00110_animTool` v01.25→01.27 — Graph Focus 세로축 Fit value 보정 + 키 선택 후 `f`(Frame Selection) 존중 (Maya 실기 검증 완료)
+- **v01.26 — Fit value 세로축이 항상 맞도록**: 세로 값 범위를 **구간 안 키 값**만으로 구해, 현재 프레임 ±margin
+  구간에 키가 없으면(멀리 떨어진 두 키 사이) 세로축을 못 맞추던 문제. 이제 애니메이션 커브 `.output` 을 **구간에 걸쳐
+  시간별로 평가**(탄젠트 오버슛 포함)해 min/max 를 구하고 구간 내 키 값도 함께 반영 → 키 유무와 무관하게 세로축이 맞는다.
+  커브가 많으면 커브당 샘플 수를 줄여 총 평가 횟수 상한(4000) 유지. `app/core/graph_view_manager.py`.
+- **v01.27 — 키 선택 후 `f` 를 존중**: Auto-Focus 켠 상태에서 특정 키를 선택해 `f` 로 그 범위만 보려 하면, 키 선택으로
+  발생한 `SelectionChanged` 의 지연 콜백이 뒤늦게 현재 프레임으로 덮어써 원하는 프레임(예: 300f)이 아니라 현재
+  프레임(400f)으로 튀던 문제. 자동 프레이밍 콜백이 **선택된 키가 있으면 건너뛰도록**(`cmds.keyframe(q, selected, name)`)
+  수정. `Focus Now`·토글 ON 같은 명시적 조작은 영향 없음. `app/core/graph_focus_manager.py`.
+- **검증**: `py_compile` 통과 + **Maya 실기 검증 완료**(선택 포커싱·Fit value·`f` 존중 모두 의도대로).
+  #animTool #GraphEditor #FitValue #FrameSelection #scriptJob
+
+> [!summary] `A00110_animTool` v01.24→01.25 — Graph Focus 탭 신설(선택 시 그래프 에디터를 현재 프레임 ±margin 으로 프레이밍)
+- **요청**: 컨트롤러를 선택하면 전체 키 구간(예: 0~6000f)이 다 보이는 대신, 현재 프레임 기준 앞/뒤 80프레임 정도만
+  그래프 에디터에 확대해서 보고 싶다(예: 현재 500f → 420~580f). On/Off 토글 + margin 값(80)을 UI 로 지정.
+- **구현**: 7번째 탭 **Graph Focus**. `Auto-Focus on Selection` 체크형 토글 버튼이 켜지면 `SelectionChanged` scriptJob 으로
+  선택 변경을 감시하다가, 마야 자체 Auto-Frame 뒤(`evalDeferred(lowestPriority=True)`)에 `animView` 로
+  `[현재-margin, 현재+margin]` 을 덮어쓴다. `Frame margin (±)` 스핀박스(기본 80, 사용자 지정), `Fit value` 체크로
+  세로(값) 축도 구간 내 키 값 범위에 맞춤(기본 ON), `Focus Now` 로 토글과 무관하게 1회 프레이밍. `closeEvent` 에서 scriptJob 정리.
+- **파일**: 새 매니저 `app/core/graph_view_manager.py`(프레이밍 로직) + `graph_focus_manager.py`(scriptJob 라이프사이클),
+  `app/core/__init__.py` · `app/ui/main_window.py` 배선, version 01.25, 문서 `JUN_All/docs/A00110_animTool.md`(§5.7) 갱신.
+- **검증**: `py_compile` 통과. **Maya 실기 검증 대기.**
+  #animTool #GraphEditor #animView #scriptJob #SelectionChanged
+
+> [!summary] `A00340_SelectionTool` v01.01→01.02 — 선택 버튼에 커스텀 색 지정(팔레트+스포이드) + 카테고리 일괄 색 변경
+- **요청**: 만든 선택 버튼마다 색을 바꾸고 싶다. A00210 lineage 탭의 `Set Color...`처럼 팔레트를 띄우고, 스포이드로
+  다른 색을 집어 적용. 가능하면 여러 버튼 색을 한 번에.
+- **구현(`app/ui/selection_tab.py`)**: 버튼 dict 에 선택적 `"color"`(hex) 추가. 색이 있으면 `_button_stylesheet()` 로
+  배경/테두리/hover/pressed 스타일 적용, 라벨 글자색은 배경 밝기(`_contrast_text_hex`, 휘도>140→검정)로 자동 결정.
+  팔레트+스포이드는 A00210 과 동일하게 `QColorDialog.getColor()` 그대로 사용(내장 **Pick Screen Color** = 스포이드).
+- **개별**: 버튼 우클릭 → `Set Color...` / `Reset Color`. **일괄**: 카테고리 우클릭 → `Set Buttons Color...`(그 카테고리
+  전체 버튼에 한 색 적용) / `Reset Buttons Colors`. 색은 프로파일 JSON 에 버튼별로 저장돼 세션 유지.
+- **검증**: `py_compile` 통과. **Maya 실기 검증 대기.** version 01.02 + CHANGELOG + About + 문서
+  `JUN_All/docs/A00340_SelectionTool.md` 갱신.
+  #SelectionTool #버튼색 #QColorDialog #스포이드 #일괄변경
+
+---
+
+## 2026-07-03
+
+> [!summary] `A00040_file_exporter_V02` v02.04→02.05 — 메시 제외 실패 재진단(레퍼런스 아님) + shape intermediate 를 1순위로
+- **재진단**: 제외 메시가 FBX 에 남던 진짜 원인은 "레퍼런스"가 아니라 **메시 transform 이 잠김/연결/컨스트레인**(리그드
+  캐릭터에 흔함)이라 `parent -world` 가 실패한 것. 동일 이름 레퍼런스 그룹이 있는 건 무관. v02.02~04 의 "referenced" 라벨이 오분류였음.
+- **수정(`app/core/export_ops.py`)**: shape 기반 제외 타입(mesh 등)은 이제 **shape 의 `intermediateObject` 를 켜는 방식을
+  1순위**로 사용 — reparent 를 안 쓰므로 잠금/연결/레퍼런스/네임스페이스와 무관하게 항상 제외됨. shape 없는 타입(joint)만
+  unparent. `_safe_parent_to_world` 예외 범위 확대(잠김/연결 포함), WARN 문구에서 "referenced" 제거.
+- **한계**: 하위 메시는 shape 만 숨기므로 **빈 transform(null)** 이 FBX 에 남을 수 있음(지오는 빠짐).
+- **검증**: `py_compile` + parent 실패 시뮬 단독 테스트(메시가 intermediate 로 제외·원복) 통과. **Maya 실기 재검증 대기.**
+  문서 §6.1 + CHANGELOG/version v02.05.
+  #FileExporter #메시제외 #intermediateObject #locked #connected #재진단
+
+> [!summary] `A00040_file_exporter_V02` v02.03→02.04 — 레퍼런스 메시가 제외 세팅에도 FBX 에 남던 문제 수정
+- **버그**: 이름 같은 레퍼런스가 있는 씬에서 메시 제외로 추출 시, 그룹 하위의 **레퍼런스 메시들**이 그대로 남음
+  (`[WARN] could not exclude 51 referenced object(s), still in FBX`).
+- **원인**: 레퍼런스 노드는 계층 밖으로 unparent 가 금지되어(v02.02 안전장치가 "제외 불가"로 처리) FBX 에 남음.
+- **수정(`app/core/export_ops.py`)**: 제외 노드를 ① 통째로 월드로 빼내기 시도 → ② 실패(레퍼런스)하면 그 타입 **shape 의
+  `intermediateObject` 를 켜서** FBX 에서 제외(export 후 원복). FBX 는 intermediate shape 를 안 내보내므로 reparent
+  없이 레퍼런스 메시 제외 가능. 헬퍼 `_excluded_shapes_of`/`_set_intermediate` 추가. shape 없는 타입(레퍼런스 joint 등)만
+  `could not exclude` 경고로 남음.
+- **검증**: `py_compile` + 헬퍼 단독 테스트(shape 선별·setAttr intermediate) 통과. **Maya 실기 재검증 대기.**
+  문서 §6.1 + CHANGELOG/version v02.04.
+  #FileExporter #레퍼런스 #메시제외 #intermediateObject #FBX #버그수정
+
+> [!summary] `A00040_file_exporter_V02` v02.02→02.03 — 씬 최상위로 빼기 / 계층 유지 선택 체크박스 추가
+- **요청**: 세트 오브젝트를 씬 최상위로 빼서 뽑을지, 현재 계층을 유지해 뽑을지 고르는 체크박스. 기본은 최상위로 빼기.
+  (`grp>joint_01` 에서 joint_01 이 세트면 → `joint_01` 또는 `grp>joint_01` 로 선택 추출)
+- **구현**: Export 섹션에 **Move to scene root** 체크박스(기본 ON). core `export_sets/_export_fbx` 에 `keep_hierarchy`
+  인자 추가 — 체크 ON 이면 기존처럼 멤버를 월드로 빼냈다 복원, OFF 면 멤버 이동을 건너뛰고 제자리에서 export.
+- **원리**: FBX *export selected* 는 조상(부모) 체인은 포함하되 형제 가지는 제외하므로, 빼내지 않으면 부모 계층만 보존됨.
+  타입 필터(그룹 하위 mesh/joint 제외)는 두 모드 모두 그대로 동작.
+- **검증**: `py_compile` + 오프스크린 UI 스모크(체크박스 기본값·토글) 통과. **Maya 실기 검증 대기.**
+  문서 §5·§7 + CHANGELOG/version v02.03.
+  #FileExporter #계층유지 #씬최상위 #FBX #옵션
+
+> [!summary] `A00040_file_exporter_V02` v02.01→02.02 — 레퍼런스 오브젝트(동일 이름 네임스페이스) 추출 시 크래시 수정
+- **버그**: 레퍼런스로 같은 이름 오브젝트가 생긴 씬(`Test` + `namespace:Test`)에서 `Test` 를 세트에 넣어 추출하면
+  `RuntimeError: Referenced objects parented to referenced objects may not be reparented` 로 크래시.
+- **원인**: 깔끔한 계층을 위해 멤버를 월드로 빼내는(`cmds.parent(world=True)`) 단계를 Maya 가 **레퍼런스-밑-레퍼런스**
+  노드에는 금지한다.
+- **수정(`app/core/export_ops.py`)**: `_safe_parent_to_world` 헬퍼로 빼내기를 try/except 감싸고, 실패한 노드는
+  **제자리에서 내보내고 복원도 생략**(성공한 것만 moved 로 추적해 복원). 제외 대상이 레퍼런스라 못 빼면
+  `[WARN] could not exclude ... still in FBX` 로그. UUID 식별은 그대로라 동일 이름도 안전.
+- **검증**: `py_compile` + 오프스크린 UI 스모크 통과. **Maya 실기 재검증 대기.** 문서 §7 + CHANGELOG/version v02.02.
+  #FileExporter #레퍼런스 #네임스페이스 #reparent #버그수정
+
+> [!summary] `A00040_file_exporter_V02` v02.00→02.01 — 타입 필터가 그룹 하위 노드에도 적용되도록 수정
+- **버그**: Mesh 체크 해제 시 세트에 **직접 든** 메시는 제외되지만, 세트에 든 **그룹 하위**의 메시는 그대로 추출됨.
+- **원인**: 타입 판별이 노드 자신·직속 shape 만 검사 → 그룹(transform, shape 없음)은 mesh 로 안 걸려 통째로 유지되고,
+  FBX export 가 그룹을 선택하면 하위 메시까지 자동 포함.
+- **수정(`app/core/export_ops.py`)**: `_collect_excluded_in_hierarchy` 추가 — 각 멤버 **계층 전체**를 훑어 제외 타입의
+  '최상위' 노드를 찾고, export 직전 월드로 빼냈다가 후 원부모 복원(UUID 기반). 그룹은 유지, 하위 제외 타입만 FBX 에서 빠짐.
+  로그의 excluded 목록에 그룹 하위 제외 노드도 합산.
+- **검증**: `py_compile` + top-most 수집 로직 단독 테스트 통과. **Maya 실기 재검증 대기.** 문서 §6.1/§7 + CHANGELOG/version v02.01.
+  #FileExporter #타입필터 #그룹계층 #FBX #버그수정
+
+> [!summary] `A00040_file_exporter_V02` 신규 — 레거시 파일 익스포터를 PySide 로 재작업 + 타입 필터 추가
+- **요청**: A00040_file_exporter 를 PySide 로 재작업해 `A00040_file_exporter_V02` 에 생성(아이콘 재사용).
+  내보낼 때 **드롭다운 체크로 노드 타입 포함/제외**를 고르고 싶다(지금은 mesh·joint, 나머지는 항상 포함, 확장 가능).
+- **구조**: 아키텍처 (B) 관례대로 `app/core/export_ops.py`(로직) · `app/ui/main_window.py`(화면) 분리,
+  A00330 을 템플릿으로. 고유 드롭 파일 `__dragDrop_A00040_V02.py`(셸프 라벨 "FileExporterV2"), 테마 blue_dark.
+- **포팅**: Export path · Set's Name/File name TSL · 토큰 네이밍(Custom / Set's Name) · 세트별 FBX
+  내보내기(월드로 빼내기→export→원부모 복원). 복원 단계는 **UUID 기반**으로 바꿔 동일 이름 오브젝트도 안전.
+- **신규 Type Filter**: `Export` 섹션 "Include Types ▾" 드롭다운에 체크 항목(Mesh/Joint, 기본 전부 체크).
+  체크 해제=제외, 목록에 없는 타입(curve/nurbs 등)은 항상 포함. Mesh 해제+Joint 유지 → 메시만 빠지고 나머지 전부 추출.
+  타입 추가는 `core.FILTER_TYPES` + `_TYPE_MATCHERS` 두 곳만.
+- **검증**: 전체 `py_compile` + 오프스크린 스모크(core 파일명 조립·필터 토글 + UI 생성) 통과. **Maya 실기(FBX
+  export/reparent) 검증은 대기.** 문서 [A00040_file_exporter_V02](A00040_file_exporter_V02.md) + CHANGELOG/version v02.00.
+  #FileExporter #FBX #타입필터 #PySide #재작업 #UUID
+
+> [!summary] `A00220_BackupTool` v01.11→01.12 · `A00240_PathTool` v01.05→01.06 — 두 툴에 작업표시줄 아이콘 적용
+- **요청**: A00210 과 같은 방식으로 이 두 standalone 툴에도 아이콘 생성·적용.
+- **아이콘 제작**([taskbar_icon_guide.md](taskbar_icon_guide.md) 방식): 각 테마에 맞춘 SVG →
+  QtSvg 사이즈별 렌더 → 멀티사이즈 `.ico`(16~256px)+`.png`.
+  A00220 = **green_dark, 초록 문서 스택+백업 순환화살표**; A00240 = **purple_dark, 보라 폴더 계층 트리**.
+- **배선(각 툴)**: `app/config/app_meta.py`(고유 `APP_USER_MODEL_ID` + dev/exe 경로 해석) 신설,
+  `launch.py` 가 QApplication 전에 AUMID 지정 + `app.setWindowIcon`, `main_window` 창 아이콘,
+  `build_exe.bat` 에 `--icon`/`--add-data "icon;icon"`.
+- **검증**: `py_compile` + 오프스크린 스모크(두 툴 모두 멀티사이즈 아이콘·고유 AUMID·창 아이콘 non-null)
+  통과. 각 CHANGELOG/version.py + docs([A00220_BackupTool](A00220_BackupTool.md)/[A00240_PathTool](A00240_PathTool.md)) §2 갱신.
+  #BackupTool #PathTool #아이콘 #작업표시줄 #AppUserModelID #PySide
+
+> [!summary] `A00330_NamingTool` v01.00→01.01 — 씬에 동일 이름 오브젝트가 있어도 리네임이 실패하지 않도록 수정
+- **버그**: Naming Dyn 탭에 `joint_01`·`joint_03` 를 리스트업하고, 두 루트 밑에 각각 **같은 이름** `joint_02`
+  자식이 있는 상태에서 **Naming Dynamics** 실행 시 `RuntimeError: Invalid path ...` 발생.
+- **원인**: TSL 이 **short name** 을 저장 → `listRelatives` 로 받은 자손 이름(`joint_02`)이 씬에서 **모호**해
+  `cmds.rename("joint_02", …)` 가 어느 노드인지 특정 못 함. 부모를 rename 하면 자식 경로가 바뀌는 문제도 있음.
+- **수정(`app/core/naming_ops.py`)**: rename 을 **UUID 기반**으로 전환(`_to_uuid`/`_rename_by_uuid`). rename 전에
+  `(UUID, 새 이름)` 배정을 모두 계산하고, UUID 로 **현재 경로를 매번 다시 해석**해 rename → 동일 이름/계층에도 안전.
+  `build_hierarchy_groups` 는 입력을 `ls(long=True)` 정규화 + 자손을 `fullPath` 로 수집. 같은 취약점이 있던
+  **Copy Name·Quick Rename**(insert/add/change/trim) 도 동일하게 하드닝.
+- **검증**: `py_compile` 통과 + Maya 실기 확인 완료(사용자). 문서 [A00330_NamingTool](A00330_NamingTool.md) §7
+  갱신 + CHANGELOG/version.py v01.01.
+  #NamingTool #리네임 #UUID #동일이름 #버그수정
+
+> [!summary] Standalone Qt 툴 작업표시줄 아이콘 재사용 가이드 문서 작성 (docs/taskbar_icon_guide.md)
+- **배경**: A00210 에서 확립한 "작업표시줄 아이콘 만들기" 방식을 앞으로 다른 standalone 툴에도
+  재사용하도록 문서로 남김(사용자 요청).
+- **내용**: ① SVG→QtSvg 사이즈별 렌더→멀티사이즈 `.ico`(각 사이즈 SVG 직접 렌더·base=최대 프레임
+  주의) ② `setWindowIcon` ③ **AppUserModelID 를 QApplication 생성 전 지정**(터미널 python.exe
+  아이콘 대체의 핵심) + `app_meta.py`/`build_exe.bat` 배선·체크리스트. Maya 셸프 아이콘([icon_plan.md])과
+  맥락 구분·상호 링크.
+- **산출물**: [taskbar_icon_guide.md](taskbar_icon_guide.md). 메모리에도 방법 저장.
+  #가이드 #작업표시줄 #AppUserModelID #PySide #ico #docs
+
+> [!summary] `A00210_FileManager` v01.26→01.27 — 앱/작업표시줄 아이콘 추가 (터미널 실행 시 python 아이콘 대체)
+- **요청**: 이 툴(터미널에서 `python launch.py` 로 실행)의 작업표시줄 아이콘을 적절히 바꾸고 싶다.
+- **아이콘 제작**: blue_dark 테마에 맞춘 **파란 폴더 + 기록 카드 + 동기화 뱃지** SVG 를 그려
+  (`icon/A00210_FileManager.svg`) QtSvg 로 사이즈별 렌더 → **멀티 사이즈 `.ico`(16~256px)** + `.png` 생성.
+- **연결(`launch.py`)**: `app.setWindowIcon` + 창(`main_window`)에도 아이콘 지정. 터미널 실행 시 프로세스가
+  `python.exe` 라 그대로면 python 아이콘이 떠서, Windows **AppUserModelID**
+  (`Dnable.JUN.A00210.FileManager`)를 QApplication 생성 전에 지정해 앱 아이콘이 작업표시줄에 뜨게 함.
+  경로 해석은 dev·PyInstaller 양쪽 대응(`app/config/app_meta.py`), `build_exe.bat` 에 `--icon`/`--add-data` 추가.
+- **검증**: `py_compile` + 오프스크린 스모크(아이콘 경로/멀티사이즈/창 아이콘 non-null) 통과. 문서
+  [A00210_FileManager](A00210_FileManager.md) §2 + CHANGELOG/version.py v01.27 갱신.
+  #FileManager #아이콘 #작업표시줄 #AppUserModelID #PySide #ico
+
+> [!summary] `A00220_BackupTool` v01.10→01.11 — 저장 톡 점프가 Windows 10 에서도 빨간색으로 표시되도록 수정
+- **배경**: 대상 파일 저장 순간 공룡이 빨갛게 짧게 톡 점프하는데, **Win11 에선 빨갛게 되지만 Win10 에선
+  점프만 하고 색이 안 변함**.
+- **원인**: 저장 강조색을 **OS 팔레트 하이라이트**(`palette().highlight()`)에서 가져와서 — 이 색이
+  Windows 버전마다 다르다(Win11=빨강 계열, Win10=시스템 파랑 등). 그래서 Win10 에선 빨강이 안 나왔다.
+- **수정(`app/ui/dino_widget.py`)**: 팔레트 의존을 버리고 **고정 빨강 `#E53935`**(`_SAVE_ACCENT_COLOR`)
+  으로 직접 그린다 → 모든 OS 에서 동일하게 빨간 톡 점프. 점프 타이밍·높이는 그대로.
+- **검증**: `py_compile` 통과(실기 확인은 실행으로). 문서 [A00220_BackupTool](A00220_BackupTool.md)
+  §5 + CHANGELOG/version.py v01.11 갱신.
+  #BackupTool #저장감지 #Windows10 #팔레트 #강조색 #버그수정
+
+---
+
+## 2026-07-02
+
+> [!summary] Kangaroo 스킨 웨이트 전이 코드 심층 분석 문서 작성 (docs/study)
+- **요청**: Kangaroo 플러그인이 스킨 웨이트를 전이하는 방식을 코드 집중 분석하고, Maya 기본
+  `Copy Skin Weights` 와 뭐가 다른지 정리한 문서를 `docs/study` 에.
+- **분석**(외부/읽기전용 코드, 수정 없음): `kangarooTabTools/weights.py`(`transferSkinCluster`·
+  `moveSkinClusterWeights`·`intTransferSkinCluster`), `kangarooTools/barycentric.py`
+  (`getVertexCoordinates`·`getBarycentricCoords`), `patch.py`(`setSkinClusterWeights` + enum),
+  `kt_findClosestPoints.mll`(C++). 핵심: ① "전이"가 실은 **Transfer(메시→메시)** 와
+  **Move(조인트→조인트)** 두 기능 ② Transfer = C++ 최근접점 질의 → **면 무게중심 보간**(쿼드 전용
+  넓이기반) → **numpy 벡터화**, 멀티소스 per-vertex 최근접 선택, **이름 기반 인플루언스 union/매핑**,
+  경계 스무딩·prune·normalize·skinCluster 자동생성 후처리 통합 ③ Maya `copySkinWeights` 와 대응
+  원리는 같으나 쿼드 정확도·멀티소스·이름 통합·후처리 통합·본→본 Move 로 차별화.
+- **산출물**: [kangaroo_skinWeight_transfer_analysis.md](study/kangaroo_skinWeight_transfer_analysis.md)
+  (파일·라인 참조 포함). 기존 [skinWeight_transfer_workflow.md](study/skinWeight_transfer_workflow.md)
+  는 워크플로우 관점, 이번 문서는 코드 레벨 심층 분석으로 상호 링크.
+  #Kangaroo #skinWeights #Transfer #barycentric #copySkinWeights #코드분석 #docs
+
+> [!summary] `A00110_animTool` v01.23→01.24 — Always on Top(Pin) 토글 버튼 추가 (A00340 패턴 이식)
+- **요청**: A00340_SelectionTool 처럼 창을 다른 마야 창 위에 고정하는 Pin 버튼을 A00110 에도.
+- **구현(`app/ui/main_window.py`)**: 기존 `setMenuBar` 방식을 **QHBoxLayout 헤더 행**(메뉴 바 좌 +
+  Pin 버튼 우)으로 바꾸고, 체크형 `Pin` 버튼(`setFixedSize(72, 28)`) 추가. `toggle_always_on_top()`
+  이 `Qt.WindowStaysOnTopHint` 토글 + `show()` 재호출, ON 이면 라벨 `Pinned`·로그 기록. 이 툴은 기본
+  정상 Z-order 라 필요할 때만 켜는 방식. A00340 과 동일 패턴이라 위치·크기 불변.
+- **검증**: `py_compile` 통과(실기 확인은 마야 `run(True)` 리로드로 예정). 문서
+  [A00110_animTool](A00110_animTool.md) v01.24 노트 + version.py v01.24 갱신.
+  #animTool #AlwaysOnTop #Pin #WindowStaysOnTopHint #PySide
+
+> [!summary] `A00210_FileManager` v01.25→01.26 — Store Repo / Shared Folder 입력을 한 칸으로 병합(모드별 경로는 각각 기억)
+- **요청**: Source Mode(Remote/Local)마다 따로 있던 **Store Repo**·**Shared Folder** 입력 두 칸을
+  하나로 병합해도 정상 동작할지 → 정상 동작하면 그대로 반영.
+- **판단**: 단순히 "한 칸=한 경로"로 합치면 한 프로파일 안에서 모드를 오갈 때 상대 모드 경로 기억을
+  잃는다. 그래서 **입력 칸은 하나로 보이되(라벨이 모드 따라 Store Repo↔Shared Folder 전환) 모드별
+  경로는 각각 기억**하는 방식으로 구현 → UI 병합 + 동작·프로파일 호환성 무손실.
+- **구현(`app/ui/main_window.py`)**: 데이터 폴더 입력을 `ipf_store_dir` 한 칸으로 통합(로컬 전용
+  `ipf_local_dir`/`lbl_local`/`btn_local` 제거). 모드별 경로를 `self._path_values{git,local}` 에 보관,
+  Source Mode 전환 시 떠나는 모드로 칸 값 저장→오는 모드 값 로드(`_on_source_mode_changed`). 라벨/
+  플레이스홀더/툴팁은 `_apply_source_mode` 가 모드에 맞춰 전환, 데이터 폴더 칸은 두 모드 모두 항상 활성
+  (git 전용 Remote/Branch/URL/Pull/Push 만 토글). `_load_prefs_to_ui`/`_collect_prefs` 는 여전히 프로파일
+  `store_dir`/`local_dir` 두 키로 저장/복원 → **마이그레이션 불필요**.
+- **검증**: `py_compile` 통과(실기 확인은 실행으로 예정). 문서
+  [A00210_FileManager](A00210_FileManager.md) 개념표/화면구성/사용흐름 + CHANGELOG/version.py v01.26 갱신.
+  #FileManager #SourceMode #StoreRepo #SharedFolder #UI병합 #프로파일호환
+
+> [!summary] `A00340_SelectionTool` v01.00→01.01 — 창을 다른 마야 창 위에 고정하는 Always on Top(Pin) 토글 추가
+- **요청**: 툴 UI 가 다른 마야 창들보다 항상 위에 뜨도록 하는 토글 버튼.
+- **구현(`app/ui/main_window.py`)**: 체크형 `Pin` 버튼을 **상단 헤더 행**(QHBoxLayout: 메뉴 바 좌 +
+  버튼 우)에 배치. `toggle_always_on_top()` 이 `Qt.WindowStaysOnTopHint` 를 켜고/끄고,
+  플래그 변경 시 창이 숨는 Qt 특성을 피하려 **`show()` 재호출**. ON 이면 라벨 `Pinned`, 로그에도 기록.
+- **버튼 배치 다듬기**: 처음엔 메뉴 바 코너 위젯(`setCornerWidget`)으로 뒀으나 토글 시 위치/크기가
+  튀어(코너 geometry 재계산) **헤더 행 레이아웃 + 고정 크기(`setFixedSize(72, 28)`)** 로 변경 →
+  `Pin`↔`Pinned` 토글에도 위치·크기 불변, 글씨 잘림 없음.
+- **검증**: `py_compile` 통과, **마야 실기 확인 완료**. 문서
+  [A00340_SelectionTool](A00340_SelectionTool.md) §사용법 + CHANGELOG/version.py v01.01 갱신.
+  #SelectionTool #AlwaysOnTop #Pin #WindowStaysOnTopHint #PySide
+
+> [!summary] `A00220_BackupTool` v01.09→01.10 — 저장 감지(공룡 톡 점프)가 Windows 10 에서도 동작하도록 mtime 폴링 fallback 추가
+- **배경**: 파일 저장 순간 공룡이 빨간색으로 짧게 점프하는 애니(`notify_save`)가 **Windows 11 에서는
+  되는데 Windows 10 에서는 안 됨**.
+- **원인**: 저장 감지가 `QFileSystemWatcher.fileChanged` 신호에만 의존 — 이 신호는 Win10 이나 임시파일
+  교체식(atomic replace) 저장에서 안정적으로 발화하지 않아 저장 순간을 놓쳤다(애니 자체는 순수 Qt 라 무관).
+- **수정(`main_window.py`)**: **0.5초 mtime 폴링 fallback**(`_save_poll_timer`, 감시 중일 때만 동작) 추가.
+  `_start_watching` 에서 mtime 기준선(`_watch_mtimes`)을 잡고, `_poll_saves` 가 변화한 파일을 저장으로 감지.
+  기존 watcher(`_on_fs_changed`)와 폴링을 **공통 핸들러 `_on_save_detected`** 로 합치고 **mtime 으로 중복
+  발화 제거** → Win11(watcher 정상)에서도 톡 점프는 한 번만. 백업용 `_last_mtimes` 와 감지용 `_watch_mtimes`
+  는 별개라 간섭 없음.
+- **검증**: `py_compile` 통과, **Windows 10 실기 확인 완료**. 문서 [A00220_BackupTool](A00220_BackupTool.md)
+  §5-1 + CHANGELOG/version.py v01.10 갱신.
+  #BackupTool #저장감지 #Windows10 #QFileSystemWatcher #폴링 #버그수정
+
+> [!summary] `A00210_FileManager` v01.24→01.25 — Path Structure 트리 다중 선택 체크박스 토글이 반복 클릭에도 선택 유지
+- **배경**: v01.24 의 다중 선택 일괄 토글이 **첫 클릭만** 선택을 유지하고, 두 번째 클릭부터 선택이
+  한 행으로 붕괴됐다.
+- **원인**: `itemChanged`(체크박스 토글)는 마우스 **릴리스** 시점에 발생하는데, 그때는 이미 Qt 가 선택을
+  클릭한 한 행으로 붕괴시킨 뒤라, 그 시점 `selectedItems()` 로는 붕괴 전 다중 선택을 알 수 없었음.
+- **수정**: 트리 뷰포트에 **이벤트 필터**를 달아 **마우스 누름(press) 시점**(붕괴 전)에 선택을 `_presel`
+  로 캡처. 핸들러는 키보드 토글이면 온전한 `selectedItems()`, 마우스면 `_presel` 을 써서 대상 폴더 전체를
+  일괄 토글(`_apply_state_to_rels`) 후 `singleShot(0)` 로 선택 복원. 매 클릭마다 press 시점에 (복원된)
+  선택을 다시 캡처하므로 반복 클릭에도 유지됨.
+- **검증**: `py_compile` 통과, **PySide 실기 확인 완료**. CHANGELOG/version.py v01.25.
+  #FileManager #PathStructure #다중선택 #Qt #버그수정
+
+> [!summary] `A00340_SelectionTool` v01.00 신규 — 마야 선택 오브젝트를 **버튼 하나로 다시 선택**하는 in-Maya PySide 툴
+- **배경**: A00240_PathTool 처럼 버튼을 자유롭게 추가·삭제·순서변경 하되, **경로 열기 대신 마야 오브젝트를
+  다시 선택**하는 툴이 필요했다.
+- **개념**: **Selection 버튼**(현재 선택을 캡처 → 클릭 시 그 오브젝트 재선택, 이름변경/삭제된 것은 건너뛰고
+  로그) · **Category**(버튼 그룹) · **Profile**(캐릭터/에셋별 버튼 세트, `data/profiles/<name>.json`).
+  `Add` 토글 시 현재 선택에 누적.
+- **구조**: 구성/편집 흐름(profile→category→button, 우클릭 Move Up/Down·Rename·Delete·Change Category·
+  Update/Add Objects)은 **A00240_PathTool**, 마야 연동(launch `run()`·`__dragDrop_A00340.py` 셸프 설치·
+  Maya parent 창·blue_dark 테마)은 **A00310_SearchTool** 에서 이식. core 분리: `prefs.py`(순수 JSON, DCC 비의존)
+  + `maya_select.py`(capture/select). 아이콘(파란 선택 마퀴+커서) png/svg 제작.
+- **검증**: **Maya 실기 확인 완료**. 문서 [A00340_SelectionTool](A00340_SelectionTool.md) + CHANGELOG +
+  README 목록 등록. version.py v01.00.
+  #SelectionTool #선택 #리깅 #애니메이션 #Maya #PySide #신규툴
+
+> [!summary] `A00210_FileManager` v01.23→01.24 — Path Structure 탭: Preview 트리뷰(파일 토글·Expand) + 깊이/선택 재생성
+- **배경**: Path Structure 탭이 ① Preview 를 ASCII 텍스트로만 보여주고 ② Save/Recreate 가 대상 경로의
+  **모든 하위**를 통째로 저장·생성해서, 원하는 깊이·경로만 고르기 어려웠음. A00240 PathTool 의 Tree 탭처럼
+  트리로 보고, 깊이(정수)와 경로(체크박스)를 골라 재생성하고 싶다는 요청.
+- **Preview 트리뷰(feature 1)**: `QPlainTextEdit` → **`QTreeWidget`** 로 교체. **Show files** 체크박스
+  (기본 **OFF**, 켜면 로컬 파일시스템에서 실제 파일도 표시 — 확인용, 재생성 대상 아님) + **Expand** 버튼
+  (큰 창, 체크 상태 반영). 폴더/파일 표준 아이콘.
+- **깊이·선택 재생성(feature 2)**: Save 그룹의 *Recursive* 체크박스 → **Capture Depth** 스핀박스
+  (1=최상위만, 0=All)로 교체. Saved 그룹에 **Depth** 스핀박스(표시 겸 Recreate 깊이 제한, 0=All) +
+  트리 **폴더별 체크박스**(해제 시 Recreate 제외; 루트=base 는 항상 생성, 체크된 자식의 상위는 자동 생성).
+- **다중 선택 일괄 토글**: 트리를 **ExtendedSelection** 으로 바꿔 Shift/Ctrl 다중 선택 → 선택 항목 중
+  하나의 체크박스를 누르면 선택된 폴더 전체가 동시에 체크/해제(`_syncing_checks` 재진입 가드).
+  Saved Structures **목록 높이 축소**(maxHeight 120, stretch 0)로 남는 세로 공간을 Preview 트리에 배분.
+- **core `path_structure.py`**: `PathStructure.max_depth` 필드 추가(구버전 JSON `recursive`→깊이 매핑으로
+  하위호환: True=0/All, False=1/top). `_collect_folders(max_depth)` 로 깊이 캡처, `limit_depth()`,
+  `build_structure_tree(structure, base_abs, show_files, max_depth)`(폴더 트리 + 실파일 병합),
+  `recreate(..., folders=None)`(선택 목록만 생성, 중복 제거).
+- **검증**: 변경 `.py` `py_compile` 통과 + 코어 로직 테스트(깊이 캡처/limit_depth/트리 빌드/파일 병합/
+  구버전 from_dict/선택·깊이 recreate) 통과. **PySide 실기 확인 완료**.
+- 문서: 가이드 [A00210_FileManager](A00210_FileManager.md) §4-C 갱신 + CHANGELOG/version.py v01.24.
+  #FileManager #PathStructure #트리뷰 #깊이 #선택재생성 #Qt
+
+## 2026-07-01
+
+> [!summary] `A00220_BackupTool` v01.09 — 상태 공룡에 **저장 감지 순간(강조색 톡 점프)** 표현 추가: 저장 순간 ↔ 백업 순간(360° 스핀) 시각 구분
+- **요청**: 공룡이 지금은 '툴 작동 중'·'백업 실시' 두 상태만 표현. Save Delay(v01.08) 로 *저장 순간* 과
+  *백업 순간* 이 벌어졌으니, **사용자가 파일을 저장한 순간**을 눈으로 구분할 표현을 추가. → 스타일은
+  사용자 확정 **"강조색 톡 점프"**.
+- **dino_widget.py**: 스핀(`_spin_t`) 패턴을 미러링한 저장 펄스 상태 `_save_t` + `notify_save()` 추가.
+  상수 `_SAVE_TICKS=12`(~0.4s, 자동 점프 18틱보다 스냅)·`_SAVE_PEAK_CELLS=5`(7칸보다 낮게). `_tick`
+  우선순위 사다리 `스핀 > 저장 > 점프 > 자동점프`. paintEvent 비-스핀 경로에서 `_save_t` 활성 시
+  스프라이트를 **테마 하이라이트색**(폴백 `#4CAF50`)으로 그리고 `_save_offset_px()` 만큼 톡 띄움.
+  다리는 점프 포즈. 죽은 코드 `hop()`(v01.06 이후 미사용) 제거.
+- **main_window.py**: 저장 감지 핸들러 `_on_fs_changed` 에서 백업 예약 직후 `self.dino.notify_save()`
+  호출(감시 중 = Auto Backup 모드에서만). stale hop 주석/헤더 갱신. 버전 01.08→01.09.
+- **검증**: 전 파일 `ast.parse` + 오프스크린 PySide6 실제 인스턴스화 단위검증 6/6 PASS(펄스 시작·종료,
+  스핀 우선 양보, 저장 점프 높이<자동 점프, 정지 시 초기화, `_on_fs_changed`→notify_save+예약).
+- **문서**: [A00220_BackupTool](A00220_BackupTool.md) 5장 Dino 상태표에 '저장 감지=강조색 톡 점프' 행 +
+  저장/백업 순간 구분 설명, CHANGELOG 01.09.
+  #백업 #UI #공룡애니메이션 #standalone
+
+> [!summary] `A00145_RigConnect` v01.10 — Match 탭에 레거시 `DOOTOOL_PY_TOOL_Match.py` 의 체크박스 옵션(Translation/Rotation/Scale/Parent) 이식
+- **요청**: 사내 레거시 `DOOTOOL_PY_TOOL_Match.py`(Doosup Jung, 2018)의 Match 옵션 체크박스를 A00145 Match 탭에
+  이식하되, 동작·기본 체크 상태를 원본과 동일하게. 단 **Rotate Order / Rotate Axis 는 제외**(A00145 는 월드 행렬
+  기반 매칭이라 무의미).
+- **이식 항목/기본값**(원본 준수): Translation(ON) / Rotation(ON) / Scale — world space(OFF) /
+  Parent Followers to Targets(OFF).
+- **core(`match_manager.py`)**: `match()` 에 `translate/rotate/scale/parent` 인자 추가. transform 타겟은
+  `matchTransform` 의 position/rotation/scale 플래그로 켜진 채널만 월드 매칭(원본 xform 방식 대신 rotateOrder-safe
+  통일 유지). 원본 Scale(null+scaleConstraint 로 월드 스케일 읽기)은 `matchTransform scale`(월드 스케일 일치)로 대체.
+  Parent 는 매칭 완료 후 별도 패스로 `_parent_one`(컴포넌트면 소유 transform 아래로, 자기자신/이미 자식이면 스킵,
+  월드 위치 보존). vertex/mesh/cluster/component 특수 처리는 translate/rotate 로 게이팅(둘 다 꺼지면 vertex 샘플링도 스킵).
+- **ui(`main_window.py`)**: Match 탭에 "Match Options" 그룹(4개 체크박스, 툴팁) 추가. `on_match` 가 값을 읽어 전달,
+  채널 전무 시 경고 후 no-op, 로그에 적용 채널 `[TRSP]` 표기. About/버전 01.09→01.10 갱신.
+- **검증**: 전 파일 `ast.parse` + 페이크 `maya.cmds` 로 core 단위검증 10/10 PASS(플래그별 matchTransform kwargs,
+  parent→owner, already-child 스킵, count/skip). Maya 실기 대기.
+- **문서**: 가이드 [A00145_RigConnect](A00145_RigConnect.md) Match 절에 옵션 설명 추가.
+  #리깅 #매칭 #이식 #DOOTOOL
+
+> [!summary] `A00220_BackupTool` v01.08 — Auto Backup 에 **저장 후 지연(Save Delay)** 도입: 크래시로 손상된 파일이 정상 백업을 덮어쓰는 사고 방지
+- **문제/진단**: PC 가 사고로 자주 종료되는데, 종료 시점에 저장 중이던 Maya 파일이 **손상된 채 디스크에
+  남는다**. 기존 Auto Backup 은 저장을 감지하자마자(~300ms 디바운스) 백업해, 그 손상 파일이 정상 백업본을
+  덮어써 버렸다. → **10초 지연**이 해결책이 되는지 진단: 백업 툴이 크래시하는 PC 와 **운명을 함께하므로**,
+  저장 후 지연 백업을 in-process 타이머로 예약해 두면 크래시 시 예약 백업도 함께 사라져 손상 파일이
+  백업되지 않는다(직전 정상본 보존). "저장 후 N초 생존 = 정상 저장" settle 휴리스틱 — **타당**하다고 판단, 구현.
+- **구현**: 저장 감지(`_on_fs_changed`) 시 즉시 복사 대신 **파일별로 `{path: 지금+Delay}` 예약**. 1초 폴링
+  `_process_pending_backups` 가 due 지난 파일만 백업(예약 있을 때만 타이머 동작). 지연 중 재저장되면 그
+  파일만 재예약(settle). 기존 300ms 디바운스(`_debounce_timer`/`_pending_changes`/`_flush_pending_changes`)
+  제거. 주기 Interval fallback 은 그대로.
+- **UI/설정**: Settings 에 **Save Delay(sec)** 스핀박스(기본 10, 0~600, 0=다음 폴링에 백업) 추가.
+  prefs `save_delay` 영속화(+ 기존 `auto_backup` 도 DEFAULTS 에 명시). 버전 01.07→01.08.
+- **검증**: 전 파일 `ast.parse` 통과(표준 라이브러리 로직, standalone). 실사용 검증 대기.
+- **문서**: [A00220_BackupTool](A00220_BackupTool.md) 5-1 절에 지연 원리/보완(Version Up) 추가, CHANGELOG 01.08.
+  #백업 #크래시복구 #standalone #PySide
+
+## 2026-06-30
+
+> [!summary] `A00170_driverTool` v01.07 — AttachCrv 탭에 **Distribute(균일 분배)** 모드 추가 (`ref_01.mel` 원래 동작 복원)
+- **배경**: AttachCrv 탭은 그동안 TSL 의 *기존* 오브젝트를 커브 최근접 지점에 붙이는 동작만 있었다. 원본
+  `ref/ref_01.mel`(attachDriverOnCurve, Doosup Jung)에 있던 **"양의 정수 N 만큼 새 오브젝트를 커브에 균일
+  배치"** 기능을 추가해 달라는 요청.
+- **core(`app/core/attach_curve.py`)**: `build_attach_uniform(curve, count, driver_type, full_range, ...)`
+  신규(= `run_attach_uniform`). 파라미터 분배는 ref `makeParameterValueList` 그대로 — `count==1`→구간 중앙,
+  **full_range ON**→`division=count-1`(양 끝 정확히 포함, 열린 커브), **OFF**→`division=count`(마지막이 끝
+  직전, 주기/닫힌 커브 seam 중복 방지). Locator/Null 드라이버 생성 → `<curve>_<NN>_drv`(0 패딩) 리네임 →
+  기존 `_attach_one()` 을 `param=` 인자로 재사용(=None 이면 closest, 값 주면 그 파라미터). 매트릭스 네트워크
+  (pointOnCurveInfo→fourByFourMatrix→multMatrix→decomposeMatrix)·orient·norCrv·set 은 Closest 모드와 공유.
+- **UI(`app/ui/main_window.py`)**: AttachCrv 탭에 "Distribute new drivers uniformly" 그룹(Count spin /
+  Driver Type 콤보 / full-range 체크 / **Distribute Drivers on Curve** 버튼) + `on_atc_distribute` 핸들러.
+  orient/Aim Axis/norCrv/set 옵션은 두 모드 공유. About 갱신, 버전 01.06→01.07.
+- **검증**: 전 파일 `ast.parse` 통과. Maya 실기 대기.
+- **문서**: 가이드 [A00170_driverTool](A00170_driverTool.md) AttachCrv 절에 Distribute 사용법 추가.
+  #리깅 #커브어태치 #이식 #PySide
+
+> [!summary] `A00320_ARKitCurveTool` 신규 — Unreal "Add ARKit Curves to Skeleton" 분석 + 재현 코드/가이드 정리
+- **배경**: Unreal Content Browser 에서 Skeleton 우클릭 시 나오는 *"Add ARKit Curves to Skeleton"*(선택
+  스켈레톤에 ARKit 52 블렌드셰이프 커브 메타데이터 일괄 등록) 기능이 어떻게 구현됐는지 분석하고, 같은 동작을
+  **직접 만드는 방법**을 정리해 달라는 요청. (Maya 셸프 툴이 아니라 Unreal 용 참조/이식 코드 모음)
+- **분석**: 기능은 엔진 수정이 아니라 프로젝트 플러그인(MANUEditor=메뉴 익스텐더 / MANUAnimationEd=커브 추가
+  로직 / MANUAnimation=52개 이름)에 분업 구현. 핵심 API `USkeleton::AddCurveMetaData()` 는 `UFUNCTION` 이
+  아니라 **Python/BP 미노출** → 두 접근 제공.
+- **코드(`tools/A00320_ARKitCurveTool/`)**: ① **하이브리드(B-2, 권장)** — 얇은 C++ 래퍼
+  `MANUSkeletonCurveLibrary.h/.cpp`(52 이름 자체 포함, 외부 모듈 의존 없음)를 BP/Python 에 노출 +
+  `add_arkit_curves.py`(실행) + `init_unreal.py`(ToolMenus 우클릭 메뉴 자동 등록). ② **빌드-프리** —
+  `nobuild_arkit_curves.py`(API discover + 커브 포함 애니 임포트 / `unreal.AnimationLibrary` 경로, 컴파일 0).
+- **바닐라 호환**: 스톡 `unreal` API 만 사용 — 커스텀 엔진 비의존(바닐라 UE 5.5 동작).
+- **문서**: 학습 노트 [분석](study/Add_ARKit_Curves_to_Skeleton_분석.md) ·
+  [B안 구현가이드](study/Add_ARKit_Curves_B안_구현가이드.md), 가이드 [A00320_ARKitCurveTool](A00320_ARKitCurveTool.md)
+  신규 작성, README 인덱스 등록.
+  #ARKit #Unreal #스켈레톤커브 #LiveLink #이식 #참조코드
+
+> [!summary] `A00330_NamingTool` v01.00 신규 — 레거시 `JUN_PY_NamingTool_V03_04`(maya.cmds) PySide 이식 + ref_01.mel 3번째 탭 통합
+- **배경**: 레거시 네이밍 툴은 절차형 `cmds` UI 2탭(Naming Dynamics, Copy name)이었다. 이를 다른 툴들과
+  동일한 **PySide 창 + QTabWidget** 구조로 이식하고, 현장용 빠른 리네임 MEL(`ref/ref_01.mel`)을 **3번째 탭**으로 합쳤다.
+- **구조**: `A00310_SearchTool` 컨벤션 그대로 — `__dragDrop_A00330.py`(셸프 설치) / `launch.py`(green_dark 테마) /
+  `app/{config,core,ui}`. 리스트 UI 는 공용 위젯 `JUN_mod_tsl_qt_v01` 재사용, 로직은 `app/core/naming_ops.py`(thin UI).
+- **탭**: ① **Naming Dyn** — `T1_T2_T3_Idx1_Idx2` 계층 토큰 리네임(Idx1=루트 그룹별, Idx2=항목별 증가, 0 패딩,
+  transform 자손만). ② **Copy Name** — Base leaf 이름(+Prefix)을 Targets 에 순서대로 적용. ③ **Quick Rename**(신규,
+  `ref_01.mel` 이식) — Front Insert / Change New(+인덱스, 10 미만 0 패딩) / Last Add / `-1 Front`·`-1 Rear` / All Apply.
+  모든 작업은 단일 Undo(`undo_chunk`)로 묶음.
+- **정정/개선**: 원본 `is 0`(Py3 경고) → `== 0`; 이름 처리 시 네임스페이스(`:`)까지 제거해 rename 안정성 향상.
+- **아이콘**: green 테마 네이밍/태그 아이콘 생성(svg + png 64/32).
+- **검증**: 전 파일 `py_compile` 통과. 가짜 `maya.cmds` 주입 단위 테스트 **13/13 PASS**(인덱스 패딩·10 경계·
+  네임스페이스 제거·계층 transform 필터링·copy 개수 불일치 경고). Maya 실기 대기.
+- **문서**: 가이드 [A00330_NamingTool](A00330_NamingTool.md) 신규 작성, README 인덱스 등록.
+  #namingTool #리네임 #PySide #이식 #ref이식 #신규툴
+
+> [!summary] `A00040_file_exporter` v01.01→01.03 — 월드 최상위(부모 없음) 오브젝트 내보내기 에러 수정 + 인덱스 정렬/비교 정리 (Maya 실기 검증 완료)
+- **배경**: 세트 내보내기 시 멤버가 **다른 오브젝트의 차일드가 아니면**(월드 최상위)
+  `get_parents()` 의 `cmds.listRelatives(sel_obj, parent=True)` 가 `None` 을 반환 →
+  `[0]` 인덱싱에서 `'NoneType' object is not subscriptable` 로 내보내기 실패.
+- **수정(`utility.py`)**: ① `get_parents()` — 부모가 없으면 `None` 으로 표시(`prnt[0] if prnt else None`).
+  ② 복원 단계 — 월드 최상위(`None`)였던 오브젝트는 그대로 두고 reparent 건너뜀.
+  ③ **인덱스 정렬**: `cmds.parent(members, world=True)` 가 *이미 월드에 있던* 오브젝트를
+  반환에서 제외해 `objs_out`↔`parents_origin` 가 어긋나던 문제를, 멤버를 하나씩 월드로 빼내며
+  `(새 이름 ↔ 원래 부모)` 짝을 `zip` 으로 유지하도록 재작성. ④ 재부모 루프의 바깥 루프 변수
+  `i` 섀도잉 제거, `len(...) is 0` → `== 0` 비교 정정.
+- **결과**: 추출 대상이 다른 오브젝트의 차일드든 월드 최상위든 모두 정상 내보내기.
+- **문서**: 가이드 [A00040_file_exporter](A00040_file_exporter.md) 신규 작성.
+- **검증**: Maya 실기 확인 완료(월드 최상위 오브젝트 내보내기 정상). 헤더/타이틀 v01.03.
+  #fileExporter #FBX #export #objectSet #버그수정
+
+---
+
+## 2026-06-29
+
+> [!summary] `A00170_driverTool` v01.05→01.06 — AttachCrv 탭에 norCrv(노멀 커브) 방향 옵션 추가(ref_01.mel 원본 방식)
+- **배경**: 원본 `ref/ref_01.mel`(attachDriverOnCurve, by Doosup Jung)은 별도 **norCrv** 직선 커브를
+  만들어 커브에 어태치된 오브젝트들의 **up(위) 방향**을 정했다. 현재 AttachCrv 탭은 norCrv 없이 월드 +Y
+  시드의 자족 직교 프레임만 썼음. 원본 방식(norCrv)을 옵션으로 추가하고 **기본값으로** 삼고 싶다는 요청.
+- **구현(core `attach_curve.py`)**: `build_attach_to_closest(..., use_normal_curve=True, normal_curve_length=1.0)`
+  추가. orient + use_normal_curve 면 `_create_normal_curve()` 로 attachCrv 밑에 직선 norCrv(원점→(0,±len,0),
+  +X/-X 부호) 1개를 만들어 `matchTransform`(pos+rot) 후 parent. 오브젝트마다 norCrv 용 `pointOnCurveInfo` 를
+  하나 더 만들어 **fourByFourMatrix X=attachCrv 접선 / Y=norCrv 접선 / Z=norCrv 노멀**(-X 면 세 행 반전)로 구성
+  — ref 노드 구성 그대로. 반환에 `norcrv` 추가(4-튜플). use_normal_curve=False 면 기존 자족 프레임 유지.
+- **UI(main_window)**: AttachCrv 탭에 **Create Normal Curve (norCrv)** 체크박스(기본 ON) + **norCrv Length**
+  스핀박스 추가. Orient OFF 면 둘 다 비활성(`_atc_sync_orient_enabled`). 빌드 후 생성된 norCrv 이름을 로그에 표시.
+  About/가이드 [A00170_driverTool](A00170_driverTool.md) §4.3 갱신.
+- **검증**: 변경 `.py`(attach_curve/main_window) `py_compile` 통과(Maya 실기 대기). version.py v01.06.
+  #driverTool #AttachCrv #norCrv #리깅 #커브어태치 #이식
+
+> [!summary] `A00080_KWI_creator_V03` v01.01→01.02 — 언리얼 Kawaii Physics Bone Constraints Data Asset 내용 생성 "Constraints" 탭 추가(두 탭 구조)
+- **배경**: 언리얼에서 `dyn_asset_side_0[1-7]_0[1-5]` / `dyn_asset_side_0[2-8]_0[1-5]` 두 줄 브래킷
+  패턴으로 KawaiiPhysics 제약(Data Asset) 내용을 자동 생성하지만 **가끔 에러**가 나서, Maya 에서 동일
+  텍스트를 직접 만들어 클립보드로 복사하려 함.
+- **Tab 2 "Constraints"**(신규): `(Chain A, Chain B)` 브래킷 패턴 쌍 입력 → **인덱스 1:1 zip** → 합본.
+  **+ Add pair** 로 여러 쌍을 받아 하나의 출력으로 병합. `[a-b]` 는 정수 a..b 로 확장(왼쪽 브래킷이
+  바깥 루프), 리딩 `0` 은 리터럴이라 **제로패딩 없음**(단일자리 가정). 두 체인 개수 불일치 시 에러.
+  출력 = `(` + `(BoneReference1=(BoneName="A"),BoneReference2=(BoneName="B"))` 콤마결합 + `)`,
+  미리보기 + 클립보드 + `0020_out/A020_LDA_constraint_out.py` 기록.
+- **Tab 1 "KWI Nodes"**: 기존 노드 생성 UI 그대로. `main_window` 를 **QTabWidget** 로 재구성, 로그는 하단 공유.
+- **core/템플릿**(신규): `constraint_creator.py`(`ConstraintCreator`: expand_pattern/build_pairs/build_text/
+  create_file), `0010_src/A0202_Src_LDA_constraint_entry.py`(단일 항목 템플릿). `A0201_*` 은 골든 샘플로 보존 —
+  예시 단일 쌍 출력이 `A0201`(3501자)과 **정확히 일치** 검증.
+- **검증**: 변경 `.py` `py_compile` 통과 + 코어 기능 테스트(단일/다중/불일치/빈입력) 통과, **Maya 실기 확인 완료**.
+  가이드 [A00080_KWI_creator](A00080_KWI_creator.md) 신규 + CHANGELOG/version.py v01.02 갱신.
+  #KawaiiPhysics #언리얼 #Constraint #DataAsset #텍스트생성
 
 > [!summary] `A00270_skinMigrate` v01.00→01.01 — 레거시 move_skinWeightTool 원본 2버튼 UI 를 "Classic" 탭으로 이식(두 탭 구조)
 - **배경**: A00270 은 레거시 `JUN_PY_move_skinWeightTool_v01_04`(외부 `import kangarooTabTools.weights`

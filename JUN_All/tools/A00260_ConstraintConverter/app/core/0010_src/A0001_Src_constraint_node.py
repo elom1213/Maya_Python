@@ -154,17 +154,17 @@ Begin Object Class=/Script/RigVMDeveloper.RigVMUnitNode Name="{{NODE}}" ExportPa
          Begin Object Name="bZ" ExportPath="/Script/RigVMDeveloper.RigVMPin'{{GRAPH}}.{{NODE}}.Filter.ScaleFilter.bZ'"
             Direction=Input
             CPPType="bool"
-            DefaultValue="{{SCALE_FILTER}}"
+            DefaultValue="{{SCALE_Z}}"
          End Object
          Begin Object Name="bY" ExportPath="/Script/RigVMDeveloper.RigVMPin'{{GRAPH}}.{{NODE}}.Filter.ScaleFilter.bY'"
             Direction=Input
             CPPType="bool"
-            DefaultValue="{{SCALE_FILTER}}"
+            DefaultValue="{{SCALE_Y}}"
          End Object
          Begin Object Name="bX" ExportPath="/Script/RigVMDeveloper.RigVMPin'{{GRAPH}}.{{NODE}}.Filter.ScaleFilter.bX'"
             Direction=Input
             CPPType="bool"
-            DefaultValue="{{SCALE_FILTER}}"
+            DefaultValue="{{SCALE_X}}"
          End Object
          Direction=Input
          bIsExpanded=True
@@ -179,17 +179,17 @@ Begin Object Class=/Script/RigVMDeveloper.RigVMUnitNode Name="{{NODE}}" ExportPa
          Begin Object Name="bZ" ExportPath="/Script/RigVMDeveloper.RigVMPin'{{GRAPH}}.{{NODE}}.Filter.RotationFilter.bZ'"
             Direction=Input
             CPPType="bool"
-            DefaultValue="{{ROT_FILTER}}"
+            DefaultValue="{{ROT_Z}}"
          End Object
          Begin Object Name="bY" ExportPath="/Script/RigVMDeveloper.RigVMPin'{{GRAPH}}.{{NODE}}.Filter.RotationFilter.bY'"
             Direction=Input
             CPPType="bool"
-            DefaultValue="{{ROT_FILTER}}"
+            DefaultValue="{{ROT_Y}}"
          End Object
          Begin Object Name="bX" ExportPath="/Script/RigVMDeveloper.RigVMPin'{{GRAPH}}.{{NODE}}.Filter.RotationFilter.bX'"
             Direction=Input
             CPPType="bool"
-            DefaultValue="{{ROT_FILTER}}"
+            DefaultValue="{{ROT_X}}"
          End Object
          Direction=Input
          bIsExpanded=True
@@ -204,17 +204,17 @@ Begin Object Class=/Script/RigVMDeveloper.RigVMUnitNode Name="{{NODE}}" ExportPa
          Begin Object Name="bZ" ExportPath="/Script/RigVMDeveloper.RigVMPin'{{GRAPH}}.{{NODE}}.Filter.TranslationFilter.bZ'"
             Direction=Input
             CPPType="bool"
-            DefaultValue="{{TRANS_FILTER}}"
+            DefaultValue="{{TRANS_Z}}"
          End Object
          Begin Object Name="bY" ExportPath="/Script/RigVMDeveloper.RigVMPin'{{GRAPH}}.{{NODE}}.Filter.TranslationFilter.bY'"
             Direction=Input
             CPPType="bool"
-            DefaultValue="{{TRANS_FILTER}}"
+            DefaultValue="{{TRANS_Y}}"
          End Object
          Begin Object Name="bX" ExportPath="/Script/RigVMDeveloper.RigVMPin'{{GRAPH}}.{{NODE}}.Filter.TranslationFilter.bX'"
             Direction=Input
             CPPType="bool"
-            DefaultValue="{{TRANS_FILTER}}"
+            DefaultValue="{{TRANS_X}}"
          End Object
          Direction=Input
          bIsExpanded=True

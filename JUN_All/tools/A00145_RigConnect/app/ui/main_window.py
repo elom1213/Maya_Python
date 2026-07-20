@@ -23,8 +23,11 @@ from tools.A00145_RigConnect.app.core import match_manager as mch_mgr
 from tools.A00145_RigConnect.app.core import constrain_manager as con_mgr
 from tools.A00145_RigConnect.app.core import matrix_constraint_manager as mtx_mgr
 from tools.A00145_RigConnect.app.core import connect_manager as cnt_mgr
+from tools.A00145_RigConnect.app.core import attribute_manager as att_mgr
 from tools.A00145_RigConnect.app.core import stream_manager as stm_mgr
 from tools.A00145_RigConnect.app.core import skin_constraint_manager as skn_mgr
+from tools.A00145_RigConnect.app.core import group_create_manager as grp_mgr
+from tools.A00145_RigConnect.app.core import constraint_transfer_manager as cxfer_mgr
 from tools.A00145_RigConnect.app.core import (
     CONSTRAINT_TYPES, connect_closest, find_closest_for_drivers)
 from tools.A00145_RigConnect.app.ui.collapsible import CollapsibleBox
@@ -83,6 +86,7 @@ class MainWindow(QWidget):
         self.tabs.addTab(self._build_match_tab(), "Match")
         self.tabs.addTab(self._build_constrain_tab(), "Constrain")
         self.tabs.addTab(self._build_connect_tab(), "Connect")
+        self.tabs.addTab(self._build_attribute_tab(), "Attribute")
         self.tabs.addTab(self._build_list_connected_tab(), "List Connected")
         self.tabs.addTab(self._build_connect_closest_tab(), "Connect Closest")
         main_layout.addWidget(self.tabs)
@@ -126,6 +130,46 @@ class MainWindow(QWidget):
             create_row.addWidget(btn)
         layout.addWidget(create_box)
 
+        # Match Options (DOOTOOL_PY_TOOL_Match 의 체크박스 이식).
+        # Rotate Order / Rotate Axis 는 이 툴이 월드 행렬 기반 매칭이라 의미가 없어 제외.
+        # 기본 체크 상태는 DOOTOOL 을 따른다: Translation/Rotation ON, Scale/Parent OFF.
+        opt_box = QGroupBox("Match Options")
+        opt_layout = QVBoxLayout(opt_box)
+
+        tr_row = QHBoxLayout()
+        self.cb_mt_translate = QCheckBox("Translation")
+        self.cb_mt_translate.setChecked(True)
+        self.cb_mt_translate.setToolTip(
+            "Match the follower's world position to the target.")
+        self.cb_mt_rotate = QCheckBox("Rotation")
+        self.cb_mt_rotate.setChecked(True)
+        self.cb_mt_rotate.setToolTip(
+            "Match the follower's world rotation to the target (rotateOrder "
+            "safe). For a vertex target, aligns the follower to the vertex "
+            "normal instead.")
+        tr_row.addWidget(self.cb_mt_translate)
+        tr_row.addWidget(self.cb_mt_rotate)
+        tr_row.addStretch(1)
+        opt_layout.addLayout(tr_row)
+
+        self.cb_mt_scale = QCheckBox("Scale (world space)")
+        self.cb_mt_scale.setChecked(False)
+        self.cb_mt_scale.setToolTip(
+            "Match the follower's world scale to the target. Only meaningful "
+            "for transform/joint targets (ignored for mesh/cluster/component/"
+            "vertex targets).")
+        opt_layout.addWidget(self.cb_mt_scale)
+
+        self.cb_mt_parent = QCheckBox("Parent Followers to Targets")
+        self.cb_mt_parent.setChecked(False)
+        self.cb_mt_parent.setToolTip(
+            "After matching, parent each follower under its target (under the "
+            "owning object for a component target). Keeps the matched world "
+            "position.")
+        opt_layout.addWidget(self.cb_mt_parent)
+
+        layout.addWidget(opt_box)
+
         # Match / Swap
         btn_row = QHBoxLayout()
         btn_match = QPushButton("Match")
@@ -149,9 +193,11 @@ class MainWindow(QWidget):
         layout = QVBoxLayout(tab)
 
         # 기존 Constraint 기능은 펼쳐두고(collapsed=False),
-        # 새 Skin Weight to Constraint 기능은 접어둔다(collapsed=True).
+        # 새 Skin Weight to Constraint / Group Create 기능은 접어둔다(collapsed=True).
         layout.addWidget(self._build_constrain_basic_box())
         layout.addWidget(self._build_skin_constraint_box())
+        layout.addWidget(self._build_group_create_box())
+        layout.addWidget(self._build_constraint_transfer_box())
 
         layout.addStretch(1)
         return tab
@@ -233,7 +279,7 @@ class MainWindow(QWidget):
         """Skin Weight to Constraint UI (접이식, 기본 접힘).
 
         선택 버텍스의 스킨 웨이트로 영향 joint 들을 그 비율의 weight 로
-        follower 에 parentConstraint 한다.
+        follower 에 constraint 한다. constraint 타입은 라디오로 고른다.
         """
         box = CollapsibleBox("Skin Weight to Constraint", collapsed=True)
 
@@ -275,6 +321,19 @@ class MainWindow(QWidget):
         self.cb_skin_per_vertex.setChecked(False)
         opt_layout.addWidget(self.cb_skin_per_vertex)
 
+        # 생성할 constraint 타입. 위 Constraint 박스와 같은 라디오 패턴.
+        # (pointOnPoly 는 joint 가중 방식에 쓸 수 없어 목록에서 빠진다)
+        self.rb_skin_con_group = QButtonGroup(self)
+        rb_row = QHBoxLayout()
+        for i, (key, label) in enumerate(skn_mgr.SKIN_CONSTRAIN_TYPES):
+            rb = QRadioButton(label)
+            if i == 0:
+                rb.setChecked(True)
+            self.rb_skin_con_group.addButton(rb, i)
+            rb_row.addWidget(rb)
+        rb_row.addStretch(1)
+        opt_layout.addLayout(rb_row)
+
         box.addWidget(opt_box)
 
         btn_row = QHBoxLayout()
@@ -283,7 +342,8 @@ class MainWindow(QWidget):
         btn.setMinimumHeight(32)
         btn.setToolTip(
             "Constrain the objects in the Followers list with the skin "
-            "weights of the selected vertices.")
+            "weights of the selected vertices.\n"
+            "The constraint type is taken from the radio buttons above.")
         btn.clicked.connect(self.on_skin_weight_to_constraint)
         btn_row.addWidget(btn)
 
@@ -300,6 +360,133 @@ class MainWindow(QWidget):
         btn_row.addWidget(btn_loc)
 
         box.addLayout(btn_row)
+
+        return box
+
+    def _build_group_create_box(self):
+        """Group Create UI (접이식, 기본 접힘).
+
+        리스트업된 각 오브젝트에, 그 오브젝트와 위치·회전이 같은 오프셋 노드를
+        부모 쪽/자식 쪽 계층에 삽입한다(zero-out). 노드명은 <obj>_<suffix>_01.
+        Suffix / Count / Padding / 노드 타입(Group·오브젝트 타입) / 방향(Parent·Child)
+        을 사용자가 지정한다.
+        """
+        box = CollapsibleBox("Group Create", collapsed=True)
+
+        self.tsl_group_objs = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Objects", select_label="Select",
+            list_min_height=180, log_callback=self.log)
+        box.addWidget(self.tsl_group_objs)
+
+        opt_box = QGroupBox("Options")
+        opt_layout = QVBoxLayout(opt_box)
+
+        # Suffix / Count / Padding (한 줄).
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Suffix"))
+        self.le_group_suffix = QLineEdit("zro")
+        self.le_group_suffix.setMaximumWidth(80)
+        self.le_group_suffix.setToolTip(
+            "Name suffix for created nodes. Node name = <object>_<suffix>_01.")
+        row.addWidget(self.le_group_suffix)
+
+        row.addWidget(QLabel("Count"))
+        self.sb_group_count = QSpinBox()
+        self.sb_group_count.setRange(1, 50)
+        self.sb_group_count.setValue(1)
+        self.sb_group_count.setToolTip(
+            "How many nested nodes to create per object (per side).\n"
+            "_01 is the object's immediate parent (Parent) / child (Child).")
+        row.addWidget(self.sb_group_count)
+
+        row.addWidget(QLabel("Padding"))
+        self.sb_group_padding = QSpinBox()
+        self.sb_group_padding.setRange(1, 6)
+        self.sb_group_padding.setValue(2)
+        self.sb_group_padding.setToolTip(
+            "Zero-padding width of the number (2 -> 01, 02; 3 -> 001, 002).")
+        row.addWidget(self.sb_group_padding)
+        row.addStretch(1)
+        opt_layout.addLayout(row)
+
+        # Type : Group(기본) 또는 오브젝트와 동일 타입.
+        type_row = QHBoxLayout()
+        type_row.addWidget(QLabel("Type"))
+        self.rb_group_type = QButtonGroup(self)
+        rb_grp = QRadioButton("Group")
+        rb_grp.setChecked(True)
+        rb_grp.setToolTip("Created nodes are empty groups (transforms).")
+        rb_match = QRadioButton("Match object type")
+        rb_match.setToolTip(
+            "Created nodes use the object's own node type\n"
+            "(e.g. a joint object -> joint offset nodes).")
+        self.rb_group_type.addButton(rb_grp, 0)
+        self.rb_group_type.addButton(rb_match, 1)
+        type_row.addWidget(rb_grp)
+        type_row.addWidget(rb_match)
+        type_row.addStretch(1)
+        opt_layout.addLayout(type_row)
+
+        # Side : Parent(기본 on) / Child. 둘 다 켜면 양쪽 모두 삽입.
+        side_row = QHBoxLayout()
+        side_row.addWidget(QLabel("Side"))
+        self.cb_group_parent = QCheckBox("Parent")
+        self.cb_group_parent.setChecked(True)
+        self.cb_group_parent.setToolTip(
+            "Insert nodes between the object and its parent (object moves down).")
+        self.cb_group_child = QCheckBox("Child")
+        self.cb_group_child.setToolTip(
+            "Insert nodes between the object and its children\n"
+            "(existing children move down; none -> nodes hang under the object).")
+        side_row.addWidget(self.cb_group_parent)
+        side_row.addWidget(self.cb_group_child)
+        side_row.addStretch(1)
+        opt_layout.addLayout(side_row)
+
+        box.addWidget(opt_box)
+
+        btn = QPushButton("Create Groups")
+        btn.setMinimumHeight(32)
+        btn.setToolTip(
+            "Insert offset node(s) (same world position/rotation) on the parent\n"
+            "and/or child side of each listed object. Name = <object>_<suffix>_01.")
+        btn.clicked.connect(self.on_group_create)
+        box.addWidget(btn)
+
+        return box
+
+    def _build_constraint_transfer_box(self):
+        """Constraint Transfer UI (접이식, 기본 접힘).
+
+        왼쪽 목록의 constraint 를 오른쪽 목록의 오브젝트로 옮긴다(원본 삭제 + 동일
+        세팅 재생성, maintainOffset 유지로 양쪽 모두 위치/회전 불변). UUID 기반.
+        """
+        box = CollapsibleBox("Constraint Transfer", collapsed=True)
+
+        # 왼쪽: 옮길 constraint(또는 constraint 가 걸린 트랜스폼).
+        self.tsl_cxfer_cons = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Constraints", select_label="Select",
+            list_min_height=180, log_callback=self.log)
+        # 오른쪽: 새로 constraint 를 받을(driven) 오브젝트.
+        self.tsl_cxfer_objs = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Apply To", select_label="Select",
+            list_min_height=180, log_callback=self.log)
+
+        list_row = QHBoxLayout()
+        list_row.addWidget(self.tsl_cxfer_cons)
+        list_row.addWidget(self.tsl_cxfer_objs)
+        box.addLayout(list_row)
+
+        btn = QPushButton("Transfer Constraint")
+        btn.setMinimumHeight(32)
+        btn.setToolTip(
+            "Delete each listed constraint and re-create the same constraint\n"
+            "(type, targets, weights, maintain offset) on the right-side object.\n"
+            "Both the old and the new object keep their world position/rotation.\n"
+            "Left items may be constraint nodes or objects that carry constraints.\n"
+            "Mapping: 1 object -> all constraints go to it; equal counts -> 1:1.")
+        btn.clicked.connect(self.on_transfer_constraint)
+        box.addWidget(btn)
 
         return box
 
@@ -380,6 +567,118 @@ class MainWindow(QWidget):
         search.returnPressed.connect(lambda: self.on_search_attrs(role))
 
         return box
+
+    # --------------------------------------------------------------
+    # Tab : Attribute
+    # --------------------------------------------------------------
+
+    def _build_attribute_tab(self):
+        """소스 오브젝트의 어트리뷰트를 골라 타겟들에 같은 정의로 새로 만드는 탭.
+
+        이름은 그대로 두거나 Prefix / Suffix 를 붙일 수 있다.
+        """
+        content = QWidget()
+        layout = QVBoxLayout(content)
+
+        # --- Source : 오브젝트 1개 + 그 오브젝트의 어트리뷰트 목록 ---
+        src_box = QGroupBox("Source (attributes to copy)")
+        src_layout = QHBoxLayout(src_box)
+
+        self.tsl_attr_src = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Source Object", select_label="Select",
+            list_min_height=150, log_callback=self.log)
+
+        left = QVBoxLayout()
+        left.addWidget(self.tsl_attr_src)
+        btn_list = QPushButton("List Attributes")
+        btn_list.setToolTip(
+            "List the attributes of the first object in the Source list.")
+        btn_list.clicked.connect(self.on_attr_list)
+        left.addWidget(btn_list)
+
+        # 어트리뷰트는 여러 개를 골라 한 번에 복사한다.
+        self.lw_attr_src = QListWidget()
+        self.lw_attr_src.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.lw_attr_src.setMinimumHeight(150)
+        self.lw_attr_src.itemSelectionChanged.connect(self._update_attr_preview)
+
+        right = QVBoxLayout()
+        right.addWidget(QLabel("Attributes"))
+        right.addWidget(self.lw_attr_src)
+
+        # 기본값 ON : 리깅에서 복사할 대상은 거의 항상 사용자 정의 어트리뷰트다.
+        # 끄면 translateX 같은 기본 어트리뷰트까지 전부 나온다.
+        self.cb_attr_user_only = QCheckBox("User defined only")
+        self.cb_attr_user_only.setChecked(True)
+        self.cb_attr_user_only.setToolTip(
+            "On  : only custom (user defined) attributes.\n"
+            "Off : every attribute, including built-ins like translateX.")
+        right.addWidget(self.cb_attr_user_only)
+
+        search_row = QHBoxLayout()
+        self.le_attr_search = QLineEdit()
+        self.le_attr_search.setPlaceholderText("search attribute")
+        self.le_attr_search.returnPressed.connect(self.on_attr_list)
+        search_row.addWidget(self.le_attr_search)
+        btn_all = QPushButton("Select All")
+        btn_all.clicked.connect(self.lw_attr_src.selectAll)
+        search_row.addWidget(btn_all)
+        right.addLayout(search_row)
+
+        src_layout.addLayout(left)
+        src_layout.addLayout(right)
+        layout.addWidget(src_box)
+
+        # --- Targets : 어트리뷰트를 새로 만들 오브젝트들 ---
+        self.tsl_attr_tgt = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Targets (new attributes here)", select_label="Select",
+            list_min_height=150, log_callback=self.log)
+        layout.addWidget(self.tsl_attr_tgt)
+
+        # --- Options : 새 이름 규칙 ---
+        opt_box = QGroupBox("New Attribute Name")
+        opt_layout = QVBoxLayout(opt_box)
+
+        name_row = QHBoxLayout()
+        name_row.addWidget(QLabel("Prefix"))
+        self.le_attr_prefix = QLineEdit()
+        self.le_attr_prefix.setPlaceholderText("e.g. L_")
+        self.le_attr_prefix.textChanged.connect(self._update_attr_preview)
+        name_row.addWidget(self.le_attr_prefix)
+        name_row.addWidget(QLabel("Suffix"))
+        self.le_attr_suffix = QLineEdit()
+        self.le_attr_suffix.setPlaceholderText("e.g. _ctrl")
+        self.le_attr_suffix.textChanged.connect(self._update_attr_preview)
+        name_row.addWidget(self.le_attr_suffix)
+        opt_layout.addLayout(name_row)
+
+        # 둘 다 비우면 소스와 같은 이름으로 만들어진다.
+        self.lbl_attr_preview = QLabel("Preview : -")
+        opt_layout.addWidget(self.lbl_attr_preview)
+
+        self.cb_attr_value = QCheckBox("Copy current value")
+        self.cb_attr_value.setChecked(True)
+        self.cb_attr_value.setToolTip(
+            "Also set the source's current value on the new attribute.")
+        opt_layout.addWidget(self.cb_attr_value)
+
+        layout.addWidget(opt_box)
+
+        btn_copy = QPushButton("Copy Attributes to Targets")
+        btn_copy.setMinimumHeight(32)
+        btn_copy.setToolTip(
+            "Create the selected attributes on every object in the Targets "
+            "list, keeping type / range / default / keyable.\n"
+            "Targets that already have the attribute are skipped.")
+        btn_copy.clicked.connect(self.on_attr_copy)
+        layout.addWidget(btn_copy)
+
+        layout.addStretch(1)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(content)
+        return scroll
 
     # --------------------------------------------------------------
     # Tab : List Connected
@@ -495,12 +794,16 @@ class MainWindow(QWidget):
             "Written by Ji Hun Park\n"
             "Update date : {1}\n"
             "\n"
-            "Match       : match followers to targets (pos/rot, rotateOrder safe)\n"
+            "Match       : match followers to targets (rotateOrder safe)\n"
+            "              options: Translation / Rotation / Scale (world) / Parent\n"
             "              + create locators/sphere/cube at targets + vertex normal (+Y)\n"
             "Constrain   : multi target -> follower constraints\n"
-            "              + Skin Weight to Constraint (weighted parentConstraint)\n"
+            "              + Skin Weight to Constraint (weighted Parent/Scale/\n"
+            "                Point/Orient constraint)\n"
             "              + Locators (auto-create locators and constrain them)\n"
             "Connect     : connect attributes (3 broadcast patterns) + 52 facial\n"
+            "Attribute   : copy selected attributes onto other objects,\n"
+            "              same name or with a Prefix / Suffix\n"
             "List Conn.  : explore up/down stream nodes by type\n"
             "Connect Closest : 1:1 closest matching constraints\n"
             "              + Get Closest (fill Driven with each driver's "
@@ -530,9 +833,25 @@ class MainWindow(QWidget):
                          len(targets), len(followers),
                          min(len(targets), len(followers))))
 
+        translate = self.cb_mt_translate.isChecked()
+        rotate = self.cb_mt_rotate.isChecked()
+        scale = self.cb_mt_scale.isChecked()
+        parent = self.cb_mt_parent.isChecked()
+        if not (translate or rotate or scale or parent):
+            self.log("[WARN] Match : no channel selected "
+                     "(Translation/Rotation/Scale/Parent all off)")
+            return
+
         def _do():
-            matched, skipped = mch_mgr.match(targets, followers)
-            self.log("       {0} matched, {1} skipped".format(matched, skipped))
+            matched, skipped = mch_mgr.match(
+                targets, followers,
+                translate=translate, rotate=rotate,
+                scale=scale, parent=parent)
+            self.log("       {0} matched, {1} skipped [{2}]".format(
+                matched, skipped,
+                "".join(c for c, on in (
+                    ("T", translate), ("R", rotate),
+                    ("S", scale), ("P", parent)) if on)))
 
         self._run("Match", _do)
 
@@ -588,17 +907,24 @@ class MainWindow(QWidget):
                   lambda: con_mgr.constrain(
                       targets, followers, con_type, maintain_offset))
 
+    def _skin_con_type(self):
+        """Skin Weight to Constraint 박스에서 선택한 constraint 타입 key."""
+        return skn_mgr.SKIN_CONSTRAIN_TYPES[self.rb_skin_con_group.checkedId()][0]
+
     def on_skin_weight_to_constraint(self):
         vertices = self.tsl_skin_verts.get_all_items()
         followers = self.tsl_skin_followers.get_all_items()
         max_influence = self.sb_skin_max_inf.value()
         maintain_offset = self.cb_skin_maintain.isChecked()
         per_vertex = self.cb_skin_per_vertex.isChecked()
+        con_type = self._skin_con_type()
 
         def _do():
             made = skn_mgr.skin_weight_to_constraint(
-                vertices, followers, max_influence, maintain_offset, per_vertex)
-            self.log("       {0} constraint(s) created".format(len(made)))
+                vertices, followers, max_influence, maintain_offset, per_vertex,
+                con_type)
+            self.log("       {0} {1} constraint(s) created".format(
+                len(made), con_type))
 
         self._run("Skin Weight to Constraint", _do)
 
@@ -607,10 +933,11 @@ class MainWindow(QWidget):
         max_influence = self.sb_skin_max_inf.value()
         maintain_offset = self.cb_skin_maintain.isChecked()
         per_vertex = self.cb_skin_per_vertex.isChecked()
+        con_type = self._skin_con_type()
 
         def _do():
             created, made = skn_mgr.create_locators_and_constrain(
-                vertices, max_influence, maintain_offset, per_vertex)
+                vertices, max_influence, maintain_offset, per_vertex, con_type)
             # 생성한 로케이터를 Followers 목록에 채우고 씬에서 선택.
             self.tsl_skin_followers.set_items(created)
             if created:
@@ -619,6 +946,41 @@ class MainWindow(QWidget):
                      "{1} constraint(s) applied".format(len(created), len(made)))
 
         self._run("Skin Weight to Locators", _do)
+
+    def on_group_create(self):
+        objs = self.tsl_group_objs.get_all_items()
+        count = self.sb_group_count.value()
+        suffix = self.le_group_suffix.text().strip()
+        padding = self.sb_group_padding.value()
+        match_type = (self.rb_group_type.checkedId() == 1)
+        do_parent = self.cb_group_parent.isChecked()
+        do_child = self.cb_group_child.isChecked()
+
+        def _do():
+            created, warns = grp_mgr.create_offset_nodes(
+                objs, count=count, suffix=suffix, match_type=match_type,
+                create_parent=do_parent, create_child=do_child, padding=padding)
+            for w in warns:
+                self.log("[WARN] {0}".format(w))
+            self.log("       {0} node(s) created for {1} object(s)".format(
+                len(created), len(objs)))
+            # 생성한 노드를 씬에서 선택.
+            if created:
+                cmds.select(created)
+
+        self._run("Group Create", _do)
+
+    def on_transfer_constraint(self):
+        cons = self.tsl_cxfer_cons.get_all_items()
+        objs = self.tsl_cxfer_objs.get_all_items()
+
+        def _do():
+            created, warns = cxfer_mgr.transfer_constraints(cons, objs)
+            for w in warns:
+                self.log("[WARN] {0}".format(w))
+            self.log("       {0} constraint(s) transferred".format(len(created)))
+
+        self._run("Constraint Transfer", _do)
 
     # ==============================================================
     # Handlers : Connect
@@ -639,6 +1001,70 @@ class MainWindow(QWidget):
         w["attrs"].clear()
         w["attrs"].addItems(attrs)
         self.log("[OK] List Attributes : {0} ({1} attrs)".format(objs[0], len(attrs)))
+
+    # ==============================================================
+    # Handlers : Attribute
+    # ==============================================================
+
+    def _selected_src_attrs(self):
+        """Attribute 탭에서 선택된 어트리뷰트 이름들."""
+        return [i.text() for i in self.lw_attr_src.selectedItems()]
+
+    def _update_attr_preview(self):
+        """Prefix/Suffix 를 적용한 새 이름을 첫 선택 항목으로 미리 보여준다."""
+        selected = self._selected_src_attrs()
+        if not selected:
+            self.lbl_attr_preview.setText("Preview : -")
+            return
+        new_name = att_mgr.build_new_name(
+            selected[0],
+            self.le_attr_prefix.text().strip(),
+            self.le_attr_suffix.text().strip())
+        more = ""
+        if len(selected) > 1:
+            more = "   (+{0} more)".format(len(selected) - 1)
+        self.lbl_attr_preview.setText(
+            "Preview : {0}  ->  {1}{2}".format(selected[0], new_name, more))
+
+    def on_attr_list(self):
+        objs = self.tsl_attr_src.get_all_items()
+        if not objs:
+            self.log("[ERR] List Attributes : Source list is empty")
+            return
+
+        user_only = self.cb_attr_user_only.isChecked()
+        search = self.le_attr_search.text().strip()
+        try:
+            attrs = att_mgr.list_attributes(objs[0], user_only, search)
+        except Exception as e:
+            self.log("[ERR] List Attributes : {0}".format(e))
+            cmds.warning(str(e))
+            return
+
+        self.lw_attr_src.clear()
+        self.lw_attr_src.addItems(attrs)
+        self._update_attr_preview()
+        self.log("[OK] List Attributes : {0} ({1} attr(s){2})".format(
+            objs[0], len(attrs), ", user defined" if user_only else ""))
+
+    def on_attr_copy(self):
+        srcs = self.tsl_attr_src.get_all_items()
+        source = srcs[0] if srcs else ""
+        attrs = self._selected_src_attrs()
+        targets = self.tsl_attr_tgt.get_all_items()
+        prefix = self.le_attr_prefix.text().strip()
+        suffix = self.le_attr_suffix.text().strip()
+        copy_value = self.cb_attr_value.isChecked()
+
+        def _do():
+            created, skipped = att_mgr.copy_attributes(
+                source, attrs, targets, prefix, suffix, copy_value)
+            for target, name, reason in skipped:
+                self.log("[WARN] {0}.{1} : {2}".format(target, name, reason))
+            self.log("       {0} attribute(s) created on {1} target(s)".format(
+                len(created), len(targets)))
+
+        self._run("Copy Attributes", _do)
 
     def on_search_attrs(self, role):
         w = self._connect_widgets[role]
