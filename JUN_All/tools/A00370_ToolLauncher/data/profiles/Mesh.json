@@ -4,6 +4,10 @@
       "name": "Main",
       "buttons": [
         {
+          "name": "MeshTool",
+          "path": "tools/A00380_MeshTool"
+        },
+        {
           "name": "uvTool",
           "path": "tools/A00050_uvTool"
         },
@@ -14,6 +18,10 @@
         {
           "name": "abSymMesh",
           "path": "tools/A00180_abSymMesh"
+        },
+        {
+          "name": "BSTool",
+          "path": "tools/A00290_BSTool"
         }
       ]
     }

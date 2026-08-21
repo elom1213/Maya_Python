@@ -1,62 +1,138 @@
 # Memory Index
 
-- [list_attrs multi detection](list-attrs-multi-detection.md) — detect multi attrs with attributeQuery(multi=True), NOT getNextFreeMultiIndex on every attr (spams "No object matches name" per scalar attr); fixed in A00170 maya_scene.py + A00145 connect_manager.py
-- [A00290 Shape Editor tab](wip-a00290-shape-editor-tab.md) — DONE (Maya-verified + pushed v01.02): A00290_BSTool "Shape Editor" tab replaces Maya's Shape Editor — lists ALL blendShape targets (aliasAttr) with per-target Edit toggle; must use `cmds.sculptTarget` (setAttr on sculptTargetIndex silently edits the base mesh)
+한 줄 = 한 메모. 자세한 내용은 각 파일에 있으니 필요할 때 열어본다.
 
-- [A00370 ToolLauncher (new)](wip-a00370-toollauncher.md) — DONE (headless-verified + pushed v01.04): shortcut launcher UI — buttons hold a tool folder path, click pops up that tool + shows its icon; clone of A00340 but launch instead of select. **v01.04 fixes cross-PC git churn: buttons store paths RELATIVE to JUN_All root (`tools/A000XX`), resolved to abs at launch; per-PC root override (`local_env.json`) + `active.json` gitignored**; Environment box = Detect/Browse/Apply Root/Make Paths Portable
+## 작업 방식 · 사용자 선호
 
-- [A00275 SkinTool Bind Pose (new)](wip-a00275-skintool-bindpose.md) — DONE (Maya-verified + pushed v01.03): A00270 features + **Update Bind Pose** tab (freeze current joint pose as new bind pose; Maya has no native equivalent — `recacheBindMatrices` / `dagPose -reset` both proven useless). bindPreMatrix indices MUST come from `matrix[]` connections, not `enumerate(-q -inf)` (sparse indices → looks like a double transform); chain walk must handle groupParts' scalar `inputGeometry`; live blendShape targets cancel the bake ∝ weight
+- [Explain in Korean](explain-in-korean.md) — 설명/대화는 한국어로 (코드·UI 문자열은 영어)
+- [UI text English-only](ui-text-english-only.md) — UI 문자열·로그는 전부 영어, 한국어는 주석/독스트링만
+- [Push only when asked](push-only-when-asked.md) — **그 턴 메시지에** 명시 요청 없으면 절대 push 금지(로컬 커밋은 OK). 앞 턴의 "푸시해" 는 이어지지 않는다 — 이 착각으로 2회 위반(2026-08-10, 08-19)
+- [Push only own session work](push-only-own-session-work.md) — 푸시에는 **이 세션이 한 것만**. 다른 세션 변경은 "푸시해" 여도 제외, `git add -A` 금지(경로 지정), 섞인 공용 문서는 물어보기
+- [Push target Dnable/dev](push-target-dnable-dev.md) — 기본 push 대상은 Dnable_repo 의 dev (origin 아님)
+- [No history rewrite / master on request](no-history-rewrite-master-on-request.md) — 히스토리 재작성 금지, dev→master 최신화는 **그 턴에 요청할 때만**(dev 가 master 보다 100+ 앞선 건 정상)
+- [Push includes tool guide docs](push-includes-tool-guide-docs.md) — 툴 push 시 docs/<툴>.md 가이드 + CHANGELOG/version/WORKLOG 함께
+- [Clean commit message](clean-commit-message-no-stray-chars.md) — 커밋 메시지에 이상문자 새지 않게(과거 `@` 유출), 커밋 후 `git log -1` 확인
+- [WORKLOG maintenance](worklog-maintenance.md) — docs/WORKLOG.md 갱신 규칙(최신이 위, 날짜 헤딩 중복 금지)
+- [Docs go in JUN_All/docs](docs-go-in-jun-all-docs.md) — 분석/설명 문서는 JUN_All/docs 아래
+- [JUN_Study 학습 노트 repo](study-docs-number-prefix.md) — 공부 노트는 **별도 private repo JUN_Study**(master). `01000_영문주제.md` 도메인 대역 번호, 번호 근접 = 주제 관련
+- [Update portfolio on tool work](update-portfolio-on-tool-work.md) — portfolio_EN/KR 둘 다 동기 갱신, 커밋수 통계는 건드리지 않기
+- [Memory synced via repo](memory-synced-via-repo.md) — 메모리는 repo `.claude/memory`(정션), 커밋+푸시로 PC 간 공유
+- [Prefer PySide for new tools](prefer-pyside-for-new-tools.md) — 신규/병합 툴은 maya.cmds UI 말고 PySide(arch B)
+- [JUN_UE plugin repo](jun-ue-plugin-repo.md) — 언리얼 툴은 별도 repo JUN_UE (루트=플러그인 JUNTools, elom1213/JUN_UE, main)
+- [JUN_mgear vault](jun-mgear-vault.md) — mgear 노트는 JUN_Study 03000 대역으로 흡수됨. JUN_mgear repo 는 채용용 공개 저장소로 보존
+- [kangaroo plugin read-only](kangaroo-plugin-external-readonly.md) — kangaroo 플러그인은 외부 3rd-party, 수정 금지
+- [PoseWrangler fork patch](posewrangler-plugin-fork-patch.md) — Epic PoseDriverConnect 포크 위치 + serializer objExists 패치 3단계
 
-- [A00380 MeshTool Peak (new)](wip-a00380-meshtool-peak.md) — DONE (Maya-verified + pushed v01.00): new in-Maya PySide tool; Peak tab inflates/shrinks mesh along vertex normals (Houdini peak-like), live slider + Range/Step micro control; writes `shape.pnts` via ranged setAttr (~70x faster than Maya's move-along-normal); records 4 mayapy-verified traps (setPoints wipes tweaks, MPlug write is a no-op, stateWithoutFlush, restore-before-commit)
+## 검증 · 마야 공통 함정
 
-- [A00350 ArrayCreator (new)](wip-a00350-arraycreator.md) — v01.00 pushed; v01.01 IMPLEMENTED (Maya test + push pending): new in-Maya PySide tool, TSL objects → UE Control Rig Item Array node text (clipboard + 0020_out); global Element Type combo (default Bone) + Node Title; template-based (A00260 arch). v01.01 adds optional Reverse button to shared TSL (`MOD_tsl_qt_v01` `show_reverse=False` default OFF; record-based so UUID data preserved) + turns it ON in A00350
+- [mayapy headless verify](mayapy-headless-verify.md) — maya.cmds 동작은 추측 말고 Maya2024/bin/mayapy.exe + maya.standalone 으로 확인
+- [UE python verify](unreal-python-tool-verify.md) — 언리얼은 `UnrealEditor-Cmd -run=pythonscript` 로 확인. 플러그인 Content/Python 자동 실행, EnabledByDefault 로 자동 마운트, EditorDialog 는 EditorScriptingUtilities
+- [QApplication before standalone](qapplication-before-maya-standalone.md) — mayapy Qt 테스트는 `QApplication` 을 `standalone.initialize()` **앞에** (뒤면 QWidget 에서 무단 종료)
+- [undo_chunk by default](undo-chunk-by-default.md) — 반복 씬 변경은 요청 없어도 `Framework.core.maya_undo.undo_chunk()` 로 묶기
+- [Maya 2023 compat](maya-2023-compat.md) — 2023 지원 필요할 수 있음, sin/cos 노드 없음(eulerToQuat 우회)
+- [addAttr min/max raises](addattr-min-max-raises-not-clamps.md) — `minValue`/`maxValue` 는 범위 밖 `setAttr` 을 **잘라내지 않고 RuntimeError**. 초기값은 파이썬에서 먼저 클램프
+- [Maya loadPlugin no __file__](maya-loadplugin-no-file.md) — loadPlugin 으로 뜬 .py 플러그인은 `__file__` 없음
+- [animLayer no global selected query](animlayer-no-global-selected-query.md) — `animLayer(q,selected)` 는 레이어 인자 필요, `ls(type=animLayer)` 순회
+- [name matching: token index](attr-name-matching-token-index.md) — 이름 대량 유사도 매칭은 편집 거리 말고 토큰 역색인+IDF. **difflib 비율은 coverage 와 척도가 다르다**
+- [hold mesh while moving joints](skincluster-hold-mesh-while-moving-joints.md) — 스킨 행렬 `bindPreMatrix*matrix` 를 multMatrix 로 상수 유지. `worldInverseMatrix` **직결은 포즈된 리그에서 메시가 튄다**
+- [constraint target plugs & offset spaces](constraint-target-plugs-and-offset-spaces.md) — `listConnections("con.target[0]")` 는 None(노드 단위로 열거), parentConstraint 의 offsetT/offsetR 은 **다른 공간**, 오일러 순서는 driven `rotateOrder`
+- [blendShape delta space = origin](blendshape-delta-space-origin.md) — 델타 공간은 `origin` 이 정함(0=world→베이스 공간). 미러/회전 타겟에서 일부 축만 반대로 가는 원인
+- [blendShape target name vs alias](blendshape-target-name-vs-alias.md) — 타겟 **노드 이름**과 **웨이트 alias** 는 다른 것. 포즈 이름을 노드 이름으로 쓰면 메시 2개째부터 남의 타겟을 재사용해 깨짐. 다음 인덱스는 `size` 말고 `max(multiIndices)+1`
+- [blendShape live target deltas](blendshape-live-target-inputpointstarget.md) — inputGeomTarget 연결 시 inputPointsTarget setAttr 은 조용히 무시, 타겟 메시를 옮겨야 함
+- [setKeyframe insert needs a curve](setkeyframe-insert-needs-existing-curve.md) — `insert=True` 는 커브가 없으면 **조용히 no-op**(레이어에 채널 커브 없을 때 특히). 값 경로는 쓰기 전에 전부 미리 계산
+- [animated attr: key + setAttr](animated-attr-setkeyframe-plus-setattr.md) — 키/레이어 걸린 attr 은 `setKeyframe` 만으론 값이 안 바뀜(뒤에 `setAttr` 까지), 레이어면 소스가 `animBlendNode*`
+- [cmds.toggle not undoable](maya-toggle-cmd-not-undoable.md) — `toggle -localAxis` 는 undo 를 안 남겨 Ctrl+Z 가 이전 작업을 지움 → `setAttr` 사용
+- [extendToShape picks wrong shape](extendtoshape-picks-wrong-shape.md) — `kInvalidParameter: Object is incompatible` 1순위 원인. 새 코드는 `extendToShape` 금지, **공용 `Framework.core.maya_shape`** 사용. `polyEvaluate`/`copySkinWeights` 도 셰이프에 걸 것
+- [pointPosition: points only](pointposition-points-only.md) — 엣지/페이스는 `RuntimeError`. 컴포넌트 중심은 `xform -q -ws -t` 평균(점이면 값 동일)
+- [skin weights: physical index](skincluster-weight-index-physical.md) — `get/setWeights` 는 **물리** 인덱스. `indexForInfluenceObject`(논리)를 넘기면 **undo 뒤** `kInvalidParameter`
+- [list_attrs multi detection](list-attrs-multi-detection.md) — multi 판정은 `attributeQuery(multi=True)`, getNextFreeMultiIndex 남용 금지
+- [UUID-safe rename](uuid-safe-rename-duplicate-names.md) — 동명 노드 대비 UUID 로 노드 보관("UUID 기반 리네임 패턴 적용해줘")
+- [standalone app package collision](standalone-app-package-collision.md) — standalone Qt 툴은 `tools.<tool>.app.*` 로 import, 맨 `app` 금지
+- [Standalone taskbar icon](standalone-taskbar-icon-method.md) — SVG→다중크기 .ico + QApplication 전에 AppUserModelID
+- [Pin for maya.cmds tools](pin-for-maya-cmds-tools.md) — cmds.window 최상단 고정은 maya_ui_widget() 로 감싸 WindowStaysOnTopHint
 
-- [A00360 SortTool (new)](wip-a00360-sorttool.md) — DONE (verified + pushed v01.00): new in-Maya PySide tool, sort listed objects by world X/Y/Z / name / type, reorder outliner top→bottom (checkbox default ON) + TSL; works for any positioned node (joint/mesh/curve/cluster); slot-swap reorder ported from AriSortOutliner.mel
+## 공용 위젯 · 프레임워크
 
-- [A00060 world-space joint pos](wip-a00060-world-space-joint-pos.md) — DONE (verified + pushed v01.03): Curve/Divide joint creation now uses world-space absolute positions (Divide used local xform; Curve double-counted curve translation; Match to Obj enforces world via xform) so joints land right when objects are parented
+- [TSL UUID selection](wip-tsl-uuid-selection.md) — MOD_tsl_qt_v01 이 (uuid, component) 보관 → 리네임/동명/다중 레퍼런스 안전
+- [TSL list_limit summary](framework-tsl-list-limit.md) — 500개 이상은 리스트 대신 요약 + `List All`. 느린 원인은 줄 수가 아니라 **항목별 UUID 조회**
+- [TSL max-height squeezes buttons](tsl-widget-max-height-squeezes-buttons.md) — TSL **위젯 전체**에 `setMaximumHeight` 금지(리스트 최소 높이가 안 줄어 **버튼에서 높이를 빼앗아** 글자가 잘림) → `list_widget` 에만. **테마 qss 를 입혀야 재현된다**
+- [TSL selection order](tsl-selection-order.md) — `Order` 체크박스. `ls(sl)` 는 컴포넌트를 인덱스 순으로 줌 → `selectPref(trackSelectionOrder)`+`ls(orderedSelection)`. **함정: pref off 면 `ls(os)` 도 에러 없이 인덱스 순서**
+- [Sub-tabs over collapsibles](prefer-subtabs-over-stacked-collapsibles.md) — 기능 섹션이 3~4개 넘으면 접이식 대신 **중첩 탭**. 하위 탭마다 개별 스크롤(이중 스크롤 주의), 단 **창 자동 리사이즈 툴은 스크롤 대신 fit page**
+- [Framework expand widget](framework-expand-widget.md) — MOD_expand_qt_v01: 본문을 별도 창으로 빼는 Expand 패널. **복제 말고 이동**, 호스트 창 Close 는 위젯이 감시
+- [Framework filter widget](framework-filter-widget.md) — MOD_filter_qt_v01: 검색 있는 툴은 전부 이 공용 Filter 로 통일 중
+- [Framework timeRange widget](framework-timerange-widget.md) — MOD_timeRange_qt_v01: Start/End 입력 + Get Current / Get Sel Range 공용 위젯
+- [QTreeWidgetItem checkable default](qtreewidgetitem-checkable-default-flag.md) — ItemIsUserCheckable 은 기본 ON, 플래그로 체크 가능 판정 금지
+- [clicked passes checked bool](qt-clicked-passes-checked-bool.md) — `clicked` 는 `checked`(bool)를 넘긴다. 기본 인자 있는 슬롯에 직접 연결하면 그 값이 옵션으로 샌다
+- [QDoubleSpinBox keyboardTracking](qdoublespinbox-keyboard-tracking.md) — 값을 되쓰는 스핀박스는 `setKeyboardTracking(False)`, 안 그러면 타이핑 중 `0.1` → `0.100` 으로 잘림
 
-- [UI text English-only](ui-text-english-only.md) — all UI-facing strings (buttons, logs, messages) must be English; Korean only in comments/docstrings
-- [Explain in Korean](explain-in-korean.md) — write explanations/conversational replies to the user in Korean (code/UI text stay English)
-- [Push target Dnable/dev](push-target-dnable-dev.md) — default git push goes to Dnable_repo remote, dev branch (not origin)
-- [Clean commit message (no stray chars)](clean-commit-message-no-stray-chars.md) — verify + fix commit msg before committing (recent commits leaked a leading `@` from using PowerShell `@'...'@` heredoc in the Bash tool); use tool-correct multiline syntax + check `git log -1`
-- [Memory synced via repo](memory-synced-via-repo.md) — memory lives in repo `.claude/memory` (junctioned from ~/.claude/projects/<hash>/memory); commit+push memory changes to share across PCs
-- [Standalone taskbar icon method](standalone-taskbar-icon-method.md) — how to give a standalone PySide tool a Windows taskbar icon (SVG→QtSvg multi-size .ico + AppUserModelID before QApplication); guide in docs/taskbar_icon_guide.md
-- [TSL UUID selection](wip-tsl-uuid-selection.md) — branch dev_tsl (Maya check pending): MOD_tsl_qt_v01 stores (uuid, component) per item so list→scene selection survives rename/reparent/dup names; affects all 18 tools using the shared TSL
-- [Pin for maya.cmds tools](pin-for-maya-cmds-tools.md) — cmds.window has no always-on-top flag; use Framework.qt.maya_window.maya_ui_widget() to wrap it as a QWidget, then toggle WindowStaysOnTopHint + show()
-- [mayapy headless verify](mayapy-headless-verify.md) — test maya.cmds semantics with Maya2024/bin/mayapy.exe + maya.standalone instead of guessing from docs/mel
-- [undo_chunk by default](undo-chunk-by-default.md) — repeated Maya scene changes must be wrapped in Framework.core.maya_undo.undo_chunk() without being asked (one Ctrl+Z)
-- [Maya 2023 compat](maya-2023-compat.md) — tools may need Maya 2023 support; no native sin/cos nodes (use eulerToQuat)
-- [Maya loadPlugin no __file__](maya-loadplugin-no-file.md) — .py plugins loaded via loadPlugin have no __file__; don't compute paths from it
-- [Docs go in JUN_All/docs](docs-go-in-jun-all-docs.md) — analysis/comparison/explanation markdown docs are saved under JUN_All/docs
-- [JUN_mgear vault](jun-mgear-vault.md) — mgear study notes in JUN_mgear Obsidian vault, synced to elom1213/JUN_mgear (main branch, pushes as cached elom1213 creds)
-- [Prefer PySide for new tools](prefer-pyside-for-new-tools.md) — user may require new/merged Maya tools use PySide(Qt) UI (arch B, clone A00110), not maya.cmds UI
-- [WORKLOG maintenance](worklog-maintenance.md) — daily git-derived work journal at JUN_All/docs/WORKLOG.md; how to update it (manual, newest-first, Obsidian+GitHub compatible)
-- [Update portfolio on tool work](update-portfolio-on-tool-work.md) — "포트폴리오 문서" = portfolio_EN.md + portfolio_KR.md; "포트폴리오 문서 갱신해" = update BOTH (synced EN/KR). Also reflect portfolio-worthy content after tool work; appeal axes: MetaHuman/character rigging, rigging/anim Python scripts, Maya↔Unreal rig data conversion; don't touch curated commit-count stat
-- [animLayer no global selected query](animlayer-no-global-selected-query.md) — cmds.animLayer(q,selected) needs a layer arg; iterate cmds.ls(type=animLayer) to find selected layers
-- [standalone app package collision](standalone-app-package-collision.md) — standalone Qt tools must import via tools.<tool>.app.* + relative imports, never bare `app`, or two tools collide in one interpreter
-- [UUID-safe rename (duplicate names)](uuid-safe-rename-duplicate-names.md) — rename/DAG tools break on duplicate scene names (TSL stores short names); hold nodes by UUID (_to_uuid/_rename_by_uuid). Invoke: "UUID 기반 리네임 패턴 적용해줘"
-- [Push includes tool guide docs](push-includes-tool-guide-docs.md) — when pushing a tool, verify/refresh its JUN_All/docs/<tool>.md guide doc and include it in the push (with CHANGELOG/version/WORKLOG)
-- [A00280 cloth-corrective](metahuman-cloth-corrective-A00280.md) — A00280_correctiveFromCache v01.00 IMPLEMENTED (Maya test pending): batch-extracts MetaHuman RBF cloth-wrinkle correctives from Houdini Alembic cache via PoseWrangler invertShape; docs in JUN_All/docs/A00280_correctiveFromCache*.md
-- [kangaroo plugin external/read-only](kangaroo-plugin-external-readonly.md) — kangaroo Maya plugin (C:\...\0020_maya_plugin\0010_kangaroo) is an external 3rd-party tool: read-only reference, never modify; guide the user instead
-- [A00300 batch summary table](wip-a00300-batch-summary-table.md) — DONE (verified + pushed v01.02): Target Meshes TSL (Add/Remove/Clear, UUID-held) + Diagnose Listed scans all → color-coded Summary table (Mesh|Status|Issues), click row shows that mesh's full report in log; empty list falls back to selection
-- [WIP: A00300 zero-area quality rework](wip-a00300-zero-area-quality-rework.md) — IN-PROGRESS crash-recovery checkpoint: rework A00300_meshDoctor zero_area_faces to shape-quality (sliver vs tiny-valid) + add Clear Log button; mesh is Case A
-- [A00170 AttachCrv tab](wip-a00170-attachcrv-tab.md) — IMPLEMENTED (Maya test + push pending): AttachCrv tab in A00170_driverTool attaches TSL objects to closest point on a curve (ported/changed from ref_01.mel)
-- [A00170 Stretch tab](wip-a00170-stretch-tab.md) — DONE (Maya-verified + pushed v01.11): A00170 Stretch tab — Default Distance attr (a) drives Stretch attr(s); linear f(x)=x-a+1/-x+a+1 (animCurveUU+additive, rest=original) + **Sigmoid/Sigmoid rev** (analytic node net, passes (a,original), converges threshold_max/min≥0). v01.11 adds **multi-attribute select**, **sigmoid base/thresh as live keyable attrs on the driver object** (ratio=base^L form, no log node), **Attr Search selects all found**; ported+refactored from ref_01_StretchTool.mel
-- [A00120 FKIK constraint-free bake](wip-a00120-fkik-bake-constraintfree.md) — IMPLEMENTED (Maya test + push pending): fixed Bake IK/FK changing out-of-range poses (anim-layer case) by dropping parentConstraint for per-frame matchTransform bake; + Get Current buttons on Start/End
-- [A00170 Remap List Attributes](wip-a00170-remap-listattrs.md) — IMPLEMENTED (Maya test + push pending): A00170 Remap Value tab List Attributes shows all attrs + search-to-discover (ported A00145 Connect tab list_attrs behavior)
-- [A00310 SearchTool merge](wip-a00310-searchtool-merge.md) — IMPLEMENTED (Maya test + push pending): A00310_SearchTool merges legacy JUN_PY_SelectionTool_V02_01 + JUN_PY_SearchTool_V01_02 into one PySide tabbed tool (Selection + Search tabs, TSLs with Sort, icon made)
-- [A00270 Classic tab](wip-a00270-classic-tab.md) — IMPLEMENTED (Maya test + push pending): A00270_skinMigrate v01.01 — ported legacy move_skinWeightTool 2-button UI into a new "Classic" tab; existing migrate is tab 2
-- [A00145 Attribute tab + blendShape alias](a00145-attribute-tab-blendshape-alias.md) — DONE (Maya-verified + pushed v01.17): new Attribute tab copies attrs onto other objects w/ Prefix/Suffix; blendShape targets are `weight[]` aliases — read via aliasAttr, and attributeQuery resolves an alias to the parent `weight` multi (must override to name/multi=False)
-- [A00145 skin constraint types](wip-a00145-skin-constraint-types.md) — DONE (Maya-verified + pushed v01.16): Skin Weight to Constraint gets Parent/Scale/Point/Orient radio (was parentConstraint-only); interpType only exists on parent/orient so it's attributeQuery-guarded
-- [A00145 Constraint Transfer](wip-a00145-constraint-transfer.md) — DONE (Maya-verified + pushed v01.14): Constrain tab new box moves an existing constraint onto a different object — deletes original, re-creates same constraint (type/targets/weights/aim/interpType) on right-side object with maintainOffset so both old+new keep world pos/rot; left=constraints (or transforms→their constraints), right=new driven; UUID-based
-- [A00145 Group Create](wip-a00145-group-create.md) — DONE (Maya-verified + pushed v01.13): Constrain tab Group Create inserts same-pos/rot offset zero-out nodes `<obj>_<suffix>_NN` on Parent and/or Child side, user Suffix/Count/Padding, node Type = Group or Match object type (joint→joint, curve→curve via duplicate), UUID-based (dup-name/reparent safe)
-- [A00145 Match DOOTOOL options](wip-a00145-match-dootool-options.md) — IMPLEMENTED (Maya test + push pending): A00145_RigConnect v01.10 Match tab gains Translation/Rotation/Scale/Parent checkboxes ported from legacy DOOTOOL_PY_TOOL_Match.py (Rotate Order/Axis omitted — world-matrix based)
-- [A00220 Pin toggle](wip-a00220-pin.md) — DONE (verified + pushed v01.13): Always on Top (Pin) toggle button top-right, ported from A00110 pattern (WindowStaysOnTopHint + re-show)
-- [A00220 dino save pulse](wip-a00220-dino-save-pulse.md) — IMPLEMENTED (visual check + push pending): A00220_BackupTool v01.09 status dino does an accent-color hop the moment a user saves a watched file (notify_save), distinct from the 360° backup spin
-- [A00340 SelectionTool](wip-a00340-selectiontool.md) — DONE (Maya-verified + pushed v01.00): new in-Maya PySide tool, quick re-select saved object sets via add/remove/reorder buttons + profiles (A00240 structure + A00310 Maya integration)
-- [A00340 button colors](wip-a00340-button-colors.md) — DONE (Maya-verified + pushed v01.03): per-button custom colors via palette+eyedropper (QColorDialog) right-click, + Color Select mode to check & recolor many buttons across categories
-- [A00340 split layout](wip-a00340-split-layout.md) — DONE (Maya-verified + pushed v01.04): window split via vertical QSplitter — Profile/Create/Color/Log wrapped in ONE collapsible "Controls" box (one toggle folds all + shrinks splitter top pane) over the button pane; Log moved into control box
-- [A00110 Stagger Offset](wip-a00110-stagger-offset.md) — DONE (headless 59-check + Maya-verified + pushed v01.32): Key Edit 탭 Stagger Offset — TSL 순서 × Offset 만큼 구간 키를 계단식 이동, 슬라이더+스핀박스 실시간(비누적), 상대이동만 써서 탄젠트/애님레이어 보존; **settle 모델**(조작 멎으면 undo 1항목 기록 → Ctrl+Z 1회 = Reset) + 탐침으로 외부 undo 감지
-- [A00110 Graph Focus tab](wip-a00110-graph-focus.md) — DONE (Maya-verified + pushed v01.30): frames Graph Editor to current±margin (user-set spinbox, default 80) on selection via SelectionChanged scriptJob + animView; Fit value samples curve .output with UI-set Value margin (%); v01.30 auto-frame fires ONLY on real object-selection change (caches last selection) so key select/deselect + undo(z) no longer trigger it
-- [A00210 Recreate To + Rename](wip-a00210-recreate-to-rename.md) — DONE (verified + pushed v01.28): Path Structure tab gets explicit "Recreate To" destination field (auto-filled ProjectRoot+base_rel, editable) + Rename button; Recreate button green + right-aligned
-- [A00210 PathStructure tree+depth](wip-a00210-pathstructure-tree-depth.md) — DONE (verified + pushed v01.24): A00210_FileManager Path Structure tab — Preview→QTreeWidget (Show files toggle default off + Expand), Capture Depth spinbox + per-folder checkbox + view Depth for selective/depth-limited Recreate, multi-select checkbox toggle
+## 툴 작업 (신규 · 큰 기능)
+
+- [A00090 rule versions](wip-a00090-rule-versions.md) — 규칙 json 을 `app/rules/<version>` 폴더로 분리 + UI Version 콤보 (v01.05). v01.06 에서 blendShape 타겟 이름 버그 수정([[blendshape-target-name-vs-alias]])
+- [A00510 Bone Viewport (UE)](wip-a00510-bone-viewport.md) — **JUN_UE**: PersonaOptions CDO 로 본 draw mode, `BoneDrawSize` 는 리플렉션이 없어 C++ 아니면 불가
+- [A00450 ManipulatorTool](wip-a00450-manipulatortool.md) — **신규**: 매니퓰레이터 축 굵기 슬라이더. `manipOptions` 는 전역 하나뿐(도구별 굵기 없음), 굵기(lineSize)와 클릭 히트(linePick)는 별개
+- [A00440 SetTool](wip-a00440-settool.md) — **신규**: 컴포넌트 세트 집합연산(∪∩∖ + Split). 이름 정규화가 전부, **`cmds.select(세트)` 는 멤버를 펼쳐 선택**한다
+- [A00430 DemBone](wip-a00430-dembone.md) — **신규 v01.03**: EA Dem Bones(스키닝 분해) 마야 이식 4모드(조인트 생성 포함). ref/ 는 git 제외·런타임 무의존, 공분산 4×4 질량 함정, 라벨 확산은 절대오차 말고 최선 대비 열위
+- [A00420 Wrapper](wip-a00420-wrapper.md) — **신규**: 커브 가이드로 다른 토폴로지 메시 래핑(Wrap3D 대응). TPS 워프 + 표면 투영 2단계, MMeshIntersector 는 월드 행렬을 줘도 결과가 오브젝트 공간 (v01.00)
+- [A00410 SecondaryMotion](wip-a00410-secondarymotion.md) — **신규**: FK 체인 관성(KawaiiPhysics식)을 키로 굽기. nucleus 안 쓰는 이유, 전 구간 30ms 재계산→override 레이어, addKeys 74배, **joint `local=R*JO` / transform `local=RA*R`**, 부모를 앞 체인 노드로 가정하면 오프셋 그룹에서 깨짐. v01.02 Bone Chain/Root + 출력 레지스트리(`outputs.py`) 확장 지점
+- [A00400 Smooth tab](wip-a00400-smooth-tab.md) — 고른 CV 실시간 Smooth/Rough. `smoothCurve` 는 **음수를 무시하고 주기 커브에서 실패**, 소프트셀렉션은 `getRichSelection()`(빈 선택이면 **예외**) (v01.05)
+- [A00400 Points to Curve](wip-a00400-points-to-curve.md) — 월드 위치를 순서대로 잇는 커브(EP 커브=정확 통과). 완화는 **라플라시안 결과와 선형보간**(세기 비례/rebuild span 은 감각이 나쁨), 엣지·페이스는 xform 이 여러 점을 준다 (v01.04)
+- [A00400 Wrap tab](wip-a00400-curve-wrap.md) — CV 수 다른 커브 라이브 wrap(rebuildCurve+blendShape, envelope 0~1). **rebuildCurve 는 소스 트랜스폼 이동을 안 따라간다** → 공간 변환은 행렬로 따로 (v01.03)
+- [A00400 CurveTool](wip-a00400-curvetool.md) — 선택 엣지를 연결 성분별로 그룹지어 커브 1개 + Reverse Direction, **Line Width 탭**(lineWidth 슬라이더, 드래그=undo 1스텝) (v01.01)
+- [A00390 Lite debug curve](wip-a00390-lite-debug-curve.md) — Lite 흔들림을 보여 주는 커브(기본 ON). Chain Wave 커브와 같은 구성이지만 **체인이 커브를 구동**, CV 는 하나 적다(ikSpline dummy tip) (v02.03)
+- [A00390_V02 axis & driver](wip-a00390-v02-axis-driver.md) — Lite 오브젝트 축 회전(끈 옵션은 **계산에서도 빼야** 한다) + Node 드라이버를 체인 최상단에(3탭 공통). quatNodes 플러그인 선로드 (v02.02)
+- [A00390_V02 Envelope](wip-a00390-v02-envelope.md) — Node 드라이버에 `windEnvelope` [0,1]. 드라이버당 곱셈 노드 1개(진폭에 한 번만 곱하면 끝), **Chain Wave 는 CV 변위만 정확히 절반이고 회전각은 아니다**(ikSpline 비선형)
+- [A00390 Chain Wave](wip-a00390-chain-wave.md) — 체인이 **회전만으로** 싸인 파형을 따라간다(ikSpline + CV 구동). **FK 컨트롤러는 프록시 조인트**로. `rootOnCurve=False`, rest 는 셋업 전에 캡처 (v01.10)
+- [A00390 WindTool](wip-a00390-windtool.md) — **신규**: 본 체인에 싸인 파형 바람. Curve/Node 출력, windSpeed 적분 표현식, windPhaseOffset (v01.08)
+- [A00380 MeshTool Peak](wip-a00380-meshtool-peak.md) — **신규**: 노멀 방향 인플레이트. `shape.pnts` ranged setAttr(~70배), 슬라이더 settle 자동 커밋 (v01.05)
+- [A00380 Match tab](wip-a00380-match-tab.md) — Kangaroo Geometry>Match 재현 + Peak auto-load 가 수동 편집을 되돌리던 버그 수정 (v01.03)
+- [A00370 ToolLauncher](wip-a00370-toollauncher.md) — **신규**: 툴 바로가기 런처. 경로를 JUN_All 상대로 저장해 PC 간 git churn 제거 (v01.04)
+- [A00360 SortTool](wip-a00360-sorttool.md) — **신규**: 월드 XYZ/이름/타입 정렬 + 아웃라이너 재정렬 (v01.00)
+- [A00350 ArrayCreator](wip-a00350-arraycreator.md) — **신규**: TSL → UE Control Rig Item Array 텍스트. 공용 TSL 에 Reverse 버튼 옵션 추가
+- [A00340 SelectionTool](wip-a00340-selectiontool.md) — **신규**: 저장한 오브젝트 세트 빠른 재선택 + 프로파일 (v01.00)
+- [A00310 SearchTool](wip-a00310-searchtool-merge.md) — 레거시 Selection/Search 툴 2개를 탭 하나로 병합 (Maya 테스트 대기)
+- [A00300 batch summary](wip-a00300-batch-summary-table.md) — Target Meshes TSL + 색상 요약 테이블 (v01.02)
+- [A00300 zero-area rework](wip-a00300-zero-area-quality-rework.md) — **진행 중**: zero_area_faces 를 shape-quality 로 재작업 + Clear Log
+- [A00290 Mix Targets tab](wip-a00290-mix-targets-tab.md) — **신규**: 소스 가중합을 다른 타겟 + 최종(리깅) 메시에 일괄 반영. Base mesh 3모드, 공용 `delta_utils` (v01.17)
+- [A00290 Shape Editor tab](wip-a00290-shape-editor-tab.md) — 마야 Shape Editor 대체. `cmds.sculptTarget` 필수, 행 클릭 다중 편집, 제스처당 undo 1회 (v01.10)
+- [A00280 cloth-corrective](metahuman-cloth-corrective-A00280.md) — Houdini 알렘빅 캐시 → MetaHuman RBF 코렉티브 일괄 추출(invertShape)
+- [A00275 Expand Bind](wip-a00275-expand-bind.md) — 루프 위 조인트에 측지 거리 기반 균등 바인드(Kangaroo ClosestExpand 대체). **엣지 루프를 주면** 밴드 전 줄이 루프 비율 유지, coverage 없이 정규화만 하면 커브가 무의미, falloff 커브 위젯 자작 (v01.10)
+- [A00275 Move Joints](wip-a00275-move-joints.md) — Edit 토글로 메시 변형 없이 조인트 이동 → 재바인드, 웨이트 불변 (v01.08)
+- [A00275 SkinTool Bind Pose](wip-a00275-skintool-bindpose.md) — Update Bind Pose 탭. bindPreMatrix 인덱스는 `matrix[]` 연결에서 얻어야 함 (v01.03)
+- [A00275 Transfer tab](wip-a00275-transfer-tab.md) — N 소스 → 선택 메시/버텍스 전부. copySkinWeights 는 컴포넌트 선택 무시 (v01.07)
+- [A00270 Classic tab](wip-a00270-classic-tab.md) — 레거시 move_skinWeightTool 2버튼 UI 를 Classic 탭으로 이식
+
+## 툴 작업 (탭 · 기능 추가)
+
+- [A00220 Pin toggle](wip-a00220-pin.md) — Always on Top 토글 (v01.13)
+- [A00220 dino save pulse](wip-a00220-dino-save-pulse.md) — 저장 순간 상태 공룡이 accent 색으로 점프 (v01.09)
+- [A00210 PathStructure tree](wip-a00210-pathstructure-tree-depth.md) — Preview 를 QTreeWidget + Capture/View Depth 로 (v01.24)
+- [A00210 Recreate To + Rename](wip-a00210-recreate-to-rename.md) — 명시적 대상 경로 필드 + Rename 버튼 (v01.28)
+- [A00210 PathStructure files](wip-a00210-pathstructure-files.md) — 파일도 캡처/재생성, 0바이트 + `__` 표식 (v01.29)
+- [A00170 Lip Seal](wip-a00170-lip-seal.md) — Seal 탭(입술 지퍼). 다물리는 목표는 **빌드 시점 포즈(rest)를 머리 공간에** 저장한 것 — 두 널을 같은 행렬에 붙이면 위치가 겹치고 회전이 90° 틀어진다 (v01.21)
+- [A00170 Edge Loop drivers](wip-a00170-edge-loop-drivers.md) — AttachCrv 하위 탭. 루프→커브→널→(con/ctl/tgt 컨트롤러)→조인트. joint `.radius` 는 맞고 화면 크기만 Joint Size 배율 (v01.15)
+- [A00170 Stretch tab](wip-a00170-stretch-tab.md) — Default Distance 가 Stretch 구동, linear + Sigmoid 노드망 (v01.11)
+- [A00170 AttachCrv tab](wip-a00170-attachcrv-tab.md) — TSL 오브젝트를 커브 최근접점에 부착
+- [A00170 Remap List Attributes](wip-a00170-remap-listattrs.md) — Remap Value 탭에 전체 어트리뷰트 목록 + 검색
+- [A00145 Match 1<-n](wip-a00145-match-one-to-many.md) — Targets 1개면 Followers 전부 매칭(기본 ON). 짝짓기는 **공용 `resolve_pairs()` 하나로** (로그/동작 어긋남 방지), parent 패스도 같은 pairs (v01.32)
+- [A00145 Match Cache](wip-a00145-match-cache.md) — 노드 없이 월드 T/R/S 만 기억하는 `@cache` 항목. `@` 는 마야 이름에 못 쓴다, 적용은 undo 되는 `xform`
+- [A00145 Connect both directions](wip-a00145-connect-both-directions.md) — 역방향 연결(인자 순서만 뒤집기) + 개수 달라도 적은 쪽만큼 부분 연결·실패해도 계속 (v01.24~01.25)
+- [A00145 Match from Source](wip-a00145-attr-name-matching.md) — 이름 유사 어트리뷰트를 소스 순서대로 찾아 Connect 로 연결. 1000x1000 = 0.15s (v01.21)
+- [A00145 Target Edit](wip-a00145-target-edit.md) — 타깃 추가/삭제. Maya 명령의 add/remove, 마지막 타깃 삭제 = 노드 삭제, remove 후 offset 재베이크 (v01.26)
+- [A00145 Target Replace](wip-a00145-target-replace.md) — 컨스트레인트의 타깃(드라이버)을 다른 오브젝트로 일괄 교체. 재생성 대신 `target[i]` 연결만 rewire → weight/이름 보존 (v01.21)
+- [A00145 Attribute tab](a00145-attribute-tab-blendshape-alias.md) — 어트리뷰트 복사 + blendShape 타깃은 `weight[]` 별칭(aliasAttr) (v01.17)
+- [A00145 skin constraint types](wip-a00145-skin-constraint-types.md) — Parent/Scale/Point/Orient 라디오, interpType 은 attributeQuery 가드 (v01.16)
+- [A00145 Constraint Transfer](wip-a00145-constraint-transfer.md) — 기존 컨스트레인트를 다른 오브젝트로 이전(재생성) (v01.14)
+- [A00145 Group Create](wip-a00145-group-create.md) — 동일 위치/회전 zero-out 노드 삽입, 타입 매칭 (v01.13)
+- [A00145 Match DOOTOOL options](wip-a00145-match-dootool-options.md) — Match 탭에 T/R/S/Parent 체크박스 이식 (v01.10)
+- [A00120 FKIK constraint-free bake](wip-a00120-fkik-bake-constraintfree.md) — parentConstraint 대신 프레임별 matchTransform (애님 레이어 포즈 깨짐 수정)
+- [A00110 Follow: component target](wip-a00110-follow-component-target.md) — Follow Target 에 메시 버텍스 지원. 컴포넌트는 worldMatrix 가 없다 → 위치+노말로 행렬, `getAttr(time=)` 불가라 프레임 이동, `ls` 는 범위 밖 인덱스를 클램프 (v01.41)
+- [A00110 Copy Key 1->n](wip-a00110-copykey-one-to-many.md) — Base 1개면 Target 전부에 복사(기본 ON). **Follow 의 `1<-n` 은 에러, 여기는 조용히 n->n 폴백** (v02.06)
+- [A00110_V02 tab taxonomy](wip-a00110-tab-taxonomy.md) — **신규 V02**: 상위 탭 = 카테고리(Key/Timing/Curve/Transfer/Bake/View), 하위 탭 = 기능. V01 은 재분류 전으로 방치 + 툴 복제 체크리스트 (V02 v02.00)
+- [A00110 Fill Keys](wip-a00110-fill-keys.md) — 구간 전 프레임 키 채우기(기존 키 방치) + 애니 레이어 지정, Key Edit 하위 8탭 재편 (v01.40)
+- [A00110 Stagger Offset](wip-a00110-stagger-offset.md) — TSL 순서 × Offset 계단식 키 이동, settle 커밋 모델. **v02.07: 손 뗀 값은 확정** — 리스트/구간이 바뀌어도 안 되돌린다
+- [A00110 Graph Focus tab](wip-a00110-graph-focus.md) — 선택 변경 시 그래프 에디터 자동 프레이밍 (v01.30)
+- [A00110 Get Sel Range](wip-a00110-get-sel-range.md) — 선택 키의 최소/최대로 Start/End 동시 채우기 (v01.35)
+- [A00110 Euler Filter range](wip-a00110-euler-filter-range.md) — 구간 한정 오일러 필터. filterCurve 는 start/endTime 을 존중, 앵커 = 구간 안 첫 키 (v01.37) + 씬/키 선택 감지 원버튼 (v01.38)
+- [A00340 button colors](wip-a00340-button-colors.md) — 버튼별 커스텀 색 + Color Select 모드 (v01.03)
+- [A00340 split layout](wip-a00340-split-layout.md) — QSplitter 로 Controls 박스 접기 (v01.04)
+- [A00060 world-space joint pos](wip-a00060-world-space-joint-pos.md) — Curve/Divide 조인트 생성을 월드 절대좌표로 (v01.03)

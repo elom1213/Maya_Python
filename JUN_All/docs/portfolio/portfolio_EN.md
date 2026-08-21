@@ -1,16 +1,16 @@
 ---
-title: Portfolio — Work Summary (2026-05-06 ~ 2026-07-15)
+title: Portfolio — Work Summary (2026-05-06 ~ 2026-08-19)
 aliases: [Portfolio EN]
 tags: [portfolio, technical-artist, pipeline, unreal, metahuman]
-updated: 2026-07-20
+updated: 2026-08-19
 ---
 
 # Technical Artist / Pipeline TD — Work Summary (EN)
 
 > **Author**: Ji Hun Park (Junny)
-> **Period**: 2026-05-06 – 2026-07-15 (~10 weeks)
+> **Period**: 2026-05-06 – 2026-08-19 (~15 weeks)
 > **Scope**: Autodesk Maya tool development · Unreal Engine bridging · MetaHuman facial · pipeline infrastructure
-> **Volume**: 299 commits · 40+ in-house tools · one shared framework powering all of them
+> **Volume**: 40+ in-house tools (50 tool folders) · one shared framework powering all of them · 299 commits counted through 2026-07-15
 > **Stack**: Python 3, `maya.cmds` / OpenMaya, PySide2 & PySide6 (Qt), PyInstaller, Unreal Engine (Control Rig / KawaiiPhysics / RBF Pose Driver), Houdini Alembic caches
 
 ---
@@ -18,7 +18,7 @@ updated: 2026-07-20
 ## 0. One-liner / Three-liner (for the top of a résumé)
 
 **One line**
-> Technical Artist building the rigging & facial pipeline that connects Maya, Unreal Engine and MetaHuman — 40+ in-house tools and the shared framework behind them, built over 10 weeks.
+> Technical Artist building the rigging & facial pipeline that connects Maya, Unreal Engine and MetaHuman — 40+ in-house tools and the shared framework behind them, built over 14 weeks.
 
 **Three lines**
 > - I focus on **removing artist repetition with tooling**: hundreds of manual passes (per-pose corrective matching, per-bone physics setup) collapsed into a single button.
@@ -43,6 +43,7 @@ updated: 2026-07-20
 
 - Automates the **RBF solver → driver node → blendshape** attribute wiring of a MetaHuman facial rig, driven by **JSON rule files**.
 - Supports **1→n and n→n batch connection** from source/target lists, routing through intermediate nodes (`WRK_intermediate`), plus `validate` and `disconnect` passes.
+- It also **batch-creates the blendshape corrective targets** named by the rule's mapping. Those names are *pose* names — identical for every garment — while Maya node names must be **unique in the scene**. So each target mesh is created as `<mesh>_<pose>` and only the blendshape's **weight alias** is renamed back to the pose name: one rule set applies to any number of garments while the address the wiring uses (`<blendShape>.<pose>`) stays the same (aliases are per-node, so every blendshape can carry the same one).
 - Hundreds of hand-made attribute connections became **reproducible and verifiable** data.
 
 ### 1-3. MetaHuman facial data utilities
@@ -66,10 +67,46 @@ updated: 2026-07-20
 - Because these scripts are **selection- and JSON-rule-driven rather than hardcoded to MetaHuman**, the same pipeline retargets to an arbitrary character:
   - **Skeleton onto the custom mesh** — build and orient the joint structure (`A00060_jointTool_V02`, region-matched with `A00130_ControlRig`) and transfer skin across differing topology with **bone remapping** (`A00270_skinMigrate`).
   - **Rig plumbing** — match / constrain / attribute-copy / connect-closest to align the new rig to the reference (`A00145_RigConnect`).
-  - **Body / joint RBF** — wire the **RBF solver → driver → corrective** attributes from source/target lists through JSON rules (`A00090_ConnectionBuilder`); its shipped rules are **body-limb** correctives (`WRK_thigh / calf / lowerarm_l/r`), i.e. the same RBF wiring **reused well beyond MetaHuman faces**.
+  - **Body / joint RBF** — wire the **RBF solver → driver → corrective** attributes from source/target lists through JSON rules (`A00090_ConnectionBuilder`); its shipped rules are **body-limb** correctives (`WRK_thigh / calf / lowerarm_l/r`), i.e. the same RBF wiring **reused well beyond MetaHuman faces**. Rule sets live in **versioned folders** (`rules/v001`, `v002`, …) picked from the UI, so a changed pose set never overwrites the old rules — versions run side by side per project.
   - **Into Unreal** — author the RBF pose-driver in engine with **PoseWrangler**, so the pose-driven deformation runs live on the target skeleton in-engine.
 - **Result**: MetaHuman-grade **pose-driven deformation (RBF)** became **repeatable on non-MetaHuman realistic and cartoon avatars**, without writing an engine plugin or hand-rebuilding each RBF setup per character.
 - **Keywords**: RBF Pose Driver, PoseWrangler, skeleton retarget, cross-topology skin transfer, Control Rig, avatar-agnostic rig pipeline, Maya → Unreal
+
+### 1-6. Patching Epic's PoseWrangler (PoseDriverConnect) plugin source — importing RBF presets onto partial skeletons
+`PoseDriverConnect / epic_pose_wrangler` (fork of Epic Games' official Maya plugin)
+
+> This is the **prerequisite that actually made 1-5 possible**. I read the Python source of Unreal's
+> official plugin and patched its serializer so RBF presets can be reused on non-MetaHuman avatars.
+
+- **Problem**: Importing an RBF Pose Driver preset (JSON) authored on MetaHuman into **another character's scene
+  failed outright**. The cause sat in the delta-mode (`serializer_params.delta = true`) deserialization path:
+  `serializer_v1_2_0.Serializer.deserialize` **assumes every `driven_transforms` entry in the JSON exists in the
+  scene** (knee-back, thigh/calf twist correctives — i.e. **helper joints**), collects their current local
+  matrices, and then dereferences `current_driven_transforms[name]` unconditionally while un-deltaing each pose.
+  So a **custom skeleton missing even one helper joint** aborted the whole import — the preset could not be
+  applied even partially. It only worked on scenes carrying the full stock MetaHuman skeleton.
+- **What I did** — a **minimally invasive, three-part patch** that leaves the original behaviour intact:
+  1. **Filter non-existent driven transforms** — `driven_transforms` is filtered through `cmds.objExists` as the
+     solver data is read, keeping **only joints actually present in the scene**. This removes the exception raised
+     while gathering rest-pose matrices (`utils.get_local_matrix_without_joint_orient`).
+  2. **Guard the delta-restore loop** — the per-pose loop that rebuilds absolute matrices as `delta × rest` now
+     skips driven transforms absent from the scene, preventing the `KeyError`.
+  3. **Skip empty solvers** — solvers whose driven list filters down to **zero** are flagged and skipped at the
+     `RBFNode.create_from_data` step, logging which solver was ignored — so **hollow RBF solver nodes with nothing
+     to drive never pollute the scene**.
+- **Housekeeping**: tagged the window title with `[JUN]` so the custom build is obvious at a glance, added a
+  two-line launch snippet for the shelf, and committed a real lower-body preset (`calf_l_UERBFSolver` — five
+  knee/twist corrective driven joints) as a **regression-check sample JSON**. The vendor drop is the first commit
+  and my edits are tracked in git, so **my patch can be re-applied selectively when the engine plugin updates**.
+- **Result**: RBF setups proven on MetaHuman now **import directly onto non-MetaHuman avatars with a different
+  helper-joint layout**, rebuilding solvers **only for the joints that exist**. No more hand-trimming presets or
+  re-authoring RBF per character.
+- **Why it matters**: even a third-party (engine vendor) plugin can be adapted to the pipeline once you read the
+  source and understand the **matrix math behind its delta-serialized pose data** (rest-pose local matrix × pose
+  delta). Instead of treating it as a black box and working around it, I **located the exact failure point and
+  changed the minimum**.
+- **Keywords**: PoseWrangler / PoseDriverConnect, RBF Pose Driver, delta serializer, `cmds.objExists` guard,
+  MMatrix delta restore, third-party plugin fork & patch management, MetaHuman → custom avatar
 
 ---
 
@@ -162,15 +199,16 @@ Default Distance attribute (driver signal x)
 
 | Tool | What it does |
 |------|--------------|
-| `A00145_RigConnect` | **Unified rig-connection tool**: absorbed two legacy MEL tools (ConnectionTool, Match Tool) into Qt. Match (T/R/S/Parent options), matrix constraints, connect-to-closest, **skin weight → constraint conversion** (Parent / Scale / Point / Orient), batch offset/zero-out group creation, **Constraint Transfer** (move an existing constraint onto another object, preserving world pose), and an **Attribute tab** that copies chosen attributes onto other objects with a prefix/suffix (type/range/default/keyable preserved) — including a blendShape's targets (see 1-4) |
+| `A00145_RigConnect` | **Unified rig-connection tool**: absorbed two legacy MEL tools (ConnectionTool, Match Tool) into Qt. Match (T/R/S/Parent options), matrix constraints, connect-to-closest, **skin weight → constraint conversion** (Parent / Scale / Point / Orient), batch offset/zero-out group creation, **Constraint Transfer** (move an existing constraint onto another object, preserving world pose), **Target Edit** (replace / add / remove the targets (drivers) of many constraints at once — replace rewires only the `target[i]` input connections instead of rebuilding the constraint, so weight values, IK/FK switch connections wired into those weights and the node name all survive; add and remove apply only to the constraints picked in the list; all three recompute the offsets so the driven objects stay put), an **Attribute tab** that copies chosen attributes onto other objects with a prefix/suffix (type/range/default/keyable preserved) — including a blendShape's targets (see 1-4). The Attribute tab splits into **Copy / Create / Delete**: **Create** needs no source in the scene at all — it builds attributes from **definitions saved in a profile (JSON)** (name / type / range / default), and because `addAttr` treats an out-of-range default as a **warning it silently ignores** rather than an error (while `setAttr` raises on the same thing), the default is clamped into the range on save. **Delete** lists only what Maya can actually remove (top-level user defined attributes — `deleteAttr` itself refuses built-ins and compound children) and flags locked ones in orange, reporting the reason instead of **quietly unlocking them** — and **Match from Source**, which pairs up two objects' attributes **by name similarity** so hundreds of facial controls can be wired in one pass; comparing every name against every name is quadratic, so it scores through a **token inverted index weighted by IDF** (rare tokens such as `browRaiseInner` count for more than `L`/`R`), matching **1000 × 1000 attributes in 0.15 s**. The Match tab also stays responsive on huge selections: past 500 items the list is **summarized instead of filled** (the per-item UUID lookup that dominated the cost is skipped; a **List All** button expands it on demand), and matching itself reuses a single temp transform and caches the mesh function sets — **1000 vertices in 0.06 s instead of 0.33 s**. It can also **remember where objects were without creating anything**: instead of spawning a locator per object to park a pose, Cache stores the world T/R/S as plain values that sit in the list like objects (prefixed `@cache`, a character Maya cannot put in a node name) and can be swapped and matched exactly like real targets — components included. It restores scale, which a locator never carried, and it uses `xform` rather than the 6x faster OpenMaya call so that a single Ctrl+Z still takes the restore back |
 | `A00270_skinMigrate` | One-click **skin weight transfer between meshes of different topology, with bone remapping**; the legacy two-button UI is preserved as a Classic tab |
-| `A00275_skinTool_V01` | The above plus **Update Bind Pose**, a capability Maya does not provide — see 3-3 |
-| `A00060_jointTool_V02` | Legacy MEL JointTool folded into Qt: curve-based / divided joint creation in **world space**, twist-only Aim redesign, unused-joint selector |
+| `A00275_skinTool_V01` | The above plus **Update Bind Pose** (a capability Maya lacks, see 3-3), a **Transfer tab** (weights from many source meshes → the selected mesh, **restricted to selected vertices with soft-selection falloff**, no third-party plugin), and an **Expand Bind tab** (binding a ring of joints around lips/eyes spreads the weights by **geodesic edge-length distance** — the equivalent feature in a commercial plugin steps evenly in topology, so uneven spacing skews the weights; **taking the edge loop as input separates the split along the loop from the falloff away from it**, so every row of a multi-row band keeps the loop's ratio; includes a hand-built falloff-curve editor widget) |
+| `A00430_DemBone` | **Solves skinning weights backwards out of an animated mesh.** A **numpy reimplementation** of EA's Dem Bones (*Smooth Skinning Decomposition with Rigid Bones*, SIGGRAPH Asia 2012): give it an alembic cache plus an animated skeleton and it answers "what would the weights have to be for these joints to reproduce that cache", then **paints them**. It also runs the other way — fixed weights, solve the **bone animation** — or alternates the two. Maya ships no scipy, so the **constrained least-squares solver** (non-negative + sums-to-one, active set with a null-space projection) and the **laplacian weight smoothing** (a Jacobi iteration that always converges, in place of the reference's direct sparse solve) are hand-built, and the reference's Eigen column-vector convention was carried over to **Maya's row-vector convention** — the relative bone transform turns out to be exactly Maya's `bindPreMatrix × matrix`. It also builds **the skeleton itself** when no joints exist at all, clustering the mesh into bones (turning a Houdini sim or blendshape result into a game-engine LBS rig). Porting the paper's clustering verbatim collapsed back to two clusters every round; fixing it meant enlarging the **split seed** and changing the label-flood priority from absolute error to **how much worse a bone is than the best one for that vertex** — 20 bones out of 20,100 vertices in 32.6 s. **20,100 vertices / 40 joints / 100 frames in 17 s**, 0.19% error relative to model size. It **always reports the reconstruction error (RMSE)** so the result can be judged: deformation that linear blend skinning cannot express — cloth, muscle, volume preservation — is unmatchable in principle, and the tool says so rather than quietly returning a bad fit |
+| `A00060_jointTool_V02` | Legacy MEL JointTool folded into Qt: curve-based / divided joint creation in **world space**, twist-only Aim redesign, unused-joint selector. Also builds **straight from the live selection** without listing first — vertices chain in the **order you picked them** (`ls(sl)` returns components in index order; handled by the shared list widget's selection-order tracking) |
 | `A00120_FKIK`, `A00190_FKIK_General_Tool` | FK/IK switching and baking. Moved to native `bakeResults` for speed, then fixed to a constraint-free per-frame match bake so that **keys outside the range and anim-layer poses are no longer corrupted** |
 | `A00130_ControlRig` | Control rig generation |
 | `A00180_abSymMesh` | Legacy abSymMesh **re-implemented on OpenMaya** for speed: snap-to-symmetry, mirror deform, selected-vertices-only mode |
-| `A00290_BSTool` | blendShape editing suite — a tab that **replaces Maya's native Shape Editor** (all targets listed, per-target edit toggle, live weight sync), Base Shape editing, per-frame shape copy |
-| `A00170_driverTool`, `A00150_remapVal`, `A00160_sphericalEye` | **Function-driven stretch** (linear/sigmoid functions as a driven network, laid additively over the original value; sigmoid thresholds & sharpness exposed as **live scene attributes on the driver object** — see 3-1), driven keys / remapValue (master node driving child remaps, sine-wave and slerp-ramp build modes), closest-point curve attach with even distribution, spherical eye rig (pupil dilation, converge-to-center) |
+| `A00290_BSTool` | blendShape editing suite — a tab that **replaces Maya's native Shape Editor** (all targets listed, per-target edit toggle, live weight sync, **range/multi-select to drive many weights at once**, **editing animated targets** — keyframed or on an animation layer, with the value applied instantly and recorded as the key at the current frame when Auto Keyframe is on, gesture-level undo), Base Shape editing, **mixing several targets at chosen amounts into other targets and into the final (rigged) mesh in one pass**, per-frame shape copy |
+| `A00170_driverTool`, `A00150_remapVal`, `A00160_sphericalEye` | **Function-driven stretch** (linear/sigmoid functions as a driven network, laid additively over the original value; sigmoid thresholds & sharpness exposed as **live scene attributes on the driver object** — see 3-1), driven keys / remapValue (master node driving child remaps, sine-wave and slerp-ramp build modes), closest-point curve attach with even distribution, **one-click edge-loop driver setup** (a curve per stored loop, a null at each stored vertex attached to its nearest curve, joints created to follow them - lip / eyelid rigs), **lip zip / seal** (two independent attributes close each lip from a corner toward the centre; the pose captured at build time is the closed shape, stored in head space, so a sealed driver keeps its own orientation and the two lips keep their thickness instead of collapsing onto one point), spherical eye rig (pupil dilation, converge-to-center) |
 
 ### 3-3. Update Bind Pose — implementing a missing Maya capability by working the deformer graph directly
 `A00275_skinTool_V01`
@@ -199,26 +237,181 @@ Default Distance attribute (driver signal x)
   weight**, and surfaced that as a warning with the actual values.
 - **Keywords**: skinCluster, `bindPreMatrix`, dagPose, deformer graph traversal, OpenMaya, undo safety
 
+### 3-4. Lip zip (seal) — closing the lips from the corners, on a curve-driven facial rig
+`A00170_driverTool` (Seal tab)
+
+- **Problem**: on a lip rig whose drivers ride on curves, "close the mouth" is not one control — an
+  animator hand-poses every null on both lips, and a *zip* (corners closing first, meeting last in the
+  middle) has to be timed by hand for each pair.
+- **What I built**: two independent attributes, `sealR` / `sealL`, each closing one lip from its corner
+  toward the centre; raised together they zip in from both corners at once. Each driver's timing comes
+  from its **curve parameter `u`**, not from creation order — measured on a real rig, the nulls named
+  `01..09` ran **backwards** along the curve. A `pairBlend` is inserted between the existing curve network
+  and the null, so **Remove restores the original connections exactly**. One curve per lip or a single
+  closed curve wrapping both behaves the same: each lip's **arc is found and re-normalised** to 0-1.
+- **The bug worth reporting**: the first version blended the two lips' curve matrices into **one target
+  matrix** and drove both nulls with it. Two consequences — the lips **collapsed onto the same point**,
+  and where the upper and lower curve frames **oppose** (routine on a closed lip curve) the averaged
+  rotation is **90° off**: a null whose x-axis pointed down world X ended up pointing down world
+  **Z**, and the mesh twisted. Measured: `x=(1,0,0)` blended with `x=(-1,0,0)` gives `x≈(0,0,1)`.
+- **Fix**: the seal target is now the **pose captured at build time (rest)**, stored in a **head-space
+  reference**, with the *pair* translated together to the live meeting point. The rotation after closing
+  is therefore **exactly** the rotation before it, the two lips keep their closed-pose gap (lip thickness),
+  and the contact point follows the head when it turns or the character moves. The old "one point"
+  behaviour was kept as a live `sealMerge` attribute rather than deleted.
+- **The optional input tells you when it is needed**: the tool finds what actually moves the attach curve
+  (skin influences, constraint targets) and warns — naming the joint — when the drivers do not live under
+  it, because that is exactly when leaving Reference empty goes silently wrong.
+- Behaviour covered by **81 headless (mayapy) checks**, including a rebuilt reproduction of the 90° case.
+- **Keywords**: curve attach, `pointOnCurveInfo`, `pairBlend`, rest pose in head space, quaternion rotation
+  blend, lip / eyelid zip
+
 ---
 
 ## 4. Animation tooling
 
+### 4-1. The animator's repetitive work in one window
 `A00110_animTool`
 
-- One window for the animator's repetitive work: key copy/paste (with axis reversal), **L/R controller key mirroring**, 6-axis pose keys, Offset & Hold, baking (including Smart bake), **Follow (target-match bake)**, and automatic Graph Editor framing (frames to current ± margin on selection).
+- One window for the animator's repetitive work: key copy/paste (with axis reversal, **fanning one source out to every target**, and **per-channel selection across T/R/S × XYZ**), **L/R controller key mirroring**, 6-axis pose keys, Offset & Hold, baking (including Smart bake), **Follow (target-match bake)**, and automatic Graph Editor framing (frames to current ± margin on selection).
 - I analysed and documented the bake algorithms of the legacy MEL / SmartLayer tools, then **ported them onto native Maya APIs**, verifying result parity while gaining speed.
 - **Stagger Offset — authoring follow-through / wave motion with a slider**: shifts the listed controllers' keys inside a chosen frame range by **list order × N frames**, producing the delayed, trailing motion of tails, hair and cloth. The value is **adjusted live with a slider** and is **never cumulative** (always recomputed from the original positions).
   - **Live editing and Undo made to coexist**: nothing is written to the undo queue while dragging (so it doesn't fill with hundreds of entries); the moment the input **settles**, the result is committed as **a single entry**. Because undo *applies a command's inverse to the current state*, the tool always rewinds to the last committed state before recording — so **one Ctrl+Z lands exactly where the user started**.
   - Keys are moved with **relative moves only**, never by rebuilding the curve, so **tangents, infinity and anim-layer membership survive**. It even detects the case where the user hits Undo in the scene and the session's assumptions go stale, via a **probe key**, rather than corrupting the timing.
   - The behaviour is covered by **59 headless (mayapy) scenarios** — non-cumulative edits, keys outside the range, tangent preservation, undo restoration.
+- **Euler Filter — running the euler filter on *part* of a shot**: Maya's `Curves > Euler Filter` always processes a controller's **entire keyed range**, so there was no way to unwind one flipped section and leave the rest alone. This tab takes a target list plus a Start/End range and filters **only the rotation keys inside it**.
+  - **Aiming Maya's own filter rather than reimplementing it**: headless (mayapy) testing showed `filterCurve -f euler` **does honour `startTime` / `endTime`** — the menu item processes everything only because the MEL never passes a range. Reusing Maya's euler math and tangent handling means results match the native filter exactly, including rigs whose `rotateOrder` is not `xyz` (e.g. `zxy`).
+  - **An Anchor option that removes the seam at the front**: Maya's filter uses the *first key inside the range* as its reference, so a flip that starts just before Start gets **nothing fixed at all**. Extending the filter range back to the key before Start makes that key the reference — and since a reference key is never modified, the promise that **keys outside the range stay untouched** still holds while the range joins seamlessly onto the animation in front of it.
+  - Value snapshots taken before and after the filter give an exact count of **keys that actually changed**, and surface the **step at the End boundary** — the unavoidable consequence of a range-limited filter — as an up-front warning.
+  - **One button that matches how animators actually work**: the real gesture is "select a few controllers, drag a box over the bad section in the Graph Editor" — re-entering that as a list plus Start/End was busywork. A single button now derives both at once: **scene selection = targets**, **first / last selected key = range**. What it detected is written back into the list and the range fields, so the operation stays visible, and it **refuses to run when no keys are selected** — silently filtering the whole shot would break the tab's range-limited promise.
+- **Fill Keys** puts a key on **every frame of a range** — on a chosen animation layer — while leaving the existing keys where they are, so a hand-animated pass can be locked down frame by frame before it is edited further.
+- **Curve filters an animator actually reaches for** — smooth (gaussian), intensity (scale the motion around its own average, so it never drifts) and interpolate (pull the in-between keys onto the easing curve that joins the range's end keys). Rotation is filtered **as a quaternion** and converted back to the euler values nearest the originals, so no ±360 jump appears near gimbal lock. Values are written with `keyframe -e -valueChange`, never by rebuilding the curve, so **tangents, infinity and anim-layer membership survive**; the bipolar sliders reuse the same settle-commit model as Stagger Offset, so a drag is **one** undo step and the slider returns to centre, ready to apply another pass. There is no list to fill in: it works on **the keys selected in the Graph Editor**, and refuses to run when nothing is selected rather than quietly filtering the whole shot.
+- **Procedural noise, baked into curves (Create > Noise)** - instead of hand-keying irregular motion such as hand tremor or flicker, the tool creates a deterministic, **seamlessly looping** noise node and connects its output to any rig attribute. Type (Value/Perlin/Simplex/Worley/Ridged), smoothness, offset and min/max all live on **one node** and update live, and you can make as many nodes as you need, each with its own settings.
+  - **One requirement decided the whole design**: Maya's Graph Editor only draws **animation curves**. The design that comes to mind first - a custom plugin node computing a value each frame - produces the right numbers but **no visible curve**, throwing away half of what was asked for. So the noise is baked into a **real animation curve** and re-baked the moment a setting changes. I measured the deciding factor first (rewriting 1000 keys takes 3.4 ms, about 295 fps) and only then committed to the approach. The result costs **nothing** to evaluate during playback, needs no plugin to deploy, and leaves the animator free to hand-edit the resulting curve.
+  - **Smoothness is defined as a spectral exponent.** Weighting each octave by `1/f^beta` makes beta exactly "how much the value moves from one frame to the next" - the same definition behind white, pink and brown noise. Because of that, **noise type and smoothness are independent**: adding a new type needs no change to the smoothness code.
+  - **Not shipping a lookup table was also a measurement, not a guess.** A pre-baked table on disk sounded faster, but building it turned out to be a one-off 5 ms job - as fast as reading and parsing 86 KB from disk, or faster. Determinism instead comes from a **hand-written integer hash** (the standard random module can differ between implementations), so the same settings give the same noise on any machine.
+  - **Live editing and undo needed reconciling.** The fast API call that overwrites curve values **records no undo information**, which would have broken "one drag = one Ctrl+Z". Previewing therefore uses that fast path while committing goes through an undoable one, so each does the job it is actually good at.
+- **Follow accepts mesh vertices as targets**, not just transforms: a component has no `worldMatrix`, so the tool builds a frame from the vertex **position plus its normal**. Reading a component's position at an arbitrary time is not possible either (`getAttr(time=)` does not apply), so the evaluation walks the frames instead.
+
+### 4-2. Baking inertia instead of simulating it
+`A00410_SecondaryMotion`
+
+- **Problem**: tails, hair and cloth need follow-through, but Maya's simulation solvers
+  (`nucleus` / nHair / nCloth) must be **played from the start frame** to produce a result — you cannot
+  scrub, every parameter tweak means replaying the shot, and a game asset still needs a separate bake.
+- **What I built**: the inertia model of Unreal's **KawaiiPhysics** (children further from the moving
+  parent lag more, nearer children follow more), computed per frame across the range and written as
+  **keys**. Live Preview computes the whole range into a preview layer so it can be scrubbed immediately;
+  Apply promotes that same layer to the final **override animation layer**, leaving the original animation
+  intact and letting the **layer weight dial the strength** (0 = original, 1 = full) — or be deleted outright.
+- **Where the maths had to be exact**: a joint's local rotation is `R × jointOrient` while a plain
+  transform's is `rotateAxis × R` — composing them the same way breaks one of the two. Assuming a chain
+  node's parent is the previous chain node also breaks on rigs with offset groups in between, so the real
+  parent is resolved per node.
+
+### 4-3. Wind sway from a periodic function
+`A00390_WindTool`
+
+- The same sine waveform is applied to every joint in a chain with the **phase delayed by chain index**, so
+  the chain sways in sequence. Two outputs: **Curve** bakes keys, **Node** builds a driver null plus a node
+  network that plays live, exposing `windPeriod / windAmplitude / windOffset / windSpeed` as attributes —
+  so the look is tuned in the scene instead of re-baked.
+- Every driver also carries a deformer-style **`windEnvelope` [0, 1]** — 0 = no effect, 0.5 = half,
+  1 = full — which can be keyed to **fade the wind in and out**. Because the waveform is exactly
+  proportional to the amplitude, this is **one multiply node per driver**, not one per joint or CV.
+
+- **`A00390_WindTool_V02` — Chain Wave Lite** produces the same kind of motion **with no curve, no ikHandle
+  and no proxy joints**, from angles alone (for scenes with hundreds of chain roots). The rotation axis can be
+  chosen two ways: a **world `Sway Axis`** (derived from chain direction × world axis, independent of joint
+  orientation) or an **object-space `Rotate Axis`** that drives **exactly one `rotate` channel** per node.
+  Turning the latter on removes the former **from the computation itself**, not just from the UI — I did not
+  want a control that looks disabled while still feeding the result, and I verified that switching
+  `Sway Axis` through X/Y/Z leaves the resulting rotations **bit-for-bit identical**. As a side effect it is
+  **cheaper** (a skew axis costs three quaternion nodes per node; one signed multiply here — 102→84 nodes on a
+  9-joint skew chain) and it **leaves the other two axes free for the animator**. The trade-off is that the
+  angle differencing only accumulates into a world angle when the chain nodes **share an orientation**, so that
+  limit is spelled out in the tooltip and the guide.
+- The driver locator **follows the root bone / controller's world position without a constraint**. Using
+  `worldInverseMatrix` would read the locator's own `translate` back and close a cycle, so
+  **`parentInverseMatrix`** cancels the parent space instead — `multMatrix → decomposeMatrix → translate`,
+  **two nodes**. Exactly one arrangement can still cycle (the driver being an ancestor of the root), and that
+  case alone is **refused with the reason logged**. Build output is split into per-kind groups (locators /
+  debug curves) so the outliner no longer alternates between them.
 
 ---
 
 ## 5. Modeling / asset QC · export
 
 - **`A00300_meshDoctor`** — **read-only mesh diagnosis with safe one-click repair**. Detects non-manifold geometry, lamina faces, zero-area faces (judged by shape quality, not just area), n-gons, etc.; **batch-diagnoses many meshes into a colour-coded summary table**, and logs results to JSON/TXT.
-- **`A00380_MeshTool`** — **inflates / shrinks a mesh along its vertex normals** (the equivalent of Houdini's `peak` node), with a live slider preview, Range/Step controls for fine adjustment, and **soft-selection falloff** support. Maya's native route (Move tool with `axis = normal`) issues one command per vertex and is slow; writing **`shape.pnts` in one ranged `setAttr`** instead cut **19,462 vertices from ~7.2 s to 0.10 s (~70x)**. The real behaviour of Maya's tweak and undo stack was verified headlessly with `mayapy`, so previews leave no undo entries and **Apply reverts precisely with a single Ctrl+Z**.
+- **`A00380_MeshTool`** — **inflates / shrinks a mesh along its vertex normals** (the equivalent of Houdini's `peak` node), with a live slider preview, Range/Step controls for fine adjustment, and **soft-selection falloff** support. Maya's native route (Move tool with `axis = normal`) issues one command per vertex and is slow; writing **`shape.pnts` in one ranged `setAttr`** instead cut **19,462 vertices from ~7.2 s to 0.10 s (~70x)**. The real behaviour of Maya's tweak and undo stack was verified headlessly with `mayapy`, so the **slider adjustment is itself the committed result** (no separate Apply button) and each stroke **reverts precisely with a single Ctrl+Z**.
+- **`A00420_Wrapper`** — **wraps a mesh onto another mesh of different topology, guided by curves** (the equivalent
+  of Wrap3D's `SelectPointPairs` + `Wrapping`). The source keeps its own topology; only its vertices move until its
+  shape matches the target. Wrap3D builds that correspondence by picking **points** one at a time, but on a face the
+  features that actually matter — lips, eye rims, the nose line — are **lines**, so the guides here are **curve pairs**:
+  one curve becomes dozens of correspondence points, which is far less hand-work.
+  - **A two-stage pipeline**: ① the curve correspondences drive a **thin plate spline** that warps the whole source
+    and **lines the features up**, then ② the warped mesh is iteratively projected onto the closest points of the
+    target surface (non-rigid ICP) to **pick up the detail**. Projection alone drags upper-lip vertices onto the lower
+    lip; warping alone leaves the unguided cheeks and forehead off the surface — the two stages are a pair.
+  - **The two mistakes curve pairs always produce are fixed automatically**: curves running in opposite **directions**,
+    and closed curves (eye/mouth loops) whose **start point (seam)** differs so the whole loop comes out rotated.
+    Both curves are normalised by their own centre and scale (so meshes of different size and position still compare)
+    and the best of the forward/reversed × start-point candidates is chosen. Whether the correspondence is right is
+    **shown as lines drawn between matching samples** before anything is wrapped.
+  - Headless benchmarking picked `MMeshIntersector` for the closest-point queries — **8x faster** than
+    `MFnMesh.getClosestPoint` over 20,000 queries — and moving the coordinate transforms out of the Python loop into
+    numpy gets **32,222 source vertices against 39,802 target vertices, 8 projection passes, done in 0.98 s**.
+- **`A00400_CurveTool`** — **five tabs of curve work**. Builds a curve along the **selected mesh edges** (one
+  curve per connected run of edges, direction unified across them) and adjusts curve **line width** live (one
+  undo step per drag). Three tabs were added on top.
+  - **Wrap** — makes one curve take the shape of another **even when the two have different CV counts**. Maya's
+    stock `wrap` deformer is too unstable between curves to be usable in production, so instead of a deformer
+    this wires up **`rebuildCurve` + `blendShape`**: rebuilding the driver at the driven curve's span/degree
+    yields exactly the driven curve's CV count, which makes it a valid blendShape target — and it stays a node
+    graph, so it is **live** (max deviation **0.0013** for a 12-CV curve following a 4-CV one). The driven curve
+    gets a **0–1 envelope attribute** that blends between its own shape and the wrapped one. A trap found by
+    measurement: the `rebuildCurve` node **does not follow the source transform** (only its CV edits), so the
+    geometry is fed in local space and the space change is applied separately as
+    `driver.worldMatrix × driven.worldInverseMatrix`. Mismatched forms (open vs periodic) build a blendShape
+    **without any error** yet produce a broken shape, so they are refused up front, and the achieved accuracy
+    (max/avg deviation) is always reported.
+  - **Points to Curve** — draws one curve through the **world positions of listed objects, joints or
+    components**, in list order. It can pass **exactly through** every position (edit-point curve) or **relax**
+    them with a Laplacian. The relaxation is built as "compute the fully relaxed result once, then interpolate
+    linearly" so the deviation tracks the slider **proportionally** — scaling the strength directly makes the
+    iterations compound so that most of the change happens in the first 25 % of travel, and reducing
+    `rebuildCurve` spans turned out not to be monotonic at all (both measured).
+  - **Smooth** — smooths or roughens the selected CVs with a **live slider**. It reuses the result of Maya's own
+    `Curves > Smooth` (at multiplier 1 the result is **identical** to it) and adds what that command cannot do:
+    **Rough** (the command silently ignores a negative smoothness) and **soft-selection falloff**. A field report
+    of "the curve stops responding while I drag" led to the real cause: **`cmds.smoothCurve` clears the active
+    selection** — even when run on a throwaway curve — so after the first tick there was nothing left to apply
+    to. The selection is now saved and restored around the command. Related: Maya never moves the **end CVs** of
+    a curve, so the tool counts and reports **how many CVs actually moved** and explains why when that is zero
+    (no silent no-ops).
 - **`A00040_file_exporter_V02`** — export automation: type filters (applied through group hierarchies), referenced-mesh handling, and a choice of flattening to scene root or preserving hierarchy.
+- **`A00440_SetTool`** — **set algebra between Maya object sets whose elements are components**: union `∪`,
+  intersection `∩` and difference `∖`, folded over any number of sets in list order. On top of those it can
+  **split a set in two** using the current scene selection — in set-theoretic terms `{A∖S, A∩S}` is the
+  **partition of A induced by S**, with `A = (A∖S) ⊔ (A∩S)`. The whole thing hinges on **name
+  canonicalisation**: Maya calls the same component `pCube1.vtx[0:2]`, `pCube1Shape.vtx[1]` or
+  `|grp1|pCube1.vtx[1]` depending on where it comes from, so every read is normalised to one form before any
+  string-set operation (verified headless that picking through the shape still normalises to the transform's
+  long name). The algebra itself is kept **free of Maya** so it can be tested on its own, and mixed component
+  types are allowed rather than blocked — a vertex set `∩` an edge set is simply empty — with a warning instead.
+- **`A00450_manipulatorTool`** — **live control over the axis thickness of the Move / Rotate / Scale
+  manipulators** (three per-tool sliders plus a master that drives all three, and a `Reset`). I measured what
+  Maya actually exposes before designing it: everything lives on a single `manipOptions` command, and
+  **`lineSize` clamps anything below 1.0 up to 1.0** (0 and −1 both land on 1.0), so every write is **read
+  back** before it reaches the UI — the value you set is not always the value you get. The more important
+  finding is that **per-tool thickness does not exist in Maya**: `manipMoveContext` and friends carry no size
+  flags and `manipOptions` is global, so all three tools share one value. The tool therefore keeps three
+  values and **pushes the right one into the global setting the moment the tool changes**
+  (`scriptJob(ToolChanged)`), with the currently applied row marked in the UI so the workaround is visible
+  rather than magic. Finally, since the point of the request was "easier to grab", I verified that **thickness
+  and hit-testing are separate** — `lineSize` is what is drawn, `linePick` is what is hit — and exposed
+  `Pick Radius` alongside it with that distinction written into the UI, because thickness alone does not
+  actually achieve what was asked for.
 - **`A00050_uvTool`**, **`A00030_quickTool`**, **`A00330_NamingTool`** (legacy naming tool port + Quick Rename), **`A00310_SearchTool`** (select by type/name), **`A00360_SortTool`** (sort by world X/Y/Z, name or type and reorder the Outliner).
 
 ---
@@ -232,11 +425,12 @@ I designed the common foundation alongside the tools, not as an afterthought.
   - **UUID-backed object lists** — list↔scene selection survives duplicate names, renames and reparenting; rolled into the shared widget and inherited by 18 tools at once.
   - A shared `undo_chunk` convention so repeated scene edits collapse into **a single Ctrl+Z**.
   - `PathManager` (read/write path separation), Maya main-window parenting, module reloader.
+  - Recurring Maya traps are fixed **once, in the framework, for every tool**: a shared shape-resolution helper replaced the `extendToShape` pattern across **6 tools** in one pass, removing the `kInvalidParameter: Object is incompatible` failures it caused on meshes carrying more than one shape node.
 - **Deployment / install system**
   - **Drag-&-drop shelf install** — drop a `.py` onto the Maya viewport and an icon shelf button appears. Solved the `sys.modules` cache collision between tools with a per-tool unique install-file convention.
   - **PyInstaller `.exe` builds**, a release builder (tool + framework + docs packaged automatically), and Windows taskbar icon handling.
 - **Standalone pipeline utilities**
-  - `A00210_FileManager` — file/version manager that **visualises file reference relationships as a node graph (Lineage)**, switches between Remote (Git) and Local (NAS) source modes, captures and recreates folder structures, and records thumbnails and logs. (`A00211_RefLineage` exports a Maya scene's reference graph straight into it.)
+  - `A00210_FileManager` — file/version manager that **visualises file reference relationships as a node graph (Lineage)**, switches between Remote (Git) and Local (NAS) source modes, **captures and recreates folder structures** (files included, restored as **0-byte placeholders** with a marker appended to the name so they can never be mistaken for the real scene — the tool never shares actual scene files), and records thumbnails and logs. (`A00211_RefLineage` exports a Maya scene's reference graph straight into it.)
   - `A00220_BackupTool` — periodic and on-save **automatic backup** of watched files (crash insurance).
   - `A00240_PathTool` · `A00370_ToolLauncher` · `A00230_StartupTool` — launch frequently used folders/tools from buttons and profiles, auto-start them on Windows login, and **re-map paths automatically when the workstation changes**.
 - **Documentation** — every tool carries a usage guide, a CHANGELOG and a version file, backed by a daily WORKLOG.

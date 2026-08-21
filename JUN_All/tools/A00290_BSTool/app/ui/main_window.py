@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-07-10
+# last Update date : 2026-08-03
 # A00290_BSTool - Qt UI (레거시 JUN_PY_BSTool_V01_01 의 PySide 재작성)
 #
 # 탭 구성:
@@ -9,9 +9,12 @@
 #   2) Edit BS      : blendShape 노드 리스트 → 모든 타겟 키 / 타겟 메시 추출
 #   3) Base Shape   : blendShape 의 타겟을 리스트업 → 선택 타겟의 weight=value 모양을
 #                     weight=1.0 기본 모양으로 재정의(델타 스케일)
+#   4) Mix Targets  : 소스 타겟 몇 개를 원하는 배율로 섞은 만큼, 체크한 다른 타겟들의
+#                     모양을 한꺼번에 변형(델타 가중합을 더한다)
 
 from Framework.qt.qt import *
 from Framework.qt import JUN_mod_tsl_qt
+from Framework.qt import JUN_mod_filter_qt
 from Framework.qt.maya_window import maya_main_window
 
 print("QT version  :  " + str(QT_VERSION))
@@ -19,7 +22,9 @@ print("QT version  :  " + str(QT_VERSION))
 import maya.cmds as cmds
 
 from tools.A00290_BSTool.app.config.version import VERSION, LAST_UPDATE
-from tools.A00290_BSTool.app.core import EditBSManager, BaseShapeManager, ShapeEditorManager
+from tools.A00290_BSTool.app.core import (EditBSManager, BaseShapeManager,
+                                          MixManager, ShapeEditorManager,
+                                          EDITABLE_STATES)
 from tools.A00290_BSTool.app.core import blendshape_utils as bsu
 
 
@@ -34,6 +39,34 @@ EDIT_ON_STYLE = (
 )
 EDIT_ON_TEXT = "Edit ON"
 EDIT_OFF_TEXT = "Edit"
+
+# WeightSlider 전용 스타일.
+# 어떤 테마 qss 도 QSlider 를 스타일링하지 않아, 어두운 배경에선 Maya 네이티브 홈(groove)이
+# 배경에 묻혀 핸들만 보인다("가로 막대가 안 보임"). 그래서 위젯이 자체적으로 홈을 그린다.
+# 이 슬라이더는 중앙이 0 인 양방향이라, 한쪽에서 채워지는 sub-page fill 은 0 에서도 절반이
+# 찬 것처럼 보여 오해를 준다. 그래서 홈을 좌우 균일한 한 줄로만 그리고, 0 위치는 기존 중앙
+# 눈금(TicksBelow)이 표시한다. green_dark 테마 색(#6f9e80)에 맞췄다.
+SLIDER_STYLE = (
+    "QSlider:horizontal { min-height: 20px; }"
+    # 홈: 좌우 균일한 트랙 + accent 테두리 (sub/add-page 를 같은 색으로 덮어 방향성 제거)
+    "QSlider::groove:horizontal {"
+    " height: 6px; margin: 0 4px;"
+    " background: #353835; border: 1px solid #6f9e80; border-radius: 3px; }"
+    "QSlider::sub-page:horizontal, QSlider::add-page:horizontal {"
+    " background: #353835; border: 1px solid #6f9e80; border-radius: 3px; }"
+    # 핸들: 홈 위로 튀어나오게
+    "QSlider::handle:horizontal {"
+    " width: 12px; margin: -6px 0;"
+    " background: #cfe6d6; border: 1px solid #6f9e80; border-radius: 3px; }"
+    "QSlider::handle:horizontal:hover { background: #ffffff; }"
+    # 비활성(구동/잠긴 weight, 편집 중): 전체를 흐리게
+    "QSlider::groove:horizontal:disabled,"
+    " QSlider::sub-page:horizontal:disabled,"
+    " QSlider::add-page:horizontal:disabled {"
+    " background: #2f2f2f; border: 1px solid #454545; }"
+    "QSlider::handle:horizontal:disabled {"
+    " background: #5a5a5a; border: 1px solid #454545; }"
+)
 
 
 # Shape Editor 탭 인덱스 (weight 폴링을 이 탭이 보일 때만 돌리기 위해 필요)
@@ -109,6 +142,8 @@ class WeightSlider(QSlider):
         self.setSingleStep(self.SCALE // 100)   # 방향키 0.01
         self.setPageStep(self.SCALE // 10)      # PageUp/Down 0.1
         self.setMinimumWidth(110)
+        # 테마 qss 가 QSlider 를 스타일링하지 않아 홈이 배경에 묻히므로 직접 그린다.
+        self.setStyleSheet(SLIDER_STYLE)
 
     def weight(self):
         return self.value() / float(self.SCALE)
@@ -124,6 +159,29 @@ class WeightSlider(QSlider):
         return abs(self.weight() - self._clamp(value)) < eps
 
 
+# 선택된 타겟 행 배경(다중 편집 대상 표시). green_dark accent 계열.
+ROW_SELECTED_STYLE = "QFrame#seTargetRow { background-color: #3f5c48; border-radius: 3px; }"
+
+
+class TargetRow(QFrame):
+    """Shape Editor 의 타겟 한 줄. 칸(빈 영역/이름)을 클릭하면 선택된다.
+
+    슬라이더/스핀박스/Edit 버튼은 자기 클릭을 소비하므로 편집을 방해하지 않는다.
+    QLabel 은 클릭을 무시(ignore)해 부모(이 행)로 전달되므로 이름 칸 클릭도 선택으로 잡힌다.
+    """
+
+    def __init__(self, owner, parent=None):
+        super().__init__(parent)
+        self._owner = owner
+        self.row_info = None            # _add_se_target_row 에서 연결
+        self.setObjectName("seTargetRow")
+
+    def mousePressEvent(self, event):
+        if self.row_info is not None:
+            self._owner._on_se_row_clicked(self.row_info, event.modifiers())
+        super().mousePressEvent(event)
+
+
 class MainWindow(QWidget):
 
     def __init__(self):
@@ -132,12 +190,25 @@ class MainWindow(QWidget):
 
         self.setObjectName(WINDOW_OBJECT_NAME)
 
-        # Shape Editor 탭의 타겟 행 정보: [{node, index, name, btn, spin, slider}, ...]
+        # Shape Editor 탭의 타겟 행 정보:
+        # [{node, index, name, row, btn, spin, slider, selected}, ...]
         self._se_rows = []
         self._se_rebuild_pending = False
+        # 다중 편집 중 위젯 setValue 가 다시 on_se_weight_changed 를 부르는 재귀를 막는다.
+        self._se_applying = False
+        # Shift 범위 선택의 기준점(직전 단일/토글 선택 행). 재빌드 때 초기화한다.
+        self._se_anchor = None
+        # 슬라이더 드래그 전체를 하나의 undo 로 묶기 위한 상태.
+        # 드래그는 매 틱 setAttr 을 내는데, 청크로 안 묶으면 Ctrl+Z 가 마지막 한 틱(한 타겟)만
+        # 되돌린다. press~release 를 한 청크로 감싼다.
+        self._se_dragging = False
+        self._se_undo_open = False
 
         # Expand 로 띄운 별도 타겟 창 (없으면 None)
         self._se_window = None
+
+        # Mix Targets 탭: 체크 상태를 코드가 바꾸는 동안 itemChanged 로 되돌아오는 것을 막는다.
+        self._mix_updating = False
 
         # 씬의 weight 를 스핀박스로 되비추는 폴링 타이머. Shape Editor 탭이 보일 때만 돈다.
         # (build_ui 가 tabs.currentChanged 를 붙이며 이 타이머를 건드리므로 먼저 만든다.)
@@ -146,7 +217,8 @@ class MainWindow(QWidget):
         self._se_sync_timer.timeout.connect(self._sync_se_weights)
 
         # 타겟 행이 Edit + 이름 + 슬라이더 + 스핀박스라 460 이면 슬라이더가 눌린다.
-        self.win_width = 580
+        # Mix Targets 탭은 목록이 좌우 두 개라 조금 더 넓어야 이름이 잘리지 않는다.
+        self.win_width = 660
         self.win_height = 720
         self.win_title = f"BS Tool v{VERSION}"
 
@@ -177,6 +249,7 @@ class MainWindow(QWidget):
         self.tabs.addTab(self._build_shape_editor_tab(), "Shape Editor")
         self.tabs.addTab(self._build_edit_bs_tab(), "Edit BS")
         self.tabs.addTab(self._build_base_shape_tab(), "Base Shape")
+        self.tabs.addTab(self._build_mix_tab(), "Mix Targets")
         self.tabs.currentChanged.connect(lambda *_a: self._update_se_timer())
         main_layout.addWidget(self.tabs)
 
@@ -213,12 +286,14 @@ class MainWindow(QWidget):
         layout.addWidget(self.tsl_se_nodes)
 
         # 필터 + 새로고침
+        # 이 탭의 목록은 QListWidget 이 아니라 **행 위젯을 쌓은 것**이라(행마다
+        # Edit 버튼·슬라이더·스핀박스) 공용 Filter 를 rows_provider 모드로 쓴다.
         tool_row = QHBoxLayout()
-        tool_row.addWidget(QLabel("Filter"))
-        self.le_se_filter = QLineEdit()
-        self.le_se_filter.setPlaceholderText("Type to filter target names")
-        self.le_se_filter.textChanged.connect(self._apply_se_filter)
-        tool_row.addWidget(self.le_se_filter)
+        self.flt_se = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
+            rows_provider=lambda: [(r["name"], r["row"]) for r in self._se_rows],
+            placeholder="Type any part of a target name (e.g. Inner)")
+        self.flt_se.filtered.connect(self._on_se_filtered)
+        tool_row.addWidget(self.flt_se, 1)
         btn_refresh = QPushButton("Refresh")
         btn_refresh.setToolTip("Re-read targets and weights from the listed blendShape nodes.")
         btn_refresh.clicked.connect(self.on_se_refresh)
@@ -236,6 +311,18 @@ class MainWindow(QWidget):
         f.setBold(True)
         lbl_t.setFont(f)
         header.addWidget(lbl_t)
+
+        # 다중 선택: 선택한 여러 타겟을 슬라이더/스핀박스 하나로 동시에 조절한다.
+        # (행을 클릭하면 선택, Shift+클릭으로 여러 개 선택/해제.)
+        btn_select_all = QPushButton("Select All")
+        btn_select_all.setToolTip("Select all currently visible targets for multi-edit.")
+        btn_select_all.clicked.connect(lambda: self._se_select_all(True))
+        header.addWidget(btn_select_all)
+        btn_clear_sel = QPushButton("Clear")
+        btn_clear_sel.setToolTip("Clear the target selection.")
+        btn_clear_sel.clicked.connect(lambda: self._se_select_all(False))
+        header.addWidget(btn_clear_sel)
+
         header.addStretch(1)
         self.lbl_se_number = QLabel("Number: 0")
         header.addWidget(self.lbl_se_number)
@@ -267,7 +354,12 @@ class MainWindow(QWidget):
         # 설명
         info = QLabel(
             "Turn Edit on, sculpt the base mesh in the viewport, then turn Edit off\n"
-            "to bake the change into that target - same as Maya's Shape Editor.")
+            "to bake the change into that target - same as Maya's Shape Editor.\n"
+            "Click a target row to select it; Shift+click selects the range in between,\n"
+            "Ctrl+click toggles one. Then drag or type one value to change all selected.\n"
+            "Animated targets (keyed or on an animation layer) are editable too: with\n"
+            "Auto Key on, the value you settle on becomes the key at the current frame;\n"
+            "with it off it is a preview that reverts when you scrub time.")
         info.setWordWrap(True)
         layout.addWidget(info)
 
@@ -283,7 +375,13 @@ class MainWindow(QWidget):
     # --------------------------------------------------
 
     def _clear_se_rows(self):
+        # 드래그 청크가 열린 채 행이 재생성되면 청크가 누수된다. 안전하게 닫는다.
+        if self._se_undo_open:
+            cmds.undoInfo(closeChunk=True)
+            self._se_undo_open = False
+        self._se_dragging = False
         self._se_rows = []
+        self._se_anchor = None
         # 마지막 stretch 를 제외한 모든 위젯 제거
         while self.se_body_layout.count() > 1:
             item = self.se_body_layout.takeAt(0)
@@ -304,7 +402,7 @@ class MainWindow(QWidget):
         idx = target["index"]
         is_editing = (idx == editing_idx)
 
-        row = QWidget()
+        row = TargetRow(self)
         row_layout = QHBoxLayout(row)
         row_layout.setContentsMargins(2, 0, 2, 0)
 
@@ -325,10 +423,10 @@ class MainWindow(QWidget):
         lbl.setToolTip("weight[{0}]".format(idx))
         row_layout.addWidget(lbl, 1)
 
-        enabled = target["settable"] and not is_editing
+        # 편집 가능(free/keyed) 하고 sculpt 편집 중이 아니면 조절 가능.
+        enabled = target["editable"] and not is_editing
 
         slider = WeightSlider()
-        slider.setToolTip("Drag to set the weight. Center is 0, right end +1, left end -1.")
         slider.set_weight(target["weight"])
         slider.setEnabled(enabled)
         row_layout.addWidget(slider, 1)
@@ -338,20 +436,24 @@ class MainWindow(QWidget):
         spin.setRange(-10.0, 10.0)
         spin.setSingleStep(0.1)
         spin.setFixedWidth(72)
+        # 키를 누를 때마다 값을 확정하지 않는다(기본값은 확정한다).
+        # 켜져 있으면 "0.1" 까지 친 순간 valueChanged 가 나가고, 되돌아온 setValue 가
+        # 편집 중인 텍스트를 "0.100" 으로 다시 써 버려 뒤 자릿수를 이어 칠 수 없다.
+        # 끄면 Enter 또는 포커스 아웃에서 한 번만 확정된다.
+        spin.setKeyboardTracking(False)
         spin.setValue(target["weight"])
-        # 구동/잠금된 weight 는 손대지 못하고, 편집 중에는 1.0 으로 고정된다.
         spin.setEnabled(enabled)
-        if not target["settable"]:
-            tip = "This weight is locked or driven by another node."
-            spin.setToolTip(tip)
-            slider.setToolTip(tip)
         row_layout.addWidget(spin)
+
+        self._apply_se_row_tooltip(slider, spin, target["state"])
 
         self.se_body_layout.insertWidget(self.se_body_layout.count() - 1, row)
         row_info = {
             "node": bs_node, "index": idx, "name": target["name"],
             "row": row, "btn": btn, "spin": spin, "slider": slider,
+            "selected": False,
         }
+        row.row_info = row_info
         self._se_rows.append(row_info)
 
         # 슬라이더와 스핀박스는 같은 weight 를 가리키는 두 얼굴이다. 어느 쪽을 움직이든
@@ -361,6 +463,27 @@ class MainWindow(QWidget):
             lambda *_a, r=row_info, s=spin: self.on_se_weight_changed(r, s.value()))
         slider.valueChanged.connect(
             lambda *_a, r=row_info, s=slider: self.on_se_weight_changed(r, s.weight()))
+        # 드래그 전체를 한 undo 로 묶는다(press~release 한 청크).
+        slider.sliderPressed.connect(self._se_slider_pressed)
+        slider.sliderReleased.connect(self._se_slider_released)
+
+    @staticmethod
+    def _apply_se_row_tooltip(slider, spin, state):
+        """weight 상태에 맞는 툴팁을 슬라이더/스핀박스에 건다."""
+        base = "Drag to set the weight. Center is 0, right end +1, left end -1."
+        if state in ("keyed", "layered"):
+            what = "Keyed" if state == "keyed" else "On an animation layer"
+            tip = (base + "\n{0}: the value changes right away. With Auto Key on the "
+                   "value you settle on becomes the key at the current time; with it "
+                   "off it is a preview that reverts when you scrub time.".format(what))
+        elif state == "driven":
+            tip = "This weight is driven by another node and cannot be edited."
+        elif state == "locked":
+            tip = "This weight is locked and cannot be edited."
+        else:
+            tip = base
+        slider.setToolTip(tip)
+        spin.setToolTip(tip)
 
     def _style_edit_button(self, btn, on):
         """Edit 토글의 현재 상태(색 + 라벨)를 버튼에 반영한다."""
@@ -382,21 +505,27 @@ class MainWindow(QWidget):
                 self._add_se_target_row(bs_node, target, editing_idx)
             total += len(targets)
 
-        self.lbl_se_number.setText("Number: {0}".format(total))
-        if self._se_window is not None:
-            self._se_window.lbl_number.setText(self.lbl_se_number.text())
-        self._apply_se_filter(self.le_se_filter.text())
+        # 행을 새로 만들었으므로 필터를 다시 먹인다(Number 라벨은 filtered 시그널로 갱신).
+        self.flt_se.refresh()
         self._update_se_timer()
         return nodes, total
 
-    def _apply_se_filter(self, text):
-        needle = (text or "").strip().lower()
-        for row in self._se_rows:
-            row["row"].setVisible(needle in row["name"].lower())
+    def _on_se_filtered(self, shown, total):
+        """공용 Filter 가 다시 걸릴 때마다 Number 라벨과 확장 창을 맞춘다.
+
+        Number 라벨은 rows_provider 모드에서 위젯에 넘기지 않고 여기서 직접 쓴다 —
+        같은 문구를 확장 창의 라벨에도 함께 반영해야 하기 때문이다.
+        """
+        text = ("Number: {0}".format(total) if shown == total
+                else "Number: {0} / {1}".format(shown, total))
+        self.lbl_se_number.setText(text)
+
         # 필터는 하나지만 입력 칸은 탭과 확장 창에 하나씩 있다. 서로 맞춰 준다.
         # (같을 때 쓰지 않으므로 textChanged 가 서로를 부르며 맴돌지 않는다.)
-        if self._se_window is not None and self._se_window.le_filter.text() != (text or ""):
-            self._se_window.le_filter.setText(text or "")
+        if self._se_window is not None:
+            self._se_window.lbl_number.setText(text)
+            if self._se_window.le_filter.text() != self.flt_se.text():
+                self._se_window.le_filter.setText(self.flt_se.text())
 
     def _sync_se_edit_states(self):
         """씬의 실제 sculptTargetIndex 를 읽어 Edit 버튼/스핀박스 상태를 맞춘다."""
@@ -413,10 +542,12 @@ class MainWindow(QWidget):
             row["btn"].blockSignals(False)
             self._style_edit_button(row["btn"], on)
 
-            settable = ShapeEditorManager.is_weight_settable(node, row["index"])
+            state = ShapeEditorManager.weight_state(node, row["index"])
+            editable = state in EDITABLE_STATES
             self._show_weight(row, ShapeEditorManager.get_weight(node, row["index"]))
-            row["spin"].setEnabled(settable and not on)
-            row["slider"].setEnabled(settable and not on)
+            row["spin"].setEnabled(editable and not on)
+            row["slider"].setEnabled(editable and not on)
+            self._apply_se_row_tooltip(row["slider"], row["spin"], state)
 
     # --------------------------------------------------
     # Shape Editor : 씬 -> UI weight 실시간 반영
@@ -429,9 +560,15 @@ class MainWindow(QWidget):
         setValue 는 valueChanged 를 발화해 on_se_weight_changed 로 되돌아온다. 그대로 두면
         방금 씬에서 읽은 값을 씬에 다시 쓰고(잠긴/구동되는 weight 는 매 틱 경고 로그까지 남는다),
         슬라이더 -> 스핀박스 -> 슬라이더 로 되울리기까지 한다. 그래서 시그널을 막고 쓴다.
+
+        포커스가 있는 스핀박스는 사용자가 지금 타이핑하는 칸이므로 건드리지 않는다.
+        setValue 는 편집 중인 텍스트를 소수점 자릿수에 맞춰 다시 쓰고(예: "0." -> "0.000")
+        커서까지 옮기므로 입력이 끊긴다. 그 칸의 값은 포커스가 떠날 때 다시 맞춰진다.
         """
         for widget, setter in ((row["spin"], row["spin"].setValue),
                                (row["slider"], row["slider"].set_weight)):
+            if widget is row["spin"] and widget.hasFocus():
+                continue
             widget.blockSignals(True)
             setter(value)
             widget.blockSignals(False)
@@ -512,14 +649,142 @@ class MainWindow(QWidget):
         # 노드당 한 타겟만 편집할 수 있으므로 다른 행의 상태도 다시 맞춘다.
         self._sync_se_edit_states()
 
+    def _co_edit_rows(self, row):
+        """이번 조작이 적용될 행들.
+
+        조작한 행이 다중 선택의 일부면 선택된 행 전체, 아니면 그 행 하나.
+        """
+        selected = [r for r in self._se_rows if r["selected"]]
+        if row in selected and len(selected) > 1:
+            return selected
+        return [row]
+
+    # --------------------------------------------------
+    # Shape Editor : 행 선택(칸 클릭 / Shift 다중)
+    # --------------------------------------------------
+
+    def _on_se_row_clicked(self, row, modifiers):
+        """타겟 칸 클릭.
+
+        - Shift+클릭 : 기준점(anchor)부터 이 행까지 **사이의 (보이는) 행 전체를 선택**(범위).
+        - Ctrl+클릭  : 이 행만 선택 토글(비연속 다중 선택).
+        - 그냥 클릭   : 이 행만 단일 선택. (Shift/Ctrl 이 아닐 때는 기준점을 이 행으로 갱신)
+        """
+        shift = bool(modifiers & Qt.ShiftModifier)
+        ctrl = bool(modifiers & Qt.ControlModifier)
+
+        anchor_alive = any(r is self._se_anchor for r in self._se_rows)
+        if shift and anchor_alive:
+            self._se_select_range(self._se_anchor, row)   # 기준점은 유지
+        elif ctrl:
+            row["selected"] = not row["selected"]
+            self._se_anchor = row
+        else:
+            for r in self._se_rows:
+                r["selected"] = (r is row)
+            self._se_anchor = row
+
+        self._refresh_se_selection_styles()
+
+    def _se_select_range(self, anchor, row):
+        """표시 순서로 anchor..row 구간을 선택하고 나머지는 해제한다.
+
+        필터로 보이는 행만 대상으로 한다(화면상 A~B 사이). 기준점/끝점이 숨겨진 예외
+        상황에서는 전체 순서로 폴백한다.
+        """
+        seq = [r for r in self._se_rows if r["row"].isVisible()]
+        if anchor not in seq or row not in seq:
+            seq = self._se_rows
+
+        # 행 정보는 dict(unhashable)이므로 정체성(id)으로 구간을 판별한다.
+        i = next(k for k, r in enumerate(seq) if r is anchor)
+        j = next(k for k, r in enumerate(seq) if r is row)
+        lo, hi = (i, j) if i <= j else (j, i)
+        in_range = {id(r) for r in seq[lo:hi + 1]}
+
+        for r in self._se_rows:
+            r["selected"] = (id(r) in in_range)
+
+    def _refresh_se_selection_styles(self):
+        """각 행의 배경을 선택 상태에 맞게 칠한다."""
+        for r in self._se_rows:
+            r["row"].setStyleSheet(ROW_SELECTED_STYLE if r["selected"] else "")
+
+    def _se_select_all(self, selected):
+        """현재 보이는(필터 통과) 행들의 선택 상태를 일괄 설정한다."""
+        for row in self._se_rows:
+            if row["row"].isVisible():
+                row["selected"] = selected
+            elif selected is False:
+                row["selected"] = False
+        # 일괄 조작 뒤에는 기준점을 지워, 다음 Shift+클릭이 엉뚱한 구간을 잡지 않게 한다.
+        self._se_anchor = None
+        self._refresh_se_selection_styles()
+
+    def _se_slider_pressed(self):
+        """슬라이더를 잡았다. 놓을 때까지의 변경을 한 undo 로 묶기 시작한다."""
+        self._se_dragging = True
+
+    def _se_slider_released(self):
+        """슬라이더를 놓았다. 드래그 청크를 닫는다."""
+        self._se_dragging = False
+        if self._se_undo_open:
+            cmds.undoInfo(closeChunk=True)
+            self._se_undo_open = False
+
     def on_se_weight_changed(self, row, value):
-        """슬라이더나 스핀박스를 움직였다. 씬에 쓰고 반대쪽 위젯을 같은 값으로 맞춘다."""
-        ok, msg = ShapeEditorManager.set_weight(row["node"], row["index"], value)
-        if not ok:
-            # 씬에 못 썼다. 폴링이 곧 실제 값으로 되돌린다.
-            self.log(msg)
+        """슬라이더나 스핀박스를 움직였다. 대상 행들에 값을 쓰고 위젯을 맞춘다.
+
+        다중 선택이면 같은 value 를 선택된 모든 타겟에 동시에 적용한다.
+
+        키(또는 애니메이션 레이어)가 걸린 타겟도 그대로 조절된다. Auto Keyframe 이 켜져 있으면
+        매 변경이 **현재 프레임의 키**가 되므로, 조절을 마친 값이 그 프레임의 키값으로 남는다.
+
+        undo 는 **제스처 단위**로 묶는다:
+          - 슬라이더 드래그: press~release 전체를 한 청크로(첫 변경 때 lazy open). 매 틱마다
+            여러 타겟에 setAttr 을 내므로, 안 묶으면 Ctrl+Z 가 마지막 한 틱(한 타겟)만 되돌린다.
+          - 스핀박스/개별 변경: 그 한 번의 변경(선택된 모든 타겟)을 한 청크로 감싼다.
+
+        드래그 중에는 키를 미루고 놓을 때 한 번만 찍고 싶어지지만, 그러면 오히려 손해다
+        (mayapy 실측): Auto Keyframe 이 켜져 있으면 **마야가 setAttr 마다 자체적으로 키를
+        찍는데**, 그 키는 우리 undo 청크 밖에 별도 항목으로 쌓여 Ctrl+Z 가 두 번 필요해진다.
+        키를 우리가 먼저 찍어 두면 setAttr 이 같은 값이라 마야의 자동 키가 개입하지 않아
+        제스처 하나가 undo 하나로 남는다.
+        """
+        if self._se_applying:
             return
-        self._show_weight(row, value)
+
+        rows = self._co_edit_rows(row)
+        # Auto Keyframe 상태는 이번 조작에서 한 번만 조회해 모든 행에 같은 기준을 쓴다.
+        autokey = ShapeEditorManager.is_autokey_on()
+
+        own_chunk = False
+        if self._se_dragging:
+            # 드래그: 첫 변경에서 청크를 열고 release 에서 닫는다.
+            if not self._se_undo_open:
+                cmds.undoInfo(openChunk=True)
+                self._se_undo_open = True
+        else:
+            # 스핀박스 등 이산 변경: 이 한 번을 청크로 감싼다.
+            cmds.undoInfo(openChunk=True)
+            own_chunk = True
+
+        self._se_applying = True
+        try:
+            for r in rows:
+                ok, msg = ShapeEditorManager.set_weight(
+                    r["node"], r["index"], value, autokey=autokey)
+                if not ok:
+                    # 다중 편집에서 잠긴/구동 타겟이 섞여 있을 수 있다. 매 틱 로그를 쏟지 않도록
+                    # 조용히 건너뛴다(단일 편집이면 한 번 알린다).
+                    if len(rows) == 1:
+                        self.log(msg)
+                    continue
+                self._show_weight(r, value)
+        finally:
+            self._se_applying = False
+            if own_chunk:
+                cmds.undoInfo(closeChunk=True)
 
     def on_se_expand(self):
         """타겟 스크롤 영역을 별도 창으로 옮긴다(이미 떠 있으면 앞으로 가져온다)."""
@@ -530,8 +795,8 @@ class MainWindow(QWidget):
 
         win = TargetsWindow(self)
         win.lbl_number.setText(self.lbl_se_number.text())
-        win.le_filter.setText(self.le_se_filter.text())
-        win.le_filter.textChanged.connect(self.le_se_filter.setText)
+        win.le_filter.setText(self.flt_se.text())
+        win.le_filter.textChanged.connect(self.flt_se.set_text)
         # addWidget 이 스크롤 영역을 탭 레이아웃에서 떼어 이 창으로 옮긴다.
         win.body.addWidget(self.se_scroll)
         self._se_window = win
@@ -664,10 +929,18 @@ class MainWindow(QWidget):
         self.lw_targets.setMinimumHeight(220)
         layout.addWidget(self.lw_targets)
 
+        # 검색 = 공용 Filter 위젯(Framework). "Inner" 로 browInnerUp 이 잡힌다.
+        self.flt_targets = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
+            self.lw_targets,
+            placeholder="Type any part of a target name (e.g. Inner)",
+            number_label=self.lbl_tgt_number)
+        layout.addWidget(self.flt_targets)
+
         # 전체 선택 / 해제
         sel_row = QHBoxLayout()
         btn_all = QPushButton("Select All")
-        btn_all.clicked.connect(self.lw_targets.selectAll)
+        btn_all.setToolTip("Select every target currently visible in the list.")
+        btn_all.clicked.connect(self.flt_targets.select_all_visible)
         btn_none = QPushButton("Clear Selection")
         btn_none.clicked.connect(self.lw_targets.clearSelection)
         sel_row.addWidget(btn_all)
@@ -686,7 +959,9 @@ class MainWindow(QWidget):
         self.dsb_value.setValue(0.5)
         self.dsb_value.setToolTip(
             "The shape currently seen at this weight value becomes the new weight=1.0 shape.\n"
-            "Internally the target deltas are scaled by this factor (must be non-zero).")
+            "Internally the target deltas are scaled by this factor (must be non-zero).\n"
+            "If the target mesh is still connected to the blendShape, that mesh itself is\n"
+            "moved - that is the only way the new base shape survives a scene save or Edit.")
         val_row.addWidget(self.dsb_value)
         val_row.addStretch(1)
         layout.addLayout(val_row)
@@ -694,7 +969,8 @@ class MainWindow(QWidget):
         # 설명
         info = QLabel(
             "Make the shape at <Value> become the default (weight 1.0) shape\n"
-            "for the selected targets. e.g. Value 0.5 halves the target; 1.3 exaggerates it.")
+            "for the selected targets. e.g. Value 0.5 halves the target; 1.3 exaggerates it.\n"
+            "Targets whose mesh is still in the scene have that mesh edited in place.")
         info.setWordWrap(True)
         layout.addWidget(info)
 
@@ -707,6 +983,238 @@ class MainWindow(QWidget):
         layout.addStretch(1)
         return tab
 
+    # ==================================================
+    # Tab 4 : Mix Targets
+    # ==================================================
+
+    def _build_mix_tab(self):
+        """소스 타겟들을 원하는 비율로 섞어 다른 타겟들에 한꺼번에 더하는 탭.
+
+        왼쪽에서 **섞을 소스 + 배율**을, 오른쪽에서 **바꿀 타겟들**을 체크한다.
+        두 목록 모두 체크박스라, 다른 탭의 "선택"과 달리 필터를 바꿔도 상태가 남는다.
+        """
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+
+        # blendShape 노드 지정 행 (Base Shape 탭과 같은 방식이지만 탭마다 따로 둔다)
+        node_row = QHBoxLayout()
+        lbl = QLabel("BlendShape Node")
+        lbl.setMinimumWidth(110)
+        node_row.addWidget(lbl)
+        self.le_mix_node = QLineEdit()
+        self.le_mix_node.setPlaceholderText("Pick a blendShape node or a mesh, then <- Set")
+        node_row.addWidget(self.le_mix_node)
+        btn_set = QPushButton("<- Set")
+        btn_set.setToolTip("Set the blendShape from the current selection (node or mesh).")
+        btn_set.clicked.connect(self.on_mix_set_node)
+        node_row.addWidget(btn_set)
+        layout.addLayout(node_row)
+
+        btn_list = QPushButton("List Targets")
+        btn_list.setToolTip("Fill both lists below with this blendShape's targets.")
+        btn_list.clicked.connect(self.on_mix_list_targets)
+        layout.addWidget(btn_list)
+
+        # 어떤 메시가 베이스로 잡혔는지, 그 중립을 직접 옮길 수 있는지 바로 보여 준다.
+        # (Base mesh 옵션을 고르기 전에 알아야 하는 정보다.)
+        self.lbl_mix_base_mesh = QLabel("Base mesh: -")
+        self.lbl_mix_base_mesh.setWordWrap(True)
+        self.lbl_mix_base_mesh.setToolTip(
+            "The mesh this blendShape deforms, and the shape that holds its neutral\n"
+            "(weight 0) form. 'through ...' lists the deformers in between.\n"
+            "If the neutral cannot be reached, only the 'New mesh' option can build\n"
+            "the mixed result.")
+        layout.addWidget(self.lbl_mix_base_mesh)
+
+        # 소스 | 대상 두 패널. 이름이 길어(browInnerUpLeft ...) 폭을 직접 조절할 수 있게 스플리터.
+        split = QSplitter(Qt.Horizontal)
+        split.addWidget(self._build_mix_source_panel())
+        split.addWidget(self._build_mix_dest_panel())
+        split.setSizes([320, 320])
+        layout.addWidget(split, 1)
+
+        layout.addLayout(self._build_mix_base_row())
+
+        info = QLabel(
+            "Deform the checked targets by the mix of the checked sources.\n"
+            "e.g. sources [a x1.0, b x0.5, c x0.8] -> every checked target is reshaped\n"
+            "by exactly what those three add up to at those amounts.\n"
+            "Whatever you check is deformed; whatever you do not check keeps its shape.\n"
+            "Sources themselves are never modified. In-between shapes are left alone.")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+
+        btn_apply = QPushButton("Apply Mix")
+        btn_apply.setMinimumHeight(36)
+        btn_apply.setToolTip(
+            "Add the source mix to every checked target.\n"
+            "Targets whose mesh is still in the scene have that mesh moved,\n"
+            "so the change survives a scene save. One Ctrl+Z undoes all of it.")
+        btn_apply.clicked.connect(self.on_apply_mix)
+        layout.addWidget(btn_apply)
+
+        return tab
+
+    def _build_mix_base_row(self):
+        """베이스(최종) 메시를 어떻게 할지 고르는 줄.
+
+        타겟은 "베이스로부터의 오프셋"으로 저장되므로 베이스를 옮기면 타겟이 따라 움직인다.
+        그래서 세 갈래를 명시적으로 고르게 한다(자세한 셈은 mix_manager 헤더 주석).
+        """
+        row = QHBoxLayout()
+        lbl = QLabel("Base mesh")
+        f = lbl.font()
+        f.setBold(True)
+        lbl.setFont(f)
+        row.addWidget(lbl)
+
+        self.grp_mix_base = QButtonGroup(self)
+
+        self.rb_mix_base_none = QRadioButton("Leave it alone")
+        self.rb_mix_base_none.setToolTip(
+            "Only the checked targets change. The neutral mesh you see with every\n"
+            "weight at 0 stays exactly as it is.")
+        self.rb_mix_base_none.setChecked(True)
+
+        self.rb_mix_base_edit = QRadioButton("Deform it too")
+        self.rb_mix_base_edit.setToolTip(
+            "The final mesh is deformed by the same mix - the neutral (bind) shape\n"
+            "is moved, so a skinned rig keeps working and the change survives a save.\n"
+            "Checked targets move with it; unchecked targets are compensated so their\n"
+            "shape stays exactly where it was.\n"
+            "Needs the blendShape to sit in front of the other deformers.")
+
+        self.rb_mix_base_new = QRadioButton("New mesh")
+        self.rb_mix_base_new.setToolTip(
+            "Leave the rig untouched and build a separate mesh that looks like the\n"
+            "neutral shape with the mix applied (named <base>_mixed).")
+
+        for i, rb in enumerate((self.rb_mix_base_none, self.rb_mix_base_edit,
+                                self.rb_mix_base_new)):
+            self.grp_mix_base.addButton(rb, i)
+            row.addWidget(rb)
+        row.addStretch(1)
+        return row
+
+    def _mix_base_mode(self):
+        if self.rb_mix_base_edit.isChecked():
+            return MixManager.BASE_EDIT
+        if self.rb_mix_base_new.isChecked():
+            return MixManager.BASE_NEW
+        return MixManager.BASE_NONE
+
+    def _build_mix_source_panel(self):
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(0, 0, 4, 0)
+
+        header = QHBoxLayout()
+        lbl = QLabel("Mix Sources")
+        f = lbl.font()
+        f.setBold(True)
+        lbl.setFont(f)
+        header.addWidget(lbl)
+        header.addStretch(1)
+        self.lbl_mix_src_count = QLabel("Checked: 0")
+        header.addWidget(self.lbl_mix_src_count)
+        layout.addLayout(header)
+
+        self.lw_mix_src = QListWidget()
+        self.lw_mix_src.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.lw_mix_src.setMinimumHeight(200)
+        self.lw_mix_src.setToolTip(
+            "Check the targets to mix, then give each one an amount below.\n"
+            "The checked amounts are what the other targets get deformed by.")
+        self.lw_mix_src.itemChanged.connect(self._on_mix_src_item_changed)
+        layout.addWidget(self.lw_mix_src, 1)
+
+        self.flt_mix_src = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
+            self.lw_mix_src,
+            placeholder="Filter sources (e.g. jaw)")
+        layout.addWidget(self.flt_mix_src)
+
+        # 배율 지정: 목록에서 고른(하이라이트) 행에 값을 찍어 준다. 소스마다 다른 값을
+        # 주려면 한 행씩, 같은 값이면 여러 행을 골라 한 번에.
+        amount_row = QHBoxLayout()
+        amount_row.addWidget(QLabel("Amount"))
+        self.dsb_mix_amount = QDoubleSpinBox()
+        self.dsb_mix_amount.setDecimals(3)
+        self.dsb_mix_amount.setRange(-10.0, 10.0)
+        self.dsb_mix_amount.setSingleStep(0.1)
+        self.dsb_mix_amount.setValue(1.0)
+        self.dsb_mix_amount.setKeyboardTracking(False)
+        self.dsb_mix_amount.setToolTip(
+            "How much of that source goes into the other targets.\n"
+            "1.0 = the whole shape, 0.5 = half of it, negative = the opposite way.")
+        amount_row.addWidget(self.dsb_mix_amount)
+        btn_set_amount = QPushButton("Set to Selected")
+        btn_set_amount.setToolTip(
+            "Give this amount to the highlighted rows and check them as sources.")
+        btn_set_amount.clicked.connect(self.on_mix_set_amount)
+        amount_row.addWidget(btn_set_amount, 1)
+        layout.addLayout(amount_row)
+
+        btn_row = QHBoxLayout()
+        btn_scene = QPushButton("Use Scene Weights")
+        btn_scene.setToolTip(
+            "Read each checked source's current weight from the scene and use it\n"
+            "as the amount - dial the shape in Maya, then bake exactly that.")
+        btn_scene.clicked.connect(self.on_mix_use_scene_weights)
+        btn_row.addWidget(btn_scene)
+        btn_clear = QPushButton("Uncheck All")
+        btn_clear.clicked.connect(lambda: self._mix_check_all(self.lw_mix_src, False))
+        btn_row.addWidget(btn_clear)
+        layout.addLayout(btn_row)
+
+        return panel
+
+    def _build_mix_dest_panel(self):
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(4, 0, 0, 0)
+
+        header = QHBoxLayout()
+        lbl = QLabel("Targets to Modify")
+        f = lbl.font()
+        f.setBold(True)
+        lbl.setFont(f)
+        header.addWidget(lbl)
+        header.addStretch(1)
+        self.lbl_mix_dest_number = QLabel("Number: 0")
+        header.addWidget(self.lbl_mix_dest_number)
+        layout.addLayout(header)
+
+        self.lw_mix_dest = QListWidget()
+        self.lw_mix_dest.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.lw_mix_dest.setMinimumHeight(200)
+        self.lw_mix_dest.setToolTip(
+            "Check every target that should be deformed by the source mix.\n"
+            "Rows checked as a source are greyed out here - a source is never modified.")
+        self.lw_mix_dest.itemChanged.connect(self._on_mix_dest_item_changed)
+        layout.addWidget(self.lw_mix_dest, 1)
+
+        self.flt_mix_dest = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
+            self.lw_mix_dest,
+            placeholder="Filter targets (e.g. brow)",
+            number_label=self.lbl_mix_dest_number)
+        layout.addWidget(self.flt_mix_dest)
+
+        # 전체 체크 하나로 지금 보이는 행을 모두 켜고 끈다(필터를 걸어 두면 그 안에서만).
+        all_row = QHBoxLayout()
+        self.chk_mix_all = QCheckBox("Check All (visible)")
+        self.chk_mix_all.setTristate(True)
+        self.chk_mix_all.setToolTip(
+            "Check or uncheck every target currently visible in this list.\n"
+            "Partially filled means some are checked.")
+        self.chk_mix_all.clicked.connect(self.on_mix_all_clicked)
+        all_row.addWidget(self.chk_mix_all)
+        all_row.addStretch(1)
+        self.lbl_mix_dest_count = QLabel("Checked: 0")
+        all_row.addWidget(self.lbl_mix_dest_count)
+        layout.addLayout(all_row)
+
+        return panel
+
     # --------------------------------------------------
     # Helpers
     # --------------------------------------------------
@@ -714,8 +1222,13 @@ class MainWindow(QWidget):
     def log(self, text):
         self.te_log.append(text)
 
-    def _update_target_number(self):
-        self.lbl_tgt_number.setText("Number: {0}".format(self.lw_targets.count()))
+    def _visible_selected_targets(self):
+        """(보이면서 선택된 타겟 이름들, 필터에 가려진 선택 수).
+
+        Qt 는 숨겨도 선택을 유지하므로, 안 보이는 타겟에까지 Apply 가 먹지 않도록
+        공용 Filter 위젯의 판정을 그대로 쓴다.
+        """
+        return self.flt_targets.visible_selected()
 
     def _set_current_frame(self, line_edit):
         """Get Current 버튼: 현재 Maya 프레임으로 해당 Start/End LineEdit 을 갱신."""
@@ -785,8 +1298,14 @@ class MainWindow(QWidget):
         targets = BaseShapeManager.list_targets(bs_node)
         self.lw_targets.clear()
         self.lw_targets.addItems(targets)
-        self._update_target_number()
-        self.log("[List Targets] '{0}' : {1} target(s).".format(bs_node, len(targets)))
+        # 새로 채운 항목에도 현재 필터를 다시 먹인다(Number 라벨 갱신 포함).
+        shown, total = self.flt_targets.refresh()
+
+        msg = "[List Targets] '{0}' : {1} target(s).".format(bs_node, total)
+        if shown != total:
+            msg += " Filter '{0}' shows {1}.".format(
+                self.flt_targets.text().strip(), shown)
+        self.log(msg)
 
     def on_apply_base_shape(self):
         bs_node = self.le_bs_node.text().strip()
@@ -794,13 +1313,272 @@ class MainWindow(QWidget):
             self.log("[Warning] '{0}' is not a valid blendShape node.".format(bs_node))
             return
 
-        target_names = [item.text() for item in self.lw_targets.selectedItems()]
+        target_names, hidden = self._visible_selected_targets()
         if not target_names:
-            self.log("[Warning] Select target(s) in the list first.")
+            if hidden:
+                self.log("[Warning] The {0} selected target(s) are hidden by the filter "
+                         "- clear the filter or select a visible target.".format(hidden))
+            else:
+                self.log("[Warning] Select target(s) in the list first.")
             return
+
+        if hidden:
+            self.log("[Info] {0} selected target(s) hidden by the filter were skipped.".format(
+                hidden))
 
         value = self.dsb_value.value()
         _done, msg = BaseShapeManager.apply_value_as_default(bs_node, target_names, value)
+        self.log(msg)
+
+    # --------------------------------------------------
+    # Handlers : Mix Targets
+    # --------------------------------------------------
+    #
+    # 이 탭은 선택(하이라이트)이 아니라 **체크박스**가 작업 대상이다. 다른 탭은 "보이는 것이
+    # 작업 대상"(가려진 선택은 제외)이지만, 체크는 사용자가 명시적으로 남긴 상태이고 두 목록의
+    # 필터를 번갈아 쓰다 보면 쉽게 가려진다. 체크를 조용히 버리면 오히려 사고이므로 **가려져
+    # 있어도 체크된 것은 모두 적용**하고, 가려진 개수를 로그로 알려 준다.
+
+    @staticmethod
+    def _mix_name(item):
+        """행의 실제 타겟 이름(표시 텍스트에는 배율이 붙을 수 있다)."""
+        return item.data(Qt.UserRole) or item.text()
+
+    @staticmethod
+    def _mix_amount(item):
+        value = item.data(Qt.UserRole + 1)
+        return 1.0 if value is None else float(value)
+
+    def _mix_src_label(self, item):
+        """소스 행 표시 텍스트: 체크된 것만 배율을 함께 보여 준다."""
+        name = self._mix_name(item)
+        if item.checkState() == Qt.Checked:
+            return "{0}    x{1:g}".format(name, self._mix_amount(item))
+        return name
+
+    def _mix_items(self, list_widget):
+        return [list_widget.item(i) for i in range(list_widget.count())]
+
+    def _mix_checked(self, list_widget):
+        """(체크된 항목들, 그 중 필터에 가려진 수)."""
+        checked = [it for it in self._mix_items(list_widget)
+                   if it.checkState() == Qt.Checked]
+        hidden = sum(1 for it in checked if it.isHidden())
+        return checked, hidden
+
+    def _mix_check_all(self, list_widget, checked, visible_only=False):
+        state = Qt.Checked if checked else Qt.Unchecked
+        self._mix_updating = True
+        try:
+            for it in self._mix_items(list_widget):
+                if visible_only and it.isHidden():
+                    continue
+                if it.flags() & Qt.ItemIsEnabled:
+                    it.setCheckState(state)
+                    if list_widget is self.lw_mix_src:
+                        it.setText(self._mix_src_label(it))
+        finally:
+            self._mix_updating = False
+        self._mix_refresh_counts()
+        if list_widget is self.lw_mix_src:
+            self._mix_sync_dest_enabled()
+
+    def _mix_refresh_counts(self):
+        """양쪽 'Checked: N' 라벨과 전체 체크박스 상태를 지금 상태에 맞춘다."""
+        for list_widget, label in ((self.lw_mix_src, self.lbl_mix_src_count),
+                                   (self.lw_mix_dest, self.lbl_mix_dest_count)):
+            checked, hidden = self._mix_checked(list_widget)
+            text = "Checked: {0}".format(len(checked))
+            if hidden:
+                text += " ({0} hidden)".format(hidden)
+            label.setText(text)
+
+        # 전체 체크박스는 **보이는 행** 기준으로 상태를 표시한다(동작 범위와 같게).
+        visible = [it for it in self._mix_items(self.lw_mix_dest)
+                   if not it.isHidden() and (it.flags() & Qt.ItemIsEnabled)]
+        checked = [it for it in visible if it.checkState() == Qt.Checked]
+        if not visible or not checked:
+            state = Qt.Unchecked
+        elif len(checked) == len(visible):
+            state = Qt.Checked
+        else:
+            state = Qt.PartiallyChecked
+        self.chk_mix_all.blockSignals(True)
+        self.chk_mix_all.setCheckState(state)
+        self.chk_mix_all.blockSignals(False)
+
+    def _mix_sync_dest_enabled(self):
+        """소스로 체크된 타겟은 대상 목록에서 회색으로 잠근다(자기 자신에 더할 수 없다)."""
+        sources = {self._mix_name(it) for it in self._mix_items(self.lw_mix_src)
+                   if it.checkState() == Qt.Checked}
+        self._mix_updating = True
+        try:
+            for it in self._mix_items(self.lw_mix_dest):
+                is_source = self._mix_name(it) in sources
+                flags = it.flags()
+                if is_source:
+                    it.setFlags(flags & ~Qt.ItemIsEnabled)
+                    if it.checkState() == Qt.Checked:
+                        it.setCheckState(Qt.Unchecked)
+                else:
+                    it.setFlags(flags | Qt.ItemIsEnabled)
+        finally:
+            self._mix_updating = False
+
+    def _on_mix_src_item_changed(self, item):
+        if self._mix_updating:
+            return
+        self._mix_updating = True
+        try:
+            item.setText(self._mix_src_label(item))
+        finally:
+            self._mix_updating = False
+        self._mix_sync_dest_enabled()
+        self._mix_refresh_counts()
+
+    def _on_mix_dest_item_changed(self, _item):
+        if self._mix_updating:
+            return
+        self._mix_refresh_counts()
+
+    def on_mix_all_clicked(self, _checked=False):
+        """전체 체크박스: 지금 보이는 대상 행을 모두 켜거나 끈다.
+
+        Qt 의 3-state 는 클릭할 때마다 부분 체크까지 순환하지만, 사용자가 원하는 것은
+        "전부 켜기 / 전부 끄기" 뿐이다. 그래서 부분 상태에서 누르면 전부 켠다.
+        """
+        turn_on = self.chk_mix_all.checkState() != Qt.Unchecked
+        self._mix_check_all(self.lw_mix_dest, turn_on, visible_only=True)
+
+    def on_mix_set_node(self):
+        found = bsu.find_blendshapes_from_selection()
+        if not found:
+            self.log("[Warning] Select a blendShape node or a mesh driven by one.")
+            return
+        self.le_mix_node.setText(found[0])
+        if len(found) > 1:
+            self.log("[Info] {0} blendShapes found; using '{1}'.".format(
+                len(found), found[0]))
+        self.on_mix_list_targets()
+
+    def _mix_refresh_base_label(self, bs_node):
+        """Base mesh 라벨을 지금 노드 기준으로 갱신한다.
+
+        중립을 직접 옮길 수 없으면(다른 디포머가 앞에 있는 리그) 눈에 띄게 표시해,
+        Base mesh 옵션을 고르기 전에 New mesh 를 써야 한다는 걸 알 수 있게 한다.
+        """
+        text, editable = MixManager.base_mesh_info(bs_node)
+        self.lbl_mix_base_mesh.setText(text)
+        self.lbl_mix_base_mesh.setStyleSheet("" if editable else "color: #e0a030;")
+
+    def on_mix_list_targets(self):
+        bs_node = self.le_mix_node.text().strip()
+        if not bsu.is_blendshape(bs_node):
+            self.lbl_mix_base_mesh.setText("Base mesh: -")
+            self.log("[Warning] '{0}' is not a valid blendShape node.".format(bs_node))
+            return
+
+        self._mix_refresh_base_label(bs_node)
+        targets = MixManager.list_targets(bs_node)
+        self._mix_updating = True
+        try:
+            for list_widget in (self.lw_mix_src, self.lw_mix_dest):
+                list_widget.clear()
+                for name in targets:
+                    item = QListWidgetItem(name)
+                    item.setData(Qt.UserRole, name)
+                    item.setData(Qt.UserRole + 1, 1.0)
+                    item.setCheckState(Qt.Unchecked)
+                    list_widget.addItem(item)
+        finally:
+            self._mix_updating = False
+
+        # 목록을 새로 채웠으니 두 필터를 다시 먹인다(숨김 상태가 초기화돼 있다).
+        self.flt_mix_src.refresh()
+        self.flt_mix_dest.refresh()
+        self._mix_refresh_counts()
+
+        self.log("[Mix Targets] '{0}' : {1} target(s) listed.".format(
+            bs_node, len(targets)))
+
+    def on_mix_set_amount(self):
+        """하이라이트된 소스 행에 Amount 를 찍고 소스로 체크한다."""
+        items = [it for it in self.lw_mix_src.selectedItems() if not it.isHidden()]
+        if not items:
+            self.log("[Warning] Highlight the source row(s) in the left list first, "
+                     "then press Set to Selected.")
+            return
+
+        amount = self.dsb_mix_amount.value()
+        self._mix_updating = True
+        try:
+            for it in items:
+                it.setData(Qt.UserRole + 1, amount)
+                it.setCheckState(Qt.Checked)
+                it.setText(self._mix_src_label(it))
+        finally:
+            self._mix_updating = False
+
+        self._mix_sync_dest_enabled()
+        self._mix_refresh_counts()
+        self.log("[Mix Targets] Amount {0:g} set on {1} source(s): {2}".format(
+            amount, len(items), ", ".join(self._mix_name(it) for it in items)))
+
+    def on_mix_use_scene_weights(self):
+        """체크된 소스의 배율을 씬의 현재 weight 값으로 채운다."""
+        bs_node = self.le_mix_node.text().strip()
+        if not bsu.is_blendshape(bs_node):
+            self.log("[Warning] '{0}' is not a valid blendShape node.".format(bs_node))
+            return
+
+        checked, _hidden = self._mix_checked(self.lw_mix_src)
+        if not checked:
+            self.log("[Warning] Check the source target(s) first.")
+            return
+
+        filled = []
+        self._mix_updating = True
+        try:
+            for it in checked:
+                name = self._mix_name(it)
+                weight = MixManager.current_weight(bs_node, name)
+                if weight is None:
+                    continue
+                it.setData(Qt.UserRole + 1, float(weight))
+                it.setText(self._mix_src_label(it))
+                filled.append("{0} x{1:g}".format(name, weight))
+        finally:
+            self._mix_updating = False
+
+        self._mix_refresh_counts()
+        self.log("[Mix Targets] Amounts read from the scene: {0}".format(
+            ", ".join(filled) if filled else "none"))
+
+    def on_apply_mix(self):
+        bs_node = self.le_mix_node.text().strip()
+        if not bsu.is_blendshape(bs_node):
+            self.log("[Warning] '{0}' is not a valid blendShape node.".format(bs_node))
+            return
+
+        src_items, src_hidden = self._mix_checked(self.lw_mix_src)
+        if not src_items:
+            self.log("[Warning] Check at least one target in Mix Sources and give it "
+                     "an amount.")
+            return
+
+        base_mode = self._mix_base_mode()
+        dest_items, dest_hidden = self._mix_checked(self.lw_mix_dest)
+        if not dest_items and base_mode == MixManager.BASE_NONE:
+            self.log("[Warning] Check at least one target in Targets to Modify.")
+            return
+
+        if src_hidden or dest_hidden:
+            self.log("[Info] Checked entries hidden by a filter are included: "
+                     "{0} source(s), {1} target(s).".format(src_hidden, dest_hidden))
+
+        sources = [(self._mix_name(it), self._mix_amount(it)) for it in src_items]
+        targets = [self._mix_name(it) for it in dest_items]
+        _done, msg = MixManager.mix_into_targets(bs_node, sources, targets, base_mode)
         self.log(msg)
 
     # --------------------------------------------------

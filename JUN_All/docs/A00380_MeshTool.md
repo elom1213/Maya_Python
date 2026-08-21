@@ -1,19 +1,22 @@
 ---
 title: A00380_MeshTool 사용법
-aliases: [Mesh Tool, MeshTool, A00380, Peak]
-tags: [maya-python, tool-guide, mesh, modeling, peak, normal]
-updated: 2026-07-20
+aliases: [Mesh Tool, MeshTool, A00380, Peak, Match]
+tags: [maya-python, tool-guide, mesh, modeling, peak, normal, match, kangaroo, layout]
+updated: 2026-08-19
 ---
 
 # A00380_MeshTool 사용법
 
-Maya 안에서 도는 **메시 편집** PySide 툴이다(arch B, in-Maya). v01.00 은 **Peak 탭** 하나로 시작한다.
+Maya 안에서 도는 **메시 편집** PySide 툴이다(arch B, in-Maya). **Peak / Match** 두 탭으로 구성된다.
 
-**Peak** = 선택한 메시/버텍스를 **각자의 노말 방향으로 팽창(+) · 수축(-)** 시킨다.
-후디니의 **peak 노드**와 같은 개념이고, 마야 기본 방식(컴포넌트 선택 → Move 툴 `axis = normal`)의
-느린 점을 해결하는 것이 목적이다.
+- **Peak** (v01.00~) = 선택한 메시/버텍스를 **각자의 노말 방향으로 팽창(+) · 수축(-)** 시킨다.
+  후디니의 **peak 노드**와 같은 개념이고, 마야 기본 방식(컴포넌트 선택 → Move 툴 `axis = normal`)의
+  느린 점을 해결하는 것이 목적이다.
+- **Match** (v01.01~) = 리스트업한 **From 메시의 같은 인덱스 버텍스 위치**로, 선택한 메시의 버텍스를
+  이동시킨다(소프트 셀렉션 falloff 반영). **Kangaroo 의 Geometry > Match** 기능을 Kangaroo 없이
+  재현한 것이다.
 
-- **버전**: `app/config/version.py` (v01.00)
+- **버전**: `app/config/version.py` (v01.05)
 - **설치**: `__dragDrop_A00380.py` 를 Maya 뷰포트로 드래그&드롭 → 셸프 버튼 **MeshTool** → `tools.A00380_MeshTool.run(True)`
 
 ---
@@ -39,7 +42,7 @@ Maya 안에서 도는 **메시 편집** PySide 툴이다(arch B, in-Maya). v01.0
 │ │ │ Value  [ 0.0000 ]    [ 0 ] │ │ │
 │ │ │ Step   [ 0.0100 ] [ - ][ + ]│ │ │  ← 미세 조정
 │ │ └────────────────────────────┘ │ │
-│ │ [      Apply      ] [ Reset ]  │ │
+│ │  (Apply 버튼 없음 — 조절 즉시 반영) │ │
 │ └────────────────────────────────┘ │
 │ [ log ... ]                        │
 └────────────────────────────────────┘
@@ -53,16 +56,21 @@ Maya 안에서 도는 **메시 편집** PySide 툴이다(arch B, in-Maya). v01.0
    (엣지/페이스는 자동으로 버텍스로 변환된다. 여러 메시를 한 번에 선택해도 된다.)
 2. **Load Selection** — 현재 선택을 스냅샷으로 잡는다. `Auto load on selection change`(기본 켜짐)를
    두면 선택을 바꿀 때마다 자동으로 다시 잡으므로 보통 따로 누를 일이 없다.
-3. **슬라이더를 끌면 실시간으로 형태가 변한다**(미리보기). 오른쪽 = 팽창, 왼쪽 = 수축.
+3. **슬라이더를 끌면 실시간으로 형태가 변하고, 손을 떼는 순간 그 상태가 그대로 최종 결과로 반영된다**
+   (v01.04~, **별도 Apply 버튼 없음**). 오른쪽 = 팽창, 왼쪽 = 수축.
+   슬라이더 홈은 **coral 테두리로 좌우 끝까지 보이고, 중앙(0)·양 끝에 눈금**이 찍힌다(v01.05~,
+   A00290_BSTool 슬라이더 참고 — 예전엔 홈이 배경에 묻혀 구간이 안 보였다). Match 탭 슬라이더도 동일.
    - **Range** — 슬라이더 양끝 값. **0.05 처럼 작게 잡으면 아주 미세한 조정**이 된다.
-   - **Value** — 정확한 수치 입력(소수점 4자리). Range 를 넘겨 입력하면 Range 가 자동으로 늘어난다.
-   - **Step + `-` / `+`** — 한 번 누를 때마다 Step 만큼 값이 오르내린다. 미세하게 톡톡 조절할 때 쓴다.
-   - **`0`** — 값을 0 으로 되돌린다(= 미리보기 해제).
-4. **Apply** — 미리보기를 확정한다. **Ctrl+Z 한 번**으로 정확히 되돌아간다.
-   확정 후 값이 0 으로 리셋되므로, 이어서 또 밀거나 당길 수 있다.
-5. **Reset** — 확정하지 않고 스냅샷 상태로 되돌린다.
+   - **Value** — 정확한 수치 입력(소수점 4자리). **입력을 마치면(Enter/포커스 아웃) 확정**된다.
+     Range 를 넘겨 입력하면 Range 가 자동으로 늘어난다.
+   - **Step + `-` / `+`** — 한 번 누를 때마다 Step 만큼 **즉시 확정**된다. 미세하게 톡톡 조절할 때 쓴다.
+   - **`0`** — 값을 0(오프셋 없음)으로 되돌린다.
+4. 각 조절은 **Ctrl+Z 한 번**으로 정확히 되돌아간다(조작 단위로 묶임). 확정 후 값이 0 으로 리셋되고
+   세션이 새 스냅샷 기준이 되므로, 이어서 계속 밀거나 당기면 그만큼 **누적**된다.
 
-> 창을 닫을 때 확정하지 않은 미리보기는 자동으로 되돌아간다.
+> v01.03 까지 있던 **Apply / Reset 버튼은 없앴다**(사용자 요청). 슬라이더/Value/± 로 조절한 상태가
+> 곧 최종 결과다. 되돌리려면 **Ctrl+Z**, 오프셋을 지우려면 **`0`** 을 쓴다.
+> 창을 닫을 때 아직 손을 떼지 않은(확정 전) 미리보기는 자동으로 되돌아간다.
 
 ---
 
@@ -73,6 +81,55 @@ Maya 안에서 도는 **메시 편집** PySide 툴이다(arch B, in-Maya). v01.0
 | **Angle weighted normals** (기본 켜짐) | 버텍스 노말을 인접 면의 **코너 각도로 가중 평균**한다. 면 크기가 들쭉날쭉해도 팽창 결과가 고르다. 끄면 단순 평균. |
 | **Respect soft selection** (기본 켜짐) | 마야 **소프트 셀렉션**이 켜져 있으면 그 falloff 가중치를 버텍스별 배율로 쓴다. 가장자리가 부드럽게 이어지는 부분 팽창이 된다. 소프트 셀렉션이 꺼져 있으면 아무 영향 없다. |
 | **Auto load on selection change** (기본 켜짐) | 씬 선택이 바뀔 때마다 스냅샷을 다시 잡는다. |
+
+---
+
+## 3-2. Match 탭 (v01.01~)
+
+리스트업한 **From 메시**의 버텍스 위치로, 현재 선택한 메시의 버텍스를 **같은 인덱스끼리** 이동시킨다.
+버텍스 대응이 **인덱스 기준**이라, 두 메시는 **토폴로지(버텍스 순서·개수)가 같아야** 정확히 맞는다
+(예: 블렌드셰이프 타겟, 복제본, 스컬프트 전/후처럼 위상이 같은 메시). Kangaroo 의 `setModelVerts`
+(Geometry > Match) 와 같은 규칙이다.
+
+```
+┌ Match ─────────────────────────────┐
+│ ┌ From Mesh (vertex-index match) ─┐ │
+│ │ [ From 리스트 (TSL) ]           │ │  ← [List From Mesh] 로 선택을 등록
+│ └─────────────────────────────────┘ │
+│ Select the mesh/verts to move, then │  ← 대상은 그냥 씬에서 선택만
+│ Apply (or drag Weight to preview).  │
+│ ┌ Options ────────────────────────┐ │
+│ │ [x] World space                 │ │
+│ │ [x] Respect soft selection      │ │
+│ └─────────────────────────────────┘ │
+│ ┌ Weight ─────────────────────────┐ │
+│ │ --------------------[|]  (0~1)   │ │  ← 0=원본, 1=완전 매칭
+│ │ Value [ 1.000 ]                 │ │
+│ └─────────────────────────────────┘ │
+│ [    Apply Match    ] [ Reset ]     │
+└─────────────────────────────────────┘
+```
+
+**사용 순서** (v01.03~ 대상 로드 단계 제거)
+1. **From 메시를 선택**하고 **List From Mesh** 로 From 리스트에 등록한다(1개).
+2. 이동시킬 **대상 메시(또는 버텍스)를 씬에서 선택**한다. 소프트 셀렉션을 켜면 falloff 가 반영된다.
+3. **Apply Match** — 그 순간의 선택을 대상으로 삼아 매칭하고 확정한다(**Ctrl+Z 한 번**에 되돌아감).
+4. (선택) 확정 전에 결과를 보고 싶으면 **Weight 슬라이더를 끌어** 0(원본)~1(완전 매칭)을 실시간
+   미리보기한다. 슬라이더를 잡는 순간의 선택이 대상이 된다. **Reset** 은 미리보기를 원본으로 되돌린다.
+
+> 별도의 "Load Target" 버튼은 없다. Apply(또는 슬라이더를 잡는 순간)에 **현재 씬 선택**을 대상으로 읽는다.
+
+**옵션**
+
+| 옵션 | 설명 |
+|------|------|
+| **World space** (기본 켜짐) | 대상 버텍스가 From 버텍스의 **월드 위치**에 앉는다. 끄면 두 메시의 **로컬(오브젝트 공간) 좌표**를 맞춘다(둘의 트랜스폼이 달라도 로컬이 같으면 무변화). |
+| **Respect soft selection** (기본 켜짐) | 소프트 셀렉션 falloff 를 **버텍스별 블렌드 배율**로 쓴다. `final = 원본 + softw·weight·(타겟-원본)`. |
+
+> **인덱스 대응**: 대상 버텍스 `i` → From 버텍스 `i`. From 이 대상보다 버텍스가 적으면, 대응 인덱스가
+> 없는 대상 버텍스는 **건너뛰고 로그로 알린다**. 버텍스 수가 다르면 "토폴로지 불일치" 경고를 남기되
+> 겹치는 인덱스는 이동한다.
+> **From 은 대상에서 자동 제외**된다(From 을 함께 선택해도 자기 자신엔 매칭하지 않는다).
 
 ---
 
@@ -95,7 +152,18 @@ Maya 안에서 도는 **메시 편집** PySide 툴이다(arch B, in-Maya). v01.0
 
 ## 5. 구현 메모 (수정할 때 주의)
 
-`app/core/peak_manager.py` 에 정리돼 있다. mayapy 로 확인한 함정들:
+`app/core/peak_manager.py`(Peak) 와 `app/core/match_manager.py`(Match) 에 정리돼 있다.
+Match 는 Peak 의 공용 헬퍼(`_undo_disabled`, `_selection_map`, `_dag_path`, `_soft_weights`,
+`_contiguous_runs`, `_shape_of`)와 preview/restore/commit·`shape.pnts` 구간 setAttr 모델을
+**그대로 재사용**한다. Peak 과 다른 점은 이동량 계산뿐이다:
+- **대응은 버텍스 인덱스**(closest-point 아님). From 을 대상의 오브젝트 공간으로 옮긴 좌표
+  `from_local` 과 대상의 현재 좌표 `orig_local` 의 차 `(from_local - orig_local)` 를 로드 시점에
+  버텍스별로 미리 계산해 얼려두고, 미리보기에서 `weight × softw` 만 곱한다.
+- **World 모드**는 From 을 `getPoints(kWorld)` 로 읽고 대상의 `inclusiveMatrixInverse()` 로 역변환하므로,
+  결과적으로 대상 버텍스가 From 의 **월드 위치**에 앉는다. Object 모드는 각자의 로컬 좌표를 직접 맞춘다.
+- 나머지(undo off 미리보기, restore-before-commit, tweak 누적)는 아래 Peak 함정과 동일하다.
+
+mayapy 로 확인한 함정들:
 
 - **`MFnMesh.setPoints` 로 메시 데이터(vrts)를 직접 쓰지 말 것.**
   미리보기는 0.02 초로 더 빠르지만 **기존 tweak 이 쓸려 나가고**, 그 뒤 `setAttr` 이
@@ -115,9 +183,39 @@ Maya 안에서 도는 **메시 편집** PySide 툴이다(arch B, in-Maya). v01.0
   *"compound with mixed type elements"* 로 실패한다.
 - 히스토리 있는 메시 · 스킨 걸린 메시에서도 동작한다(스킨 메시는 마야가
   *"Tweaks can be undesirable on shapes with history"* 경고를 띄우지만 정상 동작).
+- **(v01.02) 미리보기 되돌리기(`restore`)는 "미리보기가 실제로 걸려 있을 때만" 한다.**
+  UI 의 `discard_preview` 를 `_preview_dirty` 플래그로 가드한다. 이걸 안 하면 **Auto load** 가
+  선택이 바뀔 때마다 `restore` 를 불러, 슬라이더를 한 번도 안 건드렸어도 **사용자가 손으로 옮긴
+  버텍스를 로드 시점 스냅샷으로 덮어써 원상복구**시킨다(툴만 띄워둬도 편집이 되돌려지던 버그).
+  `_preview_dirty` 는 amount≠0 미리보기를 쓸 때만 True, load/commit/restore 후 False. Match 탭도
+  같은 방식(`_match_preview_dirty`).
+
+
+### UI 레이아웃 함정 (v01.06)
+
+**공용 TSL 위젯 **전체**에 `setMaximumHeight` 를 걸지 말 것.**
+Match 탭의 From 리스트가 `tsl_from.setMaximumHeight(120)` 으로 묶여 있었는데,
+TSL 안에는 `List From Mesh` 버튼 + 헤더 + 리스트 + `Add`/`Del` 행이 들어 있고
+**리스트의 최소 높이는 줄지 않는다**(`DEFAULT_LIST_MIN_HEIGHT = 100`).
+그래서 모자란 높이를 레이아웃이 **버튼에서 빼앱가** 글자가 잘렸다.
+
+실측(테마 qss 적용 상태, `mayapy`) — 버튼이 필요로 하는 높이는 **30px** 인데 **25px** 로 눌렸고,
+TSL 자체도 sizeHint 290 을 111 에 집어넣고 있었다. 테마를 안 입히면 버튼이 23px 로
+작아져 증상이 안 나타난다 — **qss 패딩이 더해진 상태로 재야 보인다.**
+
+고친 방법: 높이 제한을 **리스트에만** 건다.
+
+```python
+JUN_mod_tsl_qt_v01(..., list_min_height=44)     # 리스트 바닥값을 낮추고
+self.tsl_from.list_widget.setMaximumHeight(70)  # 천장은 리스트에만
+```
+
+버튼은 제 크기(30px)를 지키고, 창을 380x380 까지 줄여도 눌리지 않는다(리스트가 대신 줄어든다).
+대가는 From 박스가 111 → 159px 로 커져 **창 최소 높이가 573 → 595px** 로 늘어난 것이다.
 
 ---
 
 ## 6. 앞으로
 
-Peak 은 첫 탭이고, 메시 관련 기능이 생기면 탭으로 추가한다.
+메시 관련 기능이 생기면 탭으로 추가한다(현재 Peak / Match). 새 탭도 Peak/Match 처럼
+`app/core/<name>_manager.py` 에 세션 모델(preview/restore/commit)을 두고, 공용 헬퍼를 재사용한다.

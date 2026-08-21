@@ -18,6 +18,8 @@
 import maya.cmds as cmds
 
 from Framework.core.maya_undo import undo_chunk
+from Framework.core import maya_shape
+from Framework.core import maya_skin
 
 
 class SkinMigrateManager:
@@ -314,25 +316,26 @@ class SkinMigrateManager:
         sel.add(sc_name)
         fn = oma.MFnSkinCluster(sel.getDependNode(0))
 
-        # 메시 dagPath + 전체 버텍스 컴포넌트
-        msel = om.MSelectionList()
-        msel.add(mesh)
-        dag = msel.getDagPath(0)
-        dag.extendToShape()
+        # 메시 dagPath + 전체 버텍스 컴포넌트.
+        # 셰이프는 **그 skinCluster 가 변형하는 것**으로 확정한다. extendToShape 로
+        # 잡으면 셰이프가 여럿인 트랜스폼에서 엉뚱한 셰이프가 나와 getWeights 가
+        # "(kInvalidParameter): Object is incompatible with this method" 로 죽는다.
+        dag = maya_shape.shape_dag(mesh, deformer=sc_name)
 
-        n_verts = cmds.polyEvaluate(mesh, vertex=True)
+        n_verts = maya_shape.vertex_count(mesh, deformer=sc_name)
         comp_fn = om.MFnSingleIndexedComponent()
         comp = comp_fn.create(om.MFn.kMeshVertComponent)
         comp_fn.addElements(list(range(n_verts)))
 
-        # influenceObjects() 순서(=getWeights 컬럼 순서)와 logical index 매핑
+        # influenceObjects() 순서 = getWeights 의 컬럼 순서 = get/setWeights 에 넘길
+        # **물리** 인덱스. logical index(indexForInfluenceObject)를 넘기면 undo 등으로
+        # 인덱스가 듬성해진 skinCluster 에서 죽는다(Framework.core.maya_skin 참고).
         infl_dags = fn.influenceObjects()
         inf_count = len(infl_dags)
         leaf_to_col = {}
-        infl_indices = om.MIntArray()
         for i in range(inf_count):
             leaf_to_col[infl_dags[i].partialPathName().split("|")[-1].split(":")[-1]] = i
-            infl_indices.append(int(fn.indexForInfluenceObject(infl_dags[i])))
+        infl_indices = maya_skin.weight_indices(inf_count)
 
         weights, _ = fn.getWeights(dag, comp)   # MDoubleArray, 길이 = n_verts * inf_count
 

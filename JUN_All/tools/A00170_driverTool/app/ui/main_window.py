@@ -5,6 +5,7 @@
 #
 # A00150_remapVal (Remap Value) + A00160_sphericalEye (Spherical Eye) 를
 # 하나의 창 + QTabWidget 으로 통합한다(A00110_animTool 패턴).
+# 여기에 AttachCrv(커브 어태치) / Stretch(거리 구동) / Seal(입술 지퍼) 탭을 더했다.
 # 두 탭의 위젯/핸들러는 접두사(rmp_ / sph_)로 분리하고, 로그/메뉴/푸터는 공유한다.
 # 핵심 로직은 app/core 에 그대로 위임한다. 모든 UI 문자열/로그는 영어.
 
@@ -14,6 +15,7 @@ from Framework.core.maya_undo import undo_chunk
 from Framework.qt.qt import *
 from Framework.qt.maya_window import maya_main_window
 from Framework.qt import JUN_mod_tsl_qt
+from Framework.qt import JUN_mod_filter_qt
 
 from tools.A00170_driverTool.app.config.version import VERSION, LAST_UPDATE
 from tools.A00170_driverTool.app.core import (
@@ -21,6 +23,13 @@ from tools.A00170_driverTool.app.core import (
     run_build_slerp, run_build_wave,
     run_build_spherical, run_build_nodes,
     run_attach_to_closest, run_attach_uniform, AIM_AXES, DRIVER_TYPES,
+    run_build_loop_drivers, loop_parse_edges, loop_parse_vertices, loop_alive,
+    group_loop_edges, CURVE_DEGREES, LOOP_DEFAULT_PREFIX, LOOP_CONTROL_SCALE,
+    run_build_seal, run_remove_seal, run_seal_recapture_rest,
+    seal_rest_space_warnings,
+    seal_collect_drivers, seal_orient_u, seal_prepare_sides,
+    seal_pair_drivers, seal_set_name, SEAL_AXES, SEAL_DEFAULT_PREFIX,
+    SEAL_METRIC_PARAM, SEAL_METRIC_DISTANCE, seal_pair_cost,
     run_build_stretch, FUNCTIONS, SIGMOID_FUNCTIONS, INFINITY_TYPES, DEFAULT_INFINITY,
     DEFAULT_BASE, DEFAULT_THRESHOLD_MIN, DEFAULT_THRESHOLD_MAX,
 )
@@ -40,6 +49,12 @@ class MainWindow(QWidget):
         self.setWindowTitle("Driver Tool v{0}".format(VERSION))
         self.setWindowFlags(Qt.Window)
         self.resize(580, 780)
+
+        # AttachCrv > Edge Loop 탭이 저장해 둔 선택. 리스트 위젯으로 펼치지 않는다
+        # (루프 하나가 수십~수백 엣지라 창이 무거워진다) — 요약 라벨로만 보여 준다.
+        self.lp_edges = []
+        self.lp_loop_count = 0
+        self.lp_verts = []
 
         self.build_ui()
 
@@ -76,6 +91,11 @@ class MainWindow(QWidget):
         self.tabs.addTab(self._build_spherical_tab(), "Spherical Eye")
         self.tabs.addTab(self._build_attach_tab(), "AttachCrv")
         self.tabs.addTab(self._build_stretch_tab(), "Stretch")
+        index = self.tabs.addTab(self._build_seal_tab(), "Seal")
+        self.tabs.setTabToolTip(
+            index,
+            "Lip zip: close the lips from a corner toward the centre, with the "
+            "two directions driven independently.")
         main_layout.addWidget(self.tabs)
 
         # 로그창을 탭 아래에 배치
@@ -185,19 +205,18 @@ class MainWindow(QWidget):
         group_layout.addWidget(self.rmp_attr_tsl)
         root.addWidget(group, stretch=1)
 
-        # Attr Search
+        # Attr Filter — 공용 위젯. 입력 즉시 일치하는 어트리뷰트만 남는다.
         row = QHBoxLayout()
-        row.addWidget(QLabel("Attr Search"))
-        self.rmp_le_attr_search = QLineEdit()
-        self.rmp_le_attr_search.setPlaceholderText("token (e.g. rotate)")
-        self.rmp_le_attr_search.setToolTip(
-            "Select listed attributes containing this token. If none match, "
-            "re-query the first joint by this token to reveal attributes that "
-            "are not currently listed (e.g. 'worldMatrix').")
-        row.addWidget(self.rmp_le_attr_search)
-        self.rmp_btn_attr_search = QPushButton("Search")
-        self.rmp_btn_attr_search.setFixedWidth(70)
-        row.addWidget(self.rmp_btn_attr_search)
+        self.rmp_flt_attr = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
+            self.rmp_attr_tsl.list_widget,
+            placeholder="Type any part of an attribute name (e.g. rotate)")
+        row.addWidget(self.rmp_flt_attr, 1)
+        self.rmp_btn_attr_reveal = QPushButton("Reveal")
+        self.rmp_btn_attr_reveal.setFixedWidth(70)
+        self.rmp_btn_attr_reveal.setToolTip(
+            "Re-query the first joint by the filter text to reveal attributes that\n"
+            "are not currently listed (e.g. 'worldMatrix'), then list those instead.")
+        row.addWidget(self.rmp_btn_attr_reveal)
         root.addLayout(row)
 
         # Build buttons : Slerp Ramp / Sine Wave
@@ -217,8 +236,7 @@ class MainWindow(QWidget):
 
         # Signals
         self.rmp_btn_get_controller.clicked.connect(self.on_rmp_get_controller)
-        self.rmp_btn_attr_search.clicked.connect(self.on_rmp_search_attrs)
-        self.rmp_le_attr_search.returnPressed.connect(self.on_rmp_search_attrs)
+        self.rmp_btn_attr_reveal.clicked.connect(self.on_rmp_reveal_attrs)
         self.rmp_btn_build.clicked.connect(self.on_rmp_build)
         self.rmp_btn_build_wave.clicked.connect(self.on_rmp_build_wave)
 
@@ -269,33 +287,37 @@ class MainWindow(QWidget):
             return
         attrs = MayaScene.list_attrs(first)
         self.rmp_attr_tsl.set_items(attrs)
-        self._log("Listed {0} attribute(s) from {1}.".format(len(attrs), first))
+        self._log(self._relist_msg(self.rmp_flt_attr, len(attrs), first))
 
-    def on_rmp_search_attrs(self):
-        """토큰으로 어트리뷰트를 검색한다.
+    def _relist_msg(self, flt, total, obj):
+        """목록을 새로 채운 뒤 필터를 다시 먹이고, 로그 문구를 만든다."""
+        shown, _total = flt.refresh()
+        msg = "Listed {0} attribute(s) from {1}.".format(total, obj)
+        if shown != total:
+            msg += " Filter '{0}' shows {1}.".format(flt.text().strip(), shown)
+        return msg
 
-        현재 리스트에 토큰을 포함하는 항목이 있으면 그것들을 선택하고, 없으면
-        토큰으로 다시 질의해 (리스트업되지 않았던) 어트리뷰트를 찾아 채운다
-        (A00145_RigConnect Connect 탭 Search 와 동일).
+    def on_rmp_reveal_attrs(self):
+        """Filter 문구로 첫 조인트를 **재질의**해, 목록에 없던 어트리뷰트를 드러낸다.
+
+        Filter 는 이미 채워진 목록만 거르므로 애초에 리스트업되지 않은 어트리뷰트
+        (예: 'worldMatrix')는 찾을 수 없다. 그 경우에만 쓰는 보조 버튼이다.
+        예전 Search 버튼의 "일치 없으면 재질의" 동작을 명시적인 버튼으로 분리한 것.
         """
-        token = self.rmp_le_attr_search.text().strip()
+        self._reveal_attrs(self.rmp_joints_tsl, self.rmp_attr_tsl,
+                           self.rmp_flt_attr, "Joints")
+
+    def _reveal_attrs(self, objs_tsl, attr_tsl, flt, obj_label):
+        token = flt.text().strip()
         if not token:
-            self._log("[WARN] Enter a search token.")
+            self._log("[WARN] Enter a filter token first.")
             return
 
-        matches = [a for a in self.rmp_attr_tsl.get_all_items() if token in a]
-        if matches:
-            self.rmp_attr_tsl.select_by_texts(matches)
-            self._log("Search '{0}' : {1} attribute(s) selected.".format(
-                token, len(matches)))
+        objs = objs_tsl.get_all_items()
+        if not objs:
+            self._log("[WARN] {0} list is empty. Add objects first.".format(obj_label))
             return
-
-        # 현재 목록에 없으면 토큰으로 재질의해 발견되는 어트리뷰트를 채운다.
-        joints = self.rmp_joints_tsl.get_all_items()
-        if not joints:
-            self._log("[WARN] Joints list is empty. Add joints first.")
-            return
-        first = joints[0]
+        first = objs[0]
         if not MayaScene.exists(first):
             self._log("[WARN] Object not found in scene: {0}".format(first))
             return
@@ -305,18 +327,33 @@ class MainWindow(QWidget):
             self._log("[WARN] No attribute matches '{0}': {1}".format(token, exc))
             return
         if not attrs:
-            self._log("Search '{0}' : no attribute found.".format(token))
+            self._log("Reveal '{0}' : no attribute found.".format(token))
             return
-        self.rmp_attr_tsl.set_items(attrs)
-        self._log("Search '{0}' : re-listed {1} attribute(s) from {2}.".format(
+
+        attr_tsl.set_items(attrs)
+        # 드러낸 것을 곧바로 가리지 않도록 필터를 비운 뒤 다시 먹인다.
+        flt.clear()
+        self._log("Reveal '{0}' : re-listed {1} attribute(s) from {2}.".format(
             token, len(attrs), first))
+
+    def _visible_selected_attrs(self, flt, label):
+        """**보이면서 선택된** 어트리뷰트. 가려진 선택이 있으면 알린다.
+
+        Qt 는 항목을 숨겨도 선택을 유지하므로, 필터에 가려진 어트리뷰트까지
+        빌드에 들어가지 않도록 여기서 걸러 낸다.
+        """
+        names, hidden = flt.visible_selected()
+        if hidden:
+            self._log("[INFO] {0} : {1} selected attribute(s) hidden by the filter "
+                      "were skipped.".format(label, hidden))
+        return names
 
     def _rmp_collect_inputs(self):
         """공통 입력 수집 + 검증. 유효하면 (prefix, controller, joints, attrs), 아니면 None."""
         prefix = self.rmp_le_prefix.text().strip()
         controller = self.rmp_le_controller.text().strip()
         joints = self.rmp_joints_tsl.get_all_items()
-        attrs = self.rmp_attr_tsl.selected_items()
+        attrs = self._visible_selected_attrs(self.rmp_flt_attr, "Attributes")
 
         if not prefix:
             self._log("[WARN] Prefix is empty.")
@@ -602,6 +639,24 @@ class MainWindow(QWidget):
     # ================================================================
 
     def _build_attach_tab(self):
+        """AttachCrv 는 하위 탭 2개다.
+
+        - Default   : 기존 기능 그대로(커브를 지정해 오브젝트를 최근접 지점에 어태치 /
+                      균일 분배). 아래 `_build_attach_default_page`.
+        - Edge Loop : 엣지 루프 -> 커브 -> 버텍스 자리 널 -> 어태치(+조인트)를 한 번에.
+        """
+        tabs = QTabWidget()
+        tabs.addTab(self._build_attach_default_page(), "Default")
+        index = tabs.addTab(self._build_attach_loop_page(), "Edge Loop")
+        tabs.setTabToolTip(
+            index,
+            "Build curves from stored edge loops, put a null at each stored "
+            "vertex, attach the nulls to the nearest curve, and optionally "
+            "create joints that follow the nulls.")
+        self.atc_tabs = tabs
+        return tabs
+
+    def _build_attach_default_page(self):
         """TSL 에 나열된 오브젝트들을 커브에서 '가장 가까운 지점'에 라이브 어태치한다.
 
         ref 는 커브에 일정 간격으로 새 로케이터를 어태치했지만, 여기서는 기존
@@ -748,6 +803,342 @@ class MainWindow(QWidget):
         self.atc_cb_norcrv.setEnabled(orient)
         self.atc_dsb_norcrv_len.setEnabled(orient and self.atc_cb_norcrv.isChecked())
 
+    # ----------------------------------------------------------------
+    # AttachCrv > Edge Loop : 루프 -> 커브 -> 널 -> 어태치 (+ 조인트)
+    # ----------------------------------------------------------------
+
+    def _build_attach_loop_page(self):
+        """저장한 엣지 루프와 버텍스로 드라이버 셋업을 한 번에 만든다.
+
+        엣지/버텍스는 **리스트 위젯으로 펼치지 않는다** — 루프 하나가 수십~수백 개라
+        리스트가 창을 무겁게 만든다. 요약 라벨 + Select / Clear 로 다룬다.
+        """
+        page = QWidget()
+        root = QVBoxLayout(page)
+
+        desc = QLabel(
+            "Store the edge loop(s) and the vertices, then press Build:\n"
+            "loops -> curves, a null at each vertex, nulls attached to the "
+            "nearest curve (+ joints).")
+        desc.setAlignment(Qt.AlignCenter)
+        root.addWidget(desc)
+
+        # ---- 저장 : 엣지 루프
+        store = QGroupBox("Stored selection")
+        store_layout = QVBoxLayout(store)
+
+        self.lp_lbl_edges = QLabel("Edge loops: none")
+        self.lp_lbl_edges.setToolTip(
+            "Edges are kept as component names, not as a list widget - one loop "
+            "is easily hundreds of edges.")
+        store_layout.addWidget(self.lp_lbl_edges)
+
+        edge_row = QHBoxLayout()
+        btn_store_edges = QPushButton("Store Edge Loops from Selection")
+        btn_store_edges.setToolTip(
+            "Store the selected mesh edges. Several separate loops at once are "
+            "fine - each connected group becomes its own curve.")
+        btn_store_edges.clicked.connect(self.on_lp_store_edges)
+        edge_row.addWidget(btn_store_edges)
+        btn_sel_edges = QPushButton("Select")
+        btn_sel_edges.clicked.connect(self.on_lp_select_edges)
+        edge_row.addWidget(btn_sel_edges)
+        btn_clr_edges = QPushButton("Clear")
+        btn_clr_edges.clicked.connect(self.on_lp_clear_edges)
+        edge_row.addWidget(btn_clr_edges)
+        store_layout.addLayout(edge_row)
+
+        # ---- 저장 : 버텍스
+        self.lp_lbl_verts = QLabel("Vertices: none")
+        self.lp_lbl_verts.setToolTip(
+            "One null (and optionally one joint) is created per stored vertex.")
+        store_layout.addWidget(self.lp_lbl_verts)
+
+        vert_row = QHBoxLayout()
+        btn_store_verts = QPushButton("Store Vertices from Selection")
+        btn_store_verts.setToolTip(
+            "Store the vertices where the drivers should sit (edges/faces are "
+            "converted to vertices).")
+        btn_store_verts.clicked.connect(self.on_lp_store_verts)
+        vert_row.addWidget(btn_store_verts)
+        btn_sel_verts = QPushButton("Select")
+        btn_sel_verts.clicked.connect(self.on_lp_select_verts)
+        vert_row.addWidget(btn_sel_verts)
+        btn_clr_verts = QPushButton("Clear")
+        btn_clr_verts.clicked.connect(self.on_lp_clear_verts)
+        vert_row.addWidget(btn_clr_verts)
+        store_layout.addLayout(vert_row)
+        root.addWidget(store)
+
+        # ---- 커브 옵션
+        curve_group = QGroupBox("Curve")
+        curve_layout = QVBoxLayout(curve_group)
+
+        name_row = QHBoxLayout()
+        name_row.addWidget(QLabel("Name Prefix"))
+        self.lp_le_prefix = QLineEdit(LOOP_DEFAULT_PREFIX)
+        self.lp_le_prefix.setToolTip(
+            "Names everything this build makes: <prefix>_crv_01 / _null_01 / "
+            "_jnt_01, plus the _null_grp and _jnt_grp groups.")
+        name_row.addWidget(self.lp_le_prefix)
+        name_row.addWidget(QLabel("Degree"))
+        self.lp_cb_degree = QComboBox()
+        self.lp_cb_degree.addItems(["1 (polyline)", "3 (smooth)"])
+        self.lp_cb_degree.setToolTip(
+            "1: the curve follows the edges exactly.\n"
+            "3: a smooth curve through the loop.")
+        name_row.addWidget(self.lp_cb_degree)
+        curve_layout.addLayout(name_row)
+
+        hint = QLabel(
+            "One curve per connected edge group (polyToCurve, history kept so "
+            "the curve follows the mesh).")
+        hint.setWordWrap(True)
+        curve_layout.addWidget(hint)
+        root.addWidget(curve_group)
+
+        # ---- 어태치 옵션 (Default 탭과 같은 의미. 이 탭 전용 위젯이다)
+        attach_group = QGroupBox("Attach")
+        attach_layout = QVBoxLayout(attach_group)
+
+        row = QHBoxLayout()
+        self.lp_cb_orient = QCheckBox("Orient to curve tangent")
+        self.lp_cb_orient.setChecked(True)
+        self.lp_cb_orient.setToolTip(
+            "On: aim the chosen local axis along the curve tangent and drive "
+            "rotate as well as translate. Off: translate only.")
+        row.addWidget(self.lp_cb_orient)
+        row.addWidget(QLabel("Aim Axis"))
+        self.lp_cb_aim = QComboBox()
+        self.lp_cb_aim.addItems(list(AIM_AXES))
+        row.addWidget(self.lp_cb_aim)
+        row.addStretch(1)
+        attach_layout.addLayout(row)
+
+        row = QHBoxLayout()
+        self.lp_cb_norcrv = QCheckBox("Create Normal Curve (norCrv)")
+        self.lp_cb_norcrv.setChecked(True)
+        self.lp_cb_norcrv.setToolTip(
+            "Create one straight 'norCrv' under each attachment curve and take "
+            "the up (Y) / side (Z) from it - rotate it to control the twist of "
+            "the whole chain.")
+        row.addWidget(self.lp_cb_norcrv)
+        row.addWidget(QLabel("norCrv Length"))
+        self.lp_dsb_norcrv_len = QDoubleSpinBox()
+        self.lp_dsb_norcrv_len.setRange(0.001, 100000.0)
+        self.lp_dsb_norcrv_len.setDecimals(3)
+        self.lp_dsb_norcrv_len.setSingleStep(0.1)
+        self.lp_dsb_norcrv_len.setValue(1.0)
+        self.lp_dsb_norcrv_len.setFixedWidth(90)
+        self.lp_dsb_norcrv_len.setKeyboardTracking(False)
+        row.addWidget(self.lp_dsb_norcrv_len)
+        row.addStretch(1)
+        attach_layout.addLayout(row)
+
+        self.lp_cb_make_set = QCheckBox("Group pointOnCurveInfo nodes into a set")
+        self.lp_cb_make_set.setChecked(True)
+        attach_layout.addWidget(self.lp_cb_make_set)
+        root.addWidget(attach_group)
+
+        # ---- 컨트롤러 계층 옵션 (기본 체크)
+        ctl_group = QGroupBox("Controllers")
+        ctl_layout = QVBoxLayout(ctl_group)
+
+        self.lp_cb_controls = QCheckBox(
+            "Insert a controller under each null (null > con > ctl > tgt)")
+        self.lp_cb_controls.setChecked(True)
+        self.lp_cb_controls.setToolTip(
+            "On (default): build this hierarchy under every null and let the "
+            "TGT drive the joint,\n"
+            "so moving the controller offsets the joint on top of what the "
+            "curve gives it.\n\n"
+            "    <prefix>_null_01\n"
+            "    +-- <prefix>_null_01_con      (zero-out null group)\n"
+            "        +-- <prefix>_null_01_ctl  (sphere curve controller)\n"
+            "            +-- <prefix>_null_01_tgt  (constrains the joint)\n\n"
+            "Off: the null constrains the joint directly.\n"
+            "The controller is drawn slightly larger than the joint "
+            "(Joint Radius x {0}).".format(LOOP_CONTROL_SCALE))
+        ctl_layout.addWidget(self.lp_cb_controls)
+        root.addWidget(ctl_group)
+
+        # ---- 조인트 옵션 (기본 체크)
+        joint_group = QGroupBox("Joints")
+        joint_layout = QVBoxLayout(joint_group)
+
+        self.lp_cb_joints = QCheckBox("Create joints that follow the nulls")
+        self.lp_cb_joints.setChecked(True)
+        self.lp_cb_joints.setToolTip(
+            "On (default): after attaching, create one joint at each null and "
+            "parentConstrain it to that null, so the joints ride the curve.\n"
+            "The joints go under <prefix>_jnt_grp - a hierarchy of their own, "
+            "so they can be bound and exported independently.")
+        joint_layout.addWidget(self.lp_cb_joints)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Joint Radius"))
+        self.lp_dsb_joint_radius = QDoubleSpinBox()
+        self.lp_dsb_joint_radius.setToolTip(
+            "Sets the joint's .radius attribute to exactly this value.\n"
+            "The size drawn in the viewport is this value multiplied by Maya's "
+            "global joint size\n(Display > Animation > Joint Size), so it can "
+            "look different - the attribute is what you typed.\n"
+            "It also sizes the controller (x {0}).".format(LOOP_CONTROL_SCALE))
+        self.lp_dsb_joint_radius.setRange(0.001, 10000.0)
+        self.lp_dsb_joint_radius.setDecimals(3)
+        self.lp_dsb_joint_radius.setSingleStep(0.1)
+        self.lp_dsb_joint_radius.setValue(1.0)
+        self.lp_dsb_joint_radius.setFixedWidth(90)
+        self.lp_dsb_joint_radius.setKeyboardTracking(False)
+        row.addWidget(self.lp_dsb_joint_radius)
+        row.addStretch(1)
+        joint_layout.addLayout(row)
+        root.addWidget(joint_group)
+
+        self.lp_btn_build = QPushButton("Build Curve + Nulls (+ Joints)")
+        self.lp_btn_build.setMinimumHeight(34)
+        self.lp_btn_build.setToolTip(
+            "Curves from the stored edge loops, a null at each stored vertex, "
+            "each null attached to its nearest curve, and (if checked) a joint "
+            "per null. All of it is one undo step.")
+        self.lp_btn_build.clicked.connect(self.on_lp_build)
+        root.addWidget(self.lp_btn_build)
+
+        root.addStretch(1)
+
+        self.lp_cb_orient.toggled.connect(self._lp_sync_enabled)
+        self.lp_cb_norcrv.toggled.connect(self._lp_sync_enabled)
+        self.lp_cb_joints.toggled.connect(self._lp_sync_enabled)
+        self.lp_cb_controls.toggled.connect(self._lp_sync_enabled)
+        self._lp_sync_enabled()
+        self._lp_update_labels()
+        return page
+
+    # ---- Edge Loop : 상태/헬퍼
+
+    def _lp_sync_enabled(self, *args):
+        orient = self.lp_cb_orient.isChecked()
+        self.lp_cb_aim.setEnabled(orient)
+        self.lp_cb_norcrv.setEnabled(orient)
+        self.lp_dsb_norcrv_len.setEnabled(orient and self.lp_cb_norcrv.isChecked())
+        # 반경은 조인트 크기이자 컨트롤러 크기라, 둘 중 하나만 켜져도 쓴다.
+        self.lp_dsb_joint_radius.setEnabled(
+            self.lp_cb_joints.isChecked() or self.lp_cb_controls.isChecked())
+
+    def _lp_update_labels(self):
+        if not self.lp_edges:
+            self.lp_lbl_edges.setText("Edge loops: none")
+        else:
+            self.lp_lbl_edges.setText(
+                "Edge loops: {0} edge(s) in {1} loop(s)  ({2})".format(
+                    len(self.lp_edges), self.lp_loop_count,
+                    self.lp_edges[0].split(".")[0].split("|")[-1]))
+        if not self.lp_verts:
+            self.lp_lbl_verts.setText("Vertices: none")
+        else:
+            self.lp_lbl_verts.setText(
+                "Vertices: {0} stored  ({1})".format(
+                    len(self.lp_verts),
+                    self.lp_verts[0].split(".")[0].split("|")[-1]))
+
+    def _lp_select(self, names, label):
+        alive_names = loop_alive(names)
+        if not alive_names:
+            self._log("[WARN] Nothing stored for {0}.".format(label))
+            return
+        try:
+            cmds.select(alive_names, replace=True)
+        except Exception as exc:
+            self._log("[ERROR] Select {0}: {1}".format(label, exc))
+            return
+        self._log("Selected {0} stored {1}.".format(len(alive_names), label))
+
+    # ---- Edge Loop : 핸들러
+
+    def on_lp_store_edges(self):
+        try:
+            edges = loop_parse_edges()
+        except Exception as exc:
+            self._log("[WARN] Store Edge Loops: {0}".format(exc))
+            return
+        self.lp_edges = edges
+        self.lp_loop_count = len(group_loop_edges(edges))
+        self._lp_update_labels()
+        self._log("Stored {0} edge(s) forming {1} loop(s).".format(
+            len(edges), self.lp_loop_count))
+
+    def on_lp_select_edges(self):
+        self._lp_select(self.lp_edges, "edges")
+
+    def on_lp_clear_edges(self):
+        self.lp_edges = []
+        self.lp_loop_count = 0
+        self._lp_update_labels()
+        self._log("Cleared the stored edge loops.")
+
+    def on_lp_store_verts(self):
+        try:
+            verts = loop_parse_vertices()
+        except Exception as exc:
+            self._log("[WARN] Store Vertices: {0}".format(exc))
+            return
+        self.lp_verts = verts
+        self._lp_update_labels()
+        self._log("Stored {0} vertex(es).".format(len(verts)))
+
+    def on_lp_select_verts(self):
+        self._lp_select(self.lp_verts, "vertices")
+
+    def on_lp_clear_verts(self):
+        self.lp_verts = []
+        self._lp_update_labels()
+        self._log("Cleared the stored vertices.")
+
+    def on_lp_build(self):
+        self._log("--- Build from Edge Loops ---")
+        prefix = self.lp_le_prefix.text().strip() or LOOP_DEFAULT_PREFIX
+        degree = CURVE_DEGREES[self.lp_cb_degree.currentIndex()]
+
+        with undo_chunk():
+            try:
+                report = run_build_loop_drivers(
+                    self.lp_edges, self.lp_verts, prefix=prefix, degree=degree,
+                    orient=self.lp_cb_orient.isChecked(),
+                    aim_axis=self.lp_cb_aim.currentText(),
+                    use_normal_curve=self.lp_cb_norcrv.isChecked(),
+                    normal_curve_length=self.lp_dsb_norcrv_len.value(),
+                    create_set=self.lp_cb_make_set.isChecked(),
+                    create_joints=self.lp_cb_joints.isChecked(),
+                    joint_radius=self.lp_dsb_joint_radius.value(),
+                    create_controls=self.lp_cb_controls.isChecked())
+            except Exception as exc:
+                self._log("[ERROR] Build failed: {0}".format(exc))
+                return
+
+        self._log("Curves: {0} (from {1} loop(s)) -> {2}".format(
+            len(report["curves"]), report["loops"], ", ".join(report["curves"])))
+        self._log("Nulls: {0} under {1}".format(
+            len(report["nulls"]), report["null_group"]))
+        for null, curve, param in report["attached"]:
+            self._log("  {0} -> {1} @ param {2:.4f}".format(null, curve, param))
+        for obj, reason in report["failed"]:
+            self._log("[WARN] Skipped {0}: {1}".format(obj, reason))
+        if report["controls"]:
+            self._log("Controllers: {0} (null > con > ctl > tgt; the TGT drives "
+                      "the joint)".format(len(report["controls"])))
+        if report["joints"]:
+            self._log("Joints: {0} under {1} (parentConstrained to the "
+                      "{2})".format(len(report["joints"]),
+                                    report["joint_group"],
+                                    "tgt nodes" if report["controls"]
+                                    else "nulls"))
+        for norcrv in report["norcrvs"]:
+            self._log("Normal curve created: {0} (rotate it to control "
+                      "twist)".format(norcrv))
+        for set_node in report["sets"]:
+            self._log("pointOnCurveInfo nodes grouped into set: {0}".format(
+                set_node))
+
     def on_atc_get_curve(self):
         """현재 선택의 첫 오브젝트를 Attachment Curve 로 설정."""
         selection = MayaScene.selection()
@@ -871,14 +1262,14 @@ class MainWindow(QWidget):
         root = QVBoxLayout(tab)
 
         # Default Distance (driver) : Objects + Attributes
-        self.stc_def_objs_tsl, self.stc_def_attr_tsl, self.stc_def_search = \
+        self.stc_def_objs_tsl, self.stc_def_attr_tsl, self.stc_def_flt = \
             self._stretch_obj_attr_group(
                 root, "Default Distance", "def",
                 "Driver objects. The chosen attribute's current value is 'a' "
                 "(the rest distance where the stretch output = 1).")
 
         # Stretch Object (driven) : Objects + Attributes (multiple attrs allowed)
-        self.stc_str_objs_tsl, self.stc_str_attr_tsl, self.stc_str_search = \
+        self.stc_str_objs_tsl, self.stc_str_attr_tsl, self.stc_str_flt = \
             self._stretch_obj_attr_group(
                 root, "Stretch Object", "str",
                 "Driven objects. Every selected attribute receives f(driver) "
@@ -988,9 +1379,9 @@ class MainWindow(QWidget):
 
     def _stretch_obj_attr_group(self, root, title, prefix, obj_tooltip,
                                 multi_attr=False):
-        """Objects TSL + Attributes TSL(List Attributes/Search) 한 쌍의 그룹을 만든다.
+        """Objects TSL + Attributes TSL(List Attributes/Filter) 한 쌍의 그룹을 만든다.
 
-        반환: (objs_tsl, attr_tsl, search_lineedit). prefix 는 List/Search 핸들러가
+        반환: (objs_tsl, attr_tsl, filter_widget). prefix 는 List 핸들러가
         어느 쌍인지 구분하는 태그로만 쓴다(위젯 이름은 호출부가 보관).
         multi_attr=True 면 어트리뷰트를 여러 개 선택할 수 있다(Stretch Object 쪽).
         """
@@ -1004,37 +1395,37 @@ class MainWindow(QWidget):
         attr_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
             title="Attributes", show_select=False, multi_select=multi_attr,
             log_callback=self._log)
+
+        # Attr Filter — 공용 위젯 (Remap 탭과 동일 패턴).
+        # List Attributes 버튼이 이 위젯을 참조하므로 먼저 만든다.
+        flt = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
+            attr_tsl.list_widget,
+            placeholder="Type any part of an attribute name (e.g. distance)")
+
         # List Attributes 버튼을 편집 버튼 행 맨 앞에 (Remap 탭과 동일 패턴).
         attr_tsl.add_button(
             "List Attributes",
-            lambda: self._stc_list_attrs(objs_tsl, attr_tsl), index=0)
+            lambda: self._stc_list_attrs(objs_tsl, attr_tsl, flt), index=0)
         row.addWidget(objs_tsl)
         row.addWidget(attr_tsl)
         g_layout.addLayout(row)
 
-        # Attr Search
         search_row = QHBoxLayout()
-        search_row.addWidget(QLabel("Attr Search"))
-        search_le = QLineEdit()
-        search_le.setPlaceholderText("token (e.g. distance)")
-        search_le.setToolTip(
-            "Select listed attributes containing this token. If none match, "
-            "re-query the first object by this token to reveal attributes not "
-            "currently listed.")
-        search_le.returnPressed.connect(
-            lambda: self._stc_search_attrs(objs_tsl, attr_tsl, search_le))
-        search_row.addWidget(search_le)
-        btn_search = QPushButton("Search")
-        btn_search.setFixedWidth(70)
-        btn_search.clicked.connect(
-            lambda: self._stc_search_attrs(objs_tsl, attr_tsl, search_le))
-        search_row.addWidget(btn_search)
+        search_row.addWidget(flt, 1)
+        btn_reveal = QPushButton("Reveal")
+        btn_reveal.setFixedWidth(70)
+        btn_reveal.setToolTip(
+            "Re-query the first object by the filter text to reveal attributes that\n"
+            "are not currently listed, then list those instead.")
+        btn_reveal.clicked.connect(
+            lambda: self._reveal_attrs(objs_tsl, attr_tsl, flt, "Object"))
+        search_row.addWidget(btn_reveal)
         g_layout.addLayout(search_row)
 
         root.addWidget(group, stretch=1)
-        return objs_tsl, attr_tsl, search_le
+        return objs_tsl, attr_tsl, flt
 
-    def _stc_list_attrs(self, objs_tsl, attr_tsl):
+    def _stc_list_attrs(self, objs_tsl, attr_tsl, flt):
         """objs_tsl 첫 오브젝트의 어트리뷰트 전체를 attr_tsl 에 채운다."""
         objs = objs_tsl.get_all_nodes()
         if not objs:
@@ -1043,38 +1434,7 @@ class MainWindow(QWidget):
         first = objs[0]
         attrs = MayaScene.list_attrs(first)
         attr_tsl.set_items(attrs)
-        self._log("Listed {0} attribute(s) from {1}.".format(len(attrs), first))
-
-    def _stc_search_attrs(self, objs_tsl, attr_tsl, search_le):
-        """토큰으로 어트리뷰트 검색(Remap 탭 Search 와 동일한 동작)."""
-        token = search_le.text().strip()
-        if not token:
-            self._log("[WARN] Enter a search token.")
-            return
-        matches = [a for a in attr_tsl.get_all_items() if token in a]
-        if matches:
-            attr_tsl.select_by_texts(matches)
-            self._log("Search '{0}' : {1} attribute(s) selected.".format(
-                token, len(matches)))
-            return
-        objs = objs_tsl.get_all_nodes()
-        if not objs:
-            self._log("[WARN] Object list is empty. Add objects first.")
-            return
-        first = objs[0]
-        try:
-            attrs = MayaScene.list_attrs(first, token)
-        except Exception as exc:
-            self._log("[WARN] No attribute matches '{0}': {1}".format(token, exc))
-            return
-        if not attrs:
-            self._log("Search '{0}' : no attribute found.".format(token))
-            return
-        attr_tsl.set_items(attrs)
-        # 발견된 어트리뷰트를 모두 선택한다(다중 선택 리스트면 전부, 단일이면 첫 항목).
-        attr_tsl.select_by_texts(attrs)
-        self._log("Search '{0}' : re-listed and selected {1} attribute(s) from {2}.".format(
-            token, len(attrs), first))
+        self._log(self._relist_msg(flt, len(attrs), first))
 
     def _stc_sync_func_enabled(self, *args):
         """선택한 Function 에 따라 infinity(선형 전용)/sigmoid 파라미터 박스 활성 상태 토글.
@@ -1090,8 +1450,10 @@ class MainWindow(QWidget):
         self._log("--- Apply Stretch ---")
         def_objs = self.stc_def_objs_tsl.get_all_nodes()
         str_objs = self.stc_str_objs_tsl.get_all_nodes()
-        def_attrs = self.stc_def_attr_tsl.selected_items()
-        str_attrs = self.stc_str_attr_tsl.selected_items()
+        def_attrs = self._visible_selected_attrs(
+            self.stc_def_flt, "Default Distance attributes")
+        str_attrs = self._visible_selected_attrs(
+            self.stc_str_flt, "Stretch Object attributes")
 
         if not def_objs:
             self._log("[WARN] Default Distance object list is empty.")
@@ -1164,6 +1526,436 @@ class MainWindow(QWidget):
     # Helper / About
     # ================================================================
 
+    # ================================================================
+    # Tab : Seal  (입술 지퍼 — docs/plans/A00170_Seal_plan.md)
+    # ================================================================
+
+    def _build_seal_tab(self):
+        """커브에 어태치된 위/아래 입술 리그를 '끝에서 중앙으로' 다물린다.
+
+        AttachCrv > Edge Loop 로 만든 널(또는 그 조인트)을 위/아래로 나눠 담고 Build 하면
+        컨트롤러의 `sealR` / `sealL` 로 양 방향을 **독립적으로** 닫을 수 있다.
+        """
+        tab = QWidget()
+        root = QVBoxLayout(tab)
+
+        desc = QLabel(
+            "Close the lips from a corner toward the centre (lip zip).\n"
+            "sealR and sealL are independent, so both corners can zip in at once.\n"
+            "List the curve-attached nulls (or their joints) of each lip line.\n"
+            "Build with the lips in their closed (neutral) pose - that pose IS "
+            "the shape they seal to.")
+        desc.setAlignment(Qt.AlignCenter)
+        root.addWidget(desc)
+
+        list_row = QHBoxLayout()
+        self.seal_up_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Upper", select_label="Select", list_min_height=120)
+        self.seal_lo_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Lower", select_label="Select", list_min_height=120)
+        hint = ("Anything on the lip line works: the nulls, their controllers "
+                "(_ctl / _tgt), the joints, the whole null group, or even "
+                "just the attach curve.\n"
+                "One curve per lip or a single closed curve wrapping both - "
+                "either way, just split its nulls into Upper and Lower.")
+        self.seal_up_tsl.setToolTip(hint)
+        self.seal_lo_tsl.setToolTip(hint)
+        list_row.addWidget(self.seal_up_tsl)
+        list_row.addWidget(self.seal_lo_tsl)
+        root.addLayout(list_row)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Controller"))
+        self.seal_le_ctrl = QLineEdit()
+        self.seal_le_ctrl.setToolTip(
+            "The control that gets sealR / sealL / sealBias / sealBand / "
+            "sealMerge.")
+        row.addWidget(self.seal_le_ctrl)
+        btn_ctrl = QPushButton("Get")
+        btn_ctrl.setFixedWidth(70)
+        btn_ctrl.clicked.connect(self.on_seal_get_ctrl)
+        row.addWidget(btn_ctrl)
+        root.addLayout(row)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Reference"))
+        self.seal_le_ref = QLineEdit()
+        self.seal_le_ref.setPlaceholderText("optional - the head joint")
+        self.seal_le_ref.setToolTip(
+            "The space the closed pose is stored in, so the lips still meet in "
+            "the right place\nwhen the head turns or the character walks away.\n"
+            "Leave it empty to use each null's own parent - that is enough when "
+            "the null group\nalready follows the head. Fill it in when the "
+            "nulls sit outside the head hierarchy.\n"
+            "Preview Pairing and Build check this and say so when the nulls do "
+            "not follow\nwhatever moves the attach curve.")
+        row.addWidget(self.seal_le_ref)
+        btn_ref = QPushButton("Get")
+        btn_ref.setFixedWidth(70)
+        btn_ref.clicked.connect(self.on_seal_get_ref)
+        row.addWidget(btn_ref)
+        btn_ref_clear = QPushButton("Clear")
+        btn_ref_clear.setFixedWidth(70)
+        btn_ref_clear.clicked.connect(lambda: self.seal_le_ref.clear())
+        row.addWidget(btn_ref_clear)
+        root.addLayout(row)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Name Prefix"))
+        self.seal_le_prefix = QLineEdit(SEAL_DEFAULT_PREFIX)
+        self.seal_le_prefix.setToolTip(
+            "Names the created nodes and the tracking set "
+            "(<prefix>_seal_SET) that Remove uses.")
+        row.addWidget(self.seal_le_prefix)
+        root.addLayout(row)
+
+        # ---- 지퍼 방향 / 짝짓기
+        pair_box = QGroupBox("Zip direction && pairing")
+        pair_lay = QVBoxLayout(pair_box)
+
+        axis_row = QHBoxLayout()
+        axis_row.addWidget(QLabel("Corner Axis"))
+        self.seal_axis_group = QButtonGroup(self)
+        for i, axis in enumerate(SEAL_AXES):
+            rb = QRadioButton("World " + axis.upper())
+            rb.setProperty("axis", axis)
+            if axis == "x":
+                rb.setChecked(True)
+            self.seal_axis_group.addButton(rb, i)
+            axis_row.addWidget(rb)
+        axis_row.addStretch(1)
+        pair_lay.addLayout(axis_row)
+
+        start_row = QHBoxLayout()
+        start_row.addWidget(QLabel("sealR starts at"))
+        self.seal_start_group = QButtonGroup(self)
+        self.seal_rb_min = QRadioButton("Min end (-)")
+        self.seal_rb_min.setChecked(True)
+        self.seal_rb_max = QRadioButton("Max end (+)")
+        self.seal_start_group.addButton(self.seal_rb_min, 0)
+        self.seal_start_group.addButton(self.seal_rb_max, 1)
+        self.seal_rb_min.setToolTip(
+            "Which end of the chosen axis sealR zips from. sealL always starts "
+            "at the other end.\nCurve direction does not matter - the position "
+            "on the axis decides.")
+        start_row.addWidget(self.seal_rb_min)
+        start_row.addWidget(self.seal_rb_max)
+        start_row.addStretch(1)
+        pair_lay.addLayout(start_row)
+
+        metric_row = QHBoxLayout()
+        metric_row.addWidget(QLabel("Pair by"))
+        self.seal_cmb_metric = QComboBox()
+        self.seal_cmb_metric.addItems(["Curve parameter", "World distance"])
+        self.seal_cmb_metric.setToolTip(
+            "How 'closest' is measured when matching an upper driver with a "
+            "lower one.\n"
+            "Curve parameter (default): same progress along the lip - works "
+            "even if the two\nlines have different joint counts or lengths.\n"
+            "World distance: straight distance between the drivers - use it "
+            "when the two\nlines are spaced very differently.\n"
+            "Either way the positions do NOT have to match exactly; the "
+            "closest pair wins,\nand each driver is used only once.")
+        metric_row.addWidget(self.seal_cmb_metric)
+        metric_row.addWidget(QLabel("Max"))
+        self.seal_dsb_tol = QDoubleSpinBox()
+        self.seal_dsb_tol.setRange(0.0, 100000.0)
+        self.seal_dsb_tol.setDecimals(3)
+        self.seal_dsb_tol.setSingleStep(0.05)
+        self.seal_dsb_tol.setValue(0.0)
+        self.seal_dsb_tol.setSpecialValueText("no limit")
+        self.seal_dsb_tol.setKeyboardTracking(False)
+        self.seal_dsb_tol.setToolTip(
+            "Refuse a pair that is further apart than this (0 = no limit).\n"
+            "Unmatched drivers are reported instead of being paired with "
+            "something far away.")
+        metric_row.addWidget(self.seal_dsb_tol)
+        metric_row.addStretch(1)
+        pair_lay.addLayout(metric_row)
+
+        self.seal_cb_corners = QCheckBox("Skip the corner joints")
+        self.seal_cb_corners.setChecked(True)
+        self.seal_cb_corners.setToolTip(
+            "The mouth corners are shared by both lip lines and are always "
+            "closed - sealing them only adds jitter.")
+        pair_lay.addWidget(self.seal_cb_corners)
+
+        btn_preview = QPushButton("Preview Pairing")
+        btn_preview.setToolTip(
+            "Show which upper driver pairs with which lower one, and the "
+            "position along the lip (u).")
+        btn_preview.clicked.connect(self.on_seal_preview)
+        pair_lay.addWidget(btn_preview)
+
+        self.seal_pair_view = QListWidget()
+        self.seal_pair_view.setMinimumHeight(90)
+        pair_lay.addWidget(self.seal_pair_view)
+        root.addWidget(pair_box)
+
+        # ---- 초기값
+        self.seal_cb_rotate = QCheckBox("Restore the closed-pose rotation")
+        self.seal_cb_rotate.setChecked(True)
+        self.seal_cb_rotate.setToolTip(
+            "On (default): a sealed driver ends up with exactly the orientation it had when\n"
+            "the seal was built - closing the lips never twists a null into a new direction.\n"
+            "Only applies where the curve drives rotation too (Edge Loop built with Orient);\n"
+            "drivers without a rotation connection already keep their rotation and are skipped.\n"
+            "Off: rotation is left to the curve while the lips close.")
+        root.addWidget(self.seal_cb_rotate)
+
+        value_row = QHBoxLayout()
+        value_row.addWidget(QLabel("Seal Bias"))
+        self.seal_dsb_bias = QDoubleSpinBox()
+        self.seal_dsb_bias.setRange(0.0, 1.0)
+        self.seal_dsb_bias.setSingleStep(0.05)
+        self.seal_dsb_bias.setDecimals(3)
+        self.seal_dsb_bias.setValue(0.5)
+        self.seal_dsb_bias.setKeyboardTracking(False)
+        self.seal_dsb_bias.setToolTip(
+            "Where the lips meet: 0 = the lower line, 0.5 = halfway, 1 = the "
+            "upper line.")
+        value_row.addWidget(self.seal_dsb_bias)
+        value_row.addWidget(QLabel("Band"))
+        self.seal_dsb_band = QDoubleSpinBox()
+        self.seal_dsb_band.setRange(0.02, 1.0)
+        self.seal_dsb_band.setSingleStep(0.05)
+        self.seal_dsb_band.setDecimals(3)
+        self.seal_dsb_band.setValue(0.35)
+        self.seal_dsb_band.setKeyboardTracking(False)
+        self.seal_dsb_band.setToolTip(
+            "How soft the zip front is. Small = joints snap shut one by one, "
+            "large = many close together.\nBoth values stay live on the "
+            "controller and can be tuned there afterwards.")
+        value_row.addWidget(self.seal_dsb_band)
+        value_row.addWidget(QLabel("Merge"))
+        self.seal_dsb_merge = QDoubleSpinBox()
+        self.seal_dsb_merge.setRange(0.0, 1.0)
+        self.seal_dsb_merge.setSingleStep(0.1)
+        self.seal_dsb_merge.setDecimals(3)
+        self.seal_dsb_merge.setValue(0.0)
+        self.seal_dsb_merge.setKeyboardTracking(False)
+        self.seal_dsb_merge.setToolTip(
+            "sealMerge - how much the two lips collapse onto each other.\n"
+            "0 (default): they meet keeping the gap they had in the closed "
+            "pose (lip thickness).\n"
+            "1: upper and lower land on exactly the same point, as in v01.19 "
+            "and earlier.\n"
+            "Live on the controller, so it can be dialled or keyed per shot.")
+        value_row.addWidget(self.seal_dsb_merge)
+        value_row.addStretch(1)
+        root.addLayout(value_row)
+
+        btn_row = QHBoxLayout()
+        self.seal_btn_build = QPushButton("Build Seal")
+        self.seal_btn_build.setMinimumHeight(34)
+        self.seal_btn_build.setToolTip(
+            "Insert the zip network. Building again on the same prefix rebuilds "
+            "it (no stacking). One undo step.")
+        self.seal_btn_build.clicked.connect(self.on_seal_build)
+        btn_row.addWidget(self.seal_btn_build)
+        self.seal_btn_remove = QPushButton("Remove Seal")
+        self.seal_btn_remove.setMinimumHeight(34)
+        self.seal_btn_remove.setToolTip(
+            "Delete the network and restore the original curve connections. "
+            "The controller attributes are kept (they may be keyed).")
+        self.seal_btn_remove.clicked.connect(self.on_seal_remove)
+        btn_row.addWidget(self.seal_btn_remove)
+        root.addLayout(btn_row)
+
+        self.seal_btn_rest = QPushButton("Update Rest Pose")
+        self.seal_btn_rest.setToolTip(
+            "Take the pose the lips are in right now as the new closed shape, "
+            "without rebuilding.\n"
+            "Pose the lips the way they should look when sealed, then press "
+            "this.\n"
+            "sealR / sealL are dropped to 0 while reading and put back "
+            "afterwards.")
+        self.seal_btn_rest.clicked.connect(self.on_seal_recapture)
+        root.addWidget(self.seal_btn_rest)
+
+        root.addStretch(1)
+        return tab
+
+    # ---- Seal : 헬퍼 / 핸들러
+
+    def _seal_axis(self):
+        btn = self.seal_axis_group.checkedButton()
+        return btn.property("axis") if btn else "x"
+
+    def _seal_metric(self):
+        return (SEAL_METRIC_DISTANCE if self.seal_cmb_metric.currentIndex() == 1
+                else SEAL_METRIC_PARAM)
+
+    def _seal_tolerance(self):
+        value = self.seal_dsb_tol.value()
+        return value if value > 0.0 else None
+
+    def _seal_inputs(self):
+        return (self.seal_up_tsl.get_all_items(),
+                self.seal_lo_tsl.get_all_items(),
+                self.seal_le_ctrl.text().strip(),
+                (self.seal_le_prefix.text().strip() or SEAL_DEFAULT_PREFIX))
+
+    def _seal_reference(self):
+        return self.seal_le_ref.text().strip() or None
+
+    def on_seal_get_ctrl(self):
+        selection = MayaScene.selection()
+        if not selection:
+            self._log("[WARN] Nothing selected. Select the controller first.")
+            return
+        self.seal_le_ctrl.setText(selection[0])
+
+    def on_seal_get_ref(self):
+        selection = MayaScene.selection()
+        if not selection:
+            self._log("[WARN] Nothing selected. Select the head (or whatever "
+                      "the lips should travel with) first.")
+            return
+        self.seal_le_ref.setText(selection[0])
+
+    def on_seal_preview(self):
+        """짝짓기 결과를 미리 보여 준다(씬은 건드리지 않는다)."""
+        upper, lower, _ctrl, _prefix = self._seal_inputs()
+        self.seal_pair_view.clear()
+
+        axis = self._seal_axis()
+        start_min = self.seal_rb_min.isChecked()
+        # Build 과 같은 준비 과정을 거친다(닫힌 커브 재정규화 포함).
+        up, lo, info = seal_prepare_sides(upper, lower, axis, start_min)
+        if not up or not lo:
+            if info["dropped"]:
+                self._log("[WARN] Upper and Lower resolve to the same {0} "
+                          "driver(s).".format(len(info["dropped"])))
+                self._log("       One curve around both lips? Then list each "
+                          "lip's nulls separately, not the whole curve in both.")
+                return
+            self._log("[WARN] Upper/Lower need curve-attached drivers "
+                      "(found {0} / {1}).".format(len(up), len(lo)))
+            self._log("       List the nulls, their _ctl / _tgt, the joints, "
+                      "the null group, or the attach curve - anything that "
+                      "traces back to a pointOnCurveInfo.")
+            return
+
+        if info["shared_curve"]:
+            self._log("One shared {0} curve - each lip re-spanned to its own "
+                      "0-1 arc.".format("closed" if info["closed"] else "open"))
+        flipped = info["flipped"]
+        metric = self._seal_metric()
+        pairs, skipped = seal_pair_drivers(
+            up, lo, self.seal_cb_corners.isChecked(), metric=metric,
+            tolerance=self._seal_tolerance())
+        skipped = list(info["dropped"]) + skipped
+
+        for u_entry, l_entry, u in pairs:
+            self.seal_pair_view.addItem(
+                "{0}   <->   {1}      u = {2:.3f}   gap = {3:.3f}".format(
+                    u_entry["node"].split("|")[-1],
+                    l_entry["node"].split("|")[-1], u,
+                    seal_pair_cost(u_entry, l_entry, metric)))
+        self._log("Pairing: {0} pair(s), {1} skipped.{2}".format(
+            len(pairs), len(skipped),
+            "  (u flipped to match the axis)" if any(flipped) else ""))
+        for node, why in skipped:
+            self._log("  skip {0} ({1})".format(node.split("|")[-1], why))
+        for warning in seal_rest_space_warnings(up + lo, self._seal_reference()):
+            self._log("[WARN] " + warning)
+
+    def on_seal_build(self):
+        self._log("--- Build Seal ---")
+        upper, lower, ctrl, prefix = self._seal_inputs()
+        if not ctrl:
+            self._log("[WARN] Controller is empty. Use Get to set it.")
+            return
+        if not MayaScene.exists(ctrl):
+            self._log("[WARN] Controller not found in scene: {0}".format(ctrl))
+            return
+        reference = self._seal_reference()
+        if reference and not MayaScene.exists(reference):
+            self._log("[WARN] Reference not found in scene: {0}".format(reference))
+            return
+
+        with undo_chunk():
+            try:
+                report = run_build_seal(
+                    upper, lower, ctrl, prefix=prefix, axis=self._seal_axis(),
+                    start_at_min=self.seal_rb_min.isChecked(),
+                    skip_corners=self.seal_cb_corners.isChecked(),
+                    bias=self.seal_dsb_bias.value(),
+                    band=self.seal_dsb_band.value(),
+                    metric=self._seal_metric(),
+                    tolerance=self._seal_tolerance(),
+                    blend_rotation=self.seal_cb_rotate.isChecked(),
+                    reference=reference,
+                    merge=self.seal_dsb_merge.value())
+            except Exception as exc:
+                self._log("[ERROR] Build Seal failed: {0}".format(exc))
+                return
+
+        self._log("Sealed {0} pair(s) | nodes: {1} | set: {2}".format(
+            len(report["pairs"]), len(report["nodes"]), report["set"]))
+        if report["shared_curve"]:
+            self._log("Upper and Lower share one {0} curve - each lip was "
+                      "re-spanned to its own 0-1 arc.".format(
+                          "closed" if report["closed"] else "open"))
+        self._log("Closed pose captured from the current scene pose, in {0} "
+                  "space.".format(
+                      "'" + report["reference"].split("|")[-1] + "'"
+                      if report["reference"] else "each null's parent"))
+        for warning in report["space_warnings"]:
+            self._log("[WARN] " + warning)
+        if self.seal_cb_rotate.isChecked():
+            total = len(report["pairs"]) * 2
+            self._log("Rotation restored to the closed pose on {0} of {1} "
+                      "driver(s).{2}".format(
+                          report["rotated"], total,
+                          "  (the rest are not rotation-driven by their curve, "
+                          "so they already keep it)"
+                          if report["rotated"] < total else ""))
+        if report["attrs"]:
+            self._log("Added on '{0}': {1}".format(
+                ctrl, ", ".join(report["attrs"])))
+        for up, lo, u in report["pairs"]:
+            self._log("  {0} <-> {1}   u = {2:.3f}".format(up, lo, u))
+        for node, why in report["skipped"]:
+            self._log("[WARN] Skipped {0} ({1})".format(node.split("|")[-1], why))
+        self._log("Drive '{0}.sealR' / '.sealL' (0-1) to zip the lips shut."
+                  .format(ctrl))
+        self._log("'{0}.sealMerge' 0 = keep the closed-pose gap, 1 = upper and "
+                  "lower land on the same point.".format(ctrl))
+
+    def on_seal_remove(self):
+        self._log("--- Remove Seal ---")
+        _u, _l, _c, prefix = self._seal_inputs()
+        with undo_chunk():
+            try:
+                restored, deleted = run_remove_seal(prefix)
+            except Exception as exc:
+                self._log("[ERROR] Remove Seal failed: {0}".format(exc))
+                return
+        if not deleted:
+            self._log("[WARN] Nothing to remove for prefix '{0}' "
+                      "({1}).".format(prefix, seal_set_name(prefix)))
+            return
+        self._log("Removed {0} node(s); {1} curve connection(s) restored. "
+                  "Controller attributes kept.".format(deleted, restored))
+
+    def on_seal_recapture(self):
+        """지금 씬 포즈를 새 '다물린 자리'로 다시 잡는다(리빌드 없이)."""
+        self._log("--- Update Rest Pose ---")
+        _u, _l, _c, prefix = self._seal_inputs()
+        with undo_chunk():
+            try:
+                count, ctrl = run_seal_recapture_rest(prefix)
+            except Exception as exc:
+                self._log("[ERROR] Update Rest Pose failed: {0}".format(exc))
+                return
+        self._log("The pose the lips are in now is the new closed shape "
+                  "({0} driver(s) updated).".format(count))
+        if ctrl:
+            self._log("Read with '{0}.sealR' / '.sealL' at 0; both were put "
+                      "back afterwards.".format(ctrl.split("|")[-1]))
+
     def _log(self, message):
         self.log_view.appendPlainText(message)
 
@@ -1211,6 +2003,15 @@ class MainWindow(QWidget):
             "    Sharpness (base), Threshold Min/Max are added as attributes on the\n"
             "    Default Distance object and wired to the network, so you can tune the\n"
             "    sigmoid live in the scene.\n"
+            "\n"
+            "[Seal] (lip zip on a curve-attached lip rig)\n"
+            "- Build Seal: sealR / sealL close each lip from a corner toward the\n"
+            "  centre, independently. The pose the lips are in at build time is the\n"
+            "  shape they seal to, stored in the Reference (head) space - so a sealed\n"
+            "  driver keeps its closed-pose rotation and the two lips keep their\n"
+            "  closed-pose gap instead of collapsing onto one point.\n"
+            "  sealMerge 1 brings back the old 'exactly the same point' behaviour.\n"
+            "- Update Rest Pose: re-take the closed shape from the current pose.\n"
             "\n"
             "Each build is one undo step. All UI text is English.\n"
             "\n"

@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-06-22
+# last Update date : 2026-08-06
 # A00110_animTool - Qt UI
 
 from Framework.qt.qt import *
 from Framework.qt import JUN_mod_tsl_qt
 from Framework.qt import JUN_mod_collapsible_qt
+from Framework.qt import JUN_mod_timeRange_qt
+from Framework.qt import JUN_mod_filter_qt
 from Framework.qt.maya_window import maya_main_window
 from Framework.core.maya_refresh import force_refresh
 
@@ -24,8 +26,11 @@ from tools.A00110_animTool.app.core import BakeManager
 from tools.A00110_animTool.app.core import FollowMatchManager
 from tools.A00110_animTool.app.core import OffsetHoldManager
 from tools.A00110_animTool.app.core import StaggerOffsetSession
+from tools.A00110_animTool.app.core import EulerFilterManager
 from tools.A00110_animTool.app.core import GraphViewManager
 from tools.A00110_animTool.app.core import GraphFocusManager
+from tools.A00110_animTool.app.core import FillKeyManager
+from tools.A00110_animTool.app.core import CURRENT_LAYER
 
 
 # 리로드/재실행 시 기존 창을 찾아 닫기 위한 고유 objectName
@@ -38,6 +43,31 @@ STAGGER_SLIDER_RANGE = 60
 # 기록한다. 드래그 중에는 기록하지 않아 undo 항목이 수백 개 쌓이는 걸 막는다.
 STAGGER_SETTLE_MS = 350
 
+# Stagger 슬라이더 전용 스타일 (A00290_BSTool Shape Editor 슬라이더 참고).
+# 테마 qss 가 QSlider 를 스타일링하지 않아, 어두운 배경에선 Maya 네이티브 홈(groove)이 배경에
+# 묻혀 "가로 구간이 어디부터 어디까지인지 안 보인다". 그래서 홈을 직접 그린다. 이 슬라이더는
+# 중앙이 0 인 양방향이라, 한쪽만 채우는 sub-page fill 은 0 에서도 절반 찬 것처럼 보여 오해를 준다
+# → sub/add-page 를 같은 색으로 덮어 좌우 균일한 한 줄로만 그리고, 0 위치는 중앙 눈금(TicksBelow)이
+# 표시한다. blue_dark 테마 accent(#7f9ec8)에 맞췄다.
+STAGGER_SLIDER_STYLE = (
+    "QSlider:horizontal { min-height: 20px; }"
+    "QSlider::groove:horizontal {"
+    " height: 6px; margin: 0 4px;"
+    " background: #34373d; border: 1px solid #7f9ec8; border-radius: 3px; }"
+    "QSlider::sub-page:horizontal, QSlider::add-page:horizontal {"
+    " background: #34373d; border: 1px solid #7f9ec8; border-radius: 3px; }"
+    "QSlider::handle:horizontal {"
+    " width: 12px; margin: -6px 0;"
+    " background: #a9c4e6; border: 1px solid #7f9ec8; border-radius: 3px; }"
+    "QSlider::handle:horizontal:hover { background: #ffffff; }"
+    "QSlider::groove:horizontal:disabled,"
+    " QSlider::sub-page:horizontal:disabled,"
+    " QSlider::add-page:horizontal:disabled {"
+    " background: #2f2f2f; border: 1px solid #454545; }"
+    "QSlider::handle:horizontal:disabled {"
+    " background: #5a5a5a; border: 1px solid #454545; }"
+)
+
 
 class MainWindow(QWidget):
 
@@ -49,7 +79,7 @@ class MainWindow(QWidget):
 
         self.setObjectName(WINDOW_OBJECT_NAME)
 
-        self.win_width  = 520
+        self.win_width  = 620
         self.win_height = 600
         self.win_title  = f"Anim Key Tool v{VERSION}"
 
@@ -138,7 +168,6 @@ class MainWindow(QWidget):
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_key_edit_tab(), "Key Edit")
-        self.tabs.addTab(self._build_pose_key_tab(), "Pose Key")
         self.tabs.addTab(self._build_copy_key_tab(), "Copy Key")
         self.tabs.addTab(self._build_mirror_key_tab(), "Mirror Key")
         self.tabs.addTab(self._build_bake_tab(), "Bake")
@@ -207,85 +236,240 @@ class MainWindow(QWidget):
     # Tab builders
     # --------------------------------------------------
 
+    # Key Edit 하위 탭: (탭 라벨, 툴팁 = 전체 이름/설명, 빌더 메서드 이름).
+    # A00145_RigConnect 의 Constrain 탭과 같은 구성. 라벨을 짧게 두는 이유는 탭 바가
+    # 창 폭(기본 520)을 넘기지 않게 하기 위해서다 — 전체 이름은 툴팁에 싣는다.
+    KEY_EDIT_PAGES = (
+        ("Move Keys", "Move Keys - shift the keys in a frame range, or delete "
+         "that range", "_build_move_keys_page"),
+        ("Fill Keys", "Fill Keys - put a key on every frame of a range for the "
+         "chosen channels, leaving the existing keys alone",
+         "_build_fill_keys_page"),
+        ("Pose Key", "Pose Key - set a 6-axis pose key on the selected objects "
+         "at the current frame", "_build_pose_key_page"),
+        ("Graph", "Graph Editor - hold the key range selected in the Graph "
+         "Editor (+ Shift+A hotkey)", "_build_graph_editor_page"),
+        ("Offset & Hold", "Offset & Hold - rebuild the listed controllers' keys "
+         "as a hold + offset structure", "_build_offset_hold_page"),
+        ("Stagger", "Stagger Offset - shift each listed controller by "
+         "'list order x offset' (follow-through / wave)",
+         "_build_stagger_offset_page"),
+        ("Euler", "Euler Filter - run an euler filter on the listed controllers, "
+         "limited to a frame range", "_build_euler_filter_page"),
+        ("Delete All", "Delete All Keys - delete every keyframe of the listed "
+         "objects", "_build_delete_all_page"),
+    )
+
     def _build_key_edit_tab(self):
-        """키 이동/삭제 · Graph Editor(Hold) · Offset & Hold 를 접이식 섹션 3개로 구성한 탭.
-        각 섹션 헤더를 클릭하면 접고/펼칠 수 있고(레거시 frameLayout 패턴), 토글하면 창 크기가
-        콘텐츠에 맞춰 자동으로 줄고 늘어난다. Offset & Hold 는 기본 접힘."""
+        """Key Edit 탭 — 기능별 **중첩 탭**.
 
-        tab = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
-        tab_layout = QVBoxLayout(tab)
+        예전에는 접이식 섹션 5개를 위에서 아래로 쌓았는데, 원하는 기능을 보려면 접었다
+        폈다 해야 했다. 이제 탭 하나에 기능 하나만 보인다.
 
-        validator = QIntValidator(-1000000, 1000000, self)
+        A00145_RigConnect 의 Constrain 탭과 같은 구성이지만 **스크롤 영역은 쓰지 않는다** —
+        이 툴은 창을 콘텐츠 높이에 맞춰 자동으로 늘리고 줄이기 때문이다(`_fit_window`).
+        그래서 바깥 페이지도 하위 페이지도 `JUN_mod_fit_tab_page_v01` 로 둔다. 숨은 페이지가
+        sizeHint 0 을 보고해야 창이 '지금 보이는' 페이지에만 맞춰진다.
+        """
+        page = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
+        layout = QVBoxLayout(page)
 
-        # =========================================================
-        # 섹션 1 : Move Keys (키 위치 이동 / 구간 삭제)
-        # =========================================================
+        self.key_edit_tabs = self._build_sub_tabs(self.KEY_EDIT_PAGES)
+        layout.addWidget(self.key_edit_tabs)
 
-        sec_move = JUN_mod_collapsible_qt.JUN_mod_collapsible_qt_v01("Move Keys", expanded=True)
+        return page
+
+    def _build_sub_tabs(self, pages):
+        """(라벨, 툴팁, 빌더 메서드 이름) 목록을 중첩 탭 위젯으로 만든다."""
+        tabs = QTabWidget()
+        # 폭이 모자라면 라벨을 자른다(스크롤 화살표만 뜨는 것보다 읽기 쉽다).
+        tabs.tabBar().setElideMode(Qt.ElideRight)
+
+        for label, tip, builder in pages:
+            index = tabs.addTab(getattr(self, builder)(), label)
+            tabs.setTabToolTip(index, tip)
+
+        # 하위 탭을 바꿔도 창을 내용에 맞춘다(상위 탭 전환과 같은 규칙: 줄이지는 않는다).
+        tabs.currentChanged.connect(
+            lambda *_: self._fit_window_later(grow_only=True))
+
+        return tabs
+
+    def _sub_page(self):
+        """하위 탭 페이지 하나를 만든다. (페이지 위젯, 세로 레이아웃)"""
+        page = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
+        return page, QVBoxLayout(page)
+
+    # ---------------- Key Edit > Move Keys ----------------
+
+    def _build_move_keys_page(self):
+        """키 위치 이동 / 구간 삭제 (Key Edit 하위 탭)."""
+        page, layout = self._sub_page()
 
         row = QHBoxLayout()
-        row.addWidget(QLabel("Start"))
-        self.le_start = QLineEdit()
-        self.le_start.setValidator(validator)
-        self.le_start.setPlaceholderText("4")
-        row.addWidget(self.le_start)
-        row.addWidget(self._make_get_current_btn(self.le_start))
-
-        row.addWidget(QLabel("End"))
-        self.le_end = QLineEdit()
-        self.le_end.setValidator(validator)
-        self.le_end.setPlaceholderText("10")
-        row.addWidget(self.le_end)
-        row.addWidget(self._make_get_current_btn(self.le_end))
+        # Start/End 구간 입력 = 공용 위젯(JUN_mod_timeRange_qt). le_start/le_end 는
+        # 하위 코드가 그대로 .text() 를 읽도록 위젯의 내부 QLineEdit 을 가리키게 둔다.
+        self.move_range = JUN_mod_timeRange_qt.JUN_mod_timeRange_qt_v01(
+            start_placeholder="4", end_placeholder="10", log_callback=self.log)
+        self.le_start = self.move_range.start_edit
+        self.le_end = self.move_range.end_edit
+        row.addWidget(self.move_range)
 
         row.addWidget(QLabel("Offset"))
         self.le_offset = QLineEdit()
         self.le_offset.setValidator(QIntValidator(0, 1000000, self))
         self.le_offset.setPlaceholderText("5")
         row.addWidget(self.le_offset)
-        sec_move.add_layout(row)
+        layout.addLayout(row)
 
         row = QHBoxLayout()
         self.btn_move_back = QPushButton("◀ Earlier (-)")
-        self.btn_move_fwd  = QPushButton("Later (+) ▶")
+        self.btn_move_fwd = QPushButton("Later (+) ▶")
         row.addWidget(self.btn_move_back)
         row.addWidget(self.btn_move_fwd)
-        sec_move.add_layout(row)
+        layout.addLayout(row)
 
         self.btn_delete = QPushButton("Delete Keys in Range")
-        sec_move.add_widget(self.btn_delete)
+        layout.addWidget(self.btn_delete)
 
-        tab_layout.addWidget(sec_move)
+        layout.addStretch(1)
 
-        # =========================================================
-        # 섹션 2 : Graph Editor (선택 키 구간 Hold)
-        # =========================================================
+        self.btn_move_back.clicked.connect(lambda: self.on_move(-1))
+        self.btn_move_fwd.clicked.connect(lambda: self.on_move(+1))
+        self.btn_delete.clicked.connect(self.on_delete)
 
-        sec_graph = JUN_mod_collapsible_qt.JUN_mod_collapsible_qt_v01("Graph Editor", expanded=True)
+        return page
+
+    # ---------------- Key Edit > Fill Keys ----------------
+
+    def _build_fill_keys_page(self):
+        """구간의 모든 프레임에 키를 채우는 페이지 (Key Edit 하위 탭).
+
+        어트리뷰트 목록 UI 는 A00145_RigConnect 의 Connect 탭과 같은 구성이다 —
+        왼쪽에 오브젝트 리스트 + `List Attributes`, 오른쪽에 어트리뷰트 목록 + Filter +
+        `Select All`.
+        """
+        page, layout = self._sub_page()
+
+        body = QHBoxLayout()
+
+        # --- 왼쪽: 대상 오브젝트 ---
+        left = QVBoxLayout()
+        self.fill_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Objects", select_label="List Selected Objects",
+            list_min_height=130, log_callback=self.log)
+        left.addWidget(self.fill_tsl)
+
+        btn_list = QPushButton("List Attributes")
+        btn_list.setToolTip(
+            "List the keyable channels of the listed objects (union).\n"
+            "Only channels that are keyable, shown in the channel box and "
+            "unlocked are listed.")
+        btn_list.clicked.connect(self.on_fill_list_attrs)
+        left.addWidget(btn_list)
+        body.addLayout(left)
+
+        # --- 오른쪽: 어트리뷰트 목록 ---
+        right = QVBoxLayout()
+        head = QHBoxLayout()
+        head.addWidget(QLabel("Attributes"))
+        head.addStretch(1)
+        self.lbl_fill_number = QLabel("Number: 0")
+        head.addWidget(self.lbl_fill_number)
+        right.addLayout(head)
+
+        self.lw_fill_attrs = QListWidget()
+        self.lw_fill_attrs.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.lw_fill_attrs.setMinimumHeight(130)
+        right.addWidget(self.lw_fill_attrs)
+
+        self.flt_fill = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
+            self.lw_fill_attrs, placeholder="Type any part of a channel name",
+            number_label=self.lbl_fill_number)
+        right.addWidget(self.flt_fill)
+
+        btn_all = QPushButton("Select All")
+        btn_all.setToolTip("Select every channel currently visible in the list.")
+        btn_all.clicked.connect(self.flt_fill.select_all_visible)
+        right.addWidget(btn_all)
+
+        body.addLayout(right)
+        layout.addLayout(body)
+
+        # --- 구간 ---
+        self.fill_range = JUN_mod_timeRange_qt.JUN_mod_timeRange_qt_v01(
+            start_placeholder="1", end_placeholder="24", log_callback=self.log)
+        layout.addWidget(self.fill_range)
+
+        # --- 애니메이션 레이어 ---
+        layer_row = QHBoxLayout()
+        layer_row.addWidget(QLabel("Anim Layer"))
+        self.cmb_fill_layer = QComboBox()
+        self.cmb_fill_layer.setToolTip(
+            "Which animation layer the new keys go on.\n"
+            "'(current)' leaves it to Maya - the layer selected in the Anim Layer "
+            "editor.")
+        layer_row.addWidget(self.cmb_fill_layer, 1)
+
+        btn_layers = QPushButton("Refresh")
+        btn_layers.setToolTip("Re-scan the scene for animation layers.")
+        btn_layers.clicked.connect(self.on_fill_refresh_layers)
+        layer_row.addWidget(btn_layers)
+        layout.addLayout(layer_row)
+
+        self.on_fill_refresh_layers(quiet=True)
+
+        # --- 실행 ---
+        self.btn_fill_keys = QPushButton("Fill Keys in Range")
+        self.btn_fill_keys.setMinimumHeight(32)
+        self.btn_fill_keys.setToolTip(
+            "Put a key on every frame of [Start, End] for the selected channels.\n"
+            "Frames that already have a key are left untouched; empty frames get "
+            "a key\n"
+            "holding the value they already show, so the animation does not "
+            "change.\n"
+            "Runs as a single undo step.")
+        self.btn_fill_keys.clicked.connect(self.on_fill_keys)
+        layout.addWidget(self.btn_fill_keys)
+
+        layout.addStretch(1)
+        return page
+
+    # ---------------- Key Edit > Graph Editor ----------------
+
+    def _build_graph_editor_page(self):
+        """그래프 에디터에서 선택한 키 구간 Hold (Key Edit 하위 탭)."""
+        page, layout = self._sub_page()
 
         self.btn_hold = QPushButton("Hold Selected Range")
-        sec_graph.add_widget(self.btn_hold)
+        layout.addWidget(self.btn_hold)
 
         self.cb_hotkey = QCheckBox("Shift+A hotkey")
         self.cb_hotkey.setChecked(True)
-        sec_graph.add_widget(self.cb_hotkey)
+        layout.addWidget(self.cb_hotkey)
 
         self.lbl_hotkey = QLabel("")
-        sec_graph.add_widget(self.lbl_hotkey)
+        layout.addWidget(self.lbl_hotkey)
 
-        tab_layout.addWidget(sec_graph)
+        layout.addStretch(1)
 
-        # =========================================================
-        # 섹션 3 : Offset & Hold (기본 접힘)
-        #   리스트업한 컨트롤러 키를 hold(유지) + offset(보간) 구조로 재배치.
-        #   대상은 씬 선택이 아니라 리스트의 항목. 로직은 OffsetHoldManager.
-        # =========================================================
+        self.btn_hold.clicked.connect(self.on_hold)
+        self.cb_hotkey.toggled.connect(self.on_toggle_hotkey)
 
-        sec_offhold = JUN_mod_collapsible_qt.JUN_mod_collapsible_qt_v01("Offset & Hold", expanded=False)
+        return page
+
+    # ---------------- Key Edit > Offset & Hold ----------------
+
+    def _build_offset_hold_page(self):
+        """리스트업한 컨트롤러 키를 hold(유지) + offset(보간) 구조로 재배치.
+
+        대상은 씬 선택이 아니라 리스트의 항목. 로직은 OffsetHoldManager.
+        """
+        page, layout = self._sub_page()
 
         self.oh_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
             title="Offset/Hold List", select_label="Select Objects", log_callback=self.log)
-        sec_offhold.add_widget(self.oh_tsl)
+        layout.addWidget(self.oh_tsl)
 
         oh_nonneg = QIntValidator(0, 1000000, self)
 
@@ -305,48 +489,45 @@ class MainWindow(QWidget):
         # Start: 비우면 오브젝트별 첫 키 프레임을 앵커로 사용.
         oh_row.addWidget(QLabel("Start"))
         self.le_oh_start = QLineEdit()
-        self.le_oh_start.setValidator(validator)
+        self.le_oh_start.setValidator(QIntValidator(-1000000, 1000000, self))
         self.le_oh_start.setPlaceholderText("(first key)")
         oh_row.addWidget(self.le_oh_start)
-        sec_offhold.add_layout(oh_row)
+        layout.addLayout(oh_row)
 
         self.btn_oh_apply = QPushButton("Apply Offset & Hold")
-        sec_offhold.add_widget(self.btn_oh_apply)
+        layout.addWidget(self.btn_oh_apply)
 
-        tab_layout.addWidget(sec_offhold)
+        layout.addStretch(1)
 
-        # =========================================================
-        # 섹션 4 : Stagger Offset (기본 접힘)
-        #   리스트업한 컨트롤러의 [Start, End] 구간 키를 '리스트 순서 x Offset' 만큼
-        #   계단식으로 민다(0번 제자리 / 1번 +1배 / 2번 +2배 ...). 팔로우스루·웨이브용.
-        #   스핀박스를 돌리면 즉시 반영되며(누적 안 됨), Apply 로 확정한다.
-        #   로직은 StaggerOffsetSession.
-        # =========================================================
+        self.btn_oh_apply.clicked.connect(self.on_offset_hold)
 
-        sec_stagger = JUN_mod_collapsible_qt.JUN_mod_collapsible_qt_v01(
-            "Stagger Offset", expanded=False)
+        return page
+
+    # ---------------- Key Edit > Stagger Offset ----------------
+
+    def _build_stagger_offset_page(self):
+        """리스트업한 컨트롤러의 [Start, End] 구간 키를 '리스트 순서 x Offset' 만큼
+        계단식으로 민다(0번 제자리 / 1번 +1배 / 2번 +2배 ...). 팔로우스루·웨이브용.
+
+        슬라이더/스핀박스로 맞춘 값이 그대로 최종 결과다(별도 Apply 없음). 값이 멎으면
+        자동으로 undo 큐에 한 항목으로 기록된다(누적 안 됨). Reset 으로 원위치.
+        로직은 StaggerOffsetSession.
+        """
+        page, layout = self._sub_page()
 
         self.st_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
             title="Stagger List (order = offset step)",
             select_label="List Selected Objects",
             show_reverse=True, log_callback=self.log)
-        sec_stagger.add_widget(self.st_tsl)
+        layout.addWidget(self.st_tsl)
 
         st_row = QHBoxLayout()
-        st_row.addWidget(QLabel("Start"))
-        self.le_st_start = QLineEdit()
-        self.le_st_start.setValidator(validator)
-        self.le_st_start.setPlaceholderText("0")
-        st_row.addWidget(self.le_st_start)
-        st_row.addWidget(self._make_get_current_btn(self.le_st_start))
-
-        st_row.addWidget(QLabel("End"))
-        self.le_st_end = QLineEdit()
-        self.le_st_end.setValidator(validator)
-        self.le_st_end.setPlaceholderText("5")
-        st_row.addWidget(self.le_st_end)
-        st_row.addWidget(self._make_get_current_btn(self.le_st_end))
-        sec_stagger.add_layout(st_row)
+        self.st_range = JUN_mod_timeRange_qt.JUN_mod_timeRange_qt_v01(
+            start_placeholder="0", end_placeholder="5", log_callback=self.log)
+        self.le_st_start = self.st_range.start_edit
+        self.le_st_end = self.st_range.end_edit
+        st_row.addWidget(self.st_range)
+        layout.addLayout(st_row)
 
         # 슬라이더 + 스핀박스 = 같은 값을 가리키는 두 얼굴(A00290_BSTool Shape Editor 패턴).
         # 어느 쪽을 움직이든 즉시 씬에 반영하고 반대쪽 위젯을 맞춘다. 슬라이더는 손으로 훑기
@@ -363,6 +544,8 @@ class MainWindow(QWidget):
         self.sld_stagger.setSingleStep(1)
         self.sld_stagger.setPageStep(5)
         self.sld_stagger.setMinimumWidth(140)
+        # 테마 qss 가 홈을 안 그려 배경에 묻히므로 직접 그린다(구간이 보이게).
+        self.sld_stagger.setStyleSheet(STAGGER_SLIDER_STYLE)
         st_row2.addWidget(self.sld_stagger, 1)
 
         self.sb_stagger = QSpinBox()
@@ -376,52 +559,15 @@ class MainWindow(QWidget):
         self.btn_st_reset = QPushButton("Reset")
         self.btn_st_reset.setToolTip("Move the keys back to their original frames (undoable).")
         st_row2.addWidget(self.btn_st_reset)
-        sec_stagger.add_layout(st_row2)
+        layout.addLayout(st_row2)
 
-        self.btn_st_apply = QPushButton("Apply Stagger Offset")
-        self.btn_st_apply.setToolTip(
-            "Commit the current preview as one undoable step (Ctrl+Z restores everything).")
-        sec_stagger.add_widget(self.btn_st_apply)
+        # Apply 버튼 없음: 슬라이더/스핀박스로 맞춘 값이 곧 최종 결과다. 조작이 멎으면
+        # 자동으로 undo 큐에 기록된다(_stagger_settle: sliderReleased / editingFinished /
+        # 디바운스 타이머 / 창 닫기).
 
-        tab_layout.addWidget(sec_stagger)
+        layout.addStretch(1)
 
-        # =========================================================
-        # 섹션 5 : Delete All Keys (기본 접힘)
-        #   리스트업한 오브젝트의 '모든' 키프레임을 일괄 삭제.
-        #   대상은 씬 선택이 아니라 리스트의 항목. 파괴적이라 확인 다이얼로그를 둔다.
-        # =========================================================
-
-        sec_delall = JUN_mod_collapsible_qt.JUN_mod_collapsible_qt_v01("Delete All Keys", expanded=False)
-
-        self.delall_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
-            title="Delete-All List", select_label="List Selected Objects", log_callback=self.log)
-        sec_delall.add_widget(self.delall_tsl)
-
-        self.btn_delete_all = QPushButton("Delete All Keyframes of Listed")
-        sec_delall.add_widget(self.btn_delete_all)
-
-        tab_layout.addWidget(sec_delall)
-
-        tab_layout.addStretch(1)
-
-        # -------------------------
-        # Signal
-        # -------------------------
-
-        # 섹션 토글 -> 창 크기 자동 조정
-        for sec in (sec_move, sec_graph, sec_offhold, sec_stagger, sec_delall):
-            sec.toggled.connect(self._fit_window_later)
-
-        self.btn_move_back.clicked.connect(lambda: self.on_move(-1))
-        self.btn_move_fwd.clicked.connect(lambda: self.on_move(+1))
-        self.btn_delete.clicked.connect(self.on_delete)
-        self.btn_hold.clicked.connect(self.on_hold)
-        self.cb_hotkey.toggled.connect(self.on_toggle_hotkey)
-        self.btn_oh_apply.clicked.connect(self.on_offset_hold)
-        self.btn_delete_all.clicked.connect(self.on_delete_all)
-
-        # Stagger Offset : 슬라이더/스핀박스 = 실시간 미리보기(같은 값의 두 얼굴),
-        # 조작이 멎으면 자동으로 undo 큐에 기록(settle), Apply = 확정 후 세션 종료.
+        # 슬라이더/스핀박스 = 실시간 미리보기(같은 값의 두 얼굴), 조작이 멎으면 자동 기록.
         # valueChanged 는 바인딩/버전에 따라 인자 타입이 달라 위젯에서 직접 읽는다.
         self.sld_stagger.valueChanged.connect(self.on_stagger_slider_changed)
         self.sb_stagger.valueChanged.connect(self.on_stagger_spin_changed)
@@ -429,7 +575,6 @@ class MainWindow(QWidget):
         self.sld_stagger.sliderReleased.connect(self._stagger_settle)
         self.sb_stagger.editingFinished.connect(self._stagger_settle)
         self.btn_st_reset.clicked.connect(self.on_stagger_reset)
-        self.btn_st_apply.clicked.connect(self.on_stagger_apply)
 
         # 리스트/구간이 바뀌면 진행 중인 미리보기는 무효 -> 되돌리고 세션을 버린다.
         self.le_st_start.textChanged.connect(self._stagger_invalidate)
@@ -439,9 +584,31 @@ class MainWindow(QWidget):
         st_model.rowsRemoved.connect(self._stagger_invalidate)
         st_model.modelReset.connect(self._stagger_invalidate)
 
-        return tab
+        return page
 
-    def _build_pose_key_tab(self):
+    # ---------------- Key Edit > Delete All Keys ----------------
+
+    def _build_delete_all_page(self):
+        """리스트업한 오브젝트의 '모든' 키프레임을 일괄 삭제.
+
+        대상은 씬 선택이 아니라 리스트의 항목. 파괴적이라 확인 다이얼로그를 둔다.
+        """
+        page, layout = self._sub_page()
+
+        self.delall_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Delete-All List", select_label="List Selected Objects", log_callback=self.log)
+        layout.addWidget(self.delall_tsl)
+
+        self.btn_delete_all = QPushButton("Delete All Keyframes of Listed")
+        layout.addWidget(self.btn_delete_all)
+
+        layout.addStretch(1)
+
+        self.btn_delete_all.clicked.connect(self.on_delete_all)
+
+        return page
+
+    def _build_pose_key_page(self):
         """선택 오브젝트 현재 프레임에 6축 pose 키를 설정하는 탭.
         축마다 체크박스가 있고, 체크된 축만 입력값으로 키를 설정한다.
         기본 체크: rotate X, rotate Z, translate Y. (A00030 원본 3축)"""
@@ -522,17 +689,11 @@ class MainWindow(QWidget):
         time_end = int(cmds.playbackOptions(query=True, maxTime=True))
 
         range_row = QHBoxLayout()
-        range_row.addWidget(QLabel("Start"))
-        self.le_copy_start = QLineEdit(str(time_str))
-        self.le_copy_start.setValidator(validator)
-        range_row.addWidget(self.le_copy_start)
-        range_row.addWidget(self._make_get_current_btn(self.le_copy_start))
-
-        range_row.addWidget(QLabel("End"))
-        self.le_copy_end = QLineEdit(str(time_end))
-        self.le_copy_end.setValidator(validator)
-        range_row.addWidget(self.le_copy_end)
-        range_row.addWidget(self._make_get_current_btn(self.le_copy_end))
+        self.copy_range = JUN_mod_timeRange_qt.JUN_mod_timeRange_qt_v01(
+            start_value=time_str, end_value=time_end, log_callback=self.log)
+        self.le_copy_start = self.copy_range.start_edit
+        self.le_copy_end = self.copy_range.end_edit
+        range_row.addWidget(self.copy_range)
         tab_layout.addLayout(range_row)
 
         # -------------------------
@@ -680,16 +841,11 @@ class MainWindow(QWidget):
         time_end = int(cmds.playbackOptions(query=True, maxTime=True))
 
         range_row = QHBoxLayout()
-        range_row.addWidget(QLabel("Start"))
-        self.le_mir_start = QLineEdit(str(time_str))
-        self.le_mir_start.setValidator(validator)
-        range_row.addWidget(self.le_mir_start)
-        range_row.addWidget(self._make_get_current_btn(self.le_mir_start))
-        range_row.addWidget(QLabel("End"))
-        self.le_mir_end = QLineEdit(str(time_end))
-        self.le_mir_end.setValidator(validator)
-        range_row.addWidget(self.le_mir_end)
-        range_row.addWidget(self._make_get_current_btn(self.le_mir_end))
+        self.mir_range = JUN_mod_timeRange_qt.JUN_mod_timeRange_qt_v01(
+            start_value=time_str, end_value=time_end, log_callback=self.log)
+        self.le_mir_start = self.mir_range.start_edit
+        self.le_mir_end = self.mir_range.end_edit
+        range_row.addWidget(self.mir_range)
 
         range_row.addSpacing(12)
         range_row.addWidget(QLabel("Time"))
@@ -828,18 +984,11 @@ class MainWindow(QWidget):
         time_end = int(cmds.playbackOptions(query=True, maxTime=True))
 
         range_row = QHBoxLayout()
-        range_row.addWidget(QLabel("Start"))
-        self.le_bake_start = QLineEdit(str(time_str))
-        self.le_bake_start.setValidator(validator)
-        range_row.addWidget(self.le_bake_start)
-        self.btn_bake_get_start = self._make_get_current_btn(self.le_bake_start)
-        range_row.addWidget(self.btn_bake_get_start)
-        range_row.addWidget(QLabel("End"))
-        self.le_bake_end = QLineEdit(str(time_end))
-        self.le_bake_end.setValidator(validator)
-        range_row.addWidget(self.le_bake_end)
-        self.btn_bake_get_end = self._make_get_current_btn(self.le_bake_end)
-        range_row.addWidget(self.btn_bake_get_end)
+        self.bake_range = JUN_mod_timeRange_qt.JUN_mod_timeRange_qt_v01(
+            start_value=time_str, end_value=time_end, log_callback=self.log)
+        self.le_bake_start = self.bake_range.start_edit
+        self.le_bake_end = self.bake_range.end_edit
+        range_row.addWidget(self.bake_range)
         tab_layout.addLayout(range_row)
 
         # -------------------------
@@ -938,18 +1087,11 @@ class MainWindow(QWidget):
         time_end = int(cmds.playbackOptions(query=True, maxTime=True))
 
         range_row = QHBoxLayout()
-        range_row.addWidget(QLabel("Start"))
-        self.le_follow_start = QLineEdit(str(time_str))
-        self.le_follow_start.setValidator(validator)
-        range_row.addWidget(self.le_follow_start)
-        self.btn_follow_get_start = QPushButton("Get Current")
-        range_row.addWidget(self.btn_follow_get_start)
-        range_row.addWidget(QLabel("End"))
-        self.le_follow_end = QLineEdit(str(time_end))
-        self.le_follow_end.setValidator(validator)
-        range_row.addWidget(self.le_follow_end)
-        self.btn_follow_get_end = QPushButton("Get Current")
-        range_row.addWidget(self.btn_follow_get_end)
+        self.follow_range = JUN_mod_timeRange_qt.JUN_mod_timeRange_qt_v01(
+            start_value=time_str, end_value=time_end, log_callback=self.log)
+        self.le_follow_start = self.follow_range.start_edit
+        self.le_follow_end = self.follow_range.end_edit
+        range_row.addWidget(self.follow_range)
         tab_layout.addLayout(range_row)
 
         # -------------------------
@@ -1015,13 +1157,98 @@ class MainWindow(QWidget):
         tab_layout.addStretch(1)
 
         # Slider <-> LineEdit 동기화 + 실행 시그널
+        # (Get Current / Get Sel Range 은 follow_range 위젯이 내부에서 처리한다.)
         self.sld_follow_blend.valueChanged.connect(self._follow_slider_to_le)
         self.le_follow_blend.editingFinished.connect(self._follow_le_to_slider)
-        self.btn_follow_get_start.clicked.connect(
-            lambda: self._set_current_frame(self.le_follow_start))
-        self.btn_follow_get_end.clicked.connect(
-            lambda: self._set_current_frame(self.le_follow_end))
         self.btn_follow.clicked.connect(self.on_follow_bake)
+
+        return tab
+
+    def _build_euler_filter_page(self):
+        """리스트업한 컨트롤러의 회전 키에 **구간 한정 오일러 필터**를 적용하는 탭.
+
+        마야 그래프 에디터의 `Curves > Euler Filter` 는 선택한 컨트롤러의 **키가 찍힌 전 구간**을
+        한꺼번에 처리한다. 여기서는 TSL 로 대상을 고르고 Start/End 로 구간을 잡아 **그 구간 안의
+        회전 키만** 필터하고, 나머지 구간은 그대로 둔다. 로직은 EulerFilterManager."""
+
+        tab = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
+        tab_layout = QVBoxLayout(tab)
+
+        # -------------------------
+        # 대상 리스트 (재사용 위젯). 리스트업된 항목만 필터된다(씬 선택 아님).
+        # -------------------------
+
+        self.euler_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Euler Filter List", select_label="List Selected Objects",
+            log_callback=self.log)
+        tab_layout.addWidget(self.euler_tsl)
+
+        # -------------------------
+        # Time range (start / end). 기본값은 현재 playback 범위.
+        # -------------------------
+
+        time_str = int(cmds.playbackOptions(query=True, minTime=True))
+        time_end = int(cmds.playbackOptions(query=True, maxTime=True))
+
+        range_row = QHBoxLayout()
+        self.euler_range = JUN_mod_timeRange_qt.JUN_mod_timeRange_qt_v01(
+            start_value=time_str, end_value=time_end, log_callback=self.log)
+        self.le_euler_start = self.euler_range.start_edit
+        self.le_euler_end = self.euler_range.end_edit
+        range_row.addWidget(self.euler_range)
+        tab_layout.addLayout(range_row)
+
+        # -------------------------
+        # Anchor 옵션 (기본 ON)
+        #   마야의 오일러 필터는 '구간 안 첫 키' 를 기준으로 뒤 키들을 맞춘다. 그래서 플립이
+        #   Start 직전에서 시작하면 구간 안 키들끼리는 이미 일관돼 아무것도 고쳐지지 않는다.
+        #   이 옵션은 필터 구간을 Start 직전 키까지 넓혀 그 키를 기준으로 삼는다(그 키 값은
+        #   바뀌지 않으므로 구간 밖은 그대로다).
+        # -------------------------
+
+        self.cb_euler_anchor = QCheckBox("Anchor to the key before Start (seamless)")
+        self.cb_euler_anchor.setChecked(True)
+        self.cb_euler_anchor.setToolTip(
+            "On: use the last key before Start as the reference, so the filtered\n"
+            "range stays continuous with the animation in front of it.\n"
+            "That key keeps its value - keys outside the range are never changed.\n"
+            "Off: the first key inside the range is the reference.")
+        tab_layout.addWidget(self.cb_euler_anchor)
+
+        # -------------------------
+        # 안내 : 무엇을 건드리고 무엇을 안 건드리는지
+        # -------------------------
+
+        self.lbl_euler_hint = QLabel(
+            "Filters rotateX / Y / Z keys inside [Start, End] only.\n"
+            "Keys outside the range keep their values, so a step can appear at End.")
+        self.lbl_euler_hint.setWordWrap(True)
+        tab_layout.addWidget(self.lbl_euler_hint)
+
+        # -------------------------
+        # 실행 버튼
+        #   위 : 원버튼. 리스트/구간을 채우는 단계 없이 **씬 선택 + 선택한 키**를 그대로 읽어
+        #        바로 실행한다(그래프 에디터에서 구간을 드래그로 고르는 실제 작업 흐름).
+        #   아래: 기존 버튼. 리스트업한 대상 + 위 Start/End 칸의 구간으로 실행한다.
+        # -------------------------
+
+        self.btn_euler_filter_sel = QPushButton("Euler Filter from Selection")
+        self.btn_euler_filter_sel.setToolTip(
+            "One click: targets = objects selected in the scene,\n"
+            "range = first / last frame of the keys selected in the\n"
+            "Graph Editor or Time Slider.\n"
+            "The list and Start / End above are filled with what was used.")
+        tab_layout.addWidget(self.btn_euler_filter_sel)
+
+        self.btn_euler_filter = QPushButton("Euler Filter in Range")
+        self.btn_euler_filter.setToolTip(
+            "Use the objects in the list above and the Start / End values.")
+        tab_layout.addWidget(self.btn_euler_filter)
+
+        tab_layout.addStretch(1)
+
+        self.btn_euler_filter_sel.clicked.connect(self.on_euler_filter_from_selection)
+        self.btn_euler_filter.clicked.connect(self.on_euler_filter)
 
         return tab
 
@@ -1166,6 +1393,113 @@ class MainWindow(QWidget):
     # --------------------------------------------------
     # Handlers
     # --------------------------------------------------
+
+    # --------------------------------------------------
+    # Handlers : Key Edit > Fill Keys
+    # --------------------------------------------------
+
+    def on_fill_list_attrs(self):
+        """리스트업한 오브젝트들의 키 가능 채널을 합집합으로 나열한다."""
+        objs = self.fill_tsl.get_all_items()
+        if not objs:
+            self.log("[Warning] Add objects to the Objects list first.")
+            return
+
+        attrs = FillKeyManager.list_keyable_attrs(objs)
+
+        self.lw_fill_attrs.clear()
+        self.lw_fill_attrs.addItems(attrs)
+        shown, total = self.flt_fill.refresh()
+
+        if not attrs:
+            self.log("[Warning] No keyable channel found on the listed objects.")
+            return
+
+        msg = "{0} channel(s) from {1} object(s).".format(total, len(objs))
+        if shown != total:
+            msg += " Filter '{0}' shows {1}.".format(
+                self.flt_fill.text().strip(), shown)
+        self.log(msg)
+
+    def on_fill_refresh_layers(self, quiet=False):
+        """씬의 애니메이션 레이어를 다시 훑어 콤보를 채운다.
+
+        지금 고른 항목은 최대한 유지하고, 처음 채울 때는 **선택된 레이어**를 기본값으로 쓴다.
+        """
+        keep = self.cmb_fill_layer.currentText() if self.cmb_fill_layer.count() else ""
+
+        layers, selected = FillKeyManager.list_anim_layers()
+
+        self.cmb_fill_layer.blockSignals(True)
+        self.cmb_fill_layer.clear()
+        self.cmb_fill_layer.addItem(CURRENT_LAYER)
+        self.cmb_fill_layer.addItems(layers)
+
+        target = keep if keep in ([CURRENT_LAYER] + layers) else (
+            selected or CURRENT_LAYER)
+        self.cmb_fill_layer.setCurrentText(target)
+        self.cmb_fill_layer.blockSignals(False)
+
+        if not quiet:
+            if layers:
+                self.log("Anim layers: {0}  (using '{1}')".format(
+                    ", ".join(layers), self.cmb_fill_layer.currentText()))
+            else:
+                self.log("No anim layer in the scene; keys go on the base curves.")
+
+    def _fill_selected_attrs(self):
+        """**보이면서 선택된** 채널 이름들.
+
+        Qt 는 필터로 숨긴 항목의 선택도 유지하므로, 가려진 채널까지 키를 찍지 않도록 거른다.
+        """
+        names, hidden = self.flt_fill.visible_selected()
+        if hidden:
+            self.log("[Info] {0} selected channel(s) hidden by the filter were "
+                     "skipped.".format(hidden))
+        return names
+
+    def on_fill_keys(self):
+        objs = self.fill_tsl.get_all_items()
+        if not objs:
+            self.log("[Warning] Add objects to the Objects list first.")
+            return
+
+        attrs = self._fill_selected_attrs()
+        if not attrs:
+            self.log("[Warning] Select the channels to fill "
+                     "(press 'List Attributes', then pick them).")
+            return
+
+        rng = self.fill_range.values()
+        if rng is None:
+            self.log("[Warning] Enter Start / End.")
+            return
+        start, end = rng
+
+        layer = self.cmb_fill_layer.currentText()
+        layer = None if layer == CURRENT_LAYER else layer
+        if layer and not cmds.objExists(layer):
+            self.log("[Warning] Anim layer '{0}' is gone; refreshing the "
+                     "list.".format(layer))
+            self.on_fill_refresh_layers()
+            return
+
+        try:
+            added, skipped, messages = FillKeyManager.fill_keys(
+                objs, attrs, start, end, layer=layer)
+        except Exception as e:
+            self.log("[Error] {0}".format(e))
+            cmds.warning(str(e))
+            return
+
+        for m in messages:
+            self.log(m)
+
+        self.log("Fill Keys: {0} key(s) added, {1} frame(s) already keyed "
+                 "(left alone)  [{2}-{3}f, {4} channel(s) x {5} object(s), "
+                 "layer: {6}]".format(
+                     added, skipped, min(start, end), max(start, end),
+                     len(attrs), len(objs), layer or CURRENT_LAYER))
 
     def on_move(self, sign):
 
@@ -1460,10 +1794,7 @@ class MainWindow(QWidget):
     def _bake_update_range_mode(self, *args):
         """Range 모드에 따라 Custom Start/End 입력 활성/비활성 토글."""
         custom = self.rb_bake_custom.isChecked()
-        self.le_bake_start.setEnabled(custom)
-        self.le_bake_end.setEnabled(custom)
-        self.btn_bake_get_start.setEnabled(custom)
-        self.btn_bake_get_end.setEnabled(custom)
+        self.bake_range.set_inputs_enabled(custom)
 
     def _bake_update_smart_mode(self, *args):
         """Smart bake 체크 상태에 따라 Tolerance 입력 활성/비활성 토글."""
@@ -1549,23 +1880,6 @@ class MainWindow(QWidget):
         self.sld_follow_blend.setValue(int(round(v * 100)))
         self.sld_follow_blend.blockSignals(False)
 
-    def _set_current_frame(self, line_edit):
-        """Get Current 버튼: 현재 Maya 프레임으로 해당 Start/End LineEdit 을 갱신."""
-        frame = int(round(cmds.currentTime(query=True)))
-        line_edit.setText(str(frame))
-
-    def _make_get_current_btn(self, line_edit):
-        """현재 프레임으로 line_edit 을 채우는 'Get Current' 버튼 생성(모든 탭 공용).
-
-        Follow 탭의 Get Current 를 다른 탭의 Start/End 에도 동일하게 제공한다.
-        """
-        btn = QPushButton("Get Current")
-        # NOTE: clicked 시그널은 checked(bool) 인자를 슬롯에 넘긴다. 슬롯이 위치
-        # 인자 1개를 받으면(예: lambda le=line_edit:) checked 값이 le 를 덮어써
-        # _set_current_frame(False) 로 호출돼 동작하지 않는다. *_ 로 흡수한다.
-        btn.clicked.connect(lambda *_a, le=line_edit: self._set_current_frame(le))
-        return btn
-
     def on_follow_bake(self):
 
         targets = self.follow_tgt_tsl.get_all_items()
@@ -1619,6 +1933,75 @@ class MainWindow(QWidget):
         self.log(msg)
 
     # --------------------------------------------------
+    # Euler Filter (구간 한정)
+    # --------------------------------------------------
+
+    def on_euler_filter(self):
+
+        objs = self.euler_tsl.get_all_nodes()   # 리스트업된 항목만 (씬 선택 아님)
+        if not objs:
+            self.log("[Warning] Add controllers to the Euler Filter List first.")
+            return
+
+        rng = self.euler_range.values()
+        if rng is None:
+            self.log("[Warning] Enter Start / End.")
+            return
+        start, end = rng
+        if start > end:
+            self.log(f"[Warning] Start ({start}) is greater than End ({end}).")
+            return
+
+        count, msg = EulerFilterManager.filter_range(
+            objs, start, end,
+            anchor_previous=self.cb_euler_anchor.isChecked())
+        self.log(msg)
+
+    def on_euler_filter_from_selection(self):
+        """원버튼 — **씬 선택**(대상) + **선택한 키의 앞/뒤 프레임**(구간)을 스스로 감지해 실행.
+
+        실제 작업은 "컨트롤러 몇 개를 고르고 그래프 에디터에서 문제 구간을 드래그로 선택" 으로
+        끝나는데, 기존 버튼은 그걸 다시 List Selected Objects + Get Sel Range 로 옮겨야 했다.
+        이 버튼은 그 두 단계를 대신한다.
+
+        감지한 값은 **위젯에도 채워 넣는다** — 무엇을 대상으로 어느 구간을 처리했는지 눈으로
+        확인되고, 이어서 Anchor 를 바꿔 아래 버튼으로 다시 돌려볼 수도 있다.
+
+        씬 선택이 비어 있으면 리스트에 담긴 항목으로 폴백한다(구간은 항상 선택 키에서 온다).
+        선택한 키가 없으면 조용히 전 구간을 처리하지 않고 경고만 남긴다 — '구간 한정' 이라는
+        이 탭의 약속을 어기는 쪽이 더 위험하기 때문이다."""
+
+        objs = EulerFilterManager.selected_objects()
+        from_selection = bool(objs)
+        if not objs:
+            objs = self.euler_tsl.get_all_nodes()   # 폴백: 리스트업된 항목
+            if not objs:
+                self.log("[Warning] Select controllers in the scene "
+                         "(or add them to the Euler Filter List) first.")
+                return
+
+        rng = EulerFilterManager.selected_key_range()
+        if rng is None:
+            self.log("[Warning] No keyframes selected. Drag-select the keys of the "
+                     "range in the Graph Editor / Time Slider first.")
+            return
+        start, end = rng
+
+        if from_selection:
+            self.euler_tsl.set_items(objs)
+        self.euler_range.set_range(start, end)
+
+        source = ("scene selection" if from_selection
+                  else "the list (nothing selected in the scene)")
+        self.log("[From Selection] {0} target(s) from {1}, range [{2}-{3}f] "
+                 "from the selected keys.".format(len(objs), source, start, end))
+
+        count, msg = EulerFilterManager.filter_range(
+            objs, start, end,
+            anchor_previous=self.cb_euler_anchor.isChecked())
+        self.log(msg)
+
+    # --------------------------------------------------
     # Offset & Hold
     # --------------------------------------------------
 
@@ -1650,8 +2033,9 @@ class MainWindow(QWidget):
 
     # --------------------------------------------------
     # Stagger Offset
-    #   스핀박스를 돌리면 세션이 시작되어 '원래 위치 기준' 결과가 즉시 보인다(누적 안 됨).
-    #   Apply 로 확정(undo 1회), Reset 으로 원위치. 리스트/구간이 바뀌면 세션은 무효.
+    #   슬라이더/스핀박스를 움직이면 '원래 위치 기준' 결과가 즉시 반영된다(누적 안 됨).
+    #   조작이 멎으면 그 값이 자동으로 undo 큐에 한 항목으로 기록된다(별도 Apply 없음).
+    #   Reset 으로 원위치. 리스트/구간이 바뀌면 세션은 무효.
     # --------------------------------------------------
 
     def _stagger_read_range(self):
@@ -1810,32 +2194,6 @@ class MainWindow(QWidget):
         self._stagger_session = None
         self._stagger_reset_spin()
         self.log("Stagger offset reset to 0.")
-
-    def on_stagger_apply(self):
-        """현재 값을 확정하고 세션을 닫는다.
-
-        조작이 멎으면 이미 자동으로 기록되므로, Apply 는 '여기까지' 를 못박는 버튼이다.
-        """
-        value = self.sb_stagger.value()
-        if value == 0:
-            self.log("[Warning] Set an offset first (it is 0).")
-            return
-
-        self._stagger_drop_stale_session()
-
-        session = self._stagger_begin()
-        if session is None:
-            self._stagger_reset_spin()
-            return
-
-        self._stagger_settle_timer.stop()
-        count, msg = session.settle(value)
-        self.log(msg or "Stagger offset {0:+d}f already applied.".format(value))
-
-        # 확정된 뒤에는 키가 이미 옮겨져 있다. 위젯을 0 으로 되돌려 다음 조작이
-        # '지금 상태 기준' 으로 다시 시작되게 한다(같은 값이 두 번 적용되는 사고 방지).
-        self._stagger_session = None
-        self._stagger_reset_spin()
 
     def toggle_always_on_top(self, enabled):
         # WindowStaysOnTopHint 를 켜고/끄고, 플래그 변경 후 다시 show() (안 하면 창이 사라짐)
