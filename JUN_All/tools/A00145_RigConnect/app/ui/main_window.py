@@ -8,8 +8,9 @@
 #
 # 최상위 탭은 4개이고, 기능이 여럿인 탭은 **중첩 탭**으로 나눈다:
 #   Match
-#   Constrain : Constraint / Skin Weight / Group Create / Transfer / Target Edit
-#   Connect   : Connect / List Connected / Connect Closest
+#   Constrain : Constraint / Skin Weight / Group Create / Transfer / Target Edit /
+#               Update
+#   Connect   : Connect / List Connected / Pair
 #   Attribute : Copy / Create / Delete
 #
 # 로직은 app/core 에 위임하고 이 모듈은 위젯 구성/시그널 연결/로그 출력만 담당한다.
@@ -25,6 +26,7 @@ print("QT version  :  " + str(QT_VERSION))
 import maya.cmds as cmds
 
 from Framework.core.maya_undo import undo_chunk
+from Framework.core.mirror_tokens import MirrorTokenStore
 from tools.A00145_RigConnect.app.config.version import VERSION, LAST_UPDATE
 from tools.A00145_RigConnect.app.core import match_manager as mch_mgr
 from tools.A00145_RigConnect.app.core import constrain_manager as con_mgr
@@ -36,13 +38,17 @@ from tools.A00145_RigConnect.app.core import skin_constraint_manager as skn_mgr
 from tools.A00145_RigConnect.app.core import group_create_manager as grp_mgr
 from tools.A00145_RigConnect.app.core import constraint_transfer_manager as cxfer_mgr
 from tools.A00145_RigConnect.app.core import constraint_target_manager as ctgt_mgr
+from tools.A00145_RigConnect.app.core import constraint_update_manager as cupd_mgr
 from tools.A00145_RigConnect.app.core import attr_match
+from tools.A00145_RigConnect.app.core import object_match as obj_match
 from tools.A00145_RigConnect.app.core import snapshot_manager as snap_mgr
 from tools.A00145_RigConnect.app.core import attr_profile_prefs as aprefs
 from tools.A00145_RigConnect.app.core import attr_create_manager as acreate_mgr
 from tools.A00145_RigConnect.app.core import attr_delete_manager as adel_mgr
+from tools.A00145_RigConnect.app.core import mirror_manager as mir_mgr
 from tools.A00145_RigConnect.app.core import (
-    CONSTRAINT_TYPES, connect_closest, find_closest_for_drivers)
+    CONSTRAINT_TYPES, PAIRING_CLOSEST, PAIRING_ORDER,
+    connect_closest, find_closest_for_drivers)
 from tools.A00145_RigConnect.app.ui.collapsible import CollapsibleBox
 from tools.A00145_RigConnect.app.ui.attr_spec_dialog import AttrSpecDialog
 
@@ -120,6 +126,7 @@ class MainWindow(QWidget):
         self.tabs.addTab(self._build_constrain_tab(), "Constrain")
         self.tabs.addTab(self._build_connect_tab(), "Connect")
         self.tabs.addTab(self._build_attribute_tab(), "Attribute")
+        self.tabs.addTab(self._scrolled(self._build_mirror_tab()), "Mirror")
         main_layout.addWidget(self.tabs)
 
         main_layout.addWidget(self.te_log)
@@ -210,13 +217,16 @@ class MainWindow(QWidget):
         self.cb_mt_translate = QCheckBox("Translation")
         self.cb_mt_translate.setChecked(True)
         self.cb_mt_translate.setToolTip(
-            "Match the follower's world position to the target.")
+            "Match the follower's world position to the target.\n"
+            "A component follower (a mesh vertex, a CV) can only take this - "
+            "the point is moved to the target's world position.")
         self.cb_mt_rotate = QCheckBox("Rotation")
         self.cb_mt_rotate.setChecked(True)
         self.cb_mt_rotate.setToolTip(
             "Match the follower's world rotation to the target (rotateOrder "
             "safe). For a vertex target, aligns the follower to the vertex "
-            "normal instead.")
+            "normal instead.\n"
+            "Ignored for a component follower (a vertex has no rotation).")
         tr_row.addWidget(self.cb_mt_translate)
         tr_row.addWidget(self.cb_mt_rotate)
         tr_row.addStretch(1)
@@ -227,7 +237,7 @@ class MainWindow(QWidget):
         self.cb_mt_scale.setToolTip(
             "Match the follower's world scale to the target. Only meaningful "
             "for transform/joint targets (ignored for mesh/cluster/component/"
-            "vertex targets).")
+            "vertex targets, and for a component follower).")
         opt_layout.addWidget(self.cb_mt_scale)
 
         self.cb_mt_parent = QCheckBox("Parent Followers to Targets")
@@ -235,7 +245,9 @@ class MainWindow(QWidget):
         self.cb_mt_parent.setToolTip(
             "After matching, parent each follower under its target (under the "
             "owning object for a component target). Keeps the matched world "
-            "position.")
+            "position.\n"
+            "Skipped for a component follower - a vertex or CV cannot be "
+            "parented.")
         opt_layout.addWidget(self.cb_mt_parent)
 
         # 1 <- n : 타겟이 하나면 팔로워 전부를 그 하나에. 타겟이 여럿이면 켜져 있어도
@@ -268,6 +280,160 @@ class MainWindow(QWidget):
         return tab
 
     # --------------------------------------------------------------
+    # Tab : Mirror
+    # --------------------------------------------------------------
+
+    def _build_mirror_tab(self):
+        """리스트업된 오브젝트(와 자식들)를 반대쪽으로 통째로 미러하는 탭."""
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+
+        self.tsl_mirror = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Objects", select_label="Select",
+            list_min_height=200, list_limit=MATCH_LIST_LIMIT,
+            log_callback=self.log)
+        self.tsl_mirror.setToolTip(
+            "Top objects to mirror. Every child under them is mirrored too.\n\n"
+            "Only what is listed here gets copied - a mesh that is skinned to a\n"
+            "listed joint is NOT copied unless the mesh itself is listed.\n"
+            "Anything outside the list is reused as-is (a centre joint stays the\n"
+            "driver of the mirrored constraint).")
+        layout.addWidget(self.tsl_mirror)
+
+        # --- 반사 평면 ---
+        plane_box = QGroupBox("Mirror Plane")
+        plane_row = QHBoxLayout(plane_box)
+        self.rb_mirror_plane = QButtonGroup(self)
+        for index, (label, key) in enumerate(mir_mgr.MIRROR_PLANES):
+            rb = QRadioButton(label)
+            rb.setProperty("mirror_key", key)
+            if key == mir_mgr.PLANE_YZ:
+                rb.setChecked(True)
+            self.rb_mirror_plane.addButton(rb, index)
+            plane_row.addWidget(rb)
+        plane_row.addStretch(1)
+        layout.addWidget(plane_box)
+
+        # --- 미러 방식 (조인트 / 컨트롤러) ---
+        mode_box = QGroupBox("Mirror Type")
+        mode_layout = QGridLayout(mode_box)
+        mode_box.setToolTip(
+            "Behavior    : same rotation values give mirrored motion - the local "
+            "axes are flipped\n"
+            "              (matches Maya's mirrorJoint with Mirror function "
+            "'Behavior').\n"
+            "Orientation : the local axes keep pointing the same way as the "
+            "original.\n"
+            "Reflect     : a true mirror image - the same state you get by putting "
+            "the object under\n"
+            "              a group and setting world scaleX to -1 (YZ plane). The "
+            "local axes point\n"
+            "              the reflected way, so moving the mirrored control along "
+            "its own +X / +Y / +Z\n"
+            "              moves it exactly opposite across the plane. This leaves "
+            "a negative scale\n"
+            "              on one axis, which is what that mirror is.\n\n"
+            "Behavior mirrors rotation, not translation: moving a control +Y on "
+            "both sides moves\n"
+            "them in opposite directions. Pick Orientation for translate driven "
+            "objects (cluster handles).\n\n"
+            "Meshes always fall back to Orientation - their geometry is reflected, "
+            "so Reflect would\n"
+            "only add a negative scale on top.")
+
+        self.rb_mirror_joint = self._mirror_mode_row(
+            mode_layout, 0, "Joints", mir_mgr.MIRROR_MODES, mir_mgr.MODE_BEHAVIOR)
+        self.rb_mirror_other = self._mirror_mode_row(
+            mode_layout, 1, "Curves / Others", mir_mgr.CONTROL_MIRROR_MODES,
+            mir_mgr.MODE_REFLECT)
+        layout.addWidget(mode_box)
+
+        # --- 옵션 ---
+        opt_box = QGroupBox("Options")
+        opt_layout = QVBoxLayout(opt_box)
+
+        self.cb_mirror_no_token = QCheckBox("Disable token check")
+        self.cb_mirror_no_token.setChecked(False)
+        self.cb_mirror_no_token.setToolTip(
+            "Off : an object whose name has no L/R token is reported and NOTHING "
+            "is mirrored.\n"
+            "      Their names are logged and they are collected in the "
+            "'{0}' set,\n"
+            "      which is then selected - fix the names and run Mirror again.\n"
+            "On  : the warning is still logged, but those objects are mirrored "
+            "with the '{1}'\n"
+            "      suffix instead of a swapped token (no set is made).\n\n"
+            "Tokens come from the shared rule file:\n{2}".format(
+                mir_mgr.MISSING_TOKEN_SET, mir_mgr.NO_TOKEN_SUFFIX,
+                MirrorTokenStore.json_path()))
+        opt_layout.addWidget(self.cb_mirror_no_token)
+
+        keep_row = QHBoxLayout()
+        self.cb_mirror_skin = QCheckBox("Skin Weights")
+        self.cb_mirror_constraints = QCheckBox("Constraints")
+        self.cb_mirror_clusters = QCheckBox("Clusters")
+        self.cb_mirror_networks = QCheckBox("Node Networks")
+        for cb, tip in ((self.cb_mirror_skin,
+                         "Rebuild each skinCluster on the mirrored mesh with the "
+                         "mirrored influences and the same weights."),
+                        (self.cb_mirror_constraints,
+                         "Rebuild the constraints that drive the mirrored objects, "
+                         "with mirrored drivers."),
+                        (self.cb_mirror_clusters,
+                         "Rebuild the clusters that deform the mirrored geometry, "
+                         "with a mirrored handle and the same weights."),
+                        (self.cb_mirror_networks,
+                         "Rebuild the utility node networks that drive the mirrored "
+                         "objects - any chain of\n"
+                         "nodes, not just constraints (pointOnCurveInfo, "
+                         "fourByFourMatrix, multMatrix,\n"
+                         "decomposeMatrix, ...). The nodes are duplicated and "
+                         "rewired to the mirrored side;\n"
+                         "drivers outside the mirror stay shared.\n\n"
+                         "Values that are not connected are copied as-is, so check "
+                         "any baked offsets.\n"
+                         "Animation curves, expressions and deformers are left "
+                         "out on purpose.")):
+            cb.setChecked(True)
+            cb.setToolTip(tip)
+            keep_row.addWidget(cb)
+        keep_row.addStretch(1)
+        opt_layout.addLayout(keep_row)
+
+        layout.addWidget(opt_box)
+
+        btn = QPushButton("Mirror")
+        btn.setMinimumHeight(32)
+        btn.clicked.connect(self.on_mirror)
+        layout.addWidget(btn)
+
+        layout.addStretch(1)
+        return tab
+
+    def _mirror_mode_row(self, grid, row, label, modes, default_key):
+        """미러 방식 라디오 한 줄. 반환: QButtonGroup.
+
+        조인트와 컨트롤러가 고를 수 있는 방식이 다르다 - 조인트에는 음수 스케일을 남기는
+        `Reflect` 를 주지 않는다.
+        """
+        grid.addWidget(QLabel(label + " :"), row, 0)
+        group = QButtonGroup(self)
+        for index, (text, key) in enumerate(modes):
+            rb = QRadioButton(text)
+            rb.setProperty("mirror_key", key)
+            if key == default_key:
+                rb.setChecked(True)
+            group.addButton(rb, index)
+            grid.addWidget(rb, row, index + 1)
+        return group
+
+    @staticmethod
+    def _mirror_key(group):
+        """라디오 그룹에서 고른 항목의 식별자(mirror_key 프로퍼티)."""
+        button = group.checkedButton()
+        return button.property("mirror_key") if button else None
+
+    # --------------------------------------------------------------
     # Tab : Constrain
     # --------------------------------------------------------------
 
@@ -285,6 +451,9 @@ class MainWindow(QWidget):
          "another object", "_build_constraint_transfer_page"),
         ("Target Edit", "Replace / add / remove the targets (drivers) of existing "
          "constraints", "_build_target_edit_page"),
+        ("Update", "Update Offset - re-bake the maintain offset of existing "
+         "constraints from their current pose (the Attribute Editor's Update "
+         "button, for the whole list at once)", "_build_constraint_update_page"),
     )
 
     def _build_constrain_tab(self):
@@ -777,8 +946,51 @@ class MainWindow(QWidget):
 
         return page
 
+    def _build_constraint_update_page(self):
+        """Update Offset UI (Constrain 하위 탭).
+
+        Attribute Editor 의 constraint 에 있는 **Update** 버튼과 같은 일을 한다 —
+        `parentConstraint -e -maintainOffset <targets> <constraint>`. AE 는 한 번에
+        하나씩만 누를 수 있어서, 여기서는 리스트에 담은 constraint 전부에 돌린다.
+        """
+        page = QWidget()
+        layout = QVBoxLayout(page)
+
+        note = QLabel(
+            "Move the constrained objects first, then re-bake their offsets here.\n"
+            "Same as the Update button in the Attribute Editor, run on every "
+            "listed constraint at once.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+
+        self.tsl_cupd_cons = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Constraints", select_label="Select",
+            list_min_height=220, log_callback=self.log)
+        self.tsl_cupd_cons.setToolTip(
+            "Constraint nodes, or objects that carry constraints (expanded to "
+            "their constraint children).\n"
+            "Pick rows to work on a subset - with nothing picked the whole list "
+            "is used.")
+        layout.addWidget(self.tsl_cupd_cons)
+
+        btn = QPushButton("Update Offset")
+        btn.setMinimumHeight(32)
+        btn.setToolTip(
+            "Recompute the maintain offset of every listed constraint from the "
+            "current pose,\n"
+            "so each driven object stays where it is now.\n"
+            "Types: parent / point / orient / scale / aim / point on poly.\n"
+            "geometry / normal / tangent / pole vector have no offset and are "
+            "skipped.\n"
+            "A constraint nothing has moved is left with the values it already "
+            "had (logged as 'no change').")
+        btn.clicked.connect(self.on_update_constraint_offset)
+        layout.addWidget(btn)
+
+        return page
+
     # --------------------------------------------------------------
-    # Tab : Connect  (하위 탭 : Connect / List Connected / Connect Closest)
+    # Tab : Connect  (하위 탭 : Connect / List Connected / Pair)
     # --------------------------------------------------------------
 
     # Connect 페이지의 두 패널 역할 -> 화면에 쓰는 이름. 연결 방향 로그/라벨에 쓴다.
@@ -791,14 +1003,15 @@ class MainWindow(QWidget):
          "_build_connect_page"),
         ("List Connected", "Explore the nodes up / down stream of the listed "
          "objects, by node type", "_build_list_connected_page"),
-        ("Connect Closest", "Constrain each driver to its nearest object (1:1)",
+        ("Pair", "Pair Driver <-> Driven by name or by proximity, then "
+         "constrain the pairs (was 'Connect Closest')",
          "_build_connect_closest_page"),
     )
 
     def _build_connect_tab(self):
         """Connect 탭 — 어트리뷰트/노드 연결 기능을 하나로 묶은 **중첩 탭**.
 
-        Connect / List Connected / Connect Closest 는 모두 "연결" 작업이라 최상위에
+        Connect / List Connected / Pair 는 모두 "연결" 작업이라 최상위에
         따로 있을 이유가 없었다. Constrain 탭과 같은 방식으로 하위 탭에 모은다.
         """
         self.connect_tabs = self._build_sub_tabs(self.CONNECT_PAGES)
@@ -906,16 +1119,23 @@ class MainWindow(QWidget):
         return box
 
     def _build_match_row(self):
-        """Destination 패널의 'Match from Source' 행 (버튼 + 옵션)."""
+        """Destination 패널의 매칭 행 (버튼 2개 + 옵션 3개).
+
+        매칭 방식이 두 가지(이름이 비슷한 것 / 이름이 똑같은 것)라 버튼과 옵션을 두 줄로
+        나눈다. 옵션은 두 버튼이 **공유**한다 (`Min` 만 'Match from Source' 전용).
+        """
+        rows = QVBoxLayout()
+        rows.setContentsMargins(0, 0, 0, 0)
+
         row = QHBoxLayout()
 
         btn = QPushButton("Match from Source")
         btn.setToolTip(
             "Find the destination attribute whose NAME is most similar to each "
             "source attribute.\n"
-            "The matches are moved to the top of this list IN SOURCE ORDER and "
+            "The matches are lined up with this list IN SOURCE ORDER and "
             "selected,\n"
-            "so 'Connect Source to Destination' pairs them up right away.\n"
+            "so 'Source -> Destination' pairs them up right away.\n"
             "\n"
             "Example: source brow_up / brow_down against\n"
             "  lod0_mesh_body_eye_L_up, lod0_mesh_body_eye_L_down,\n"
@@ -928,12 +1148,51 @@ class MainWindow(QWidget):
         btn.clicked.connect(self.on_match_from_source)
         row.addWidget(btn, 1)
 
+        btn_same = QPushButton("Match Same Name")
+        btn_same.setToolTip(
+            "Only pair attributes whose names are EXACTLY the same "
+            "(case sensitive).\n"
+            "No similarity, no guessing - 'Min' is ignored.\n"
+            "\n"
+            "Example: source ab / abc / abcd against\n"
+            "  bcd, cd, abcd, ab\n"
+            "  ->  ab, {0}, abcd      ('abc' has no counterpart)\n"
+            "\n"
+            "Use it when both sides already share a naming convention, where a "
+            "loose\n"
+            "match would be worse than no match.".format(attr_match.NULL_TARGET))
+        btn_same.clicked.connect(self.on_match_same_name)
+        row.addWidget(btn_same, 1)
+
+        rows.addLayout(row)
+
+        # --- 옵션 행 (두 매칭 버튼이 함께 쓴다) ---
+        row = QHBoxLayout()
+
+        # 기본 ON : 짝이 어긋난 채 연결되는 사고를 막는 쪽이 기본값이어야 한다.
+        self.cb_match_only = QCheckBox("Show Match Only")
+        self.cb_match_only.setChecked(True)
+        self.cb_match_only.setToolTip(
+            "On  : keep only the rows that line up 1:1 with the source "
+            "attributes.\n"
+            "      A source with no counterpart gets a '{0}' row, so the "
+            "pairing keeps\n"
+            "      its order - those pairs are skipped when connecting.\n"
+            "      Press 'List Attributes' to get the full list back.\n"
+            "Off : the matches are moved to the top of the full list and "
+            "selected\n"
+            "      (unmatched sources leave the two sides out of "
+            "step).".format(attr_match.NULL_TARGET))
+        row.addWidget(self.cb_match_only)
+
         self.cb_match_unique = QCheckBox("Unique")
         self.cb_match_unique.setChecked(True)
         self.cb_match_unique.setToolTip(
             "On  : one destination attribute is never used twice.\n"
             "Off : two source attributes may match the same destination.")
         row.addWidget(self.cb_match_unique)
+
+        row.addStretch(1)
 
         row.addWidget(QLabel("Min"))
         self.sb_match_min = QDoubleSpinBox()
@@ -946,10 +1205,13 @@ class MainWindow(QWidget):
         self.sb_match_min.setToolTip(
             "How much of the source name must be explained by the match (0-1).\n"
             "1.00 = every distinctive word of the source appears in the match.\n"
-            "Raise it to reject loose matches, lower it to force a best guess.")
+            "Raise it to reject loose matches, lower it to force a best guess.\n"
+            "'Match Same Name' ignores this.")
         row.addWidget(self.sb_match_min)
 
-        return row
+        rows.addLayout(row)
+
+        return rows
 
     # --------------------------------------------------------------
     # Tab : Attribute
@@ -1348,10 +1610,16 @@ class MainWindow(QWidget):
         return tab
 
     # --------------------------------------------------------------
-    # Connect > Connect Closest  (A00140 ConnectClosest 이식)
+    # Connect > Pair  (A00140 ConnectClosest 이식 + 이름 매칭)
     # --------------------------------------------------------------
 
     def _build_connect_closest_page(self):
+        """Driver <-> Driven 짝짓기 + constraint (Connect 하위 탭 'Pair').
+
+        짝을 세우는 방법이 둘이다 — **거리**(Get Closest, A00140 이식)와 **이름**
+        (Match by Name, v01.37). 어느 쪽이든 결과는 Driven 리스트가 Driver 순서에
+        맞춰 서는 것이고, 짝이 없는 자리는 `(Null)` 이 지킨다.
+        """
         tab = QWidget()
         layout = QVBoxLayout(tab)
 
@@ -1366,9 +1634,14 @@ class MainWindow(QWidget):
         # 각 Driver 에 가장 가까운 오브젝트를 찾아 Driven 을 driver 순서대로 채운다.
         # 후보 풀: Driven 에 항목이 있으면 그걸, 없으면 현재 씬 선택.
         self.cc_driver.add_button("Get Closest", self.on_get_closest)
+        # 같은 자리에 '이름으로' 찾는 버튼도 둔다 (후보 풀 규칙도 동일).
+        self.cc_driver.add_button("Match by Name", self.on_match_by_name)
         set_layout.addWidget(self.cc_driven)
         set_layout.addWidget(self.cc_driver)
         layout.addWidget(set_box)
+
+        layout.addWidget(self._build_object_match_box())
+        layout.addWidget(self._build_pairing_box())
 
         opt_box = QGroupBox("Constraint Type")
         opt_layout = QVBoxLayout(opt_box)
@@ -1387,11 +1660,112 @@ class MainWindow(QWidget):
 
         btn = QPushButton("Connect")
         btn.setMinimumHeight(32)
+        btn.setToolTip(
+            "Constrain each Driven object to its Driver.\n"
+            "Which object goes with which is decided by the Pairing option above.")
         btn.clicked.connect(self.on_connect_closest)
         layout.addWidget(btn)
 
         layout.addStretch(1)
         return tab
+
+    def _build_object_match_box(self):
+        """'Match by Name' 옵션 상자 (Connect 하위 탭 'Pair').
+
+        Connect > Connect 의 어트리뷰트 매칭 옵션과 **같은 이름·같은 뜻**으로 둔다
+        (`Unique` / `Min`). 오브젝트에만 있는 것은 `Ignore Namespace` 하나다.
+        """
+        box = QGroupBox("Match by Name")
+        rows = QVBoxLayout(box)
+
+        row = QHBoxLayout()
+
+        self.cb_om_exact = QCheckBox("Same Name Only")
+        self.cb_om_exact.setChecked(False)
+        self.cb_om_exact.setToolTip(
+            "On  : pair only objects whose names are EXACTLY the same "
+            "(case sensitive, 'Min' is ignored).\n"
+            "      Use it when both sides already share a naming convention, "
+            "where a loose match\n"
+            "      would be worse than no match.\n"
+            "Off : pair by name similarity - names are compared by tokens "
+            "(ctrl_L_arm == ctrlLArm),\n"
+            "      so a prefix both sides carry is ignored automatically.")
+        row.addWidget(self.cb_om_exact)
+
+        self.cb_om_unique = QCheckBox("Unique")
+        self.cb_om_unique.setChecked(True)
+        self.cb_om_unique.setToolTip(
+            "On  : one Driven object is never used twice.\n"
+            "Off : two Drivers may match the same Driven object.")
+        row.addWidget(self.cb_om_unique)
+
+        self.cb_om_namespace = QCheckBox("Ignore Namespace")
+        self.cb_om_namespace.setChecked(True)
+        self.cb_om_namespace.setToolTip(
+            "On  : compare 'rig:jnt_L_arm' as 'jnt_L_arm' - the usual case when "
+            "one side is referenced.\n"
+            "Off : the namespace is part of the name, so 'rig:jnt_L_arm' and "
+            "'jnt_L_arm' score lower.\n"
+            "The DAG path (|grp|...) is always dropped before comparing; the "
+            "full path is still what gets connected.")
+        row.addWidget(self.cb_om_namespace)
+
+        row.addStretch(1)
+
+        row.addWidget(QLabel("Min"))
+        self.sb_om_min = QDoubleSpinBox()
+        self.sb_om_min.setRange(0.0, 1.0)
+        self.sb_om_min.setSingleStep(0.05)
+        self.sb_om_min.setDecimals(2)
+        self.sb_om_min.setValue(obj_match.DEFAULT_MIN_SCORE)
+        self.sb_om_min.setKeyboardTracking(False)
+        self.sb_om_min.setMaximumWidth(70)
+        self.sb_om_min.setToolTip(
+            "How much of the Driver name must be explained by the match (0-1).\n"
+            "1.00 = every distinctive word of the Driver name appears in the "
+            "Driven name.\n"
+            "Raise it to reject loose matches, lower it to force a best guess.\n"
+            "'Same Name Only' ignores this.")
+        row.addWidget(self.sb_om_min)
+
+        rows.addLayout(row)
+        return box
+
+    def _build_pairing_box(self):
+        """Connect 가 무엇을 짝으로 볼지 (Connect 하위 탭 'Pair').
+
+        예전에는 Connect 가 **언제나 거리로 다시 계산**했다. 그러면 Match by Name 으로
+        세운 짝이나 Up/Down 으로 맞춘 순서가 연결 순간에 조용히 뒤집힌다. 그래서
+        짝짓는 방법을 눈에 보이게 꺼냈다.
+        """
+        box = QGroupBox("Pairing")
+        row = QHBoxLayout(box)
+
+        self.rb_cc_group = QButtonGroup(self)
+
+        self.rb_cc_closest = QRadioButton("Closest distance")
+        self.rb_cc_closest.setChecked(True)
+        self.rb_cc_group.addButton(self.rb_cc_closest)
+        self.rb_cc_closest.setToolTip(
+            "Ignore the row order: for each Driver, find the nearest Driven "
+            "object again (greedy 1:1).\n"
+            "This is what the tab has always done.")
+        row.addWidget(self.rb_cc_closest)
+
+        self.rb_cc_order = QRadioButton("List order")
+        self.rb_cc_group.addButton(self.rb_cc_order)
+        self.rb_cc_order.setToolTip(
+            "Pair row by row, exactly as the two lists read (Driver row 1 with "
+            "Driven row 1, ...).\n"
+            "Use it after 'Match by Name', or after ordering the lists by hand "
+            "with Up / Down.\n"
+            "'{0}' rows are skipped as a pair, so the rest stay lined "
+            "up.".format(obj_match.NULL_TARGET))
+        row.addWidget(self.rb_cc_order)
+
+        row.addStretch(1)
+        return box
 
     # ==============================================================
     # UI helpers
@@ -1416,6 +1790,8 @@ class MainWindow(QWidget):
             "Match       : match followers to targets (rotateOrder safe)\n"
             "              options: Translation / Rotation / Scale (world) / Parent\n"
             "              + create locators/sphere/cube at targets + vertex normal (+Y)\n"
+            "              followers may be components too - a vertex/CV is moved\n"
+            "                             to the target position (position only)\n"
             "              {2}+ items are summarized instead of listed ('List All')\n"
             "              Cache Targets: remember world T/R/S with no nodes,\n"
             "                             then Swap + Match to put things back\n"
@@ -1433,13 +1809,19 @@ class MainWindow(QWidget):
             "                             + Match from Source (find look-alike\n"
             "                             destination attributes, in order)\n"
             "              List Conn.   : explore up/down stream nodes by type\n"
-            "              Conn. Closest: 1:1 closest matching constraints\n"
-            "                             + Get Closest\n"
+            "              Pair         : pair Driver <-> Driven 1:1, then\n"
+            "                             constrain - Get Closest (distance)\n"
+            "                             or Match by Name (similar / same\n"
+            "                             name, unmatched rows kept as (Null))\n"
             "Attribute   : Copy   : copy attributes off one source object,\n"
             "                       same name or with a Prefix / Suffix\n"
             "              Create : create attributes from a saved profile\n"
             "                       (name / type / range), checkbox per attr\n"
-            "              Delete : delete user defined attributes".format(
+            "              Delete : delete user defined attributes\n"
+            "Mirror      : mirror the listed objects and everything under them -\n"
+            "              names swap L/R with the shared token rules, and skin\n"
+            "              weights, constraints and clusters are rebuilt on the\n"
+            "              other side (YZ/XY/XZ plane, Behavior / Orientation)".format(
                 VERSION, LAST_UPDATE, MATCH_LIST_LIMIT))
 
     def _run(self, label, func):
@@ -1451,6 +1833,51 @@ class MainWindow(QWidget):
             except Exception as e:
                 self.log("[ERR] {0} : {1}".format(label, e))
                 cmds.warning(str(e))
+
+    # ==============================================================
+    # Handlers : Mirror
+    # ==============================================================
+
+    def on_mirror(self):
+        objects = self.tsl_mirror.get_all_items()
+        plane = self._mirror_key(self.rb_mirror_plane)
+        joint_mode = self._mirror_key(self.rb_mirror_joint)
+        other_mode = self._mirror_key(self.rb_mirror_other)
+        disable_token_check = self.cb_mirror_no_token.isChecked()
+        do_skin = self.cb_mirror_skin.isChecked()
+        do_constraints = self.cb_mirror_constraints.isChecked()
+        do_clusters = self.cb_mirror_clusters.isChecked()
+        do_networks = self.cb_mirror_networks.isChecked()
+
+        self.log("--- Mirror ({0} plane, joints {1}, others {2}) ---".format(
+            plane.upper(), joint_mode, other_mode))
+
+        def _do():
+            try:
+                created, warns, infos = mir_mgr.mirror(
+                    objects, plane=plane, joint_mode=joint_mode, other_mode=other_mode,
+                    disable_token_check=disable_token_check,
+                    do_skin=do_skin, do_constraints=do_constraints,
+                    do_clusters=do_clusters, do_networks=do_networks)
+            except mir_mgr.MissingTokenError as e:
+                # 예외로 나가면 반환값(경고)이 통째로 사라진다. 이름 목록을 먼저 찍고
+                # 다시 던져 _run 이 [ERR] 로 마무리하게 둔다.
+                for line in e.report:
+                    self.log("[WARN] {0}".format(line))
+                if e.set_name:
+                    # 세트를 만들어 놓고 아웃라이너에서 찾게 두면 소용이 적다.
+                    # (cmds.select 는 세트를 주면 멤버를 펼쳐 선택한다)
+                    cmds.select(e.set_name, replace=True)
+                    self.log("       members of '{0}' are selected.".format(e.set_name))
+                raise
+            for warn in warns:
+                self.log("[WARN] {0}".format(warn))
+            for info in infos:
+                self.log("       {0}".format(info))
+            if created:
+                cmds.select(created)
+
+        self._run("Mirror", _do)
 
     # ==============================================================
     # Handlers : Match
@@ -1512,7 +1939,12 @@ class MainWindow(QWidget):
                              "not restored. Tick Scale for an exact restore "
                              "(it is also the fastest path).")
             for note in notes:
-                self.log("       [skip] {0}".format(note))
+                # 정보성 줄(NOTE_PREFIX)은 실패가 아니다 - [skip] 으로 찍으면 오해를 부른다.
+                if note.startswith(mch_mgr.NOTE_PREFIX):
+                    self.log("       [note] {0}".format(
+                        note[len(mch_mgr.NOTE_PREFIX):]))
+                else:
+                    self.log("       [skip] {0}".format(note))
 
         self._run("Match", _do)
 
@@ -1845,8 +2277,42 @@ class MainWindow(QWidget):
         self._tedit_refresh()
 
     # ==============================================================
-    # Handlers : Connect
+    # Handlers : Update Offset
     # ==============================================================
+
+    def _cupd_constraints(self, warn=False):
+        """작업 대상 constraint 이름들 — 고른 항목, 없으면 리스트 전체.
+
+        Target Edit 과 같은 규칙이다(고른 게 있으면 그것만).
+        """
+        picked = self.tsl_cupd_cons.selected_items()
+        if picked:
+            if warn:
+                self.log("[INFO] using {0} picked constraint(s) of {1}".format(
+                    len(picked), self.tsl_cupd_cons.count()))
+            return picked
+        return self.tsl_cupd_cons.get_all_items()
+
+    def on_update_constraint_offset(self):
+        cons = self._cupd_constraints(warn=True)
+
+        def _do():
+            results, warns = cupd_mgr.update_offsets(cons)
+            for w in warns:
+                self.log("[WARN] {0}".format(w))
+            updated = 0
+            for r in results:
+                if r["changed"]:
+                    updated += 1
+                self.log("       {0} ({1}) : {2}  <- {3}{4}".format(
+                    r["constraint"], r["type"],
+                    "updated" if r["changed"] else "no change",
+                    ", ".join(r["targets"]),
+                    "  ({0})".format(r["note"]) if r["note"] else ""))
+            self.log("       {0} of {1} constraint(s) re-baked".format(
+                updated, len(results)))
+
+        self._run("Update Offset", _do)
 
     def on_list_attrs(self, role):
         w = self._connect_widgets[role]
@@ -2346,59 +2812,93 @@ class MainWindow(QWidget):
         return names
 
     def on_match_from_source(self):
-        """소스에서 고른 어트리뷰트와 이름이 가장 비슷한 destination 어트리뷰트를 찾는다.
+        """이름이 **가장 비슷한** destination 어트리뷰트를 찾는다."""
+        self._match_destination(exact=False)
 
-        찾은 것들을 **소스 순서 그대로** destination 목록 맨 위로 옮기고 선택한다.
-        connect_attrs 가 `src[i] <-> dst[i]` 를 순서로 짝짓기 때문에, 이 상태에서 바로
-        'Connect Source to Destination' 을 누르면 그대로 연결된다.
+    def on_match_same_name(self):
+        """이름이 **완전히 같은** destination 어트리뷰트만 찾는다."""
+        self._match_destination(exact=True)
+
+    def _match_destination(self, exact):
+        """소스 어트리뷰트에 대응하는 destination 어트리뷰트를 찾아 목록을 다시 짠다.
+
+        찾은 것들을 **소스 순서 그대로** destination 목록에 놓고 선택한다.
+        `connect_attrs` 가 `src[i] <-> dst[i]` 를 순서로 짝짓기 때문에, 이 상태에서 바로
+        'Source -> Destination' 을 누르면 그대로 연결된다.
+
+        `Show Match Only` 가 켜져 있으면(기본) 목록을 **소스와 1:1 로 맞춘 자리만** 남기고,
+        짝이 없는 자리는 `(Null)` 로 채운다. 자리를 비우지 않는 게 핵심이다 — 순서로 짝짓는
+        연결에서 한 자리만 빠져도 그 뒤가 통째로 밀려 **엉뚱한 짝이 이어지기** 때문이다.
+        연결할 때 그 짝은 양쪽에서 함께 빠진다(`attr_match.strip_null_pairs`).
+
+        Args:
+            exact: True 면 이름이 완전히 같은 것만(`match_exact_names`),
+                False 면 이름이 가장 비슷한 것(`match_attributes`).
         """
+        label = "Match Same Name" if exact else "Match from Source"
+
         src = self._connect_widgets["src"]
         dst = self._connect_widgets["dst"]
 
         # 소스: 고른 게 있으면 그것, 없으면 지금 보이는 전체.
         sources, hidden = src["filter"].visible_selected()
         if hidden:
-            self.log("[INFO] Match : {0} selected source attribute(s) hidden by the "
-                     "filter were skipped".format(hidden))
+            self.log("[INFO] {0} : {1} selected source attribute(s) hidden by the "
+                     "filter were skipped".format(label, hidden))
         if not sources:
             sources = src["filter"].visible_texts()
             if sources:
-                self.log("[INFO] Match : nothing selected in Source - using all "
-                         "{0} visible attribute(s)".format(len(sources)))
+                self.log("[INFO] {0} : nothing selected in Source - using all "
+                         "{1} visible attribute(s)".format(label, len(sources)))
 
         if not sources:
-            self.log("[ERR] Match from Source : source attribute list is empty. "
-                     "Press 'List Attributes' on the Source side first.")
+            self.log("[ERR] {0} : source attribute list is empty. Press "
+                     "'List Attributes' on the Source side first.".format(label))
             return
 
         dst_list = dst["attrs"]
-        candidates = [dst_list.item(i).text() for i in range(dst_list.count())]
+
+        # 지난 매칭이 남긴 (Null) 자리는 후보가 아니다 — 실제 어트리뷰트가 아니다.
+        candidates = [dst_list.item(i).text() for i in range(dst_list.count())
+                      if dst_list.item(i).text() != attr_match.NULL_TARGET]
         if not candidates:
-            self.log("[ERR] Match from Source : destination attribute list is empty. "
-                     "Press 'List Attributes' on the Destination side first.")
+            self.log("[ERR] {0} : destination attribute list is empty. Press "
+                     "'List Attributes' on the Destination side first.".format(label))
             return
 
         unique = self.cb_match_unique.isChecked()
         min_score = self.sb_match_min.value()
 
         try:
-            matches, unmatched = attr_match.match_attributes(
-                sources, candidates, unique=unique, min_score=min_score)
+            if exact:
+                matches, unmatched = attr_match.match_exact_names(
+                    sources, candidates, unique=unique)
+            else:
+                matches, unmatched = attr_match.match_attributes(
+                    sources, candidates, unique=unique, min_score=min_score)
         except Exception as e:
-            self.log("[ERR] Match from Source : {0}".format(e))
+            self.log("[ERR] {0} : {1}".format(label, e))
             cmds.warning(str(e))
             return
 
-        # 매칭된 것을 소스 순서대로 앞에, 나머지는 원래 순서대로 뒤에 놓는다.
-        matched_rows = [m["index"] for m in matches]
-        taken = set(matched_rows)
-        ordered = ([candidates[i] for i in matched_rows]
-                   + [c for i, c in enumerate(candidates) if i not in taken])
+        match_only = self.cb_match_only.isChecked()
+
+        if match_only:
+            # 소스와 자리를 맞춘 목록. 짝이 없는 자리는 (Null) 로 채운다.
+            ordered = attr_match.aligned_names(sources, matches)
+            selected = len(ordered)
+        else:
+            # 예전 동작: 매칭된 것을 소스 순서대로 앞에, 나머지는 원래 순서로 뒤에.
+            matched_rows = [m["index"] for m in matches]
+            taken = set(matched_rows)
+            ordered = ([candidates[i] for i in matched_rows]
+                       + [c for i, c in enumerate(candidates) if i not in taken])
+            selected = len(matches)
 
         # 선택이 필터에 가려지면 연결 대상에서 빠지므로 필터를 비운다.
         if dst["filter"].text().strip():
-            self.log("[INFO] Match : destination filter cleared so the matched "
-                     "attributes are all visible.")
+            self.log("[INFO] {0} : destination filter cleared so the matched "
+                     "attributes are all visible.".format(label))
             dst["filter"].clear()
 
         dst_list.clear()
@@ -2406,20 +2906,57 @@ class MainWindow(QWidget):
         dst["filter"].refresh()
 
         dst_list.clearSelection()
-        for row in range(len(matches)):
+        for row in range(selected):
             dst_list.item(row).setSelected(True)
-        if matches:
+        self._mark_null_rows(dst_list)
+        if ordered:
             dst_list.scrollToItem(dst_list.item(0))
 
-        self.log("[OK] Match from Source : {0}/{1} matched ({2}, min {3:.2f})".format(
-            len(matches), len(sources),
-            "unique" if unique else "duplicates allowed", min_score))
+        self._log_match_result(label, exact, sources, candidates,
+                               matches, unmatched, unique, min_score, match_only)
+
+    def _mark_null_rows(self, list_widget):
+        """(Null) 자리를 흐리게 칠한다 — 실제 어트리뷰트가 아니라는 신호."""
+        brush = QBrush(QColor(150, 150, 150))
+        for row in range(list_widget.count()):
+            item = list_widget.item(row)
+            if item.text() != attr_match.NULL_TARGET:
+                continue
+            item.setForeground(brush)
+            item.setToolTip(
+                "The matching source attribute has no counterpart here.\n"
+                "This row only holds the pairing order - it is skipped when "
+                "connecting.")
+
+    def _log_match_result(self, label, exact, sources, candidates,
+                          matches, unmatched, unique, min_score, match_only):
+        """매칭 결과를 로그로 푼다.
+
+        짝을 못 찾은 것을 조용히 넘기지 않는다 — 무엇이 왜 빠졌는지 이름까지 찍어야
+        "왜 일부만 연결됐지?" 가 안 된다.
+        """
+        head = "[OK] {0} : {1}/{2} matched ({3}".format(
+            label, len(matches), len(sources),
+            "unique" if unique else "duplicates allowed")
+        if not exact:
+            head += ", min {0:.2f}".format(min_score)
+        self.log(head + ")")
+
         for m in matches:
             self.log("       {0}  ->  {1}   ({2:.2f}{3})".format(
                 m["source"], m["target"], m["score"],
                 ", ambiguous" if m["ambiguous"] else ""))
+
         for u in unmatched:
-            if u["best"]:
+            if exact and u["best"]:
+                # 이름은 있었는데 Unique 때문에 앞 소스가 이미 가져간 경우.
+                self.log("[WARN] '{0}' : the destination attribute of the same "
+                         "name was already taken by an earlier source (Unique "
+                         "is on).".format(u["source"]))
+            elif exact:
+                self.log("[WARN] no attribute named '{0}' in the destination "
+                         "list.".format(u["source"]))
+            elif u["best"]:
                 self.log("[WARN] no match for '{0}' - closest was '{1}' "
                          "({2:.2f} < {3:.2f})".format(
                              u["source"], u["best"], u["score"], min_score))
@@ -2427,11 +2964,27 @@ class MainWindow(QWidget):
                 self.log("[WARN] no match for '{0}' - nothing similar in the "
                          "destination list.".format(u["source"]))
 
+        if not match_only:
+            if unmatched:
+                self.log("[INFO] {0} : source and destination selections no longer "
+                         "line up 1:1 ({1} source attribute(s) unmatched). Turn "
+                         "'Show Match Only' on, or deselect those on the Source "
+                         "side before connecting.".format(label, len(unmatched)))
+            return
+
         if unmatched:
-            self.log("[INFO] Match : source and destination selections no longer "
-                     "line up 1:1 ({0} source attribute(s) unmatched). Deselect "
-                     "those on the Source side before connecting.".format(
-                         len(unmatched)))
+            self.log("[INFO] {0} : {1} unmatched source attribute(s) hold a '{2}' "
+                     "row each so the pairing keeps its order - those pairs are "
+                     "skipped when connecting.".format(
+                         label, len(unmatched), attr_match.NULL_TARGET))
+
+        # Show Match Only 는 짝이 안 된 destination 어트리뷰트를 목록에서 뺀다.
+        # 사라진 게 아니라 다시 나열하면 된다는 걸 알려 준다.
+        left_out = len(candidates) - len(set(m["index"] for m in matches))
+        if left_out > 0:
+            self.log("[INFO] {0} : {1} destination attribute(s) are not shown "
+                     "(Show Match Only) - press 'List Attributes' to get the "
+                     "full list back.".format(label, left_out))
 
     def on_connect_attrs(self):
         """Source 어트리뷰트 -> Destination 어트리뷰트."""
@@ -2458,6 +3011,19 @@ class MainWindow(QWidget):
         to_objs = self._connect_widgets[to_role]["tsl"].get_all_items()
         from_attrs = self._filtered_attrs(from_role, from_label)
         to_attrs = self._filtered_attrs(to_role, to_label)
+
+        # 매칭에서 짝을 못 찾아 (Null) 로 남은 자리는 연결하지 않는다. 연결은 순서로
+        # 짝짓기 때문에 **양쪽에서 같은 자리를 함께** 빼야 뒤 짝이 안 밀린다.
+        from_attrs, to_attrs, dropped = attr_match.strip_null_pairs(
+            from_attrs, to_attrs)
+        if dropped:
+            self.log("[INFO] {0} '{1}' pair(s) had no counterpart and were "
+                     "skipped".format(dropped, attr_match.NULL_TARGET))
+            if not (from_attrs and to_attrs):
+                self.log("[ERR] Connect {0} to {1} : every selected pair was "
+                         "'{2}' - nothing to connect.".format(
+                             from_label, to_label, attr_match.NULL_TARGET))
+                return
 
         def _do():
             count, mode, report = cnt_mgr.connect_attrs(
@@ -2554,7 +3120,7 @@ class MainWindow(QWidget):
             cmds.warning(str(e))
 
     # ==============================================================
-    # Handlers : Connect Closest
+    # Handlers : Pair (Get Closest / Match by Name / Connect)
     # ==============================================================
 
     def on_get_closest(self):
@@ -2571,19 +3137,12 @@ class MainWindow(QWidget):
             self.log("[WARN] Driver list is empty. Add objects to the Driver list.")
             return
 
-        candidates = self.cc_driven.get_all_items()
-        source = "Driven list"
-        if not candidates:
-            candidates = cmds.ls(sl=True, fl=True) or []
-            source = "current selection"
-        if not candidates:
-            self.log("[WARN] No candidates. Fill the Driven list or "
-                     "select objects in the scene.")
+        pool, note = self._cc_candidate_pool(drivers, "Get Closest")
+        if pool is None:
             return
-        self.log("Candidate pool: {0} ({1} object(s))".format(
-            source, len(candidates)))
+        self.log(note)
 
-        pairs, errors = find_closest_for_drivers(drivers, candidates)
+        pairs, errors = find_closest_for_drivers(drivers, pool)
 
         for err in errors:
             self.log("[WARN] {0}".format(err))
@@ -2608,16 +3167,108 @@ class MainWindow(QWidget):
         self.log("Done. {0} closest object(s) listed in Driven.".format(
             len(pairs)))
 
+    def _cc_candidate_pool(self, drivers, label):
+        """Driver 와 짝지을 후보 풀. (pool, 로그 문자열) — 없으면 (None, None).
+
+        Get Closest 와 Match by Name 이 **같은 규칙**을 쓴다: Driven 리스트에 항목이
+        있으면 그것을, 없으면 현재 씬 선택을 후보로 본다. driver 자신은 뺀다 —
+        거리로는 자기 자신이 언제나 최단이고, 이름으로는 자기 이름이 언제나 만점이다.
+        """
+        candidates = self.cc_driven.get_all_items()
+        source = "Driven list"
+        if not candidates:
+            candidates = cmds.ls(sl=True, fl=True) or []
+            source = "current selection"
+        if not candidates:
+            self.log("[WARN] No candidates. Fill the Driven list or "
+                     "select objects in the scene.")
+            return None, None
+
+        driver_set = set(drivers)
+        pool = [c for c in candidates if c not in driver_set]
+        dropped = len(candidates) - len(pool)
+
+        if not pool:
+            self.log("[WARN] {0} : every candidate is also a Driver.".format(label))
+            return None, None
+
+        note = "Candidate pool: {0} ({1} object(s))".format(source, len(pool))
+        if dropped:
+            note += " - {0} driver(s) excluded".format(dropped)
+        return pool, note
+
+    def on_match_by_name(self):
+        """Driver 이름과 가장 비슷한 오브젝트를 찾아 Driven 을 driver 순서로 세운다.
+
+        Get Closest 의 이름 버전이다 — 거리 대신 이름으로 짝을 찾고, 짝을 못 찾은
+        자리는 `(Null)` 이 지킨다(그래야 뒤의 짝이 밀리지 않는다). 세운 순서를 그대로
+        연결해야 하므로 Pairing 을 **List order** 로 돌려 놓는다.
+        """
+        drivers = self.cc_driver.get_all_items()
+        self.log("--- Match by Name ---")
+
+        if not drivers:
+            self.log("[WARN] Driver list is empty. Add objects to the Driver list.")
+            return
+
+        pool, note = self._cc_candidate_pool(drivers, "Match by Name")
+        if pool is None:
+            return
+        self.log(note)
+
+        exact = self.cb_om_exact.isChecked()
+        rows = obj_match.match_objects(
+            drivers, pool,
+            exact=exact,
+            unique=self.cb_om_unique.isChecked(),
+            min_score=self.sb_om_min.value(),
+            ignore_namespace=self.cb_om_namespace.isChecked())
+
+        aligned = obj_match.aligned_targets(rows)
+        self.cc_driven.set_items(aligned)
+
+        matched = 0
+        for row in rows:
+            if row["target"]:
+                matched += 1
+                self.log("Match: {0} -> {1} ({2:.2f}){3}".format(
+                    row["source"], row["target"], row["score"],
+                    "  [ambiguous]" if row["ambiguous"] else ""))
+            else:
+                best = ""
+                if row["best"]:
+                    best = "  (best: {0} {1:.2f})".format(row["best"], row["score"])
+                self.log("Match: {0} -> {1}{2}".format(
+                    row["source"], obj_match.NULL_TARGET, best))
+
+        # 세운 순서대로 연결해야 뜻이 있다. 거리로 다시 짝지으면 이 정렬이 무의미해진다.
+        self.rb_cc_order.setChecked(True)
+
+        self.log("{0} of {1} driver(s) matched by {2} name. Pairing set to "
+                 "'List order'.".format(
+                     matched, len(rows), "exact" if exact else "similar"))
+
+        # 발견 검증용: 찾은 오브젝트를 뷰포트에서 선택 ((Null) 은 노드가 아니다).
+        found = [row["target"] for row in rows if row["target"]]
+        if found:
+            try:
+                cmds.select(found, replace=True)
+            except Exception as e:
+                self.log("[WARN] could not select the matches: {0}".format(e))
+
     def on_connect_closest(self):
         drivers = self.cc_driver.get_all_items()
         drivens = self.cc_driven.get_all_items()
         keys = [key for key, cb in self.cc_checkboxes.items() if cb.isChecked()]
         maintain_offset = self.cc_maintain.isChecked()
+        order_mode = self.rb_cc_order.isChecked()
 
-        self.log("--- Connect Closest ---")
+        self.log("--- Connect ({0}) ---".format(
+            "list order" if order_mode else "closest distance"))
 
         results, errors = connect_closest(
-            drivers, drivens, keys, maintain_offset)
+            drivers, drivens, keys, maintain_offset,
+            pairing=PAIRING_ORDER if order_mode else PAIRING_CLOSEST)
 
         for err in errors:
             self.log("[WARN] {0}".format(err))

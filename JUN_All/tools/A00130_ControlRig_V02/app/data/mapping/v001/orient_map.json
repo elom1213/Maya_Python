@@ -1,0 +1,271 @@
+{
+  "_comment": [
+    "Template joint orientation rules (A1 / A2 / A3).",
+    "Plan: JUN_All/docs/plans/A00130_ControlRig_V02_orient_plan.md",
+    "",
+    "Everything is computed the same way: aim one local axis at something and",
+    "point another local axis at a hint (a pole target, or a world axis).",
+    "",
+    "Order matters and the tool enforces it (plan 4-6):",
+    "  1 mirror        - the right side needs positions before anything is aimed,",
+    "                    and A2 reads the mirrored pole targets",
+    "  2 aim_groups    - A1, the spine",
+    "  3 pole_chains   - A2, arms and legs (+ tail / preserve)",
+    "  4 position_only - forced last so world-zero rotation wins over the mirror",
+    "",
+    "'tail' handles the end joint, which an IK solver never rotates (plan 2-1):",
+    "  legs -> a tail group, arms -> \"preserve\" (leave it exactly as it is).",
+    "  \"preserve\" is a DECISION, not a gap - see plan 4-9."
+  ],
+  "world_zero_default": true,
+  "aim_groups": [
+    {
+      "name": "spine",
+      "comment": "A1. forward +X at the next joint, +Z toward world +Z. The checkbox replaces this with world zero.",
+      "joints": [
+        "helper_pelvis",
+        "helper_spine_01",
+        "helper_spine_02",
+        "helper_spine_03",
+        "helper_spine_04",
+        "helper_spine_05",
+        "helper_neck_01",
+        "helper_neck_02",
+        "helper_head"
+      ],
+      "forward": "+X",
+      "up": "+Z",
+      "up_world": "+Z",
+      "world_zero_option": true
+    }
+  ],
+  "pole_chains": [
+    {
+      "name": "arm_l",
+      "joints": [
+        "helper_upperarm_l",
+        "helper_lowerarm_l",
+        "helper_hand_l"
+      ],
+      "pole": "helper_polTgt_arm_l",
+      "forward": "+X",
+      "up": "+Z",
+      "expect_up_world": "+Z",
+      "tail": "preserve"
+    },
+    {
+      "name": "arm_r",
+      "joints": [
+        "helper_upperarm_r",
+        "helper_lowerarm_r",
+        "helper_hand_r"
+      ],
+      "pole": "helper_polTgt_arm_r",
+      "forward": "-X",
+      "up": "+Z",
+      "expect_up_world": "+Z",
+      "tail": "preserve"
+    },
+    {
+      "name": "leg_l",
+      "joints": [
+        "helper_thigh_l",
+        "helper_calf_l",
+        "helper_foot_l"
+      ],
+      "pole": "helper_polTgt_leg_l",
+      "forward": "+X",
+      "up": "+Z",
+      "expect_up_world": "+Z",
+      "tail": {
+        "joints": [
+          "helper_foot_l",
+          "helper_ball_l",
+          "helper_ballEnd_l"
+        ],
+        "forward": "+X",
+        "up": "+Z",
+        "up_world": "+Y"
+      }
+    },
+    {
+      "name": "leg_r",
+      "joints": [
+        "helper_thigh_r",
+        "helper_calf_r",
+        "helper_foot_r"
+      ],
+      "pole": "helper_polTgt_leg_r",
+      "forward": "+X",
+      "up": "+Z",
+      "expect_up_world": "+Z",
+      "tail": {
+        "joints": [
+          "helper_foot_r",
+          "helper_ball_r",
+          "helper_ballEnd_r"
+        ],
+        "forward": "+X",
+        "up": "+Z",
+        "up_world": "+Y"
+      }
+    }
+  ],
+  "aim_subtrees": [
+    {
+      "name": "fingers_l",
+      "comment": [
+        "Every joint under the left hand: forward +X at its own child, +Y toward",
+        "world +Y. A leaf finger tip has no child, so it copies its parent.",
+        "The right hand is not listed here - it is mirrored from this one, and that",
+        "mirror has to run AFTER this (see mirror.behavior with stage 'late')."
+      ],
+      "root": "helper_hand_l",
+      "forward": "+X",
+      "up": "+Y",
+      "up_world": "+Y"
+    }
+  ],
+  "pole_targets": {
+    "_comment": [
+      "The four pole targets are not placed by hand. Each one is wired to its own limb",
+      "with a pointConstraint so it always sits at A + poleDistance * v, where",
+      "A = midpoint(first, last) and v = middle - A.",
+      "",
+      "Each joint gets a keyable 'poleDistance' attribute, so the distance can be dialled",
+      "in the viewport and the joint follows straight away.",
+      "",
+      "The maths and the wiring are shared with A00060's Pole Target tab",
+      "(pole_target_manager.ensure).",
+      "",
+      "'distance' below is only the value used the FIRST time the attribute is made.",
+      "Re-running Orient & Place keeps whatever you dialled in - otherwise tuning would",
+      "be wiped every run. Set reset_distance to true to force it back.",
+      "",
+      "1.0 would sit exactly on the elbow/knee, which is no use as a pole. 2.0 pushes it",
+      "one bend-length past the joint."
+    ],
+    "distance": 2.0,
+    "reset_distance": false,
+    "targets": [
+      {
+        "name": "helper_polTgt_arm_l",
+        "chain": [
+          "helper_upperarm_l",
+          "helper_lowerarm_l",
+          "helper_hand_l"
+        ]
+      },
+      {
+        "name": "helper_polTgt_arm_r",
+        "chain": [
+          "helper_upperarm_r",
+          "helper_lowerarm_r",
+          "helper_hand_r"
+        ]
+      },
+      {
+        "name": "helper_polTgt_leg_l",
+        "chain": [
+          "helper_thigh_l",
+          "helper_calf_l",
+          "helper_foot_l"
+        ]
+      },
+      {
+        "name": "helper_polTgt_leg_r",
+        "chain": [
+          "helper_thigh_r",
+          "helper_calf_r",
+          "helper_foot_r"
+        ]
+      }
+    ]
+  },
+  "place": [
+    {
+      "comment": [
+        "Pole targets for the foot and toe IK. After everything is oriented they sit",
+        "10 along their own +Z, measured from their parent (translate = 0,0,10).",
+        "This is the only rule that moves a joint, which is why the step is called",
+        "'Orient & Place' and not 'Orient'."
+      ],
+      "joints": [
+        "helper_polTgt_foot_l",
+        "helper_polTgt_foot_r",
+        "helper_polTgt_toe_r",
+        "helper_polTgt_toe_l"
+      ],
+      "reset": true,
+      "axis": "+Z",
+      "distance": 10.0
+    }
+  ],
+  "mirror": {
+    "plane": "YZ",
+    "behavior": [
+      {
+        "comment": "A3 arm. Mirrors the whole arm including the 19 finger joints. Runs first; A2 overwrites upperarm/lowerarm afterwards.",
+        "source": "helper_clavicle_l",
+        "target": "helper_clavicle_r",
+        "children": true
+      },
+      {
+        "comment": [
+          "The right fingers. This one runs LATE - after aim_subtrees has oriented",
+          "the left hand. The early mirror above would copy the left fingers before",
+          "they are aimed, so their orientation would be whatever the user left."
+        ],
+        "source": "helper_hand_l",
+        "target": "helper_hand_r",
+        "children": true,
+        "stage": "late"
+      }
+    ],
+    "position_pairs": [
+      {
+        "comment": "A3 leg. Position only - the orientation is rebuilt by A2 (forward +X, not a behavior mirror).",
+        "source": "helper_thigh_l",
+        "target": "helper_thigh_r"
+      },
+      {
+        "source": "helper_calf_l",
+        "target": "helper_calf_r"
+      },
+      {
+        "source": "helper_foot_l",
+        "target": "helper_foot_r"
+      },
+      {
+        "source": "helper_ball_l",
+        "target": "helper_ball_r"
+      },
+      {
+        "source": "helper_ballEnd_l",
+        "target": "helper_ballEnd_r"
+      }
+    ],
+    "position_only": [
+      {
+        "source": "helper_Heel_l",
+        "target": "helper_Heel_r"
+      },
+      {
+        "source": "helper_FootSideInner_l",
+        "target": "helper_FootSideInner_r"
+      },
+      {
+        "source": "helper_FootSideOuter_l",
+        "target": "helper_FootSideOuter_r"
+      },
+      {
+        "source": "helper_ballTwist_l",
+        "target": "helper_ballTwist_r"
+      },
+      {
+        "source": "helper_toeEnd_l",
+        "target": "helper_toeEnd_r"
+      }
+    ]
+  }
+}

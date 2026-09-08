@@ -4,7 +4,26 @@ MEL `ConnectionTool V04.02`(탭: Constrain / Connect / List Connected) · `Match
 `A00140_ConnectClosest`(최근접 1:1 constraint)를 하나로 합친 툴이다.
 **UI 는 PySide(Qt)**, 로직은 `maya.cmds`(일부 `maya.api.OpenMaya`) 로 작성되었다.
 
-- 버전: `v01.33` (`app/config/version.py`) — **Attribute 탭이 하위 탭 3개로** (`Copy` / `Create` / `Delete`):
+- 버전: `v01.38` (`app/config/version.py`) — **`Mirror` 탭 신규**: 리스트에 담은 오브젝트와
+  **그 아래 자식 전부**를 반대쪽으로 미러한다. 이름은 공용 토큰 규칙으로 바꾸고
+  **스킨 웨이트 · 컨스트레인트 · 클러스터**를 반대쪽에 다시 세운다.
+  반사 평면(YZ/XY/XZ) · Behavior / Orientation / **Reflect**(컨트롤러 기본, 월드
+  `scaleX -1` 과 같은 상태) · 컨스트레인트가 아닌 **임의의 노드망**도 다시 잇는다 ·
+  `Disable token check`
+  (토큰이 없어 멈추면 그 오브젝트 이름을 찍고 `mirror_noToken_set` 세트로 묶어 선택) (§Mirror)
+  · v01.37 은 Connect > `Connect Closest` 하위 탭이
+  **`Pair`** 로 바뀌면서 **`Match by Name`** 추가: Driver 와 **이름이 비슷한/같은** Driven 을
+  찾아 driver 순서로 세우고, 짝이 없는 자리는 **`(Null)`** 로 채운다. 짝짓는 방법을 고르는
+  **`Pairing`**(거리 / 리스트 자리) 도 함께 (§Pair)
+  · v01.36 은 Constrain 탭에 **`Update` 하위 탭** 추가:
+  Attribute Editor 의 constraint **Update 버튼**(= `parentConstraint -e -maintainOffset ...`)을
+  **리스트에 담은 constraint 전부에 한 번에** 돌린다 (§Update)
+  · v01.35 는 Match 탭의 **Followers 에 컴포넌트(메시 버텍스·CV 등)를
+  담을 수 있다**: 타겟의 월드 위치로 그 점을 옮긴다 (§컴포넌트 팔로워)
+  · v01.34 는 Connect > Connect 하위 탭에 **`Match Same Name`**(이름이
+  **완전히 같은 것만** 매칭)과 **`Show Match Only`**(기본 ON) 추가: 짝이 없는 자리를 **`(Null)`** 로 채워
+  destination 목록을 소스와 **1:1 로 세우고**, 연결할 때 그 짝만 건너뛴다 (§Match from Source)
+  · v01.33 은 **Attribute 탭이 하위 탭 3개로** (`Copy` / `Create` / `Delete`):
   `Create` 는 **프로파일에 적어 둔 정의**로 어트리뷰트를 만들고, `Delete` 는 사용자 정의 어트리뷰트를 지운다 (§Attribute)
   · v01.32 는 Match 탭에 **`1 <- n`** 체크박스(기본 ON): Targets 가 **하나면** Followers 전부가 그 하나에 매칭 (§Match)
   · v01.30 은 Match 탭에 **Cache**(노드를 만들지 않고 월드 T/R/S 만 기억) 추가 (§Cache)
@@ -13,8 +32,8 @@ MEL `ConnectionTool V04.02`(탭: Constrain / Connect / List Connected) · `Match
   · v01.27 은 Target Replace 하위 탭이 **Target Edit** 으로 확장(타깃 **추가 / 삭제** 추가) (§Target Edit)
   · v01.27 은 Match 탭의 셰이프 해석을 공용 [`Framework.core.maya_shape`](Framework_maya_shape.md) 로 교체(동작 변화 없음, 다중 셰이프 메시 안전)
 - 위치: `JUN_All/tools/A00145_RigConnect`
-- 형태: 아키텍처 (B) — Maya 내 PySide 툴. **최상위 4탭**(Match / Constrain / Connect / Attribute),
-  Constrain·Connect·Attribute 는 다시 **중첩 탭**으로 나뉜다
+- 형태: 아키텍처 (B) — Maya 내 PySide 툴. **최상위 5탭**(Match / Constrain / Connect /
+  Attribute / Mirror), Constrain·Connect·Attribute 는 다시 **중첩 탭**으로 나뉜다
 - 원본 `A00140_ConnectClosest` / MEL 파일은 그대로 보존(미수정)
 
 ---
@@ -52,9 +71,40 @@ A00145_RigConnect.run(True)   # True = DEV_MODE 면 reload 후 실행
     예전에는 `cmds.pointPosition` 을 썼는데 이 명령은 **점 컴포넌트만** 받아서 엣지/페이스 타겟이
     조용히 실패했다. 지금은 `xform -q -ws -t` 로 컴포넌트가 걸친 점들을 받아 평균을 낸다
     (점 컴포넌트면 결과가 `pointPosition` 과 동일).
+
+##### 컴포넌트 팔로워 — 버텍스를 타겟 위치로 (v01.35)
+
+`Followers` 에도 **컴포넌트**(메시 버텍스 `mesh.vtx[i]`, 커브 CV, 엣지, 페이스)를 담을 수 있다.
+Targets 에 로케이터를, Followers 에 버텍스를 넣고 `Match` 하면 **그 점이 로케이터 자리로 간다.**
+
+```
+Targets : locator2            Followers : SIN_Body1.vtx[81]
+                 [ Match ]
+[OK] Match
+       1 matched, 0 skipped [TR] (n <- n)
+       [note] 1 component follower(s) matched by position only - rotation/scale
+              do not apply to a vertex or CV
+```
+
+- **타겟은 종류를 안 가린다.** 로케이터·조인트(월드 rotatePivot), 다른 메시의 버텍스, CV/엣지/페이스
+  (컴포넌트 중심), 메시 오브젝트(centroid), clusterHandle(피벗), 캐시 항목(`@cache`) 전부 쓸 수 있다.
+- **위치만 옮긴다.** 점에는 회전도 스케일도 없다. `Rotation` / `Scale` 은 켜져 있어도 무시하고
+  로그에 `[note]` 한 줄로 알린다. `Translation` 을 끄면 옮길 것이 없어 **skip** 된다.
+- **`Parent Followers to Targets` 는 건너뛴다** — 버텍스는 부모를 가질 수 없다(이것도 `[note]`).
+- 엣지·페이스처럼 **점이 여럿 걸린** 컴포넌트는 **중심**이 타겟 위치에 오도록 통째로 옮긴다.
+  (절대 좌표를 그대로 주면 걸린 점이 전부 한 자리로 뭉개진다.)
+- `1 <- n`, Swap, Cache 는 그대로 어울린다 — 예: 버텍스 여러 개를 로케이터 하나로 모으기.
+
+> **v01.34 까지는 `0 matched, 1 skipped` 로 실패했다.** `cmds.matchTransform` 이 컴포넌트를
+> 인자로 받지 못해서(`At least one source and one target object is needed to match transforms.
+> Found 1.`) 팔로워를 늘 transform 으로 다뤘기 때문이다. 지금은 팔로워가 컴포넌트면 타겟에서
+> 월드 위치 하나만 뽑아 `xform` 으로 그 점을 옮기는 **별도 경로**로 간다.
+
 - **Match Options** (레거시 `DOOTOOL_PY_TOOL_Match.py` 이식, v01.10). 기본 체크 상태는 원본을 따름:
-  - **Translation**(기본 ON) — follower 의 월드 위치를 타겟에 맞춘다.
+  - **Translation**(기본 ON) — follower 의 월드 위치를 타겟에 맞춘다. **컴포넌트 팔로워는 이것만**
+    받는다(v01.35).
   - **Rotation**(기본 ON) — follower 의 월드 회전을 타겟에 맞춘다(vertex 타겟이면 노말 정렬).
+    컴포넌트 팔로워에는 무시된다.
   - **Scale (world space)**(기본 OFF) — follower 의 **월드 스케일**을 타겟에 맞춘다. transform/joint
     타겟에만 의미가 있고 mesh/cluster/component/vertex 타겟에는 무시된다.
   - **Parent Followers to Targets**(기본 OFF) — 매칭 후 각 follower 를 타겟(컴포넌트면 소유
@@ -174,11 +224,11 @@ Targets                       Number: 4212
 끝나면 함께 버려지므로 씬이 바뀌어도 낡은 값이 남지 않는다.
 
 ### Constrain
-기능별 **하위 탭 5개**로 나뉜다(v01.22).
+기능별 **하위 탭 6개**로 나뉜다(v01.22 에 5개, v01.36 에 `Update` 추가).
 
 ```
 [ Match ][ Constrain ][ Connect ][ Attribute ]
-          └─ [ Constraint ][ Skin Weight ][ Group Create ][ Transfer ][ Target Edit ]
+          └─ [ Constraint ][ Skin Weight ][ Group Create ][ Transfer ][ Target Edit ][ Update ]
 ```
 
 | 하위 탭 | 내용 |
@@ -188,6 +238,7 @@ Targets                       Number: 4212
 | **Group Create** | 오프셋(zero-out) 노드 삽입 (v01.12, 옵션 확장 v01.13) |
 | **Transfer** | Constraint Transfer — 기존 constraint 를 다른 오브젝트로 이관 (v01.14) |
 | **Target Edit** | 타깃(드라이버) **교체**(v01.20) / **추가 · 삭제**(v01.26) |
+| **Update** | 기존 constraint 의 **maintain offset 을 지금 포즈로 다시 굽기** (v01.36) |
 
 탭 라벨은 창 폭(기본 560)에 맞춰 줄였고 **전체 이름은 탭 툴팁**에 있다. 폭이 모자라면 라벨이
 말줄임(`ElideRight`)된다. **각 하위 탭은 따로 스크롤**되므로 창을 줄여도 위젯이 겹치지 않는다.
@@ -427,6 +478,62 @@ after :  con_01 : [tgt_A_01]                 con_02 : [tgt_A_03]               c
   - 보정 후 driven 의 월드 행렬을 **다시 읽어 검증**하고, 어긋나면 오차를 경고로 남긴다.
 - **UUID 기반** — 같은 이름의 오브젝트가 여럿이어도 안전하다.
 
+#### Update — 오프셋을 지금 포즈로 다시 굽기 (v01.36)
+Attribute Editor 에서 constraint 를 열면 **Update** 버튼이 있다. constraint 가 걸린 오브젝트를
+다른 자리로 옮긴 뒤 이 버튼을 누르면 offset 이 **지금 위치/회전 기준으로 다시 계산**되어, 옮긴
+자리 그대로 물린다. MEL 로는 이렇게 찍힌다.
+
+```mel
+parentConstraint -e -maintainOffset curve2  curve1_parentConstraint1;
+```
+
+AE 버튼은 **한 번에 constraint 하나씩**이다. 이 탭은 같은 일을 **리스트에 담은 constraint
+전부**에 돌린다.
+
+```
+Constraints                        ← constraint 노드, 또는 constraint 가 걸린 오브젝트
+[ curve1_parentConstraint1 ]         (오브젝트를 담으면 그 아래 constraint 로 자동 확장)
+[ curve3 ]
+[ jnt_L_arm ]
+
+[ Update Offset ]
+```
+
+- **고른 항목만** 대상으로 한다(아무것도 고르지 않으면 리스트 전체). Target Edit 과 같은 규칙이고
+  `[INFO] using n picked constraint(s) of m` 로 범위가 로그에 남는다.
+- 지원 타입: **parent / point / orient / scale / aim / pointOnPoly**.
+  `geometry` / `normal` / `tangent` / `poleVector` 는 애초에 `maintainOffset` 플래그가 없어
+  (Maya 2024 실측: `Invalid flag 'mo'`) 건너뛰고 경고한다.
+- 로그는 값이 실제로 바뀐 것(`updated`)과 그대로인 것(`no change`)을 구분한다. 아무도 움직이지
+  않은 constraint 를 같이 담아도 무해한 no-op 이므로, "일단 다 담고 돌리기" 가 안전하다.
+
+```
+       curve1_parentConstraint1 (parentConstraint) : updated  <- curve2
+       jnt_L_arm_parentConstraint1 (parentConstraint) : no change  <- ctl_L_arm
+       1 of 2 constraint(s) re-baked
+[OK] Update Offset
+```
+
+> **driven 을 어떻게 옮기나** — constraint 가 살아 있으면 driven 의 채널이 연결되어 있어 그냥은
+> 움직일 수 없다. 보통은 `blendParent1`(키가 있는 오브젝트에 constraint 를 걸면 Maya 가 만드는
+> pairBlend 어트리뷰트)을 **0 으로 두고 옮긴 뒤 Update → 다시 1 로** 되돌린다. 어떤 방법으로
+> 옮겼든 이 기능은 **현재 월드 행렬**을 읽어 offset 을 굽는다.
+
+##### 계산은 Maya 명령을 그대로 쓴다
+offset 공식을 다시 구현하지 않고 `cmds.<type>Constraint(*targets, cn, e=True, mo=True)` 를
+부른다 — AE 버튼과 결과가 어긋날 이유가 없어야 하기 때문이다. 대신 **명령에 넘길 타깃 목록**이
+까다로워서, Maya 2024 에서 실측으로 확인했다.
+
+- **타깃을 전부 넘겨야 한다.** 타깃 2개 중 하나만 넘기면 **넘긴 슬롯의 offset 만** 다시 구워지고
+  나머지는 옛 값 그대로 남는다 → weight 가 섞이는 순간 driven 이 튄다.
+- **타깃이 아닌 오브젝트를 넘기면 `-e` 인데도 타깃으로 추가된다.** 그래서 이름을 새로 만들지 않고
+  지금 연결된 target 슬롯에서 그대로 읽어 넘긴다.
+- `<type>Constraint -q -targetList` 는 **짧은 이름**이라 동명 노드가 있으면 어긋난다. Target Edit
+  과 같은 `_target_entries()`(target 슬롯의 입력 연결을 역추적한 **롱네임**)를 쓴다.
+- 타깃이 여럿이고 **weight 가 섞여 있어도 정확**하다 — driven 월드 행렬 오차 **4e-16**
+  (parent / point / orient / scale / aim / pointOnPoly 전부 실측).
+- 업데이트 뒤 driven 의 월드 행렬을 **다시 읽어 검증**하고, 어긋나면 경고를 남긴다.
+
 ### Filter — 이름으로 어트리뷰트 찾기 (v01.19)
 
 Connect 탭의 Source/Destination 두 패널과 Attribute 탭의 어트리뷰트 목록이 **같은 검색 UI** 를 쓴다.
@@ -468,14 +575,14 @@ Filter [ inner              ] [Clear]   [Select All]
 
 ```
 [ Match ][ Constrain ][ Connect ][ Attribute ]
-                       └─ [ Connect ][ List Connected ][ Connect Closest ]
+                       └─ [ Connect ][ List Connected ][ Pair ]
 ```
 
 | 하위 탭 | 내용 |
 |---------|------|
-| **Connect** | 어트리뷰트 **양방향** 연결(Source ↔ Destination) (+ Match from Source, 52 facial) |
+| **Connect** | 어트리뷰트 **양방향** 연결(Source ↔ Destination) (+ Match from Source / Match Same Name, 52 facial) |
 | **List Connected** | 오브젝트의 up/down stream 노드를 타입별로 탐색 |
-| **Connect Closest** | 각 driver 에 가장 가까운 오브젝트를 1:1 로 constraint (A00140 이식) |
+| **Pair** | Driver ↔ Driven 을 **거리** 또는 **이름**으로 1:1 짝짓고 constraint (A00140 이식 + v01.37 이름 매칭) |
 
 Constrain 탭과 같은 방식이다(§Constrain 참고) — 짧은 라벨 + 툴팁, `ElideRight`, **하위 탭별 스크롤**.
 
@@ -525,6 +632,7 @@ Constrain 탭과 같은 방식이다(§Constrain 참고) — 짧은 라벨 + 툴
 | 어트리뷰트 수가 다름 (예: 5 vs 3) | **적은 쪽 개수만큼**(앞에서부터 3쌍) 연결. 남는 2개는 **건드리지 않고 그대로** |
 | 오브젝트 수가 다름 | 같은 규칙. 단 패턴 1(드라이버 1개)은 원래 **모든** 대상 obj 에 브로드캐스트한다 |
 | 개별 연결이 실패 (잠김·타입 불일치·읽기 전용 등) | **거기서 멈추지 않고** 나머지를 계속 연결한 뒤, 실패한 것만 따로 보고 |
+| 한쪽에 **`(Null)`** 자리가 있음 (v01.34) | 그 자리는 **양쪽에서 함께** 빠진다. 뒤의 짝은 밀리지 않는다 |
 
 남은 항목과 실패는 로그로 **이름까지** 알려 준다 — 조용히 넘기면 "왜 일부만 연결됐지?" 가 되기 때문.
 
@@ -563,6 +671,9 @@ Destination : lod0_mesh_body_brow_up    ← 선택됨 (brow_up 에 대응)
               lod0_mesh_body_eye_L_down
 ```
 
+> 위는 **`Show Match Only` 를 끈** 모습이다. 기본값(ON)에서는 짝이 없는 자리를 `(Null)` 로 채워
+> **소스와 1:1 로 세운 줄만** 남는다 — 바로 아래 절 참고.
+
 `Connect Source to Destination` 이 `src[i] ↔ dst[i]` 를 **순서로** 짝짓기 때문에, 이 상태에서 곧바로
 연결 버튼을 누르면 그대로 연결된다. 수백 개 페이셜 타겟을 손으로 하나씩 짝지어 고르던 작업이
 버튼 한 번이 된다.
@@ -575,6 +686,74 @@ Destination : lod0_mesh_body_brow_up    ← 선택됨 (brow_up 에 대응)
   그 점수를 로그에 남긴다. 1.00 이면 소스 이름의 변별 단어가 **전부** 들어 있는 후보만 통과한다.
 - 로그에 `source -> target (점수)` 가 한 줄씩 남는다. 같은 점수의 후보가 더 있었으면 `ambiguous`
   가 붙는다(이름만으로는 못 가렸다는 뜻).
+
+##### 이름이 똑같은 것만 — `Match Same Name` (v01.34)
+
+**`Match Same Name`** 은 이름이 **완전히 같은**(대소문자 구분) destination 어트리뷰트만 짝짓는다.
+유사도도 추측도 없다 — `Min` 은 무시된다.
+
+```
+Source      : ab, abc, abcd
+Destination : bcd, cd, abcd, ab
+                    │ Match Same Name
+                    ▼
+Destination : ab        ← 선택됨 (ab 에 대응)
+              (Null)    ← abc 에 짝이 없다
+              abcd      ← 선택됨 (abcd 에 대응)
+```
+
+양쪽이 **이미 같은 이름 규칙을 쓰는데** 느슨한 매칭이 남의 어트리뷰트를 물어 오는 게 더 나쁜
+상황에서 쓴다(같은 리그의 두 노드, 같은 이름으로 만든 blendShape 타겟 등).
+`Match from Source` 와 **버튼만 다르고 나머지는 전부 같다** — `Unique`, `Show Match Only`, 로그 형식,
+연결로 이어지는 흐름이 그대로다.
+
+> 구현은 `attr_match.match_exact_names()`. 색인도 점수도 필요 없다 — `이름 → 인덱스` 사전 하나면
+> 끝난다(O(n + m)). 반환 형태를 `match_attributes` 와 **똑같이** 맞춰 둬서 UI 가 두 매칭을 구분 없이
+> 다룬다.
+
+##### 짝이 없는 자리 — `Show Match Only` 와 `(Null)` (v01.34)
+
+**`Show Match Only`**(기본 **ON**)를 켜면 destination 목록에 **소스와 1:1 로 맞춘 줄만** 남는다.
+짝을 못 찾은 소스 자리는 **`(Null)`** 로 채우고, 그 줄까지 **전부 선택**한다.
+
+| | `Show Match Only` **ON** (기본) | **OFF** (v01.33 까지의 동작) |
+|---|---|---|
+| 목록 | 소스와 자리를 맞춘 줄만 (`(Null)` 포함) | 매칭된 것이 맨 위, 나머지는 원래 순서로 뒤에 |
+| 선택 | 전부 (`(Null)` 포함) | 매칭된 것만 |
+| 짝이 어긋날 위험 | 없다 | 짝을 못 찾은 소스가 있으면 **그 뒤가 통째로 밀린다** |
+
+**자리를 비우지 않는 것이 핵심이다.** 연결은 `src[i] ↔ dst[i]` 를 **순서로** 짝짓기 때문에,
+짝 없는 소스 자리를 그냥 건너뛰고 목록을 만들면 그 뒤의 짝이 한 칸씩 밀려 **엉뚱한
+어트리뷰트끼리 조용히 이어진다.** `(Null)` 은 그 자리를 잡아 두는 표식이다.
+
+```
+Source      : ab      abc      abcd            Source      : ab      abc     abcd
+Destination : ab      (Null)   abcd            Destination : ab      abcd
+                 └ 연결        └ 연결                            └ 연결   └ 연결 (?!)
+              (Null 짝은 건너뜀)                (자리를 비우면 abc → abcd 로 밀린다)
+```
+
+- **연결할 때** `(Null)` 이 낀 자리는 **양쪽에서 함께** 빠진다(`attr_match.strip_null_pairs`).
+  한쪽만 빼면 뒤가 밀리기 때문이다. 두 방향 버튼(`Source -> Destination` /
+  `Destination -> Source`) 모두 같다.
+- `(Null)` 줄은 **회색**으로 그려지고 툴팁이 붙는다. 실제 어트리뷰트가 아니라는 신호다.
+  마야 어트리뷰트 이름에는 괄호를 못 쓰므로 실제 이름과 충돌하지 않는다.
+- 다시 매칭할 때 **지난 `(Null)` 줄은 후보에서 빠진다.**
+- ON 은 짝이 안 된 destination 어트리뷰트를 목록에서 **뺀다**(사라지는 게 아니라 안 보이는 것).
+  몇 개가 빠졌는지 로그로 알려 주고, `List Attributes` 를 다시 누르면 전부 돌아온다.
+
+```
+[OK] Match Same Name : 2/3 matched (unique)
+       ab  ->  ab   (1.00)
+       abcd  ->  abcd   (1.00)
+[WARN] no attribute named 'abc' in the destination list.
+[INFO] Match Same Name : 1 unmatched source attribute(s) hold a '(Null)' row each so the
+       pairing keeps its order - those pairs are skipped when connecting.
+[INFO] Match Same Name : 2 destination attribute(s) are not shown (Show Match Only) -
+       press 'List Attributes' to get the full list back.
+[INFO] 1 '(Null)' pair(s) had no counterpart and were skipped
+       2 connection(s) [1 obj -> #objs, attr set matched]  Source -> Destination
+```
 
 ##### 어떻게 찾는가
 
@@ -798,23 +977,314 @@ SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
 - `Types` 에서 타입 선택 후 `Search`: 해당 타입의 **노드들**을 `Nodes` 에 표시.
 - `Nodes` 목록에서 항목을 선택하면 씬에서도 선택된다.
 
-#### Connect Closest
-각 driver 에 대해 가장 가까운 driven 을 1:1 매칭해 constraint 로 연결한다(A00140 이식).
+#### Pair — Driver ↔ Driven 짝짓기 (v01.37 이름 매칭, 예전 이름 `Connect Closest`)
+두 리스트를 **1:1 로 짝짓고** 그 짝을 constraint 로 연결한다. 짝을 세우는 방법이 둘이다 —
+**거리**(`Get Closest`, A00140 이식)와 **이름**(`Match by Name`, v01.37).
+
+```
+Driven                       Driver
+[ rig:jnt_L_arm  ]           [ ctrl_L_arm  ]   [ Get Closest ][ Match by Name ]
+[ rig:jnt_L_hand ]           [ ctrl_L_hand ]
+[ (Null)         ]           [ ctrl_R_foot ]   <- 짝을 못 찾은 자리
+
+Match by Name : [ ] Same Name Only  [x] Unique  [x] Ignore Namespace   Min [0.40]
+Pairing       : ( ) Closest distance   (o) List order
+```
 
 - `Driven` / `Driver` 리스트 구성.
 - constraint 종류 체크박스(`Parent` / `Point` / `Orient` / `Scale`, 다중) + `Maintain Offset`.
-- `Connect`: 월드 좌표 유클리드 거리 기준 최근접 매칭. 각 driven 은 한 번만 사용.
+- `Connect`: 짝을 지어 constraint 를 건다. **무엇을 짝으로 볼지는 `Pairing` 이 정한다**(아래).
 - **`Get Closest`(v01.08, Driver 리스트 버튼 행)**: 각 driver 에 가장 가까운 오브젝트를 찾아
   `Driven` 을 **driver 순서대로** 채운다. "어떤 오브젝트가 각 driver 와 가장 가까운지" 발견용.
   - **후보 풀**: `Driven` 에 항목이 있으면 그걸 풀로, 비어 있으면 **현재 씬 선택**을 풀로 사용.
   - driver 자신은 풀에서 자동 제외(거리 0 회피). 매칭은 **greedy 1:1**(쓰인 후보는 제거)로
     `Connect` 와 동일한 로직 → 채워진 `Driven` 은 곧 `Connect` 가 연결할 페어의 **미리보기**.
   - 찾은 오브젝트는 로그(`driver -> closest (dist)`)에 남고 **뷰포트에서도 선택**돼 눈으로 확인 가능.
+##### Match by Name — 이름으로 짝 세우기 (v01.37)
+`Get Closest` 의 **이름 버전**이다. 거리 대신 이름으로 짝을 찾아 `Driven` 을 **driver 순서대로**
+세운다. 버튼은 `Get Closest` 옆(Driver 리스트 버튼 행)에 있고 **후보 풀 규칙도 같다** —
+`Driven` 에 항목이 있으면 그걸, 비어 있으면 현재 씬 선택을 후보로 쓰고, driver 자신은 뺀다
+(자기 이름과 가장 비슷한 것은 언제나 자기 자신이다).
+
+점수 계산은 Connect 탭의 **어트리뷰트 매칭과 같은 엔진**이다(토큰 역색인 + IDF,
+§Match from Source). 그래서 `ctrl_L_arm` ↔ `jnt_L_arm` 이 이어지고, 양쪽에 다 붙은 접두어는
+IDF 가 알아서 0 으로 만든다.
+
+| 옵션 | 기본 | 뜻 |
+|------|------|-----|
+| `Same Name Only` | OFF | 이름이 **완전히 같은 것만** 짝짓는다(대소문자 구분, `Min` 무시). |
+| `Unique` | ON | Driven 하나가 두 번 쓰이지 않는다. |
+| `Ignore Namespace` | ON | `rig:jnt_L_arm` 을 `jnt_L_arm` 으로 본다(한쪽이 레퍼런스일 때). |
+| `Min` | 0.40 | driver 이름이 얼마나 설명되어야 짝으로 인정하는가(0~1). |
+
+- **경로는 비교 전에 떼고, 연결은 전체 경로로 한다.** `|grp|rig:jnt_L_arm` 을 통째로
+  토큰화하면 `grp` · `rig` 가 토큰으로 섞여, 한쪽 리스트에만 경로가 붙어 있으면 **같은
+  오브젝트인데 문턱을 못 넘는다.** 그래서 비교는 말단 이름으로 하되, **돌려주는 것은 언제나
+  원래 이름**이다 — 말단 이름만 돌려주면 동명 노드가 있는 씬에서 엉뚱한 노드를 잡는다.
+- **짝을 못 찾은 자리는 `(Null)`** 이 지킨다. 연결은 `driver[i] ↔ driven[i]` 를 **순서로**
+  짝짓기 때문에, 그냥 비우면 뒤가 통째로 한 칸 밀려 **엉뚱한 오브젝트끼리 조용히 연결된다.**
+  Connect 는 그 자리를 **짝째** 건너뛴다.
+- 로그는 점수와, 못 찾은 자리의 **최선 후보**를 함께 적는다(`Min` 만 낮추면 되는지 보려고).
+  1등과 점수가 같은 후보가 또 있었으면 `[ambiguous]` 를 붙인다.
+- 찾은 오브젝트는 **뷰포트에서도 선택**된다(`Get Closest` 와 같은 확인 방식).
+
+##### Pairing — Connect 가 무엇을 짝으로 보는가 (v01.37)
+예전에는 `Connect` 가 **언제나 거리로 다시 계산**했다. 그러면 `Match by Name` 으로 세운 짝이나
+`Up`/`Down` 으로 맞춰 둔 순서가 **연결 순간 조용히 뒤집힌다.** 그래서 짝짓는 방법을 눈에
+보이게 꺼냈다.
+
+| 값 | 뜻 |
+|-----|-----|
+| `Closest distance` (기본) | 리스트 순서를 무시하고 각 driver 의 최근접 driven 을 다시 찾는다(기존 동작). |
+| `List order` | 리스트에 보이는 자리 그대로 짝짓는다. `(Null)` 자리는 짝째 건너뛴다. |
+
+`Match by Name` 을 누르면 **자동으로 `List order` 로 바뀐다** — 애써 세운 짝을 거리로 다시
+짝지으면 뜻이 없기 때문이다. 로그 첫 줄이 어느 방법으로 연결했는지 밝힌다
+(`--- Connect (list order) ---`).
+
+> **`List order` 는 거르기 전에 짝을 만든다.** 씬에 없는 항목을 먼저 빼 버리면 그 자리가
+> 사라져 뒤의 짝이 한 칸씩 밀린다. 없는 항목은 **그 줄만** 경고하고 넘어간다.
+
 - **cluster handle 위치 처리(v01.15)**: 거리 계산에 쓰는 월드 좌표는 기본적으로 transform 의 월드
   translate 지만, **`clusterHandle` 은 translate 가 `(0,0,0)` 인 채로 실제 중심이 shape 의 `origin`**
   (아이콘이 그려지고 rotate pivot 이 놓이는 지점)에 있다. 그래서 클러스터는 `origin` 을 월드로 변환해
   쓴다(폴백: rotate pivot → translate). 이 처리가 없으면 클러스터 후보가 전부 월드 원점으로 잡혀
   `Get Closest` / `Connect` 가 거리와 무관하게 **리스트 순서대로** 짝지어진다.
+
+---
+
+### Mirror — 리그를 통째로 반대쪽으로 (v01.38)
+
+리스트에 담은 오브젝트와 **그 아래 자식 전부**를 복제해 반대쪽 리그를 만든다.
+이름은 좌/우 토큰으로 바꾸고, 계층 안에서 유지되어야 할 관계를 다시 세운다.
+
+```
+┌ Objects (TSL) ──────────────────────────────┐
+│  grp_l_all                                  │
+│  mesh_l_02                                  │
+│  [Select][Add][Del][Up][Down] ...           │
+└─────────────────────────────────────────────┘
+┌ Mirror Plane ───────────────────────────────┐
+│  (•) YZ    ( ) XY    ( ) XZ                 │
+└─────────────────────────────────────────────┘
+┌ Mirror Type ─────────────────────────────────────────┐
+│  Joints          :  (•) Behavior ( ) Orient.         │
+│  Curves / Others :  ( ) Behavior ( ) Orient. (•) Refl│
+└──────────────────────────────────────────────────────┘
+┌ Options ─────────────────────────────────────────────┐
+│  [ ] Disable token check                             │
+│  [v] Skin Weights [v] Constraints                    │
+│  [v] Clusters     [v] Node Networks                  │
+└──────────────────────────────────────────────────────┘
+[             Mirror             ]
+```
+
+다시 세우는 관계는 셋이다.
+
+| 관계 | 무엇을 하는가 |
+|------|---------------|
+| **스킨 웨이트** | 미러된 메시에 `skinCluster` 를 다시 만든다. 인플루언스는 **반대쪽 조인트**로 갈아끼우고 웨이트 값은 그대로. `maxInfluences` · `skinningMethod` · `normalizeWeights` 도 원본을 따른다 |
+| **컨스트레인트** | 미러된 오브젝트를 구동하던 컨스트레인트를 **반대쪽 드라이버 → 반대쪽 드리븐**으로 다시 건다. 타깃 가중치 · skip 채널 · `interpType` 유지 |
+| **클러스터** | 미러된 지오메트리를 물던 `cluster` 를 반대쪽 핸들 + 같은 웨이트로 다시 만든다 |
+| **노드 네트워크** | 컨스트레인트가 아닌 **임의의 유틸리티 노드망**(`pointOnCurveInfo` → `fourByFourMatrix` → `multMatrix` → `decomposeMatrix` → …)을 복제하고 반대쪽으로 다시 잇는다 |
+
+체크박스로 각각 끌 수 있다(기본 전부 ON).
+
+#### ★ 스코프 — 리스트에 없으면 복사하지 않는다
+
+미러 대상은 **리스트에 올라온 오브젝트와 그 자손뿐**이다. 스코프 밖 노드는 복제하지 않고
+*그대로 참조*한다.
+
+예를 들어
+
+```
+grp_l_all
+├── jnt_l_01
+│   └── jnt_l_01_parentConstraint
+├── jnt_l_01_zro > jnt_l_01_con > jnt_l_01_ctl > jnt_l_01_tgt
+└── mesh_l_01
+
+mesh_l_02          ← 계층 밖. jnt_l_01 에 바인드되어 있다
+```
+
+- `grp_l_all` 과 `mesh_l_02` 를 **둘 다** 담으면 → `grp_r_all`, `mesh_r_02` 가 생긴다.
+- `grp_l_all` **만** 담으면 → `mesh_l_02` 는 `jnt_l_01` 에 바인드되어 있어도
+  **복사되지 않는다.** `mesh_r_01` 만 생기고, 원래 `mesh_l_02` 는 그대로 남는다.
+- `jnt_l_01_tgt` 가 `jnt_l_01` 을 parentConstraint 로 구동하고 있었다면,
+  미러 뒤에는 `jnt_r_01_tgt` 가 `jnt_r_01` 을 똑같이 구동한다.
+
+**스코프 밖이 드라이버/인플루언스면 그 노드를 그대로 쓴다** — 센터 조인트가
+좌우 메시를 함께 물고 있으면 미러된 스킨도 같은 센터 조인트를 인플루언스로 갖는다.
+컨스트레인트도 마찬가지로, 센터 컨트롤이 드라이버면 미러 후에도 같은 센터 컨트롤이
+드라이버다.
+
+#### 이름 — 공용 토큰 규칙
+
+이름은 [`Framework/rules/mirror_tokens.json`](Framework_mirror_tokens.md) 의 좌/우 토큰으로
+바꾼다. **`A00110_animTool_V02` 의 Mirror Key 와 같은 파일**이라 한쪽에서 토큰을 추가하면
+양쪽에 적용된다.
+
+- **토큰이 없는 이름**(`grp_center_all` 처럼)은 **경고를 띄우고 미러하지 않는다.**
+  하나라도 걸리면 아무것도 만들지 않고 멈춘다 — 반쪽만 만들어진 리그가 제일 고치기 어렵다.
+  이때 **걸린 오브젝트 이름을 전부 로그에 찍고, 그 오브젝트들을 세트
+  `mirror_noToken_set` 하나로 묶은 뒤 선택**한다. 이름만 찍어 두면 씬에서 다시 찾아야 하니,
+  바로 고를 수 있게 해 둔 것이다.
+  - 세트 이름은 **고정**이고, 다시 돌리면 **비워서 재사용**한다.
+    같은 이름으로 세트를 또 만들면 `mirror_noToken_set1`, `...2` 로 쌓여서
+    정작 어느 것이 방금 것인지 알 수 없어진다.
+  - 씬에 남는 변화는 이 세트 하나뿐이다(미러는 아무것도 만들지 않았다).
+    `Ctrl+Z` 한 번이면 세트도 사라진다.
+- **`Disable token check`** 를 켜면 경고는 그대로 띄우되 진행한다. 토큰이 없는 노드는
+  이름 뒤에 **`_mir`** 를 붙여 만든다(이 경우 세트는 만들지 않는다).
+- 셰이프 이름도 따라간다. 다만 마야가 **트랜스폼을 리네임하면 `<transform>Shape*` 를
+  알아서 따라 바꾸므로**, 이미 맞는 이름을 다시 미러해 되돌리지 않도록 마야가 손대지 않은
+  셰이프만 바꾼다.
+
+#### ★ Behavior 와 Orientation
+
+조인트와 "커브 / 나머지"(컨트롤러 · 그룹 · 메시)를 따로 고른다.
+**조인트 기본은 Behavior, 컨트롤러 기본은 Reflect** 다.
+`Reflect` 는 컨트롤러 쪽에만 있다 — 조인트에 음수 스케일을 남길 일은 없다.
+
+| | 무엇이 되는가 |
+|---|---|
+| **Behavior** | 로컬 축이 뒤집혀서 **같은 회전값이 좌우 대칭 동작**을 만든다. Maya `mirrorJoint` 의 Mirror function **Behavior** 와 행렬 단위로 같다 |
+| **Orientation** | 로컬 축이 원본과 **같은 방향**을 계속 가리킨다(위치만 반사) |
+| **Reflect** (컨트롤러 기본) | **진짜 거울상**. 그룹에 넣고 월드 `scaleX` 를 -1 한 것과 **같은 상태**다 |
+
+수학은 간단하다. 평면의 **법선 축**(YZ → X, XZ → Y, XY → Z)만 알면,
+
+- **Orientation** : 축 3개 그대로, 위치만 법선 성분을 뒤집는다.
+- **Behavior** : 위치는 같고, **각 축에서 법선 성분만 남기고 나머지 둘을 뒤집는다.**
+  (= 반사한 뒤 세 축을 모두 뒤집기. 세 축을 다 뒤집어야 행렬식이 양수로 돌아와
+  오른손 좌표계가 유지된다.)
+- **Reflect** : 그냥 `M·S`. 행렬식이 음수라 **한 축의 스케일이 -1** 로 남는다.
+
+##### Reflect — 로컬 축이 거울상 방향을 가리킨다
+
+컨트롤러의 로컬 X, Y, Z 가 각각 월드 **-X, +Y, -Z** 를 향한다고 하자. YZ 평면으로
+Reflect 미러하면 미러본의 로컬 축은 **+X, +Y, -Z** 가 된다 — 그래서 미러한 컨트롤러를
+**로컬 +X / +Y / +Z 로 옮기면 월드 +X / +Y / -Z 로** 간다(평면을 가로지르는 X 만 뒤집힌다).
+mayapy 로 실측 확인한 값이다.
+
+> [!tip] Reflect 로 계층 전체를 미러하면 **후손의 로컬 트랜스폼은 원본 그대로**다
+> `local = (M_자식·S)·(M_부모·S)⁻¹ = M_자식·M_부모⁻¹` 이므로 뒤집힘은 **맨 위 노드 하나**만
+> 갖는다. "복제해서 그룹에 넣고 scaleX -1, 그걸 루트에 프리즈" 와 정확히 같은 결과다.
+
+메시는 Reflect 를 골라도 **Orientation 으로 놓고 지오메트리를 반사**한다. 메시에 Reflect 를
+그대로 쓰면 월드 행렬이 왼손계가 되어 노멀이 뒤집힌 채 렌더되고 그 위에 스킨을 얹게 된다.
+(부모가 Reflect 라면 그걸 상쇄하느라 메시의 **로컬** 스케일 한 축이 음수가 되지만,
+정작 중요한 **월드**는 오른손계로 남는다.) 로그로 몇 개가 그렇게 놓였는지 알린다.
+
+> [!warning] Behavior 는 **회전**을 미러하지, 이동을 미러하지 않는다
+> 양쪽 컨트롤을 똑같이 `rotateZ +40` 하면 좌우 대칭으로 움직인다. 그런데 똑같이
+> `translateY +2` 하면 **반대 방향으로** 간다 — 로컬 Y 축이 뒤집혀 있기 때문이다.
+> 이동으로 구동하는 오브젝트(대표적으로 **클러스터 핸들**)가 있으면
+> `Curves / Others` 를 **Orientation** 으로 두는 편이 낫다.
+> mirrorJoint 의 Behavior 도 똑같은 성질을 갖는다.
+
+조인트는 회전을 `rotate` 가 아니라 **`jointOrient`** 에 넣고 `rotate` 는 0 으로 둔다
+(`xform -ws -m` 는 회전을 `rotate` 에 넣으므로, 그 뒤에 로컬 행렬을 다시 읽어 옮긴다).
+
+#### ★ 노드 네트워크 — 컨스트레인트가 아닌 연결
+
+리그의 연결이 늘 컨스트레인트인 것은 아니다. 예를 들어
+
+```
+crv_l_01 ─▶ pointOnCurveInfo ─▶ fourByFourMatrix ─┐
+                                                   ├▶ multMatrix ─▶ decomposeMatrix ─▶ jnt_l_01.translate
+                        jnt_l_01.parentInverseMatrix ─┘
+```
+
+처럼 **한 종류로 특정할 수 없는 유틸리티 노드**들을 거쳐 이어져 있다.
+`Node Networks` 체크박스(기본 ON)를 켜면 이런 연결도 반대쪽에 그대로 선다.
+
+- **찾는 법**: 스코프 안 오브젝트의 **구동 플러그**(t/r/s · `jointOrient` ·
+  `offsetParentMatrix` · 사용자 정의 어트리뷰트 …)에서 **거슬러 올라가며** DG 노드를 모은다.
+  **DAG 노드를 만나면 멈춘다** — DAG 노드는 미러 대상이면 리스트에 있어야 하고,
+  아니면 스코프 밖 드라이버라 그대로 공유하면 된다.
+  지오메트리 입력(`inMesh`, `create`)은 일부러 보지 않는다. 그쪽은 디포머/히스토리라
+  따로 다루고, 거슬러 올라가면 씬 절반이 딸려온다.
+- **다시 세우는 법**: 모은 노드를 복제하고 **모든 연결의 양쪽 끝을 갈아끼워** 다시 잇는다.
+  | 끝 | 어떻게 |
+  |---|---|
+  | 네트워크 노드 | 그 복제본 |
+  | 스코프 안 오브젝트 (셰이프 포함) | 미러본 |
+  | 그 밖(센터 컨트롤 등) | **원본 그대로 공유** |
+  - 다만 **나가는 연결의 도착지가 스코프 밖이면 잇지 않는다.** 이으면 그 노드를
+    양쪽에서 구동해 버린다. 그런 연결은 로그에 남긴다.
+  - 네트워크가 셰이프에 붙는 일이 흔해서(`crv.worldSpace[0] → pointOnCurveInfo.inputCurve`)
+    트랜스폼뿐 아니라 **셰이프 짝도** 지도에 넣는다.
+
+일부러 데려가지 않는 것들이 있다.
+
+| 빼는 것 | 왜 |
+|---|---|
+| 컨스트레인트 · 디포머(skinCluster / cluster / blendShape) | 위에서 규칙대로 **따로** 다시 만든다 |
+| `animCurve*` · `animBlendNode*` · `pairBlend` | 애니메이션은 미러 대상이 아니다(키 미러는 `A00110_animTool` 의 Mirror Key). 컨스트레인트 + 키가 만드는 블렌드는 컨스트레인트 재생성과 겹친다 |
+| `expression` | 식 안에 **원본 이름이 문자열로 박혀 있어**, 복제하면 미러본이 원본을 또 구동한다 |
+| 셰이딩 · 폴리 히스토리 | 복제본에는 히스토리가 없다 |
+
+> [!warning] 박혀 있는 값은 그대로 복사된다
+> 연결로 들어오는 값은 미러 쪽에서 다시 계산되지만, 노드에 **박혀 있는** 값
+> (`multMatrix.matrixIn[i]` 의 고정 오프셋 등)은 그대로 복사된다. 반사 평면을 가로지르는
+> 성분이 있으면 그것만 손으로 고쳐야 한다. 실행할 때마다 로그로 알린다.
+
+> [!tip] 월드 값을 로컬 채널에 바로 꽂은 네트워크는 원래부터 계층에 취약하다
+> `decomposeMatrix` 결과를 driven 의 `translate` 에 바로 꽂으면서 **driven 의
+> `parentInverseMatrix` 를 거치지 않은** 네트워크는, 부모가 원점이 아니게 되는 순간
+> 결과가 달라진다. 미러하면 부모(그룹)가 반드시 원점이 아니게 되므로 여기서 드러난다.
+> 미러의 문제가 아니라 원본 리그의 성질이다 — `parentInverseMatrix` 를 물린 리그는
+> 그대로 대칭이 된다(실측 확인).
+
+#### ★ 메시는 트랜스폼만으로 뒤집히지 않는다
+
+Behavior 도 Orientation 도 **강체 회전**이라, 메시는 회전만 하고 거울상이 되지 않는다
+(왼쪽 신발이 오른쪽에서도 왼쪽 신발이다). 그래서 메시는 트랜스폼을 규칙대로 놓은 뒤
+오브젝트 공간에서 보정 행렬 `C = (M·S)·M_new⁻¹` 로 정점을 한 번 더 반사하고 노멀을
+뒤집는다. 결과의 월드 형상은 원본의 **정확한 거울상**이다.
+
+정점 순서는 그대로라, 스킨 웨이트도 클러스터 웨이트도 인덱스 그대로 옮겨진다.
+
+#### ★ 스킨된 메시의 복제본은 트랜스폼이 **잠긴 채로** 나온다
+
+마야는 `skinCluster` 가 붙은 메시의 트랜스폼 t/r/s 를 잠근다. 그 메시를 복제하면
+**히스토리를 지워도 잠금이 남는다.** 그런데 `cmds.xform` 은 잠긴 채널에 대해
+**에러도 없이 조용히 아무것도 하지 않는다** — 메시만 제자리에 남고, 게다가 위의 지오메트리
+보정이 그걸 가려서 월드 형상은 맞아 보인다(트랜스폼만 엉뚱한 자리에 있다).
+
+그래서 놓기 직전에만 잠금을 풀고 되돌리며, **적용 뒤 월드 행렬을 되읽어 확인**한다.
+확인에 실패하면 그 노드를 로그에 남긴다(잠김 또는 연결된 채널).
+
+#### 로그 예
+
+```
+--- Mirror (YZ plane, joints behavior, others behavior) ---
+       4 token pair(s) loaded.
+       10 object(s) mirrored across the YZ plane.
+       2 skinCluster(s) rebuilt.
+       1 cluster(s) rebuilt.
+       1 constraint(s) rebuilt.
+       4 utility node(s) rebuilt.
+[OK] Mirror
+```
+
+토큰이 없어 멈춘 경우 — 이름은 한 줄에 4개씩 묶어 찍는다(하나씩 한 줄이면 수백 줄이 쏟아지고,
+한 줄에 다 넣으면 잘려 읽을 수 없다):
+
+```
+--- Mirror (YZ plane, joints behavior, others behavior) ---
+[WARN] 5 object(s) have no mirror token:
+[WARN]   spine_01, spine_02, chest_ctl, neck_ctl
+[WARN]   head_ctl
+[WARN] Collected in the set 'mirror_noToken_set'.
+       members of 'mirror_noToken_set' are selected.
+[ERR] Mirror : 5 object(s) have no mirror token - nothing was mirrored
+      (see the set 'mirror_noToken_set'). Check 'Disable token check' to mirror them anyway.
+```
+
+만든 오브젝트는 실행 뒤 씬에서 선택된다. 전체가 **undo 한 번**으로 되돌아간다.
+
 
 ---
 
@@ -833,6 +1303,7 @@ A00145_RigConnect/
     │   ├── skin_constraint_manager.py # Skin Weight to Constraint (스킨 웨이트 → weighted Parent/Scale/Point/Orient constraint)
     │   ├── group_create_manager.py # Group Create (부모/자식 쪽 오프셋 노드 _<suffix>_NN 삽입, 그룹·오브젝트 타입, UUID 기반)
     │   ├── constraint_transfer_manager.py # Constraint Transfer (constraint 를 다른 오브젝트로 이관: 삭제+동일세팅 재생성, MO 유지, UUID 기반)
+    │   ├── constraint_update_manager.py # Update (AE 의 Update 버튼 = <type>Constraint -e -mo 를 리스트 전체에, 타깃은 연결에서 역추적)
     │   ├── constraint_target_manager.py # Target Edit (타깃(드라이버) 교체 = target[i] 입력 연결만 rewire / 추가·삭제 = constraint 명령의 add·remove, offset 재계산, UUID 기반)
     │   ├── attr_match.py           # Match from Source (이름 유사 어트리뷰트 검색: 토큰 역색인 + IDF, maya 비의존 순수 파이썬)
     │   ├── connect_manager.py      # Connect    (MEL 포팅: attr 나열/검색/연결, 52 facial)
@@ -842,18 +1313,22 @@ A00145_RigConnect/
     │   ├── attr_delete_manager.py  # Attribute > Delete (지울 수 있는 어트리뷰트 나열 + deleteAttr, 잠김 보고)
     │   ├── blendshape_utils.py     # blendShape 타겟(weight 별칭) 조회 — Attribute / Connect 탭 공용
     │   ├── stream_manager.py       # List Connected (MEL 포팅: hyperShade up/down)
-    │   ├── maya_scene.py           # Connect Closest (A00140 복사)
-    │   └── closest_connector.py    # Connect Closest (A00140 복사)
+    │   ├── maya_scene.py           # Pair (A00140 복사)
+    │   ├── closest_connector.py    # Pair (A00140 복사 + 짝짓기 모드: 거리 / 리스트 자리)
+    │   └── object_match.py         # Pair > Match by Name (이름으로 오브젝트 짝짓기 — attr_match 엔진 재사용, 비교는 말단 이름·반환은 전체 경로)
+    │   └── mirror_manager.py       # Mirror (계층 복제 -> 미러 행렬 -> 스킨/컨스트레인트/클러스터 재구성, 토큰은 Framework 공용 규칙, MissingTokenError 가 이름 목록 + 세트를 실어 나른다)
     ├── data/                        # 사용자 데이터 (git 제외)
     │   ├── attr_profiles/<이름>.json   # Attribute > Create 프로파일
     │   └── attr_profiles_active.json   # 마지막으로 쓰던 프로파일
     └── ui/
         ├── collapsible.py          # CollapsibleBox
         ├── attr_spec_dialog.py     # Attribute > Create 의 어트리뷰트 정의 편집 창
-        └── main_window.py          # QTabWidget 최상위 4탭(Constrain 5 / Connect 3 / Attribute 3 하위 탭) + 공유 로그 + Help>About
+        └── main_window.py          # QTabWidget 최상위 5탭(Constrain 6 / Connect 3 / Attribute 3 하위 탭) + 공유 로그 + Help>About
 ```
 
 - 모든 textScrollList 는 `Framework.qt.JUN_mod_tsl_qt_v01` 위젯으로 대체.
   Match 탭의 두 리스트만 `list_limit=MATCH_LIST_LIMIT`(500) 으로 **요약 모드**를 켠다.
+- 좌/우 토큰 규칙은 공용 [`Framework.core.mirror_tokens`](Framework_mirror_tokens.md)
+  (`Framework/rules/mirror_tokens.json`) — `A00110_animTool_V02` 의 Mirror Key 와 **같은 파일**.
 - `app/core`(로직) ↔ `app/ui`(화면) 분리. 위젯은 값만 읽어 매니저에 전달.
 - UI 문자열은 영어, 한국어는 주석/독스트링만.

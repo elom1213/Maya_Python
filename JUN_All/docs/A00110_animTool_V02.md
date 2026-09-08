@@ -48,7 +48,15 @@
    **Copy Key**(v01.03~): **Base → Target** 으로 시간 범위 키를 복사하고 축별로 값을
    **반전(Reverse)** 한다(`cmds.pasteKey` 붙여넣기 모드 선택). **1 → n**(v02.06~, 기본 ON)
    을 켜면 Base 가 **하나일 때** 그 키가 **모든** Target 으로 간다. **Attributes**(v02.08~,
-   기본 모두 ON)로 **Translate / Rotate / Scale × X/Y/Z 9축** 중 복사할 채널만 골라낼 수 있다.
+   기본 모두 ON)로 **Translate / Rotate / Scale × X/Y/Z 9축** 중 복사할 채널만 골라낼 수 있고,
+   그 아래 **Custom Channels**(v02.12~)로 `ikBlend` · 페이셜 슬라이더 같은 **사용자 어트리뷰트**를
+   **9축과 함께** 골라 복사한다(`List Attributes` 가 Base 의 채널박스 채널을 나열).
+   **Layer**(v02.13~): 리스트업한 오브젝트의 키를 **한 애니메이션 레이어에서 다른
+   레이어로** 복사(Copy)하거나 옮긴다(Cut). 마야의 Ctrl+C / Ctrl+V 는 붙여넣기가 **지금
+   선택된 레이어**로 가 버려서 오브젝트 여러 개의 레이어 간 복사가 온전히 되지 않는다.
+   **From / To 레이어를 명시**하고, 옮길 채널을 **9축 체크박스 + Custom Channels**(소스
+   레이어에 키가 있는 채널만 나열) 또는 **All Keyed Channels** 로 정한다. 시간 구간은
+   선택 사항(기본 = 그 커브의 모든 키)이다.
    **Mirror Key**(v01.04~): 한쪽 컨트롤러의 키를 **반대쪽 컨트롤러로 좌우 미러**한다(언리얼
    *Mirror Data Table* 과 동일한 결과). 좌/우 토큰(`_l/_r` 등, **JSON 으로 확장 가능**)으로 자동
    페어링하거나 수동 리스트로 짝짓는다. **소스/타겟의 rotateOrder 가 달라도 정확**하다.
@@ -71,6 +79,95 @@
 
 하위 탭이나 상위 탭을 바꾸면 **창 크기가 지금 보이는 페이지에 맞춰 자동 조정**된다.
 
+> **V02 v02.13 — Transfer > Layer: 애니메이션 레이어 사이 키 복사 · 잘라내기**:
+> 마야에서 여러 컨트롤러의 키를 **레이어 A → 레이어 B** 로 옮기는 방법이 사실상 없다.
+> Ctrl+C / Ctrl+V 는 붙여넣기가 **지금 선택된 레이어**로 가 버리고, 오브젝트가 여러 개면
+> 어떤 채널이 어디로 갔는지도 확인할 수 없다. 그래서 **From / To 를 명시하는** 탭을 뒀다.
+>
+> 구현이 기대는 사실은 mayapy(2024)로 확인했다. ① `copyKey(plug, animLayer=L)` /
+> `pasteKey(plug, animLayer=L)` 는 **레이어를 지정한 복사·붙여넣기가 되고**, 붙여넣기는
+> 클립보드의 **원래 시간**에 들어가며 **대상 레이어에 커브가 없으면 만들어 준다**.
+> ② 단 대상이 `BaseAnimation` 이 아닌데 그 plug 가 **레이어 멤버가 아니면**
+> `RuntimeError: Nothing to paste to` 로 실패하므로 `animLayer(L, e=True, attribute=plug)`
+> 로 먼저 넣어 줘야 한다(BaseAnimation 은 멤버가 아니어도 그냥 붙는다).
+> ③ **`cutKey` 에는 `animLayer` 플래그가 없다** — 그래서 잘라내기는 소스 **커브 노드**를
+> 찾아 거기서 지운다. ④ `findCurveForPlug` 는 **어느 레이어에도 안 든 오브젝트**에
+> 대해서는 `BaseAnimation` 을 물어도 `None` 을 주므로, 그때는 plug 직결 애님 커브가 곧
+> base 커브다.
+>
+> **값은 커브 그대로 옮긴다** — 레이어 기여분을 다시 계산하지 않는다. 즉 Base(절대값)
+> → additive 레이어처럼 성격이 다른 레이어로 옮기면 **최종 결과는 달라진다**(그 값의
+> 커브가 그 레이어에 생기는 것뿐이다). 마야 복사/붙여넣기와 같은 규칙이며, 최종 포즈를
+> 유지한 채 레이어를 바꾸고 싶으면 `Bake` 탭을 쓴다.
+> 변경: `app/core/layer_key_manager.py`(신규) · `app/ui/main_window.py`
+> (`_build_layer_key_tab` + `on_lk_*` 핸들러) · `app/core/__init__.py`.
+>
+> **V02 v02.12 — Copy Key: 커스텀(채널박스) 어트리뷰트도 복사**:
+> `Transfer > Copy Key` 가 **위치·회전·스케일만** 복사하는 것 같다는 제보를 받고 짚어 보니,
+> 원인은 v02.08 에서 넣은 **Attributes 9축 체크박스**였다. 9축이 **전부 켜져 있을 때만**
+> `cmds.copyKey` 에 `attribute` 필터를 **아예 걸지 않아** `ikBlend` · 페이셜 슬라이더 같은
+> 커스텀 채널까지 통째로 따라왔고, **하나라도 체크를 풀면** 필터가 `translateX ... scaleZ`
+> 9개로 좁혀져 **커스텀 채널이 조용히 빠졌다.** 즉 "회전 + `ikBlend`" 처럼 **TRS 일부와
+> 커스텀을 함께** 고를 방법이 아예 없었다.
+>
+> **Attributes 그룹 안에 `Custom Channels` 목록을 붙였다.** `List Attributes` 를 누르면
+> Base 오브젝트들의 **채널박스에 노출된 키 가능 채널**(9축 제외 — `visibility` 와 사용자 정의
+> 어트리뷰트)을 합집합으로 나열하고, 거기서 고른 채널이 **체크된 9축과 합쳐져** 복사 대상이
+> 된다. 공용 Filter 위젯으로 검색하고 `Select All` / `Clear` 로 한 번에 다룬다. 채널 판정은
+> Fill Keys 와 **같은 규칙**(`listAttr(keyable, visible, unlocked)`)이라 툴 안에서 "채널박스에서
+> 키 찍을 수 있는 것" 의 뜻이 하나로 통한다. **아무것도 안 고르면 예전과 완전히 같다** —
+> 9축 전부 + 커스텀 미선택이면 필터 없는 옛 경로로 그대로 간다.
+>
+> **붙여넣기는 채널(plug) 단위로 돌린다.** 노드 단위로 `pasteKey(attribute=[...])` 를 쓰는 게
+> 짧지만, 마야가 클립보드 커브를 **이름이 아니라 순서로** 맞춰 버린다 — 클립보드에 `myFloat`
+> 커브 하나만 있는데 `attribute=["translateY", "myFloat"]` 을 주면 그 커브가 **`translateY` 에
+> 들어간다**(mayapy 2024 확인). 키가 없는 채널이 목록에 섞이는 건 흔한 일이라 이 뒤섞임은
+> 실제로 터진다. 채널 하나씩 `copyKey`/`pasteKey` 하면 그 일이 없고, **일부 채널이 없거나
+> 잠겨 있어도 나머지는 그대로 붙는다**(로그에 `No key in range` / `Channel missing or locked`
+> 로 따로 적는다 — 이름이 8개를 넘으면 나머지는 개수로만). Reverse 도 **실제로 붙여넣은
+> 채널에만** 걸리므로, 복사하지 않은 축에 타깃이 원래 갖고 있던 키가 뒤집히지 않는다.
+> 변경: `app/core/copykey_manager.py`(`list_custom_attrs()` · `resolve_attrs(custom_attrs)` ·
+> plug 단위 `_copy_pair_attrs()` · `_apply_reverse()` · `_brief()`),
+> `app/ui/main_window.py`(Custom Channels 목록 + `on_copy_list_custom_attrs()`).
+> 검증(mayapy 2024): 채널 나열 규칙 10 · `resolve_attrs` 8 · 기본 경로 회귀 6 · 부분 축+커스텀 6 ·
+> 커스텀만 2 · 순서 뒤섞임 방지 3 · 없는/잠긴 채널 3 · Reverse 범위 3 · 1->n 2 · 경고 2 ·
+> undo 2 · 구 시그니처 1 = **48항목**. UI 스모크(창 생성 → 목록 → 필터 → 버튼 클릭) **14항목**
+> 별도 통과.
+>
+> **V02 v02.11 — Noise: Loop Length 를 자유 입력으로**:
+> `Create > Noise` 의 Loop Length 가 `200 / 500 / 1000 / 2000` **미리 정해진 값 4개**뿐이라
+> 원하는 길이를 쓸 수 없었다. **콤보를 스핀박스로 바꿔 프레임 수를 직접 입력**하게 했다.
+> 옆에 **씬 fps 기준 초**가 함께 표시된다(fps 는 `currentUnit` 이 주는 "film"/"ntsc" 같은
+> **이름**이 아니라 실제 1프레임 길이에서 구한다 — 이름을 표로 매핑하면 23.976 같은 커스텀
+> 타임 유닛에서 틀린다).
+>
+> **범위는 2 ~ 10000.** 상한은 감으로 정하지 않고 재서 정했다 — 비용이 길이에 선형으로 붙고,
+> 슬라이더 1틱이 `1000f 3.6ms(279fps) / 2000f 6.1ms(164fps) / 5000f 15.5ms(64fps) /
+> 10000f 30.1ms(33fps) / 20000f 64.3ms(16fps)` 라 **10000 이 슬라이더가 아직 따라오는 마지막
+> 지점**이다(그 위는 눈에 띄게 끊긴다). 30fps 기준 5.5분이라 어떤 샷보다도 길다.
+> 하한 2 는 1프레임짜리로는 파형을 만들 수 없어서다.
+>
+> **길이만 미리보기 경로를 타지 않는다.** 다른 값들과 달리 길이가 바뀌면 **키 개수가 달라져
+> 커브를 새로 만들어야** 하는데, 미리보기는 **undo 를 끈 채** 돌기 때문에 그 경로로 커브를
+> 지웠다 만들면 **되돌릴 수 없는 변경**이 남는다. 그래서 `NoiseSession.preview()` 가
+> `PREVIEW_KEYS`(smoothness/offset/min/max) 밖의 항목을 **조용히 무시**하도록 하고
+> (호출측은 위젯 값을 통째로 넘긴다), 길이는 확정 경로로만 간다. 화살표 연타나 타이핑으로
+> undo 항목이 우수수 쌓이지 않게 슬라이더와 같은 디바운스를 태웠고, Enter/포커스 이동은 즉시 확정한다.
+>
+> **함께 고친 것**: `create()` 가 길이를 `addAttr` 의 `defaultValue` 로 곧장 넣느라
+> **클램프를 건너뛰고 있었다.** 생성기는 제 몫을 자르므로 `length=50000` 으로 만들면
+> **어트리뷰트는 50000 인데 커브는 10001키** 인 어긋난 노드가 생겼다. 이제 `create()` 도 자른다.
+> 씬에서 `loopLength` 를 직접 고치거나 옛 파일을 여는 경우를 위해 **코어(`clamp_length`)에서도
+> 한 번 더** 자른다.
+>
+> 변경: `app/core/noise_generator.py`(`MIN/MAX_LOOP_LENGTH` · `clamp_length()`, `LOOP_LENGTHS` 제거),
+> `app/core/noise_node_manager.py`(`create` 클램프 · `preview` 필터 · `scene_fps`/`frames_to_seconds`),
+> `app/ui/main_window.py`(스핀박스 + 초 라벨 + 디바운스 확정).
+> 검증(mayapy 2024) **34항목**: 클램프(정상/하한/상한/쓰레기 입력) · 임의 길이 6종(3·47·313·777·
+> 1234·4001)이 전부 심리스 · 범위 밖 입력이 잘림 · 씬에서 직접 고친 값도 안전 ·
+> **미리보기가 길이를 안 건드림** · 확정은 되고 undo 1회로 커브까지 복귀 · UI 배선(범위·디바운스·
+> 초 라벨·재선택 유지·Reset). 기존 Noise 회귀 64항목도 그대로 통과.
+>
 > **V02 v02.10 — Noise: 리스트에서 고른 노드를 씬에서도 선택**:
 > `Create > Noise` 의 노드 리스트에서 행을 클릭해도 **씬 선택이 그대로였다.** 노드가 둘 이상일 때
 > 어느 것을 편집 중인지 씬에서 확인하려면 매번 `Select` 버튼을 눌러야 했다.
@@ -492,8 +589,12 @@
 
 > **v01.04 — Mirror Key 탭 신설**: 컨트롤 키를 좌우 대칭으로 반대쪽에 복사한다. 채널 부호 반전이
 > 아니라 **월드 매트릭스 반사 → 타겟 rotateOrder 재분해** 방식이라 rotateOrder/축 정렬에 무관하다.
-> 로직은 `app/core/mirror_key_manager.py`, 토큰 JSON 입출력은 `app/core/mirror_token_store.py`
-> (`app/config/mirror_tokens.json`)로 분리했다. 리스트 UI 는 재사용 위젯 `JUN_mod_tsl_qt_v01` 2개.
+> 로직은 `app/core/mirror_key_manager.py`. 토큰 JSON 입출력은 **공용**
+> [`Framework.core.mirror_tokens`](Framework_mirror_tokens.md)
+> (`Framework/rules/mirror_tokens.json`)로 옮겼다 — 미러가 필요한 툴이 늘면서 툴마다 토큰
+> 목록이 갈라졌기 때문이다(`A00145_RigConnect` 의 Mirror 탭과 **같은 파일**을 읽고 쓴다).
+> `app/core/mirror_token_store.py` 는 기존 import 경로를 살리는 얇은 재노출만 남았다.
+> 리스트 UI 는 재사용 위젯 `JUN_mod_tsl_qt_v01` 2개.
 
 > **v01.03 — Copy Key 탭 신설**: 레거시 단일 파일 툴
 > `01_Modules/JUN_PY_CopyPasteKey_V03_01.py`(maya.cmds 기반 "Copy Key Tool V03.01")의
@@ -520,15 +621,16 @@ A00110_animTool_V02/
 ├── requirements.txt
 └── app/
     ├── config/
-    │   ├── version.py            # VERSION / LAST_UPDATE
-    │   └── mirror_tokens.json    # 좌/우 토큰 쌍 (Mirror Key, 확장 가능)
+    │   └── version.py            # VERSION / LAST_UPDATE
+    │                             # (좌/우 토큰 쌍은 Framework/rules/mirror_tokens.json 으로 이전)
     ├── core/              # 로직 (UI 비의존, maya.cmds)
     │   ├── keyframe_manager.py   # 키 이동 / 구간삭제 / 전체삭제 / Hold (Timing · Key 탭)
     │   ├── hotkey_manager.py     # Shift+A 핫키 설치 / 복원 → Hold 호출
     │   ├── pose_key_manager.py   # 현재 프레임 6축 pose 키 (Pose Key 탭)
     │   ├── copykey_manager.py    # Base→Target 키 복사 + 축 Reverse (Copy Key 탭)
+    │   ├── layer_key_manager.py  # 애님 레이어 사이 키 복사 / 잘라내기 (Transfer > Layer)
     │   ├── mirror_key_manager.py # 컨트롤 키 좌우 미러 (Mirror Key 탭, OpenMaya)
-    │   ├── mirror_token_store.py # mirror_tokens.json 입출력 + 폴백
+    │   ├── mirror_token_store.py # Framework.core.mirror_tokens 재노출(경로 호환용)
     │   ├── bake_manager.py       # 리스트 노드 구간 bake (Bake 탭, native bakeResults)
     │   ├── follow_match_manager.py # follower→target 월드 매치 베이크 (Follow 탭, OpenMaya + blend, maintain offset, 1<-n)
     │   ├── offset_hold_manager.py # 키를 hold+offset 구조로 재배치 (Timing > Offset)
@@ -1055,7 +1157,7 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 │ │ Smoothness  [------o--------]  [  1.000 ]           │  │
 │ │ Offset      [------o--------]  [  0.000 ]           │  │
 │ │ Min / Max   [ -1.000 ] [ 1.000 ]                    │  │
-│ │ Seed  [ 7919 ] [Randomize]  Loop Length [1000 f ▼]  │  │
+│ │ Seed [7919] [Randomize]  Loop Length [1000 f] =33.3s│  │
 │ │                                          [ Reset ]  │  │
 │ └─────────────────────────────────────────────────────┘  │
 │ [ Show in Graph Editor ]                                 │
@@ -1125,7 +1227,16 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
     `deg↔rad` 를 알아서 처리한다).
 - **Seed / Randomize**: 파형을 고른다. **같은 시드는 언제 어느 PC에서도 같은 노이즈**다
   (난수 모듈이 아니라 자체 정수 해시를 쓰기 때문에 파이썬 버전에도 흔들리지 않는다).
-- **Loop Length**: 반복 주기(200 / 500 / 1000 / 2000 프레임). **기본 1000f = 30fps 기준 33.3초.**
+- **Loop Length**(v02.11~ 자유 입력): 반복 주기를 **프레임 수로 직접 입력**한다(**2 ~ 10000**).
+  기본 1000f. 옆에 **씬 fps 기준 초**가 같이 표시돼 얼마나 긴 루프인지 바로 보인다
+  (fps 는 타임 유닛 이름이 아니라 실제 1프레임 길이에서 구하므로 23.976 같은 값에서도 맞다).
+  - **상한 10000 의 근거**: 비용이 길이에 선형으로 붙는다. 슬라이더 1틱 실측이
+    `1000f 3.6ms(279fps) / 2000f 6.1ms(164fps) / 5000f 15.5ms(64fps) / 10000f 30.1ms(33fps) /
+    20000f 64.3ms(16fps)` 라, **10000 이 슬라이더가 아직 따라오는 마지막 지점**이다.
+    30fps 기준 5.5분이니 어떤 샷보다도 길다.
+  - 길이를 바꾸면 **키 개수가 달라져 커브를 새로 만들어야** 한다. 그래서 다른 값들과 달리
+    **미리보기 경로를 타지 않고** 조작이 멎으면 바로 확정된다(화살표를 연타해도 undo 항목이
+    우수수 쌓이지 않게 슬라이더와 같은 디바운스를 태웠고, Enter 를 치면 즉시 확정된다).
 - **Reset**: **이 노드를 고른 순간**의 설정으로 되돌린다(undo 가능). Stagger 의 Reset 과 같은 의미다.
 
 > **조작 모델은 Stagger · Curve Filters 와 같다.** 드래그 중에는 undo 큐에 쌓지 않고,
@@ -1149,8 +1260,9 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 
 ### 5.6 Transfer 탭 — 애니메이션을 다른 오브젝트로 옮긴다
 
-**오브젝트 사이**로 애니메이션을 옮기는 카테고리다. 셋 다 "어느 것을 어느 것에" 라는
-같은 형태(소스 리스트 / 타깃 리스트)를 쓴다.
+애니메이션을 **지금 있는 자리에서 다른 자리로** 옮기는 카테고리다. `Copy Key` · `Mirror Key` ·
+`Follow` 는 **오브젝트 사이**를 옮기므로 "어느 것을 어느 것에" 라는 같은 형태(소스 리스트 /
+타깃 리스트)를 쓰고, `Layer` 만 **같은 오브젝트의 레이어 사이**를 옮기므로 리스트가 하나다.
 
 #### Copy Key
 
@@ -1205,6 +1317,70 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 - **Copy Key**: 복사 실행. 결과(처리한 쌍 수 / **매칭 모드(`1->n` · `n->n`)** / 사용한 옵션 /
   **복사한 어트리뷰트(`all attrs` 또는 이름 목록)** / 건너뛴 쌍 / 개수 불일치 경고)가 로그에 출력.
 
+#### Layer — 애니메이션 레이어 사이 키 복사 · 잘라내기 (v02.13~)
+
+```
+┌───────────────────────────────────────────────────┐
+│ [Objects]                                          │  ← 재사용 위젯 1개 (레이어만 바뀐다)
+│ List Selected Objects                              │
+│ ┌ QListWidget ┐                                    │
+│ └─────────────┘  Add|Del|Up|Down|Sort              │
+│ ┌ Anim Layers ─────────────────────────────────┐  │
+│ │ From [ BaseAnimation ▼ ] <-> To [ LayerA ▼ ] │  │  ← <-> = 소스/대상 맞바꾸기
+│ │                                    [Refresh] │  │
+│ └──────────────────────────────────────────────┘  │
+│ [ ] Limit to Time Range                            │  ← 기본 OFF = 모든 키
+│ Start [ 1 ]   End [ 24 ]                           │  ← 위 체크가 꺼져 있으면 비활성
+│ Paste Option [ replace ▼ ]   [ ] All Keyed Channels│
+│ ┌ Channels ────────────────────────────────────┐  │
+│ │ T [X][Y][Z]  R [X][Y][Z]  S [X][Y][Z]        │  │  ← 기본 모두 ON
+│ │ Custom Channels                    Number: 0 │  │
+│ │ ┌ QListWidget ┐  [List Attributes]           │  │
+│ │ │  ikBlend    │  [Select All]                │  │
+│ │ └─────────────┘  [Clear]                     │  │
+│ │ Filter [                                   ] │  │
+│ └──────────────────────────────────────────────┘  │
+│ [ Copy Keys to Layer ]                             │
+│ [ Cut Keys to Layer (Move) ]                       │
+└───────────────────────────────────────────────────┘
+```
+
+- **왜 필요한가**: 마야의 `Ctrl+C` / `Ctrl+V` 는 붙여넣기가 **지금 선택된 레이어**로 간다.
+  오브젝트가 여러 개면 어떤 채널이 어느 레이어로 갔는지 확인할 방법도 없어서, 레이어 사이
+  키 이동이 사실상 손으로 하나씩 하는 작업이 된다. 이 탭은 **From / To 를 명시**하고
+  **채널을 골라** 한 번에 처리한다.
+- **Objects** (재사용 위젯 `JUN_mod_tsl_qt_v01`): `List Selected Objects` 로 현재 선택을 담는다.
+  **오브젝트는 그대로이고 레이어만 바뀌므로 리스트가 하나**다(Copy Key 의 Base/Target 과 다르다).
+- **From / To**: 씬의 애니메이션 레이어 목록. `BaseAnimation`(루트)이 맨 앞에 온다.
+  처음 열면 **From = 애님 레이어 에디터에서 선택된 레이어**, **To = 그와 다른 첫 레이어**로
+  맞춰진다. `<->` 로 둘을 맞바꾸고, `Refresh` 로 다시 훑는다.
+  **`(current)` 항목은 없다** — 어디서 어디로 가는지가 이 기능의 전부라 "마야가 알아서" 가
+  성립하지 않는다(Fill Keys 탭과 다른 점).
+- **Limit to Time Range** (기본 OFF): 꺼져 있으면 그 채널 커브의 **모든 키**가 대상이다.
+  켜면 `[Start, End]` 안의 키만 옮기고, **Cut 일 때 지워지는 것도 그 구간뿐**이다.
+- **Paste Option**: `cmds.pasteKey` 의 `option`. **기본 `replace`** — Copy Key 탭의 기본값
+  (`insert`, 마야 기본)과 **일부러 다르다.** 레이어를 옮길 때 원하는 것은 "그 구간을 이 커브로
+  바꿔라" 이지, 대상 레이어에 이미 있던 키를 시간축으로 **밀어내는** 게 아니기 때문이다.
+- **Channels** (기본 9개 모두 ON): Translate / Rotate / Scale × X/Y/Z.
+  **Copy Key 와 달리 9개를 다 켜도 "전부" 라는 뜻이 아니다** — TRS 만 간다. 레이어 이동은
+  채널(plug) 하나씩 처리해야 해서 "필터 없음" 경로가 없기 때문이다(아래 §7).
+- **Custom Channels**: `List Attributes` 를 누르면 리스트업한 오브젝트 중 **소스 레이어에
+  커브가 있는** 채널(9축 제외)만 나열한다. 옮길 게 없는 채널을 목록에 올려 봐야 고를 이유가
+  없다. **From 을 바꾸면 목록이 지워진다** — 다른 레이어의 채널 목록을 그대로 두면 지금 소스에는
+  없는 채널을 고른 채로 실행하게 되기 때문이다(로그에 다시 누르라고 적는다).
+- **All Keyed Channels** (기본 OFF): 켜면 위 체크박스와 목록을 **무시하고**, 오브젝트마다
+  **소스 레이어에 커브가 있는 채널 전부**를 옮긴다. 컨트롤러의 레이어 애니메이션을 통째로
+  옮길 때 쓴다(켜면 Channels 그룹이 비활성화된다).
+- **Copy Keys to Layer**: 소스 레이어의 키는 **그대로 두고** 대상 레이어에 붙여넣는다.
+- **Cut Keys to Layer (Move)**: 붙여넣기에 **성공한 채널만** 소스 레이어에서 지운다.
+  붙여넣기가 실패한 채널의 원본은 남는다 — 실패한 자리에서 키가 사라지지 않도록.
+- 둘 다 **undo 한 항목**(`Ctrl+Z` 한 번)으로 되돌아간다.
+
+> **값은 커브 그대로 간다.** 레이어 기여분을 다시 계산하지 않으므로, `BaseAnimation`(절대값)
+> → additive 레이어처럼 성격이 다른 레이어로 옮기면 **최종 결과가 달라진다**(그 값의 커브가
+> 그 레이어에 생기는 것뿐이다). 마야의 복사/붙여넣기와 같은 규칙이다. 최종 포즈를 유지한 채
+> 레이어를 정리하고 싶으면 `Bake` 탭을 쓴다.
+
 #### Mirror Key
 
 ```
@@ -1253,7 +1429,8 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 - **Start / End**: (구간 미러 전용) 미러 대상 시간 범위(기본 = 현재 playback 범위).
 - **Time**: (구간 미러 전용) **Source keys**(기본, 소스의 실제 키 시점에만 기록 → 곡선·타이밍 보존) /
   **Bake**(범위 내 정수 프레임 전수 기록).
-- **L / R Tokens**: `app/config/mirror_tokens.json` 의 좌/우 토큰 쌍 편집 테이블.
+- **L / R Tokens**: 공용 `Framework/rules/mirror_tokens.json` 의 좌/우 토큰 쌍 편집 테이블.
+  **다른 툴(`A00145_RigConnect` Mirror 탭)과 같은 파일**이라 여기서 고치면 그쪽에도 적용된다.
   **Add/Remove Row** 로 행 추가·삭제, **Save** 로 JSON 기록, **Reload** 로 다시 읽기.
   기본 4쌍(`_l/_r`, `_L/_R`, `_lf/_rt`, `Left/Right`). 새 네이밍은 행 추가만으로 지원.
 - **Mirror Selected**: **구간 미러** 실행(Start/End/Time 사용). 결과(처리한 페어 수 / 반사축 /
@@ -1417,6 +1594,19 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 > **원본 하나를 여러 대상에 뿌릴 때**: Base 에 오브젝트를 **하나만** 담고 **1 → n**(기본 ON)을
 > 켠 채로 Copy Key. 순서를 맞출 필요도, Base 를 대상 수만큼 복제할 필요도 없다.
 
+### Transfer > Layer — 레이어 사이 키 복사 / 이동
+1. 옮길 컨트롤러들을 선택 → **List Selected Objects**.
+2. **From** 에 지금 키가 있는 레이어, **To** 에 넣을 레이어를 고른다(`<->` 로 맞바꿈).
+3. 구간을 한정하려면 **Limit to Time Range** 체크 후 Start / End 입력(기본은 모든 키).
+4. 옮길 채널을 정한다.
+   - TRS 만이면 그대로 두고(9개 기본 ON),
+   - `ikBlend` 같은 커스텀 채널도 함께면 **List Attributes → 골라서 선택**,
+   - 채널을 따지지 않고 통째로 옮길 거면 **All Keyed Channels** 체크.
+5. **Copy Keys to Layer**(원본 유지) 또는 **Cut Keys to Layer (Move)**(원본 삭제).
+
+> **레이어 하나를 통째로 다른 레이어로 옮길 때**: 컨트롤러를 전부 리스트업하고
+> **All Keyed Channels** 를 켠 뒤 **Cut**. 채널 이름을 하나도 몰라도 된다.
+
 ### Transfer > Mirror Key — 자동(Auto)
 1. 미러할 **소스 컨트롤(들)을 선택**(예: 왼팔 FK 컨트롤). 한쪽만 선택하면 된다.
 2. **Mirror Axis**(보통 X) / **Channels**(T·R) / **Start·End** / **Time** 확인.
@@ -1544,6 +1734,36 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
   **Attributes 에서 빠진 축도 건너뛴다** — 복사하지도 않은 타깃의 기존 키를 뒤집지 않도록.
 - 키가 없거나 붙여넣기에 실패한 쌍은 **건너뛰고**(skip) 집계해 로그에 표시한다 → 일부 실패해도 중단되지 않는다.
 - **Paste Option** 이 유효값 목록 밖이면 `insert` 로 폴백(방어).
+
+### Transfer > Layer (`layer_key_manager.LayerKeyManager.transfer_keys`)
+- **채널(plug) 하나씩** `cmds.copyKey(plug, animLayer=<From>)` → `cmds.pasteKey(plug,
+  animLayer=<To>, option=<선택값>)`. 붙여넣기는 클립보드의 **원래 시간**에 들어간다.
+  노드 단위 `pasteKey(attribute=[...])` 를 쓰지 않는 이유는 Copy Key 와 같다 — 마야가
+  클립보드 커브를 **이름이 아니라 순서로** 맞춘다. 그래서 이 탭에는 Copy Key 의
+  "9축 전부 ON = 필터 없음" 같은 경로가 **없다**(대신 `All Keyed Channels` 가 그 역할).
+- **대상 레이어 편입**: `To` 가 `BaseAnimation` 이 아닌데 그 plug 가 레이어 멤버가 아니면
+  `pasteKey` 가 `RuntimeError: Nothing to paste to` 로 실패한다. 그래서 붙여넣기 전에
+  `findCurveForPlug` 로 확인하고 없으면 `animLayer(<To>, e=True, attribute=plug)` 로 넣는다.
+  **`BaseAnimation` 은 멤버가 아니어도 그냥 붙는다**(커브까지 만들어 준다) — 그래서 건드리지 않는다.
+- **커브 찾기**: `animLayer(L, q=True, findCurveForPlug=plug)`. 단 **어느 레이어에도 안 든
+  오브젝트**는 `BaseAnimation` 을 물어도 `None` 이 오므로, 그때는 plug 에 **직접 연결된**
+  `animCurve`(`listConnections(type="animCurve", skipConversionNodes=True)`)가 base 커브다.
+  레이어에 든 plug 는 앞단이 `animBlendNode*` 라 이 조회에 걸리지 않으므로 판정이 겹치지 않는다.
+- **잘라내기(Cut)**: **`cutKey` 에는 `animLayer` 플래그가 없다**(`TypeError: Invalid flag`).
+  그래서 위 규칙으로 **소스 커브 노드**를 찾아 `cutKey(curve, time=(start,end), clear=True)`
+  로 지운다(구간을 안 쓰면 `clear=True` 만 — 그 커브의 모든 키). `clear=True` 라 클립보드는
+  건드리지 않는다. **붙여넣기에 성공한 채널만** 지우므로 실패한 자리의 원본은 남는다.
+  구간의 키를 다 지우면 마야가 **커브 노드까지 지운다**(그 뒤 그 이름을 다시 쓰지 않는다).
+- **채널 목록**(`list_layer_attrs`): 후보는 다른 탭과 같은
+  `listAttr(keyable=True, visible=True, unlocked=True)` 이고, 거기서 **소스 레이어에 커브가
+  있는 것**만 남긴다. `All Keyed Channels` 는 이 목록을 오브젝트마다 `skip_trs=False` 로 구한다.
+- **집계·로그**: `copyKey` 반환이 0 이면(그 레이어·구간에 키 없음) 붙여넣기를 부르지 않고
+  넘어간다. 9축은 기본이 전부 켜져 있어 키 없는 축 이름이 줄줄이 붙으므로 **개수로만**
+  적고(`N axis channel(s) not keyed in ...`), 사용자가 직접 고른 커스텀 채널은 **이름으로**
+  적는다. 붙여넣기 실패(잠긴 채널 등)는 `Paste failed` 로 따로 센다 — 하나가 실패해도 나머지는 계속 간다.
+- **막는 경우**: 리스트 비었음 / 레이어가 없음 / **From 과 To 가 같음** / 레이어가 씬에서
+  사라짐(목록 갱신 후 중단) / 채널을 하나도 안 골랐는데 `All Keyed Channels` 도 꺼져 있음.
+- `Paste Option` 이 유효값 목록 밖이면 `replace` 로 폴백(방어).
 
 ### Transfer > Mirror Key
 - **두 가지 미러 모드** (Behavior 체크박스, v01.08~). 둘 다 프레임 `t` 마다 `_mirrored_values` 가

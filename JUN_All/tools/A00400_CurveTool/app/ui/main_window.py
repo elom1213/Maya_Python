@@ -8,9 +8,13 @@
 # 2) 리스트업한 커브들의 cv[0]/cv[n] 월드 위치를 지정 축으로 비교해 방향을 통일한다
 #    (Reverse Direction). 축 비교 방식은 A00360_SortTool 을 참고했다.
 #
-# 위 두 기능은 "Create / Direction" 탭이고, "Line Width" 탭은 리스트업한 커브의 뷰포트
-# 표시 굵기(nurbsCurve.lineWidth)를 슬라이더로 조절한다 — 씬에서 커브를 눈으로 찾고
-# 클릭으로 집기 쉽게 하려는 용도다(형상은 건드리지 않는다).
+# 탭은 상위 = 카테고리, 하위 = 기능으로 두 단계다 (A00110_animTool_V02 과 같은 규칙).
+#   Create  > From Edges / From Points   - 씬에 새 커브를 만든다
+#   Edit    > Smooth / Wrap              - 기존 커브의 형상(CV)을 바꾼다
+#   Display > Line Width                 - 그려지는 방식만 바꾼다(형상 불변)
+# 위 1)2) 는 Create > From Edges 이고, Line Width 는 리스트업한 커브의 뷰포트 표시
+# 굵기(nurbsCurve.lineWidth)를 조절한다 — 씬에서 커브를 눈으로 찾고 클릭으로 집기
+# 쉽게 하려는 용도다(형상은 건드리지 않는다). 분류 근거는 MainWindow.CATEGORIES 주석 참고.
 
 from Framework.qt.qt import *
 from Framework.qt.maya_window import maya_main_window
@@ -24,6 +28,7 @@ from tools.A00400_CurveTool.app.core import curve_manager as curve_mgr
 from tools.A00400_CurveTool.app.core import wrap_manager as wrap_mgr
 from tools.A00400_CurveTool.app.core import points_manager as points_mgr
 from tools.A00400_CurveTool.app.core import smooth_manager as smooth_mgr
+from tools.A00400_CurveTool.app.core import joint_curve_manager as jnt_mgr
 
 
 WINDOW_OBJECT_NAME = "JUN_A00400_CurveTool_window"
@@ -39,6 +44,75 @@ _WARN_COLOR = "#ffb454"
 
 
 class MainWindow(QWidget):
+
+    # ==================================================================
+    # 탭 분류표 — 상위 탭 = 카테고리, 하위 탭 = 기능
+    #
+    # A00110_animTool_V02 와 같은 규칙이다. 기준은 "씬에 무엇을 하는가" 다.
+    #   Create  : 씬에 **새 커브를 만든다**
+    #   Edit    : **기존 커브의 형상(CV 위치)** 을 바꾼다
+    #   Display : **그려지는 방식만** 바꾼다 — 커브 형상은 그대로다
+    #
+    # Line Width 를 Edit 이 아니라 Display 에 둔 이유: nurbsCurve.lineWidth 는
+    # 뷰포트 표시 굵기일 뿐 커브 데이터를 건드리지 않는다. 커브를 바꾸는 기능과
+    # 보이는 방식만 바꾸는 기능을 같은 상자에 두면 분류가 흐려진다.
+    #
+    # Edit > Joints 는 씬에 조인트·컨트롤러를 **새로 만들지만** Create 가 아니라 Edit 이다.
+    # Create 의 기준은 "새 **커브**를 만든다" 이고, Joints 는 이미 있는 커브를 대상으로
+    # 그 커브의 CV 를 무엇이 움직일지 바꾼다(바인드). 만들어지는 조인트·컨트롤러는 그
+    # 목적을 위한 수단이라 분류를 커브 기준으로 유지했다.
+    #
+    # Reverse Direction 은 성격상 Edit 이지만 Create 의 "From Edges" 에 남겨 둔다 —
+    # 생성 버튼과 **같은 커브 리스트(self.tsl)** 를 공유하기 때문이다. 떼어내면
+    # 커브를 두 번 리스트업해야 해서 실사용이 나빠진다.
+    #
+    # 하위 페이지가 하나뿐인 Display 도 하위 탭 바를 그대로 둔다. 탭 하나짜리 탭 바가
+    # 낭비처럼 보이지만 ① 기능 이름이 화면에 남고 ② 나중에 커브 색상 · CV 크기 같은
+    # 표시 기능이 늘어도 구조가 그대로다. (A00110_V02 와 같은 판단)
+    # ==================================================================
+
+    CREATE_PAGES = (
+        ("From Edges",
+         "From Edges - build one curve per connected edge group from the "
+         "selected mesh edges, then unify the curve directions.",
+         "_build_create_tab"),
+        ("From Points",
+         "From Points - draw one curve through the world positions of the "
+         "listed objects, joints or components, in list order.",
+         "_build_points_tab"),
+    )
+
+    EDIT_PAGES = (
+        ("Smooth",
+         "Smooth or roughen the selected curve CVs with a live slider. "
+         "Soft selection falloff is respected.",
+         "_build_smooth_tab"),
+        ("Wrap",
+         "Make one curve take the shape of another, even when the two have "
+         "different CV counts.",
+         "_build_wrap_tab"),
+        ("Joints",
+         "Place joints evenly along each listed curve, bind the curve to them, "
+         "and build a zro / con / ctl / tgt controller on every joint.",
+         "_build_joints_tab"),
+    )
+
+    DISPLAY_PAGES = (
+        ("Line Width",
+         "Make the listed curves thicker in the viewport so they are easier "
+         "to see and to click on. The curve shape is not changed.",
+         "_build_width_tab"),
+    )
+
+    CATEGORIES = (
+        ("Create", "Create - build new curves in the scene",
+         CREATE_PAGES, "create_tabs"),
+        ("Edit", "Edit - change the shape of existing curves",
+         EDIT_PAGES, "edit_tabs"),
+        ("Display", "Display - how curves are drawn in the viewport; "
+         "the curve shape is not changed",
+         DISPLAY_PAGES, "display_tabs"),
+    )
 
     def __init__(self):
         super(MainWindow, self).__init__(maya_main_window())
@@ -70,28 +144,11 @@ class MainWindow(QWidget):
         self.te_log.setReadOnly(True)
         self.te_log.setMaximumHeight(110)
 
+        # 상위 탭 = 카테고리, 하위 탭 = 기능. 분류는 위 CATEGORIES 표가 정한다.
         self.tabs = QTabWidget()
-        self.tabs.addTab(self._build_create_tab(), "Create / Direction")
-        index = self.tabs.addTab(self._build_width_tab(), "Line Width")
-        self.tabs.setTabToolTip(
-            index,
-            "Make the listed curves thicker in the viewport so they are easier "
-            "to see and to click on.")
-        index = self.tabs.addTab(self._build_wrap_tab(), "Wrap")
-        self.tabs.setTabToolTip(
-            index,
-            "Make one curve take the shape of another, even when the two have "
-            "different CV counts.")
-        index = self.tabs.addTab(self._build_points_tab(), "Points to Curve")
-        self.tabs.setTabToolTip(
-            index,
-            "Draw one curve through the world positions of the listed objects, "
-            "joints or components, in list order.")
-        index = self.tabs.addTab(self._build_smooth_tab(), "Smooth")
-        self.tabs.setTabToolTip(
-            index,
-            "Smooth or roughen the selected curve CVs with a live slider. "
-            "Soft selection falloff is respected.")
+        for label, tip, pages, attr in self.CATEGORIES:
+            index = self.tabs.addTab(self._build_category_tab(pages, attr), label)
+            self.tabs.setTabToolTip(index, tip)
         root.addWidget(self.tabs, 1)
 
         root.addWidget(self.te_log)
@@ -100,7 +157,40 @@ class MainWindow(QWidget):
                  "'Create Curves from Selected Edges'.".format(VERSION, LAST_UPDATE))
 
     # --------------------------------------------------------------
-    # Tab 1 : Create / Direction  (기존 기능 그대로)
+    # 카테고리 상위 탭 / 기능 하위 탭
+    # --------------------------------------------------------------
+
+    def _build_category_tab(self, pages, attr):
+        """카테고리 상위 탭 하나 — 기능들을 **하위 탭**으로 담는다.
+
+        하위 탭 위젯은 `attr` 이름으로 self 에 붙여 둔다(예: self.edit_tabs).
+        나중에 특정 기능 탭으로 전환시켜야 할 때 잡을 수 있게 하기 위한 것이다.
+        """
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        # 상위/하위 탭이 겹쳐 안쪽 여백이 두 번 들어가면 폭이 아까워진다.
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        tabs = self._build_sub_tabs(pages)
+        setattr(self, attr, tabs)
+        layout.addWidget(tabs)
+
+        return page
+
+    def _build_sub_tabs(self, pages):
+        """(라벨, 툴팁, 빌더 메서드 이름) 목록을 하위 탭 위젯으로 만든다."""
+        tabs = QTabWidget()
+        # 폭이 모자라면 라벨을 자른다(스크롤 화살표만 뜨는 것보다 읽기 쉽다).
+        tabs.tabBar().setElideMode(Qt.ElideRight)
+
+        for label, tip, builder in pages:
+            index = tabs.addTab(getattr(self, builder)(), label)
+            tabs.setTabToolTip(index, tip)
+
+        return tabs
+
+    # --------------------------------------------------------------
+    # Create > From Edges  (엣지 -> 커브 생성 + Reverse Direction)
     # --------------------------------------------------------------
 
     def _build_create_tab(self):
@@ -182,7 +272,7 @@ class MainWindow(QWidget):
         return tab
 
     # --------------------------------------------------------------
-    # Tab 2 : Line Width  (뷰포트에서 잘 보이고 잘 집히도록)
+    # Display > Line Width  (뷰포트에서 잘 보이고 잘 집히도록 — 형상은 불변)
     # --------------------------------------------------------------
 
     def _build_width_tab(self):
@@ -319,7 +409,7 @@ class MainWindow(QWidget):
             self.log("Skipped {0}: {1}".format(len(skipped), details))
 
     # --------------------------------------------------------------
-    # Tab 3 : Wrap
+    # Edit > Wrap
     # --------------------------------------------------------------
 
     def _build_wrap_tab(self):
@@ -449,7 +539,7 @@ class MainWindow(QWidget):
         return tab
 
     # --------------------------------------------------------------
-    # Tab 4 : Points to Curve
+    # Create > From Points
     # --------------------------------------------------------------
 
     def _build_points_tab(self):
@@ -550,7 +640,7 @@ class MainWindow(QWidget):
         return tab
 
     # --------------------------------------------------------------
-    # Tab 5 : Smooth
+    # Edit > Smooth
     # --------------------------------------------------------------
 
     def _build_smooth_tab(self):
@@ -1116,6 +1206,240 @@ class MainWindow(QWidget):
     def on_width_reset(self):
         with undo_chunk():
             self._apply_width(curve_mgr.LINE_WIDTH_DEFAULT)
+
+    # --------------------------------------------------------------
+    # Edit > Joints  (커브 위 균일 조인트 -> 커브 바인드 -> 컨트롤러 스택)
+    # --------------------------------------------------------------
+
+    def _build_joints_tab(self):
+        """리스트업한 커브마다 조인트를 균일하게 놓고, 커브를 바인드하고, 컨트롤러를 세운다.
+
+        컨트롤러 스택(zro / con / ctl / tgt)과 옵션 구성은 A00460_ControllerTool 의
+        FK 탭과 같은 모양으로 맞췄다 — 두 툴을 오가며 쓸 때 같은 자리에서 같은 이름을
+        찾을 수 있어야 하기 때문이다.
+        """
+        tab = QWidget()
+        root = QVBoxLayout(tab)
+
+        desc = QLabel(
+            "Place joints evenly along each listed curve, bind the curve to them,\n"
+            "and give every joint a zro / con / ctl / tgt controller stack.\n"
+            "Moving a control moves its joint, and the joints move the curve.")
+        desc.setAlignment(Qt.AlignCenter)
+        root.addWidget(desc)
+
+        self.tsl_joints = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Curves", select_label="List Selected Curves",
+            show_sort=False, list_min_height=140, log_callback=self.log)
+        root.addWidget(self.tsl_joints, 1)
+
+        # ---------------- 조인트 ----------------
+        jnt_box = QGroupBox("Joints")
+        jnt_lay = QVBoxLayout(jnt_box)
+
+        count_row = QHBoxLayout()
+        count_row.addWidget(QLabel("Count per Curve"))
+        self.sb_jnt_count = QSpinBox()
+        self.sb_jnt_count.setRange(jnt_mgr.COUNT_MIN, 500)
+        self.sb_jnt_count.setValue(jnt_mgr.COUNT_DEFAULT)
+        self.sb_jnt_count.setKeyboardTracking(False)
+        self.sb_jnt_count.setToolTip(
+            "How many joints to place on each curve, from its start to its end\n"
+            "seen as 0 to 1.\n"
+            "  1 -> one joint at 0.5 (the middle)\n"
+            "  2 -> 0 and 1 (both ends)\n"
+            "  3 -> 0, 0.5 and 1\n"
+            "On a closed curve the last spot is dropped, because 1 is the same\n"
+            "point as 0 - so 4 gives 0, 0.25, 0.5, 0.75.")
+        count_row.addWidget(self.sb_jnt_count)
+        count_row.addStretch(1)
+        jnt_lay.addLayout(count_row)
+
+        space_row = QHBoxLayout()
+        space_row.addWidget(QLabel("Spacing"))
+        self.jnt_space_group = QButtonGroup(self)
+        self.rb_jnt_length = QRadioButton("By length")
+        self.rb_jnt_length.setChecked(True)
+        self.rb_jnt_length.setToolTip(
+            "Even along the curve as it is drawn (arc length).\n"
+            "This is what you usually want - the gaps look equal.")
+        self.rb_jnt_param = QRadioButton("By parameter")
+        self.rb_jnt_param.setToolTip(
+            "Even in the curve's own parameter range.\n"
+            "When the spans have different lengths - curves built from mesh edges\n"
+            "often do - the joints bunch up on the short spans.")
+        self.jnt_space_group.addButton(self.rb_jnt_length)
+        self.jnt_space_group.addButton(self.rb_jnt_param)
+        space_row.addWidget(self.rb_jnt_length)
+        space_row.addWidget(self.rb_jnt_param)
+        space_row.addStretch(1)
+        jnt_lay.addLayout(space_row)
+
+        self.chk_jnt_aim = QCheckBox("Aim joints along the curve")
+        self.chk_jnt_aim.setChecked(True)
+        self.chk_jnt_aim.setToolTip(
+            "Turn each joint so its X axis points down the curve tangent\n"
+            "(world Y is the up hint). Off: joints keep world orientation.\n"
+            "The controls are matched to the joints, so this orients them too.")
+        jnt_lay.addWidget(self.chk_jnt_aim)
+
+        self.chk_jnt_bind = QCheckBox("Bind the curve to the new joints")
+        self.chk_jnt_bind.setChecked(True)
+        self.chk_jnt_bind.setToolTip(
+            "skinCluster the curve to the joints it just got, so moving a joint\n"
+            "moves the curve. A curve that already has a skinCluster is left\n"
+            "alone and reported in the log.")
+        jnt_lay.addWidget(self.chk_jnt_bind)
+
+        self.chk_jnt_group = QCheckBox("Group the new nodes per curve")
+        self.chk_jnt_group.setChecked(True)
+        self.chk_jnt_group.setToolTip(
+            "Put everything under <curve>_crvJnt_grp, split into\n"
+            "<curve>_jnt_grp and <curve>_ctl_grp.")
+        jnt_lay.addWidget(self.chk_jnt_group)
+
+        root.addWidget(jnt_box)
+
+        # ---------------- 컨트롤러 ----------------
+        # A00460_ControllerTool 의 FK 탭과 같은 구성·같은 툴팁이다.
+        ctl_box = QGroupBox("Controller Stack")
+        ctl_lay = QVBoxLayout(ctl_box)
+
+        node_row = QHBoxLayout()
+        self.chk_jnt_zro = QCheckBox("zro")
+        self.chk_jnt_zro.setChecked(True)
+        self.chk_jnt_zro.setToolTip(
+            "Zero-out null placed at the joint (position + rotation).")
+        self.chk_jnt_con = QCheckBox("con")
+        self.chk_jnt_con.setChecked(True)
+        self.chk_jnt_con.setToolTip("Offset null between zro and ctl.")
+        self.chk_jnt_tgt = QCheckBox("tgt")
+        self.chk_jnt_tgt.setChecked(True)
+        self.chk_jnt_tgt.setToolTip(
+            "Null under the control. This is what constrains the joint.")
+        for chk in (self.chk_jnt_zro, self.chk_jnt_con, self.chk_jnt_tgt):
+            node_row.addWidget(chk)
+        node_row.addStretch(1)
+        ctl_lay.addLayout(node_row)
+
+        lbl_ctl = QLabel("ctl (cube control curve) is always created.")
+        lbl_ctl.setStyleSheet("color: {0};".format(_WARN_COLOR))
+        ctl_lay.addWidget(lbl_ctl)
+
+        size_row = QHBoxLayout()
+        size_row.addWidget(QLabel("Control Size"))
+        self.sb_jnt_size = QDoubleSpinBox()
+        self.sb_jnt_size.setRange(0.001, 1000.0)
+        self.sb_jnt_size.setDecimals(3)
+        self.sb_jnt_size.setSingleStep(0.1)
+        self.sb_jnt_size.setValue(jnt_mgr.DEFAULT_SIZE)
+        self.sb_jnt_size.setKeyboardTracking(False)
+        self.sb_jnt_size.setToolTip(
+            "Half the cube edge length - so 1.0 gives a cube reaching 1 unit\n"
+            "from the joint in every direction (same feel as a radius).")
+        size_row.addWidget(self.sb_jnt_size)
+        size_row.addStretch(1)
+        ctl_lay.addLayout(size_row)
+
+        con_row = QHBoxLayout()
+        con_row.addWidget(QLabel("Constraint"))
+        self.chk_jnt_parent = QCheckBox("Parent")
+        self.chk_jnt_parent.setChecked(True)
+        self.chk_jnt_parent.setToolTip("parentConstraint - translate + rotate.")
+        self.chk_jnt_point = QCheckBox("Point")
+        self.chk_jnt_point.setToolTip("pointConstraint - translate only.")
+        self.chk_jnt_orient = QCheckBox("Orient")
+        self.chk_jnt_orient.setToolTip("orientConstraint - rotate only.")
+        self.chk_jnt_scale = QCheckBox("Scale")
+        self.chk_jnt_scale.setToolTip(
+            "scaleConstraint - scale only. Parent does NOT drive scale.")
+        for chk in (self.chk_jnt_parent, self.chk_jnt_point,
+                    self.chk_jnt_orient, self.chk_jnt_scale):
+            con_row.addWidget(chk)
+        con_row.addStretch(1)
+        ctl_lay.addLayout(con_row)
+
+        root.addWidget(ctl_box)
+
+        self.btn_jnt_create = QPushButton("Create Joints on Curves")
+        self.btn_jnt_create.setMinimumHeight(34)
+        self.btn_jnt_create.setToolTip(
+            "Build joints, bind and controls for every listed curve. One undo step.")
+        self.btn_jnt_create.clicked.connect(self.on_joints_create)
+        root.addWidget(self.btn_jnt_create)
+
+        return tab
+
+    # ==============================================================
+    # actions : Joints
+    # ==============================================================
+
+    def _joint_constraints(self):
+        """체크된 컨스트레인트 종류 목록."""
+        pairs = ((self.chk_jnt_parent, jnt_mgr.CON_PARENT),
+                 (self.chk_jnt_point, jnt_mgr.CON_POINT),
+                 (self.chk_jnt_orient, jnt_mgr.CON_ORIENT),
+                 (self.chk_jnt_scale, jnt_mgr.CON_SCALE))
+        return [con for chk, con in pairs if chk.isChecked()]
+
+    def on_joints_create(self):
+        # UUID 로 현재 경로를 되찾아(리네임/리페어런트 안전) 대상 커브를 얻는다.
+        curves = self.tsl_joints.get_all_nodes() or self.tsl_joints.get_all_items()
+        if not curves:
+            self.log("Curve list is empty. Select curves in the scene and click "
+                     "'List Selected Curves'.", warn=True)
+            return
+
+        spacing = (jnt_mgr.SPACING_LENGTH if self.rb_jnt_length.isChecked()
+                   else jnt_mgr.SPACING_PARAM)
+
+        try:
+            # 마지막 select 도 chunk 안에서 일어난다(build_joints_on_curves 가 한다) —
+            # 밖에서 하면 select 가 별도 undo 스텝이 되어 Ctrl+Z 한 번에 선택만 되돌아간다.
+            with undo_chunk():
+                result = jnt_mgr.build_joints_on_curves(
+                    curves,
+                    count=self.sb_jnt_count.value(),
+                    spacing=spacing,
+                    aim=self.chk_jnt_aim.isChecked(),
+                    bind=self.chk_jnt_bind.isChecked(),
+                    group=self.chk_jnt_group.isChecked(),
+                    use_zro=self.chk_jnt_zro.isChecked(),
+                    use_con=self.chk_jnt_con.isChecked(),
+                    use_tgt=self.chk_jnt_tgt.isChecked(),
+                    constraints=self._joint_constraints(),
+                    size=self.sb_jnt_size.value(),
+                )
+        except ValueError as e:
+            self.log(str(e), warn=True)
+            return
+        except Exception as e:                              # noqa: BLE001
+            self.log("Create joints failed: {0}".format(e), warn=True)
+            return
+
+        self._report_joints(result)
+
+    def _report_joints(self, result):
+        for node in result["missing"]:
+            self.log("Not in the scene, skipped: {0}".format(node), warn=True)
+        for name, why in result["skipped"]:
+            self.log("Skipped {0}: {1}".format(name, why), warn=True)
+        for wanted, actual in result["renamed"]:
+            self.log("Name '{0}' was taken - Maya used '{1}'.".format(
+                wanted, actual), warn=True)
+        for msg in result["warnings"]:
+            self.log(msg, warn=True)
+
+        if not result["joints"]:
+            self.log("Nothing was built.", warn=True)
+            return
+
+        self.log(
+            "Built {0} joint(s) on {1} curve(s): {2} control(s), {3} bind(s), "
+            "{4} constraint node(s).".format(
+                len(result["joints"]), len(result["curves"]),
+                len(result["controls"]), len(result["skins"]),
+                len(result["constraints"])))
 
     # ==============================================================
     # log / about
