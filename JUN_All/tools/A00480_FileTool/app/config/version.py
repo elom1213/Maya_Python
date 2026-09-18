@@ -1,0 +1,21 @@
+# -*- coding: utf-8 -*-
+# A00480_FileTool - version info
+#
+# 01.00  신규. 파일 입출력 · 경로 툴.
+#        Export : A00040_file_exporter_V02(v02.09) 화면과 동작을 그대로 옮겼다.
+#        Import : A00030_quickTool_V02 의 Import FBX normal.
+#        Path   : A00030_quickTool_V02 의 Copy Scene Folder · Open Scene Folder.
+#        합치면서 생긴 것 — Export Path 의 `Scene` 버튼(씬 폴더를 바로 채운다),
+#        FBX 플러그인이 없을 때 Export 도 트레이스백 대신 로그로 알린다.
+#        원본 두 툴은 무수정 보존.
+
+# 01.01  창 크기를 A00040_file_exporter_V02 와 같게(slate_dark 960 x 853).
+#        테마가 자식에 입혀진 뒤 레이아웃 최소 크기로 맞추고(show 다음 이벤트 루프),
+#        Export 탭 페이지 여백 0 · 창 좌우 여백 -2(탭 테두리만큼) · Pin 높이 22.
+#        v01.00 은 테마 전 글자 크기로 재서 약 1290 x 890 으로 떴다.
+
+# 01.02  Pin 버튼 글자가 안 보이던 것 수정. 크기(72 x 22)는 그대로, 테마의 padding 8px 을
+#        이 버튼만 위아래 0 으로(글자 영역 4px -> 20px).
+
+VERSION = "01.02"
+LAST_UPDATE = "2026-09-17"

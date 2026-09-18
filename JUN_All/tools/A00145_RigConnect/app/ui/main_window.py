@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-06-26
+# last Update date : 2026-09-17
 # A00145_RigConnect - Qt UI
 #
 # MEL ConnectionTool V04.02 의 3탭(Constrain / Connect / List Connected)을 PySide 로
@@ -11,7 +11,7 @@
 #   Constrain : Constraint / Skin Weight / Group Create / Transfer / Target Edit /
 #               Update
 #   Connect   : Connect / List Connected / Pair
-#   Attribute : Copy / Create / Delete
+#   Attribute : Edit / Create
 #
 # 로직은 app/core 에 위임하고 이 모듈은 위젯 구성/시그널 연결/로그 출력만 담당한다.
 # 모든 UI 문자열(버튼/라벨/로그)은 영어. (한국어는 주석/독스트링만)
@@ -27,6 +27,8 @@ import maya.cmds as cmds
 
 from Framework.core.maya_undo import undo_chunk
 from Framework.core.mirror_tokens import MirrorTokenStore
+from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
+from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 from tools.A00145_RigConnect.app.config.version import VERSION, LAST_UPDATE
 from tools.A00145_RigConnect.app.core import match_manager as mch_mgr
 from tools.A00145_RigConnect.app.core import constrain_manager as con_mgr
@@ -45,6 +47,7 @@ from tools.A00145_RigConnect.app.core import snapshot_manager as snap_mgr
 from tools.A00145_RigConnect.app.core import attr_profile_prefs as aprefs
 from tools.A00145_RigConnect.app.core import attr_create_manager as acreate_mgr
 from tools.A00145_RigConnect.app.core import attr_delete_manager as adel_mgr
+from tools.A00145_RigConnect.app.core import attr_order_manager as aord_mgr
 from tools.A00145_RigConnect.app.core import mirror_manager as mir_mgr
 from tools.A00145_RigConnect.app.core import (
     CONSTRAINT_TYPES, PAIRING_CLOSEST, PAIRING_ORDER,
@@ -107,15 +110,16 @@ class MainWindow(QWidget):
         main_layout = QVBoxLayout(self)
 
         # 메뉴 바 (Help > About)
-        self.menu_bar = QMenuBar()
+        self.menu_bar = JUN_mod_menuBar_qt_v01(tool_file=__file__)
         help_menu = self.menu_bar.addMenu("Help")
         act_about = help_menu.addAction("About")
         act_about.triggered.connect(self.show_about)
         main_layout.setMenuBar(self.menu_bar)
 
         # 공유 로그창 (탭 빌더가 self.log 를 호출할 수 있어 탭보다 먼저 생성)
-        self.te_log = QTextEdit()
-        self.te_log.setReadOnly(True)
+        self.te_log = JUN_mod_log_qt_v01(
+            window_title="RigConnect - Log",
+            object_name="JUN_A00145_RigConnect_log_window")
         self.te_log.setMaximumHeight(120)
 
         # 탭
@@ -288,6 +292,31 @@ class MainWindow(QWidget):
         tab = QWidget()
         layout = QVBoxLayout(tab)
 
+        # --- 모드 : 새로 만들기(Objects) / 이미 있는 반대쪽을 옮기기(Source -> Target) ---
+        # 아래 Mirror Plane / Mirror Type 은 두 모드가 같이 쓴다. 모드가 바꾸는 것은
+        # 리스트(1개 / 2개)와 옵션 박스, 버튼 이름뿐이다.
+        source_box = QGroupBox("Mode")
+        source_row = QHBoxLayout(source_box)
+        self.rb_mirror_create = QRadioButton("Create (Objects)")
+        self.rb_mirror_create.setToolTip(
+            "Duplicate the listed objects and everything under them onto the other "
+            "side,\nwith L/R names, skin weights, constraints, clusters and node "
+            "networks rebuilt.")
+        self.rb_mirror_apply = QRadioButton("Apply (Source -> Target)")
+        self.rb_mirror_apply.setToolTip(
+            "Nothing is created. Each Target object is moved to where the Create "
+            "mode would have\nput the mirror of the Source object in the same row "
+            "(translation / rotation only).")
+        self.rb_mirror_create.setChecked(True)
+        self.rb_mirror_source = QButtonGroup(self)
+        self.rb_mirror_source.addButton(self.rb_mirror_create, 0)
+        self.rb_mirror_source.addButton(self.rb_mirror_apply, 1)
+        source_row.addWidget(self.rb_mirror_create)
+        source_row.addWidget(self.rb_mirror_apply)
+        source_row.addStretch(1)
+        layout.addWidget(source_box)
+
+        # Create : Objects 하나
         self.tsl_mirror = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
             title="Objects", select_label="Select",
             list_min_height=200, list_limit=MATCH_LIST_LIMIT,
@@ -299,6 +328,32 @@ class MainWindow(QWidget):
             "Anything outside the list is reused as-is (a centre joint stays the\n"
             "driver of the mirrored constraint).")
         layout.addWidget(self.tsl_mirror)
+
+        # Apply : Source / Target 두 개 (같은 줄끼리 짝)
+        # 이름을 Left / Right 로 두지 않는다 - 스왑(Source=[a_l, a_r], Target=[a_r, a_l])처럼
+        # 오른쪽 오브젝트가 원본일 수 있어 좌우 이름은 틀린 설명이 된다.
+        self.w_mirror_pair = QWidget()
+        pair_row = QHBoxLayout(self.w_mirror_pair)
+        pair_row.setContentsMargins(0, 0, 0, 0)
+        self.tsl_mirror_source = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Source", select_label="Select",
+            list_min_height=200, list_limit=MATCH_LIST_LIMIT,
+            log_callback=self.log)
+        self.tsl_mirror_source.setToolTip(
+            "Objects to mirror from. They are only read, never changed.\n"
+            "Children are NOT included - list every object you want to mirror.")
+        self.tsl_mirror_target = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Target", select_label="Select",
+            list_min_height=200, list_limit=MATCH_LIST_LIMIT,
+            log_callback=self.log)
+        self.tsl_mirror_target.setToolTip(
+            "Objects to move. Target[i] gets the mirror of Source[i] - keep both "
+            "lists in the same order.\n\n"
+            "All Source transforms are read before anything moves, so listing\n"
+            "Source = [a, b] and Target = [b, a] swaps the two sides in one go.")
+        pair_row.addWidget(self.tsl_mirror_source)
+        pair_row.addWidget(self.tsl_mirror_target)
+        layout.addWidget(self.w_mirror_pair)
 
         # --- 반사 평면 ---
         plane_box = QGroupBox("Mirror Plane")
@@ -348,8 +403,9 @@ class MainWindow(QWidget):
             mir_mgr.MODE_REFLECT)
         layout.addWidget(mode_box)
 
-        # --- 옵션 ---
+        # --- 옵션 (Create 전용) ---
         opt_box = QGroupBox("Options")
+        self.gb_mirror_options = opt_box
         opt_layout = QVBoxLayout(opt_box)
 
         self.cb_mirror_no_token = QCheckBox("Disable token check")
@@ -402,13 +458,66 @@ class MainWindow(QWidget):
 
         layout.addWidget(opt_box)
 
-        btn = QPushButton("Mirror")
-        btn.setMinimumHeight(32)
-        btn.clicked.connect(self.on_mirror)
-        layout.addWidget(btn)
+        # --- 적용할 값 (Apply 전용) ---
+        # 스킨 / 컨스트레인트 등은 만드는 모드에서만 의미가 있어 Options 대신 이 박스를 보인다.
+        apply_box = QGroupBox("Apply")
+        self.gb_mirror_apply = apply_box
+        apply_row = QHBoxLayout(apply_box)
+        self.cb_mirror_translate = QCheckBox("Translation")
+        self.cb_mirror_translate.setChecked(True)
+        self.cb_mirror_translate.setToolTip(
+            "Move each Target object to the mirrored world position of its Source "
+            "partner.")
+        self.cb_mirror_rotate = QCheckBox("Rotation")
+        self.cb_mirror_rotate.setChecked(True)
+        self.cb_mirror_rotate.setToolTip(
+            "Turn each Target object to the mirrored world rotation of its Source "
+            "partner.\n"
+            "The scale size of the Target object is kept. A joint takes it in rotate "
+            "(jointOrient is kept).\n"
+            "Reflect is a true mirror image, so an object that was not reflected "
+            "before ends up with\na negative scale on one axis - the same state the "
+            "Create mode makes.")
+        # 자식 보존 : Target 을 옮겨도 그 아래 오브젝트는 옮기기 전 월드 자리에 둔다.
+        self.cb_mirror_keep_children = QCheckBox("Keep Children in Place")
+        self.cb_mirror_keep_children.setChecked(True)
+        self.cb_mirror_keep_children.setToolTip(
+            "On : every child under a Target object keeps the world position, "
+            "rotation and scale it had\n"
+            "     before the Apply - only the Target itself moves. A child that is "
+            "itself listed in Target\n"
+            "     still goes to its own mirrored place.\n"
+            "     A child with locked or driven channels cannot be held and follows "
+            "its parent (logged).\n"
+            "Off: children move with their parent (their local values stay the same).")
+        apply_row.addWidget(self.cb_mirror_translate)
+        apply_row.addWidget(self.cb_mirror_rotate)
+        apply_row.addWidget(self.cb_mirror_keep_children)
+        apply_row.addStretch(1)
+        layout.addWidget(apply_box)
+
+        self.btn_mirror = QPushButton("Mirror")
+        self.btn_mirror.setMinimumHeight(32)
+        self.btn_mirror.clicked.connect(self.on_mirror)
+        layout.addWidget(self.btn_mirror)
+
+        self.rb_mirror_source.buttonToggled.connect(self._on_mirror_source_changed)
+        self._on_mirror_source_changed()
 
         layout.addStretch(1)
         return tab
+
+    def _on_mirror_source_changed(self, *_args):
+        """모드에 맞는 리스트 / 옵션 박스만 보이고 버튼 이름을 바꾼다.
+
+        buttonToggled 는 한 번 바꿀 때 두 번(꺼짐 / 켜짐) 온다 - 상태만 다시 읽으므로 무해하다.
+        """
+        apply = self.rb_mirror_apply.isChecked()
+        self.tsl_mirror.setVisible(not apply)
+        self.gb_mirror_options.setVisible(not apply)
+        self.w_mirror_pair.setVisible(apply)
+        self.gb_mirror_apply.setVisible(apply)
+        self.btn_mirror.setText("Mirror to Target" if apply else "Mirror")
 
     def _mirror_mode_row(self, grid, row, label, modes, default_key):
         """미러 방식 라디오 한 줄. 반환: QButtonGroup.
@@ -513,15 +622,19 @@ class MainWindow(QWidget):
         self.cb_con_maintain.setChecked(True)
         opt_layout.addWidget(self.cb_con_maintain)
 
-        self.rb_con_group = QButtonGroup(self)
-        rb_row = QHBoxLayout()
+        # 종류는 체크박스 (v01.47, 예전엔 라디오) - 채널이 겹치지 않으면 여러 개를 함께 건다.
+        # Parent + Scale / Point · Orient · Scale 중 2~3개. 겹치는 것(Parent 와 Point 등)을 체크하면
+        # 먼저 체크돼 있던 쪽을 끈다 - 마야가 둘째를 `already connected` 로 거절하기 때문이다.
+        self.cb_con_types = {}
+        type_row = QHBoxLayout()
         for i, (key, label) in enumerate(con_mgr.CONSTRAIN_TYPES):
-            rb = QRadioButton(label)
-            if i == 0:
-                rb.setChecked(True)
-            self.rb_con_group.addButton(rb, i)
-            rb_row.addWidget(rb)
-        opt_layout.addLayout(rb_row)
+            cb = QCheckBox(label)
+            cb.setChecked(i == 0)
+            cb.setToolTip(self._con_type_tip(key))
+            cb.toggled.connect(lambda checked, k=key: self._on_con_type_toggled(k, checked))
+            self.cb_con_types[key] = cb
+            type_row.addWidget(cb)
+        opt_layout.addLayout(type_row)
 
         # --- Matrix Constraint 모드 ---
         # 체크 시 *Constraint 노드 대신 multMatrix/decomposeMatrix 네트워크로 구속한다.
@@ -559,8 +672,34 @@ class MainWindow(QWidget):
         """
         for cb in (self.cb_mtx_t, self.cb_mtx_r, self.cb_mtx_s):
             cb.setEnabled(enabled)
-        for rb in self.rb_con_group.buttons():
-            rb.setEnabled(not enabled)
+        for cb in self.cb_con_types.values():
+            cb.setEnabled(not enabled)
+
+    _CHANNEL_WORDS = {"t": "translate", "r": "rotate", "s": "scale"}
+
+    def _con_type_tip(self, key):
+        """체크박스 툴팁 - 무엇을 구동하고 무엇과 함께 못 거는지."""
+        channels = con_mgr.CONSTRAIN_CHANNELS[key]
+        labels = dict(con_mgr.CONSTRAIN_TYPES)
+        if key == "pointOnPoly":
+            return ("Drives translate + rotate from a mesh component.\n"
+                    "Used alone - checking it unchecks the others.")
+        clash = [labels[k] for k, _l in con_mgr.CONSTRAIN_TYPES
+                 if k != key and con_mgr.types_conflict(key, k)]
+        return "Drives {0}.\nCannot be combined with {1} (same channels).".format(
+            " + ".join(self._CHANNEL_WORDS[c] for c in channels), ", ".join(clash))
+
+    def _on_con_type_toggled(self, key, checked):
+        """체크한 종류와 채널이 겹치는 종류를 끈다 (함께 걸 수 없다)."""
+        if not checked:
+            return
+        for other, cb in self.cb_con_types.items():
+            if other != key and cb.isChecked() and con_mgr.types_conflict(key, other):
+                cb.setChecked(False)
+
+    def _checked_con_types(self):
+        return [key for key, _label in con_mgr.CONSTRAIN_TYPES
+                if self.cb_con_types[key].isChecked()]
 
     def _build_skin_constraint_page(self):
         """Skin Weight to Constraint UI (Constrain 하위 탭).
@@ -1073,11 +1212,20 @@ class MainWindow(QWidget):
 
         btn_list = QPushButton("List Attributes")
 
+        # 기본은 채널박스에 보이는 것만 — 연결 대상은 거의 다 채널박스 어트리뷰트다.
+        cb_channel_box = QCheckBox("Channel Box Only")
+        cb_channel_box.setChecked(True)
+        cb_channel_box.setToolTip(
+            "List only the attributes shown in the Channel Box\n"
+            "(keyable + channel box, not hidden). Blend shape targets are kept.\n"
+            "Uncheck to list every attribute of the node.")
+
         body = QHBoxLayout()
 
         left = QVBoxLayout()
         left.addWidget(tsl)
         left.addWidget(btn_list)
+        left.addWidget(cb_channel_box)
 
         right = QVBoxLayout()
         head = QHBoxLayout()
@@ -1112,9 +1260,13 @@ class MainWindow(QWidget):
             "tsl": tsl,
             "attrs": attr_list,
             "filter": flt,
+            "channel_box": cb_channel_box,
         }
 
         btn_list.clicked.connect(lambda: self.on_list_attrs(role))
+        # 이미 리스트가 채워져 있으면 토글 즉시 다시 채운다.
+        cb_channel_box.toggled.connect(
+            lambda _checked: attr_list.count() and self.on_list_attrs(role))
 
         return box
 
@@ -1219,98 +1371,159 @@ class MainWindow(QWidget):
 
     # Attribute 하위 탭: (탭 라벨, 툴팁 = 설명, 빌더 메서드 이름).
     ATTRIBUTE_PAGES = (
-        ("Copy", "Copy attributes from one source object onto other objects, "
-         "same name or with a Prefix / Suffix", "_build_attribute_copy_page"),
+        ("Edit", "Pick existing attributes and reorder / copy / delete them",
+         "_build_attribute_edit_page"),
         ("Create", "Create attributes from a saved profile (name / type / range) "
          "on the listed objects", "_build_attribute_create_page"),
-        ("Delete", "Delete user defined attributes from the listed objects",
-         "_build_attribute_delete_page"),
     )
 
     def _build_attribute_tab(self):
-        """Attribute 탭 — 어트리뷰트를 다루는 세 가지 작업을 **중첩 탭**으로 나눈다.
+        """Attribute 탭 — **있는 것을 다루는 Edit** 과 **없는 것을 만드는 Create**.
 
-        Copy 는 씬에 있는 원본을 복제하고, Create 는 원본 없이 프로파일에 적어 둔
-        정의로 만들고, Delete 는 지운다. 셋 다 "어트리뷰트" 이지만 입력이 서로 달라
-        한 화면에 쌓으면 읽기 어렵다 — Constrain / Connect 탭과 같은 방식으로 나눈다.
+        v01.43 에서 Copy / Delete 를 Edit 하나로 합쳤다. 둘은 화면이 이미 같았다 —
+        오브젝트를 담고 → 어트리뷰트를 나열하고 → 고른 것에 무언가를 한다. 다른 것은
+        마지막 버튼 하나뿐이라, 같은 목록을 두 탭에서 따로 채우는 것이 낭비였다.
+        순서 바꾸기(Up / Down)도 "고른 것에 무언가를 한다" 라 같은 자리에 들어간다.
+
+        Create 는 합치지 않았다 — 씬에서 아무것도 읽지 않고 저장된 프로파일로 만드는,
+        입력의 출처가 다른 작업이다.
         """
         self.attribute_tabs = self._build_sub_tabs(self.ATTRIBUTE_PAGES)
         return self.attribute_tabs
 
-    def _build_attribute_copy_page(self):
-        """소스 오브젝트의 어트리뷰트를 골라 타겟들에 같은 정의로 새로 만드는 탭.
+    # --------------------------------------------------------------
+    # Attribute > Edit   (있는 어트리뷰트를 고르고 옮기고 복사하고 지우기)
+    # --------------------------------------------------------------
 
-        이름은 그대로 두거나 Prefix / Suffix 를 붙일 수 있다.
+    def _build_attribute_edit_page(self):
+        """이미 있는 어트리뷰트를 **고르고 → 옮기거나 · 복사하거나 · 지운다**.
+
+        ★ v01.43 에서 Copy 와 Delete 를 여기 하나로 합쳤다. 둘은 화면 구조가 이미 같았다 —
+        `오브젝트 TSL -> List Attributes -> 어트리뷰트 목록(+필터) -> 실행 버튼`. 다른 것은
+        **끝의 동작 하나**뿐이라 목록을 두 벌 유지할 이유가 없었다. 순서 바꾸기(Up / Down)도
+        같은 목록에 붙는 일이라 함께 들어왔다.
+
+        (`Create` 는 합치지 않았다 — 씬에서 어트리뷰트를 읽지 않고 저장된 프로파일로
+        만드는, 성격이 다른 작업이다.)
+
+        선택이 아니라 **체크박스**로 고른다. 필터를 걸어도 체크는 남으므로 여러 번 걸러
+        가며 고른 것을 모을 수 있다.
         """
         content = QWidget()
         layout = QVBoxLayout(content)
 
-        # --- Source : 오브젝트 1개 + 그 오브젝트의 어트리뷰트 목록 ---
-        src_box = QGroupBox("Source (attributes to copy)")
+        # --- 오브젝트 + 어트리뷰트 목록 (세 동작이 함께 쓴다) ---
+        src_box = QGroupBox("Objects and their attributes")
         src_layout = QHBoxLayout(src_box)
 
-        self.tsl_attr_src = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
-            title="Source Object", select_label="Select",
-            list_min_height=150, log_callback=self.log)
-
         left = QVBoxLayout()
-        left.addWidget(self.tsl_attr_src)
+        self.tsl_aedit_objs = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Objects", select_label="Select",
+            list_min_height=170, log_callback=self.log)
+        left.addWidget(self.tsl_aedit_objs)
+
         btn_list = QPushButton("List Attributes")
         btn_list.setToolTip(
-            "List the attributes of the first object in the Source list.")
-        btn_list.clicked.connect(self.on_attr_list)
+            "List the attributes of every object in the list.\n"
+            "The order shown is the order in the scene - that is what Up / Down "
+            "changes.")
+        btn_list.clicked.connect(self.on_aedit_list)
         left.addWidget(btn_list)
-
-        # 어트리뷰트는 여러 개를 골라 한 번에 복사한다.
-        self.lw_attr_src = QListWidget()
-        self.lw_attr_src.setSelectionMode(QAbstractItemView.ExtendedSelection)
-        self.lw_attr_src.setMinimumHeight(150)
-        self.lw_attr_src.itemSelectionChanged.connect(self._update_attr_preview)
+        src_layout.addLayout(left, 1)
 
         right = QVBoxLayout()
         head = QHBoxLayout()
         head.addWidget(QLabel("Attributes"))
         head.addStretch(1)
-        self.lbl_attr_number = QLabel("Number: 0")
-        head.addWidget(self.lbl_attr_number)
+        self.lbl_aedit_number = QLabel("Number: 0")
+        head.addWidget(self.lbl_aedit_number)
         right.addLayout(head)
-        right.addWidget(self.lw_attr_src)
 
-        # 기본값 ON : 리깅에서 복사할 대상은 거의 항상 사용자 정의 어트리뷰트다.
-        # 끄면 translateX 같은 기본 어트리뷰트까지 전부 나온다.
+        self.lw_aedit_attrs = QListWidget()
+        self.lw_aedit_attrs.setMinimumHeight(170)
+        self.lw_aedit_attrs.setToolTip(
+            "Check the attributes to work on.\n"
+            "Hover a row to see which objects carry it.\n"
+            "Rows that cannot be reordered (built-ins) are shown in grey.")
+        self.lw_aedit_attrs.itemChanged.connect(self._update_attr_preview)
+        right.addWidget(self.lw_aedit_attrs, 1)
+
+        # 기본값 ON : 리깅에서 다루는 것은 거의 항상 사용자 정의 어트리뷰트다.
         self.cb_attr_user_only = QCheckBox("User defined only")
         self.cb_attr_user_only.setChecked(True)
         self.cb_attr_user_only.setToolTip(
             "On  : only custom (user defined) attributes.\n"
-            "Off : every attribute, including built-ins like translateX.")
+            "Off : every attribute, including built-ins like translateX.\n"
+            "Built-ins can be copied but NOT reordered - Maya cannot delete them.")
         right.addWidget(self.cb_attr_user_only)
 
-        # Connect 탭과 같은 공용 Filter. 예전에는 검색어가 목록을 다시 질의하는
-        # 인자였는데(Enter -> 재조회), 이제는 이미 채워진 목록을 즉시 거른다.
         search_row = QHBoxLayout()
-        self.flt_attr_src = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
-            self.lw_attr_src, placeholder="Type any part of an attribute name",
-            number_label=self.lbl_attr_number)
-        search_row.addWidget(self.flt_attr_src, 1)
-        btn_all = QPushButton("Select All")
-        btn_all.setToolTip("Select every attribute currently visible in the list.")
-        btn_all.clicked.connect(self.flt_attr_src.select_all_visible)
-        search_row.addWidget(btn_all)
+        self.flt_aedit = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
+            self.lw_aedit_attrs, placeholder="Type any part of an attribute name",
+            number_label=self.lbl_aedit_number)
+        search_row.addWidget(self.flt_aedit, 1)
+        btn_check_all = QPushButton("Check All")
+        btn_check_all.setToolTip("Check every attribute currently visible.")
+        btn_check_all.clicked.connect(lambda: self._aedit_set_all(True))
+        search_row.addWidget(btn_check_all)
+        btn_uncheck = QPushButton("Clear Checks")
+        btn_uncheck.setToolTip("Uncheck everything, visible or not.")
+        btn_uncheck.clicked.connect(lambda: self._aedit_set_all(False))
+        search_row.addWidget(btn_uncheck)
         right.addLayout(search_row)
 
-        src_layout.addLayout(left)
-        src_layout.addLayout(right)
+        # ★ 필터에 가려진 채 체크된 것을 대상에 넣을지. 기본은 꺼 둔다 —
+        #   "보이는 것이 작업 대상" 이 이 저장소의 규칙이고, 안 보이는 것을 건드리는 쪽이
+        #   사고가 크다. 켜면 가려진 것까지 포함한다. 어느 쪽이든 몇 개가 가려졌는지 로그로 알린다.
+        self.cb_aedit_hidden = QCheckBox("Include attributes hidden by the filter")
+        self.cb_aedit_hidden.setChecked(False)
+        self.cb_aedit_hidden.setToolTip(
+            "Off (default) : only what you can see is acted on.\n"
+            "On            : checked attributes hidden by the filter are included too.\n"
+            "Either way the log tells you how many checked ones are hidden.")
+        right.addWidget(self.cb_aedit_hidden)
+
+        # --- 순서 바꾸기 ---
+        order_row = QHBoxLayout()
+        order_row.addWidget(QLabel("Order"))
+        btn_up = QPushButton("Up")
+        btn_up.setToolTip(
+            "Move the checked attributes one slot up, on every listed object.\n"
+            "Maya has no reorder command - this deletes and undoes each attribute,\n"
+            "which keeps values, connections and keys. It cannot be undone with Ctrl+Z.")
+        btn_up.clicked.connect(lambda: self.on_aedit_move(True))
+        order_row.addWidget(btn_up)
+        btn_down = QPushButton("Down")
+        btn_down.setToolTip("Move the checked attributes one slot down.")
+        btn_down.clicked.connect(lambda: self.on_aedit_move(False))
+        order_row.addWidget(btn_down)
+        order_row.addStretch(1)
+        right.addLayout(order_row)
+
+        # 옮기기 전 연결을 이름으로 적어 두고 옮긴 뒤 어긋난 것을 되돌린다 (v01.46).
+        # Up/Down 줄 끝에 붙이면 오른쪽 열이 넓어져 따로 한 줄로 둔다.
+        self.cb_aedit_keep_conn = QCheckBox("Maintain connections")
+        self.cb_aedit_keep_conn.setChecked(True)
+        self.cb_aedit_keep_conn.setToolTip(
+            "On (default) : every connection keeps its attribute names after the move.\n"
+            "               e.g. obj_01.attr_a -> obj_02.attr_a stays that way even when\n"
+            "               attr_a and attr_b swap places on obj_02.\n"
+            "               Connections are recorded before the move, compared after it,\n"
+            "               and only the ones that differ are reconnected.\n"
+            "Off          : the move does not check connections.")
+        right.addWidget(self.cb_aedit_keep_conn)
+
+        src_layout.addLayout(right, 1)
         layout.addWidget(src_box)
 
-        # --- Targets : 어트리뷰트를 새로 만들 오브젝트들 ---
+        # --- 복사 ---
+        copy_box = QGroupBox("Copy to other objects")
+        copy_layout = QVBoxLayout(copy_box)
+
         self.tsl_attr_tgt = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
             title="Targets (new attributes here)", select_label="Select",
-            list_min_height=150, log_callback=self.log)
-        layout.addWidget(self.tsl_attr_tgt)
-
-        # --- Options : 새 이름 규칙 ---
-        opt_box = QGroupBox("New Attribute Name")
-        opt_layout = QVBoxLayout(opt_box)
+            list_min_height=130, log_callback=self.log)
+        copy_layout.addWidget(self.tsl_attr_tgt)
 
         name_row = QHBoxLayout()
         name_row.addWidget(QLabel("Prefix"))
@@ -1323,33 +1536,228 @@ class MainWindow(QWidget):
         self.le_attr_suffix.setPlaceholderText("e.g. _ctrl")
         self.le_attr_suffix.textChanged.connect(self._update_attr_preview)
         name_row.addWidget(self.le_attr_suffix)
-        opt_layout.addLayout(name_row)
+        copy_layout.addLayout(name_row)
 
-        # 둘 다 비우면 소스와 같은 이름으로 만들어진다.
         self.lbl_attr_preview = QLabel("Preview : -")
-        opt_layout.addWidget(self.lbl_attr_preview)
+        copy_layout.addWidget(self.lbl_attr_preview)
 
         self.cb_attr_value = QCheckBox("Copy current value")
         self.cb_attr_value.setChecked(True)
         self.cb_attr_value.setToolTip(
-            "Also set the source's current value on the new attribute.")
-        opt_layout.addWidget(self.cb_attr_value)
+            "Also set the source value on the new attribute.")
+        copy_layout.addWidget(self.cb_attr_value)
 
-        layout.addWidget(opt_box)
-
-        btn_copy = QPushButton("Copy Attributes to Targets")
+        btn_copy = QPushButton("Copy Checked Attributes to Targets")
         btn_copy.setMinimumHeight(32)
         btn_copy.setToolTip(
-            "Create the selected attributes on every object in the Targets "
-            "list, keeping type / range / default / keyable.\n"
+            "Create the checked attributes on every object in the Targets list,\n"
+            "keeping type / range / default / keyable. The definition is read from\n"
+            "the FIRST object in the Objects list.\n"
             "Targets that already have the attribute are skipped.")
-        btn_copy.clicked.connect(self.on_attr_copy)
-        layout.addWidget(btn_copy)
+        btn_copy.clicked.connect(self.on_aedit_copy)
+        copy_layout.addWidget(btn_copy)
+        layout.addWidget(copy_box)
+
+        # --- 지우기 ---
+        btn_delete = QPushButton("Delete Checked Attributes")
+        btn_delete.setMinimumHeight(32)
+        btn_delete.setToolTip(
+            "Delete the checked attributes from every object in the Objects list\n"
+            "that has them. Locked attributes are reported, not force-unlocked.")
+        btn_delete.clicked.connect(self.on_aedit_delete)
+        layout.addWidget(btn_delete)
 
         layout.addStretch(1)
-
-        # 바깥 스크롤은 _build_sub_tabs 의 _scrolled 가 씌운다(예전에는 여기서 씌웠다).
         return content
+
+    # ==============================================================
+    # Handlers : Attribute > Edit   (목록 · 순서 · 복사 · 삭제가 한 목록을 쓴다)
+    # ==============================================================
+
+    def _aedit_set_all(self, checked):
+        """Check All / Clear Checks.
+
+        켤 때는 **보이는 것만** 켠다(필터가 걸려 있으면 그 안에서). 끌 때는 **전부** 끈다 —
+        안 보이는 곳에 체크가 남아 있는 것이 사고의 씨앗이기 때문이다.
+        """
+        state = Qt.Checked if checked else Qt.Unchecked
+        for i in range(self.lw_aedit_attrs.count()):
+            item = self.lw_aedit_attrs.item(i)
+            if checked and item.isHidden():
+                continue
+            item.setCheckState(state)
+
+    def _aedit_checked(self, warn=True):
+        """체크된 어트리뷰트 이름. `Include hidden` 설정을 따른다.
+
+        체크됐는데 필터에 가려진 것이 있으면 **어느 쪽을 택했든 로그로 알린다** —
+        포함했으면 "안 보이는 것까지 건드렸다", 뺐으면 "고른 게 빠졌다" 를 모르면 안 된다.
+        """
+        visible, hidden = [], []
+        for i in range(self.lw_aedit_attrs.count()):
+            item = self.lw_aedit_attrs.item(i)
+            if item.checkState() != Qt.Checked:
+                continue
+            (hidden if item.isHidden() else visible).append(item.text())
+
+        include = self.cb_aedit_hidden.isChecked()
+        if warn and hidden:
+            if include:
+                self.log("[INFO] {0} checked attribute(s) are hidden by the filter "
+                         "- included ('Include attributes hidden by the filter' is "
+                         "on)".format(len(hidden)))
+            else:
+                self.log("[INFO] {0} checked attribute(s) hidden by the filter were "
+                         "skipped - tick 'Include attributes hidden by the filter' "
+                         "to use them".format(len(hidden)))
+
+        return visible + hidden if include else visible
+
+    def _update_attr_preview(self, *_args):
+        """Prefix/Suffix 를 적용한 새 이름을 첫 체크 항목으로 미리 보여준다."""
+        if not hasattr(self, "lbl_attr_preview"):
+            return
+        checked = self._aedit_checked(warn=False)
+        if not checked:
+            self.lbl_attr_preview.setText("Preview : -")
+            return
+        new_name = att_mgr.build_new_name(
+            checked[0],
+            self.le_attr_prefix.text().strip(),
+            self.le_attr_suffix.text().strip())
+        more = "" if len(checked) == 1 else "   (+{0} more)".format(len(checked) - 1)
+        self.lbl_attr_preview.setText(
+            "Preview : {0}  ->  {1}{2}".format(checked[0], new_name, more))
+
+    def on_aedit_list(self):
+        """오브젝트들의 어트리뷰트를 **씬 순서 그대로** 목록에 채운다."""
+        objects = self.tsl_aedit_objs.get_all_items()
+        if not objects:
+            self.log("[ERR] List Attributes : Objects list is empty")
+            return
+
+        user_only = self.cb_attr_user_only.isChecked()
+        try:
+            rows, missing = att_mgr.list_attributes_multi(objects, user_only)
+        except Exception as e:
+            self.log("[ERR] List Attributes : {0}".format(e))
+            cmds.warning(str(e))
+            return
+
+        # 채우는 동안 itemChanged 가 매번 튀지 않도록 잠깐 막는다.
+        self.lw_aedit_attrs.blockSignals(True)
+        self.lw_aedit_attrs.clear()
+        total_objs = len(objects) - len(missing)
+
+        for row in rows:
+            item = QListWidgetItem(row["name"])
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Unchecked)
+
+            tip = "on {0} of {1} object(s):\n  {2}".format(
+                len(row["owners"]), total_objs, "\n  ".join(row["owners"][:12]))
+            if not row["movable"]:
+                tip += "\n\nBuilt-in - can be copied but NOT reordered."
+                item.setForeground(QBrush(QColor("#808080")))
+            if row["locked"]:
+                tip += "\n\nLOCKED on {0} object(s)".format(len(row["locked"]))
+                item.setForeground(QBrush(QColor("#e0a030")))
+            item.setToolTip(tip)
+            self.lw_aedit_attrs.addItem(item)
+
+        self.lw_aedit_attrs.blockSignals(False)
+
+        shown, total = self.flt_aedit.refresh()
+        self._update_attr_preview()
+
+        for obj in missing:
+            self.log("[WARN] {0} : object not found in scene".format(obj))
+        msg = "[OK] List Attributes : {0} attr(s) on {1} object(s){2}".format(
+            total, total_objs, ", user defined" if user_only else "")
+        if shown != total:
+            msg += " - filter '{0}' shows {1}".format(
+                self.flt_aedit.text().strip(), shown)
+        self.log(msg)
+
+    def on_aedit_move(self, up):
+        """체크한 어트리뷰트를 한 칸 위/아래로 — 씬의 실제 순서가 바뀐다."""
+        objects = self.tsl_aedit_objs.get_all_items()
+        attrs = self._aedit_checked()
+        keep_conn = self.cb_aedit_keep_conn.isChecked()
+
+        def _do():
+            logs, changed = aord_mgr.move_attributes(
+                objects, attrs, up, maintain_connections=keep_conn)
+            for line in logs:
+                self.log(line)
+
+        self._run("Move Attributes {0}".format("Up" if up else "Down"), _do)
+
+        # 순서가 바뀌었으므로 목록을 다시 읽어 화면과 씬을 맞춘다(체크는 다시 살린다).
+        if objects and attrs:
+            checked = set(attrs)
+            self.on_aedit_list()
+            self.lw_aedit_attrs.blockSignals(True)
+            for i in range(self.lw_aedit_attrs.count()):
+                item = self.lw_aedit_attrs.item(i)
+                if item.text() in checked:
+                    item.setCheckState(Qt.Checked)
+            self.lw_aedit_attrs.blockSignals(False)
+            self._update_attr_preview()
+
+    def on_aedit_copy(self):
+        """체크한 어트리뷰트를 Targets 에 같은 정의로 새로 만든다."""
+        objects = self.tsl_aedit_objs.get_all_items()
+        source = objects[0] if objects else ""
+        attrs = self._aedit_checked()
+        targets = self.tsl_attr_tgt.get_all_items()
+        prefix = self.le_attr_prefix.text().strip()
+        suffix = self.le_attr_suffix.text().strip()
+        copy_value = self.cb_attr_value.isChecked()
+
+        # 목록은 오브젝트들의 합집합이라, 첫 오브젝트에 없는 것이 체크될 수 있다.
+        # 정의를 읽을 곳이 없으므로 미리 걸러 이유를 말한다.
+        if source:
+            missing = [a for a in attrs
+                       if not cmds.attributeQuery(a, node=source, exists=True)]
+            if missing:
+                self.log("[WARN] {0} does not have {1} - copy reads the definition "
+                         "from the first object".format(source, ", ".join(missing[:6])))
+                attrs = [a for a in attrs if a not in missing]
+
+        def _do():
+            created, skipped = att_mgr.copy_attributes(
+                source, attrs, targets, prefix, suffix, copy_value)
+            for target, name, reason in skipped:
+                self.log("[WARN] {0}.{1} : {2}".format(target, name, reason))
+            self.log("       {0} attribute(s) created on {1} target(s)".format(
+                len(created), len(targets)))
+
+        self._run("Copy Attributes", _do)
+
+    def on_aedit_delete(self):
+        """체크한 어트리뷰트를 Objects 목록의 오브젝트들에서 지운다."""
+        objects = self.tsl_aedit_objs.get_all_items()
+        attrs = self._aedit_checked()
+
+        if attrs and QMessageBox.question(
+                self, "Attribute",
+                "Delete {0} attribute(s) from {1} object(s)?\n\n{2}".format(
+                    len(attrs), len(objects),
+                    ", ".join(attrs[:8]))) != QMessageBox.Yes:
+            return
+
+        def _do():
+            deleted, failed = adel_mgr.delete_attributes(objects, attrs)
+            for obj, name, reason in failed:
+                self.log("[WARN] {0}.{1} : {2}".format(obj, name, reason))
+            self.log("       {0} attribute(s) deleted from {1} object(s)".format(
+                len(deleted), len(objects)))
+
+        self._run("Delete Attributes", _do)
+        # 지운 뒤에는 목록이 실제와 어긋나므로 다시 읽는다.
+        if objects:
+            self.on_aedit_list()
 
     # --------------------------------------------------------------
     # Attribute > Create   (프로파일에 적어 둔 정의로 새로 만들기)
@@ -1498,69 +1906,6 @@ class MainWindow(QWidget):
     # Attribute > Delete
     # --------------------------------------------------------------
 
-    def _build_attribute_delete_page(self):
-        """왼쪽 = 오브젝트, 오른쪽 = 그 오브젝트들이 가진 지울 수 있는 어트리뷰트.
-
-        구성은 Connect 하위 탭과 같게 뒀다(왼쪽 TSL + 오른쪽 목록 + 검색 + 다중 선택).
-        """
-        page = QWidget()
-        layout = QVBoxLayout(page)
-
-        body = QHBoxLayout()
-        layout.addLayout(body)
-
-        left = QVBoxLayout()
-        self.tsl_adel_objs = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
-            title="Objects", select_label="Select",
-            list_min_height=220, log_callback=self.log)
-        left.addWidget(self.tsl_adel_objs)
-
-        btn_list = QPushButton("List Attributes")
-        btn_list.setToolTip(
-            "List the user defined attributes of every object in the list.\n"
-            "Built-in attributes (translateX ...) and compound children cannot be\n"
-            "deleted in Maya, so they are not listed.")
-        btn_list.clicked.connect(self.on_adel_list)
-        left.addWidget(btn_list)
-        body.addLayout(left, 1)
-
-        right = QVBoxLayout()
-        head = QHBoxLayout()
-        head.addWidget(QLabel("Attributes"))
-        head.addStretch(1)
-        self.lbl_adel_number = QLabel("Number: 0")
-        head.addWidget(self.lbl_adel_number)
-        right.addLayout(head)
-
-        self.lw_adel_attrs = QListWidget()
-        self.lw_adel_attrs.setSelectionMode(QAbstractItemView.ExtendedSelection)
-        self.lw_adel_attrs.setMinimumHeight(220)
-        self.lw_adel_attrs.setToolTip(
-            "Select the attributes to delete (multi-select).\n"
-            "Hover a row to see which objects carry it.")
-        right.addWidget(self.lw_adel_attrs, 1)
-
-        self.flt_adel = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
-            self.lw_adel_attrs, placeholder="Type any part of an attribute name",
-            number_label=self.lbl_adel_number)
-        right.addWidget(self.flt_adel)
-
-        btn_all = QPushButton("Select All")
-        btn_all.setToolTip("Select every attribute currently visible in the list.")
-        btn_all.clicked.connect(self.flt_adel.select_all_visible)
-        right.addWidget(btn_all)
-        body.addLayout(right, 1)
-
-        btn_delete = QPushButton("Delete Selected Attributes")
-        btn_delete.setMinimumHeight(32)
-        btn_delete.setToolTip(
-            "Delete the selected attributes from every object in the list that\n"
-            "has them. Locked attributes are reported, not force-unlocked.")
-        btn_delete.clicked.connect(self.on_adel_delete)
-        layout.addWidget(btn_delete)
-
-        return page
-
     # --------------------------------------------------------------
     # Connect > List Connected
     # --------------------------------------------------------------
@@ -1624,7 +1969,8 @@ class MainWindow(QWidget):
         layout = QVBoxLayout(tab)
 
         set_box = QGroupBox("Set Up")
-        set_layout = QHBoxLayout(set_box)
+        set_rows = QVBoxLayout(set_box)
+        list_row = QHBoxLayout()
         self.cc_driven = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
             title="Driven",
             list_min_height=200, log_callback=self.log)
@@ -1636,8 +1982,22 @@ class MainWindow(QWidget):
         self.cc_driver.add_button("Get Closest", self.on_get_closest)
         # 같은 자리에 '이름으로' 찾는 버튼도 둔다 (후보 풀 규칙도 동일).
         self.cc_driver.add_button("Match by Name", self.on_match_by_name)
-        set_layout.addWidget(self.cc_driven)
-        set_layout.addWidget(self.cc_driver)
+        list_row.addWidget(self.cc_driven)
+        list_row.addWidget(self.cc_driver)
+        set_rows.addLayout(list_row)
+
+        # 두 리스트 **아래 전체 폭**으로 (각 리스트의 Sort 버튼 밑). 리스트 하나에
+        # 딸린 버튼이 아니라 **둘 다에 걸리는** 동작이라 폭을 상자 전체로 둔다.
+        btn_swap = QPushButton("Swap")
+        btn_swap.setToolTip(
+            "Swap the two lists: what is now Driven becomes Driver and back.\n"
+            "Row order is kept, so pairs built with 'Match by Name' (and the "
+            "'{0}' rows)\n"
+            "stay lined up - only the direction of the constraint is "
+            "flipped.".format(obj_match.NULL_TARGET))
+        btn_swap.clicked.connect(self.on_pair_swap)
+        set_rows.addWidget(btn_swap)
+
         layout.addWidget(set_box)
 
         layout.addWidget(self._build_object_match_box())
@@ -1813,15 +2173,22 @@ class MainWindow(QWidget):
             "                             constrain - Get Closest (distance)\n"
             "                             or Match by Name (similar / same\n"
             "                             name, unmatched rows kept as (Null))\n"
-            "Attribute   : Copy   : copy attributes off one source object,\n"
-            "                       same name or with a Prefix / Suffix\n"
+            "                             + Swap to flip Driven <-> Driver\n"
+            "Attribute   : Edit   : list the attributes of the listed objects and,\n"
+            "                       on the checked ones, change their order\n"
+            "                       (Up / Down), copy them onto other objects,\n"
+            "                       or delete them. Reorder changes the real order\n"
+            "                       in the scene and CANNOT be undone with Ctrl+Z.\n"
             "              Create : create attributes from a saved profile\n"
             "                       (name / type / range), checkbox per attr\n"
-            "              Delete : delete user defined attributes\n"
             "Mirror      : mirror the listed objects and everything under them -\n"
             "              names swap L/R with the shared token rules, and skin\n"
             "              weights, constraints and clusters are rebuilt on the\n"
-            "              other side (YZ/XY/XZ plane, Behavior / Orientation)".format(
+            "              other side (YZ/XY/XZ plane, Behavior / Orientation)\n"
+            "              Apply (Source -> Target): nothing is created - each\n"
+            "              Target object takes the mirrored position / rotation\n"
+            "              of the Source object in the same row, its children\n"
+            "              kept in place (Keep Children in Place)".format(
                 VERSION, LAST_UPDATE, MATCH_LIST_LIMIT))
 
     def _run(self, label, func):
@@ -1839,6 +2206,10 @@ class MainWindow(QWidget):
     # ==============================================================
 
     def on_mirror(self):
+        if self.rb_mirror_apply.isChecked():
+            self.on_mirror_apply()
+            return
+
         objects = self.tsl_mirror.get_all_items()
         plane = self._mirror_key(self.rb_mirror_plane)
         joint_mode = self._mirror_key(self.rb_mirror_joint)
@@ -1878,6 +2249,37 @@ class MainWindow(QWidget):
                 cmds.select(created)
 
         self._run("Mirror", _do)
+
+    def on_mirror_apply(self):
+        """Source -> Target : 새로 만들지 않고 Target 오브젝트를 Source 의 미러 위치 / 회전으로."""
+        sources = self.tsl_mirror_source.get_all_items()
+        targets = self.tsl_mirror_target.get_all_items()
+        plane = self._mirror_key(self.rb_mirror_plane)
+        joint_mode = self._mirror_key(self.rb_mirror_joint)
+        other_mode = self._mirror_key(self.rb_mirror_other)
+        translate = self.cb_mirror_translate.isChecked()
+        rotate = self.cb_mirror_rotate.isChecked()
+        keep_children = self.cb_mirror_keep_children.isChecked()
+
+        self.log("--- Mirror Source -> Target ({0} plane, joints {1}, others {2}, "
+                 "translation {3}, rotation {4}, keep children {5}) ---".format(
+                     plane.upper(), joint_mode, other_mode,
+                     "on" if translate else "off", "on" if rotate else "off",
+                     "on" if keep_children else "off"))
+
+        def _do():
+            moved, warns, infos = mir_mgr.mirror_onto(
+                sources, targets, plane=plane, joint_mode=joint_mode,
+                other_mode=other_mode, translate=translate, rotate=rotate,
+                keep_children=keep_children)
+            for warn in warns:
+                self.log("[WARN] {0}".format(warn))
+            for info in infos:
+                self.log("       {0}".format(info))
+            if moved:
+                cmds.select(moved)
+
+        self._run("Mirror Source -> Target", _do)
 
     # ==============================================================
     # Handlers : Match
@@ -2043,10 +2445,19 @@ class MainWindow(QWidget):
             self._run("Matrix Constraint", _do)
             return
 
-        con_type = con_mgr.CONSTRAIN_TYPES[self.rb_con_group.checkedId()][0]
-        self._run("Constrain",
-                  lambda: con_mgr.constrain(
-                      targets, followers, con_type, maintain_offset))
+        con_types = self._checked_con_types()
+        labels = dict(con_mgr.CONSTRAIN_TYPES)
+
+        def _do():
+            made, errors = con_mgr.constrain_types(
+                targets, followers, con_types, maintain_offset)
+            for err in errors:
+                self.log("[WARN] {0}".format(err))
+            for key in con_types:
+                count = sum(1 for k, _node in made if k == key)
+                self.log("       {0} {1} constraint(s) created".format(count, labels[key]))
+
+        self._run("Constrain ({0})".format(" + ".join(labels[k] for k in con_types)), _do)
 
     def _skin_con_type(self):
         """Skin Weight to Constraint 박스에서 선택한 constraint 타입 key."""
@@ -2321,7 +2732,8 @@ class MainWindow(QWidget):
             self.log("[ERR] List Attributes : object list is empty")
             return
         try:
-            attrs = cnt_mgr.list_attrs(objs[0])
+            cb_only = w["channel_box"].isChecked()
+            attrs = cnt_mgr.list_attrs(objs[0], channel_box_only=cb_only)
         except Exception as e:
             self.log("[ERR] List Attributes : {0}".format(e))
             cmds.warning(str(e))
@@ -2331,93 +2743,14 @@ class MainWindow(QWidget):
         # 새로 채운 항목에도 현재 필터를 다시 먹인다(필터가 유지되도록).
         shown, total = w["filter"].refresh()
 
-        msg = "[OK] List Attributes : {0} ({1} attrs)".format(objs[0], total)
+        msg = "[OK] List Attributes : {0} ({1} attrs{2})".format(
+            objs[0], total, ", channel box only" if cb_only else "")
         if shown != total:
             msg += " - filter '{0}' shows {1}".format(w["filter"].text().strip(), shown)
         self.log(msg)
 
     # ==============================================================
     # Handlers : Attribute
-    # ==============================================================
-
-    def _selected_src_attrs(self, warn=False):
-        """Attribute 탭에서 **보이면서 선택된** 어트리뷰트 이름들.
-
-        Qt 는 숨긴 항목의 선택을 유지하므로, 필터에 가려진 것까지 복사해 버리지
-        않도록 걸러 낸다. warn=True 면 가려진 선택 수를 로그로 알린다(미리보기처럼
-        자주 불리는 곳에서는 로그를 내지 않는다).
-        """
-        names, hidden = self.flt_attr_src.visible_selected()
-        if warn and hidden:
-            self.log("[INFO] {0} selected attribute(s) hidden by the filter "
-                     "were skipped".format(hidden))
-        return names
-
-    def _update_attr_preview(self):
-        """Prefix/Suffix 를 적용한 새 이름을 첫 선택 항목으로 미리 보여준다."""
-        selected = self._selected_src_attrs()
-        if not selected:
-            self.lbl_attr_preview.setText("Preview : -")
-            return
-        new_name = att_mgr.build_new_name(
-            selected[0],
-            self.le_attr_prefix.text().strip(),
-            self.le_attr_suffix.text().strip())
-        more = ""
-        if len(selected) > 1:
-            more = "   (+{0} more)".format(len(selected) - 1)
-        self.lbl_attr_preview.setText(
-            "Preview : {0}  ->  {1}{2}".format(selected[0], new_name, more))
-
-    def on_attr_list(self):
-        objs = self.tsl_attr_src.get_all_items()
-        if not objs:
-            self.log("[ERR] List Attributes : Source list is empty")
-            return
-
-        user_only = self.cb_attr_user_only.isChecked()
-        try:
-            # 검색은 더 이상 조회 인자가 아니다 — 전부 받아 와서 Filter 로 거른다.
-            attrs = att_mgr.list_attributes(objs[0], user_only)
-        except Exception as e:
-            self.log("[ERR] List Attributes : {0}".format(e))
-            cmds.warning(str(e))
-            return
-
-        self.lw_attr_src.clear()
-        self.lw_attr_src.addItems(attrs)
-        # 새로 채운 항목에도 현재 필터를 다시 먹인다(필터가 유지되도록).
-        shown, total = self.flt_attr_src.refresh()
-        self._update_attr_preview()
-
-        msg = "[OK] List Attributes : {0} ({1} attr(s){2})".format(
-            objs[0], total, ", user defined" if user_only else "")
-        if shown != total:
-            msg += " - filter '{0}' shows {1}".format(
-                self.flt_attr_src.text().strip(), shown)
-        self.log(msg)
-
-    def on_attr_copy(self):
-        srcs = self.tsl_attr_src.get_all_items()
-        source = srcs[0] if srcs else ""
-        attrs = self._selected_src_attrs(warn=True)
-        targets = self.tsl_attr_tgt.get_all_items()
-        prefix = self.le_attr_prefix.text().strip()
-        suffix = self.le_attr_suffix.text().strip()
-        copy_value = self.cb_attr_value.isChecked()
-
-        def _do():
-            created, skipped = att_mgr.copy_attributes(
-                source, attrs, targets, prefix, suffix, copy_value)
-            for target, name, reason in skipped:
-                self.log("[WARN] {0}.{1} : {2}".format(target, name, reason))
-            self.log("       {0} attribute(s) created on {1} target(s)".format(
-                len(created), len(targets)))
-
-        self._run("Copy Attributes", _do)
-
-    # ==============================================================
-    # Handlers : Attribute > Create
     # ==============================================================
 
     def _acr_items(self):
@@ -2730,74 +3063,6 @@ class MainWindow(QWidget):
     # ==============================================================
     # Handlers : Attribute > Delete
     # ==============================================================
-
-    def on_adel_list(self):
-        objects = self.tsl_adel_objs.get_all_items()
-        try:
-            rows, missing = adel_mgr.list_deletable(objects)
-        except Exception as e:
-            self.log("[ERR] List Attributes : {0}".format(e))
-            cmds.warning(str(e))
-            return
-
-        total_objs = len(objects) - len(missing)
-        self.lw_adel_attrs.clear()
-        for row in rows:
-            # 표시 텍스트는 **어트리뷰트 이름 그대로** 둔다. 공용 Filter 위젯의
-            # visible_selected() 가 item.text() 를 돌려주므로, 여기에 개수나 표식을
-            # 붙이면 그 이름으로 삭제를 시도하게 된다. 부가 정보는 툴팁으로.
-            item = QListWidgetItem(row["name"])
-            tip = "on {0} of {1} object(s):\n  {2}".format(
-                len(row["owners"]), total_objs, "\n  ".join(row["owners"][:12]))
-            if row["locked"]:
-                tip += "\n\nLOCKED on {0} object(s) - unlock before deleting".format(
-                    len(row["locked"]))
-            if row["referenced"]:
-                tip += "\n\nOn {0} referenced object(s) - Maya may refuse".format(
-                    len(row["referenced"]))
-            item.setToolTip(tip)
-            if row["locked"]:
-                item.setForeground(QBrush(QColor("#e0a030")))
-            self.lw_adel_attrs.addItem(item)
-
-        shown, total = self.flt_adel.refresh()
-
-        for obj in missing:
-            self.log("[WARN] {0} : object not found in scene".format(obj))
-        msg = "[OK] List Attributes : {0} deletable attr(s) on {1} object(s)".format(
-            total, total_objs)
-        if shown != total:
-            msg += " - filter '{0}' shows {1}".format(
-                self.flt_adel.text().strip(), shown)
-        locked = sum(1 for r in rows if r["locked"])
-        if locked:
-            msg += " ({0} locked, shown in orange)".format(locked)
-        self.log(msg)
-
-    def on_adel_delete(self):
-        objects = self.tsl_adel_objs.get_all_items()
-        attrs, hidden = self.flt_adel.visible_selected()
-        if hidden:
-            self.log("[INFO] {0} selected attribute(s) hidden by the filter "
-                     "were skipped".format(hidden))
-        if attrs and QMessageBox.question(
-                self, "Attribute",
-                "Delete {0} attribute(s) from {1} object(s)?\n\n{2}".format(
-                    len(attrs), len(objects),
-                    ", ".join(attrs[:8]))) != QMessageBox.Yes:
-            return
-
-        def _do():
-            deleted, failed = adel_mgr.delete_attributes(objects, attrs)
-            for obj, name, reason in failed:
-                self.log("[WARN] {0}.{1} : {2}".format(obj, name, reason))
-            self.log("       {0} attribute(s) deleted from {1} object(s)".format(
-                len(deleted), len(objects)))
-
-        self._run("Delete Attributes", _do)
-        # 지운 뒤에는 목록이 실제와 어긋나므로 다시 읽는다.
-        if objects:
-            self.on_adel_list()
 
     def _filtered_attrs(self, role, label):
         """Connect 탭 한쪽의 **보이면서 선택된** 어트리뷰트.
@@ -3255,6 +3520,19 @@ class MainWindow(QWidget):
                 cmds.select(found, replace=True)
             except Exception as e:
                 self.log("[WARN] could not select the matches: {0}".format(e))
+
+    def on_pair_swap(self):
+        """Driven <-> Driver 목록 교환 (Connect > Pair).
+
+        Match 탭의 `Swap` 과 같은 동작이다. 짝은 **자리**로 서 있으므로
+        (`(Null)` 자리까지 포함해) 두 리스트를 통째로 맞바꾸면 짝은 그대로 남고
+        constraint 방향만 반대가 된다. Pairing 설정은 건드리지 않는다.
+        """
+        driven = self.cc_driven.get_all_items()
+        driver = self.cc_driver.get_all_items()
+        self.cc_driven.set_items(driver)
+        self.cc_driver.set_items(driven)
+        self.log("[OK] Swap : Driven <-> Driver")
 
     def on_connect_closest(self):
         drivers = self.cc_driver.get_all_items()

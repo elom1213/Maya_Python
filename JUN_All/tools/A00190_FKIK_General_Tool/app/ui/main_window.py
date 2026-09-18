@@ -15,6 +15,8 @@ import maya.cmds as cmds
 from Framework.core.maya_undo import undo_chunk
 from Framework.qt.qt import *
 from Framework.qt.maya_window import maya_main_window
+from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
+from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 
 from ..config.version import VERSION, LAST_UPDATE
 from ..core import matching
@@ -66,8 +68,9 @@ class MainWindow(QWidget):
         root.addWidget(self._build_option_panel())
 
         # 로그
-        self.log_view = QPlainTextEdit()
-        self.log_view.setReadOnly(True)
+        self.log_view = JUN_mod_log_qt_v01(
+            window_title="FKIK General Tool - Log",
+            object_name="JUN_A00190_FKIK_General_Tool_log_window")
         self.log_view.setFixedHeight(90)
         root.addWidget(self.log_view)
 
@@ -76,7 +79,7 @@ class MainWindow(QWidget):
         root.addWidget(footer)
 
     def _build_menu_bar(self):
-        bar = QMenuBar()
+        bar = JUN_mod_menuBar_qt_v01(tool_file=__file__)
         help_menu = bar.addMenu("Help")
         help_menu.addAction("About", self.show_about)
         return bar

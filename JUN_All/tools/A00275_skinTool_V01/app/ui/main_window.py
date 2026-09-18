@@ -34,6 +34,11 @@
 #     - "Edit Mesh"      : 켜면 rest 셰이프가 보이고 버텍스/엣지/페이스도 메시 자체도 자유롭게
 #                          옮길 수 있으며, 끄면 그 형상이 새 rest 가 된다
 #                          (core/mesh_edit_manager.py).
+#
+#   Select : 스킨 웨이트로 버텍스를 고른다 (씬은 선택 말고 아무것도 바뀌지 않는다)
+#     - "By Weight"      : 체크한 조인트의 웨이트가 기준값 이상/이하인 버텍스를 메시 전체
+#                          또는 저장한 버텍스 안에서 선택 (core/weight_select_manager.py,
+#                          ui/weight_select_tab.py).
 
 from Framework.qt.qt import *
 from Framework.qt import JUN_mod_tsl_qt
@@ -52,8 +57,10 @@ from tools.A00275_skinTool_V01.app.core import joint_edit_manager as je_mgr
 from tools.A00275_skinTool_V01.app.core import mesh_edit_manager as me_mgr
 from tools.A00275_skinTool_V01.app.core import expand_bind_manager as eb_mgr
 from tools.A00275_skinTool_V01.app.core import weight_copy_manager as wc_mgr
-from tools.A00275_skinTool_V01.app.core import falloff
-from tools.A00275_skinTool_V01.app.ui.falloff_curve_widget import FalloffCurveWidget
+from Framework.core import falloff_curve as falloff   # 2026-09-09 Framework 로 승격
+from Framework.qt import JUN_mod_falloffCurve_qt
+from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
+from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 
 
 # 리로드/재실행 시 기존 창을 찾아 닫기 위한 고유 objectName
@@ -128,19 +135,20 @@ class MainWindow(QWidget):
         main_layout = QVBoxLayout(self)
 
         # 메뉴 바 (Help > About)
-        self.menu_bar = QMenuBar()
+        self.menu_bar = JUN_mod_menuBar_qt_v01(tool_file=__file__)
         help_menu = self.menu_bar.addMenu("Help")
         act_about = help_menu.addAction("About")
         act_about.triggered.connect(self.show_about)
         main_layout.setMenuBar(self.menu_bar)
 
         # 공유 로그 위젯을 먼저 만든다 (탭의 TSL 위젯이 log_callback=self.log 로 참조).
-        self.te_log = QTextEdit()
-        self.te_log.setReadOnly(True)
+        self.te_log = JUN_mod_log_qt_v01(
+            window_title="Skin Tool - Log",
+            object_name="JUN_A00275_skinTool_V01_log_window")
         self.te_log.setMinimumHeight(90)
         self.te_log.setMaximumHeight(160)
 
-        # 탭 : 카테고리 3개 (Weights / Bind / Edit) → 각 카테고리 안에 기능 하위 탭
+        # 탭 : 카테고리 4개 (Weights / Bind / Edit / Select) → 각 카테고리 안에 기능 하위 탭
         self.tabs = QTabWidget()
 
         for label, tip, pages, attr in self.CATEGORIES:
@@ -189,6 +197,10 @@ class MainWindow(QWidget):
         ("Copy Weights", "Copy Weights - copy the weights of a stored vertex "
          "set onto other vertices of the SAME mesh (nearest source vertex by "
          "surface / topology / volume)", "_build_weight_copy_tab"),
+        ("Layer", "Layer - merge the weights of several meshes with the same vertex "
+         "order: each keeps its locked joints as much as Blend says (upper layers "
+         "are cut first where they overflow), into a new or an existing mesh",
+         "_build_layer_tab"),
     )
 
     BIND_PAGES = (
@@ -206,6 +218,12 @@ class MainWindow(QWidget):
          "without changing a single skin weight", "_build_edit_mesh_tab"),
     )
 
+    SELECT_PAGES = (
+        ("By Weight", "By Weight - select the vertices whose weight on the checked "
+         "joints is at least / at most a value, in the whole mesh or in stored "
+         "vertices", "_build_weight_select_tab"),
+    )
+
     # Edit 카테고리 하위 탭의 인덱스 (EDIT_PAGES 의 순서와 같아야 한다).
     # _on_tab_changed 가 어느 편집 탭이 보이는지 가리는 데 쓴다.
     JE_SUB_INDEX = 0        # Move Joints
@@ -219,6 +237,8 @@ class MainWindow(QWidget):
          BIND_PAGES, "bind_tabs"),
         ("Edit", "Change the joints or the mesh while every weight value stays "
          "the same.", EDIT_PAGES, "edit_tabs"),
+        ("Select", "Pick vertices from their skin weights. Nothing in the scene "
+         "changes except the selection.", SELECT_PAGES, "select_tabs"),
     )
 
     def _build_category_tab(self, pages, attr):
@@ -1522,40 +1542,14 @@ class MainWindow(QWidget):
         self.chk_eb_even.toggled.connect(self._on_eb_even_toggled)
         fall_layout.addWidget(self.chk_eb_even)
 
-        curve_row = QHBoxLayout()
-        lbl_curve = QLabel("Falloff curve")
-        lbl_curve.setAlignment(Qt.AlignTop)
-        curve_row.addWidget(lbl_curve)
-        self.eb_curve = FalloffCurveWidget()
-        curve_row.addWidget(self.eb_curve, 1)
-        fall_layout.addLayout(curve_row)
-
-        interp_row = QHBoxLayout()
-        interp_row.addWidget(QLabel("Interpolation"))
-        self.cmb_eb_interp = QComboBox()
-        for name in falloff.INTERPOLATIONS:
-            self.cmb_eb_interp.addItem(name.capitalize())
-        self.cmb_eb_interp.setCurrentIndex(
-            list(falloff.INTERPOLATIONS).index(self.eb_curve.interpolation()))
-        self.cmb_eb_interp.currentIndexChanged.connect(
-            lambda i: self.eb_curve.set_interpolation(falloff.INTERPOLATIONS[i]))
-        # 프리셋은 보간 방식까지 바꾼다. 커브가 바뀔 때마다 콤보를 맞춰 두어야
-        # 화면 표기와 실제 계산이 어긋나지 않는다(어느 경로로 바뀌든).
-        self.eb_curve.changed.connect(self._sync_eb_interp_combo)
-        interp_row.addWidget(self.cmb_eb_interp)
-        interp_row.addStretch(1)
-        fall_layout.addLayout(interp_row)
-
-        preset_row = QHBoxLayout()
-        preset_row.addWidget(QLabel("Curve presets"))
-        for label, _points, _interp in falloff.PRESETS:
-            btn = QPushButton(label)
-            btn.setToolTip("Load the '{0}' falloff curve.".format(label))
-            btn.clicked.connect(
-                lambda _checked=False, name=label: self._eb_apply_preset(name))
-            preset_row.addWidget(btn)
-        preset_row.addStretch(1)
-        fall_layout.addLayout(preset_row)
+        # 커브 + Interpolation + Curve presets 는 공용 위젯 하나로 온다.
+        # (프리셋이 보간까지 바꾸므로 콤보 동기화도 위젯이 맡는다 — 예전엔 여기서 했다.)
+        self.eb_curve = JUN_mod_falloffCurve_qt.JUN_mod_falloffCurvePanel_qt_v01(
+            title="Falloff curve",
+            tooltip="Falloff curve: X = distance / radius, Y = weight share.\n"
+                    "Drag a point to reshape, double-click to add, right-click to "
+                    "remove.\nThe first and last points only move vertically.")
+        fall_layout.addWidget(self.eb_curve)
 
         layout.addWidget(fall_grp)
 
@@ -1609,18 +1603,6 @@ class MainWindow(QWidget):
         """
         for widget in (self.sb_eb_radius, self.btn_eb_fit, self.sb_eb_across):
             widget.setEnabled(not checked)
-
-    def _eb_apply_preset(self, name):
-        self.eb_curve.set_preset(name)
-
-    def _sync_eb_interp_combo(self):
-        """커브 위젯의 보간 방식을 콤보에 반영(시그널 루프는 blockSignals 로 차단)."""
-        index = list(falloff.INTERPOLATIONS).index(self.eb_curve.interpolation())
-        if self.cmb_eb_interp.currentIndex() == index:
-            return
-        self.cmb_eb_interp.blockSignals(True)
-        self.cmb_eb_interp.setCurrentIndex(index)
-        self.cmb_eb_interp.blockSignals(False)
 
     def _eb_update_label(self):
         if not self.eb_vertices:
@@ -1757,6 +1739,7 @@ class MainWindow(QWidget):
                     mode=self._eb_mode(),
                     curve_points=self.eb_curve.points(),
                     curve_interp=self.eb_curve.interpolation(),
+                    curve_tangents=self.eb_curve.tangents(),
                     loop_ids=self.eb_loop,
                     loop_closed=self.eb_loop_closed,
                     across_radius=self.sb_eb_across.value(),
@@ -1877,6 +1860,28 @@ class MainWindow(QWidget):
         )
         self.log(msg)
 
+    # --------------------------------------------------
+    # Weights > Layer (여러 메시의 웨이트를 레이어처럼 합성)
+    # --------------------------------------------------
+
+    def _build_layer_tab(self):
+        """이 파일이 이미 길어서 탭 전체를 app/ui/layer_tab.py 의 위젯 하나로 둔다."""
+        from tools.A00275_skinTool_V01.app.ui.layer_tab import LayerTab
+
+        self.layer_tab = LayerTab(log_callback=self.log)
+        return self.layer_tab
+
+    # --------------------------------------------------
+    # Select > By Weight (웨이트 기준으로 버텍스 선택)
+    # --------------------------------------------------
+
+    def _build_weight_select_tab(self):
+        """Layer 탭처럼 app/ui/weight_select_tab.py 의 위젯 하나로 둔다."""
+        from tools.A00275_skinTool_V01.app.ui.weight_select_tab import WeightSelectTab
+
+        self.weight_select_tab = WeightSelectTab(log_callback=self.log)
+        return self.weight_select_tab
+
     def show_about(self, *args):
         QMessageBox.information(
             self,
@@ -1885,10 +1890,16 @@ class MainWindow(QWidget):
             "Classic : joint/mesh weight move (Kangaroo or Native engine).\n"
             "Transfer : many source meshes -> selected mesh/vertices (no plugin).\n"
             "Migrate A->B : cross-topology transfer + bone remap.\n"
+            "Copy Weights : vertex -> vertex weight copy within one mesh.\n"
+            "Layer : merge the weights of meshes with the same vertex order -\n"
+            "        locked joints + Blend per mesh (upper layers are cut first\n"
+            "        where the locks overflow), into a new mesh or an existing one.\n"
             "Bind Pose : make the current joint pose the new bind pose.\n"
             "Move Joints : Edit toggle - move joints without deforming the mesh,\n"
             "              then re-bind at the new positions (weights unchanged).\n"
             "Expand Bind : bind a stored vertex set to stored joints with a\n"
-            "              falloff curve; weights spread by real edge length.\n\n"
+            "              falloff curve; weights spread by real edge length.\n"
+            "By Weight : select vertices whose weight on the checked joints is\n"
+            "            at least / at most a value (whole mesh or stored vertices).\n\n"
             f"Written by Ji Hun Park.\nUpdate date: {LAST_UPDATE}",
         )

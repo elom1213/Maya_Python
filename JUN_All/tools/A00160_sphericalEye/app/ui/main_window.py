@@ -13,6 +13,8 @@ from Framework.core.maya_undo import undo_chunk
 from Framework.qt.qt import *
 from Framework.qt.maya_window import maya_main_window
 from Framework.qt import JUN_mod_tsl_qt
+from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
+from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 
 from tools.A00160_sphericalEye.app.config.version import VERSION, LAST_UPDATE
 from tools.A00160_sphericalEye.app.core import MayaScene, run_build, run_build_nodes
@@ -38,7 +40,7 @@ class MainWindow(QWidget):
         root = QVBoxLayout(self)
 
         # 메뉴 바 (Help > About)
-        self.menu_bar = QMenuBar()
+        self.menu_bar = JUN_mod_menuBar_qt_v01(tool_file=__file__)
         help_menu = self.menu_bar.addMenu("Help")
         act_about = help_menu.addAction("About")
         act_about.triggered.connect(self.show_about)
@@ -138,8 +140,9 @@ class MainWindow(QWidget):
     def _build_log_group(self):
         group = QGroupBox("Log")
         layout = QVBoxLayout(group)
-        self.log_view = QPlainTextEdit()
-        self.log_view.setReadOnly(True)
+        self.log_view = JUN_mod_log_qt_v01(
+            window_title="Spherical Eye Tool - Log",
+            object_name="JUN_A00160_sphericalEye_log_window")
         self.log_view.setFixedHeight(120)
         layout.addWidget(self.log_view)
         return group

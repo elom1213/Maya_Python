@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-07-29
+# last Update date : 2026-09-17
 # A00400_CurveTool - Qt UI
 #
 # 1) 선택한 메시 엣지에 부착된 커브를 만든다. 떨어져 있는 엣지 덩어리(연결 성분)마다
@@ -10,8 +10,8 @@
 #
 # 탭은 상위 = 카테고리, 하위 = 기능으로 두 단계다 (A00110_animTool_V02 과 같은 규칙).
 #   Create  > From Edges / From Points   - 씬에 새 커브를 만든다
-#   Edit    > Smooth / Wrap              - 기존 커브의 형상(CV)을 바꾼다
-#   Display > Line Width                 - 그려지는 방식만 바꾼다(형상 불변)
+#   Edit    > Smooth / Wrap / Joints / Combine - 기존 커브의 형상(CV)을 바꾼다
+#   Display > Line Width / Replace       - 어떻게 보이는지 (굵기 · 컨트롤의 셰이프 교체)
 # 위 1)2) 는 Create > From Edges 이고, Line Width 는 리스트업한 커브의 뷰포트 표시
 # 굵기(nurbsCurve.lineWidth)를 조절한다 — 씬에서 커브를 눈으로 찾고 클릭으로 집기
 # 쉽게 하려는 용도다(형상은 건드리지 않는다). 분류 근거는 MainWindow.CATEGORIES 주석 참고.
@@ -23,12 +23,17 @@ from Framework.qt import JUN_mod_tsl_qt
 import maya.cmds as cmds
 
 from Framework.core.maya_undo import undo_chunk
+from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
+from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 from tools.A00400_CurveTool.app.config.version import VERSION, LAST_UPDATE
 from tools.A00400_CurveTool.app.core import curve_manager as curve_mgr
 from tools.A00400_CurveTool.app.core import wrap_manager as wrap_mgr
 from tools.A00400_CurveTool.app.core import points_manager as points_mgr
 from tools.A00400_CurveTool.app.core import smooth_manager as smooth_mgr
 from tools.A00400_CurveTool.app.core import joint_curve_manager as jnt_mgr
+from tools.A00400_CurveTool.app.core import combine_manager as combine_mgr
+from tools.A00400_CurveTool.app.ui.controls_tab import ControlsTab
+from tools.A00400_CurveTool.app.ui.replace_tab import ReplaceTab
 
 
 WINDOW_OBJECT_NAME = "JUN_A00400_CurveTool_window"
@@ -51,7 +56,13 @@ class MainWindow(QWidget):
     # A00110_animTool_V02 와 같은 규칙이다. 기준은 "씬에 무엇을 하는가" 다.
     #   Create  : 씬에 **새 커브를 만든다**
     #   Edit    : **기존 커브의 형상(CV 위치)** 을 바꾼다
-    #   Display : **그려지는 방식만** 바꾼다 — 커브 형상은 그대로다
+    #   Display : **어떻게 보이는지**를 바꾼다 — 굵기(Line Width), 그리고 컨트롤이
+    #             **어떤 모양으로 보일지**(Replace)
+    #
+    # ★ Display > Replace 는 v01.16 에서 사용자 지정으로 여기에 두었다(원래는
+    #   Create > Controls 안의 한 섹션이었다). 셰이프 노드를 갈아 끼우므로 성격은 Edit 에
+    #   가깝지만, 쓰는 사람 입장에서는 "이 컨트롤을 어떤 모양으로 보이게 할까" 라서
+    #   Display 에서 찾는다. 그래서 Display 설명도 "형상 불변" 이 아니라 위와 같이 바꿨다.
     #
     # Line Width 를 Edit 이 아니라 Display 에 둔 이유: nurbsCurve.lineWidth 는
     # 뷰포트 표시 굵기일 뿐 커브 데이터를 건드리지 않는다. 커브를 바꾸는 기능과
@@ -80,11 +91,16 @@ class MainWindow(QWidget):
          "From Points - draw one curve through the world positions of the "
          "listed objects, joints or components, in list order.",
          "_build_points_tab"),
+        ("Controls",
+         "Controls - build control curves from a shape library and colour them "
+         "(ported from bs_controls).",
+         "_build_controls_tab"),
     )
 
     EDIT_PAGES = (
         ("Smooth",
          "Smooth or roughen the selected curve CVs with a live slider. "
+         "Open and closed curves alike. "
          "Soft selection falloff is respected.",
          "_build_smooth_tab"),
         ("Wrap",
@@ -92,9 +108,13 @@ class MainWindow(QWidget):
          "different CV counts.",
          "_build_wrap_tab"),
         ("Joints",
-         "Place joints evenly along each listed curve, bind the curve to them, "
-         "and build a zro / con / ctl / tgt controller on every joint.",
+         "Place joints evenly along each listed curve or NURBS surface (U or V), "
+         "bind it to them, and build a zro / con / ctl / tgt controller on every joint.",
          "_build_joints_tab"),
+        ("Combine",
+         "Add the shapes of the Source curves to the Target curves. The added shapes "
+         "are real copies, so deleting or editing a Source does not touch them.",
+         "_build_combine_tab"),
     )
 
     DISPLAY_PAGES = (
@@ -102,6 +122,10 @@ class MainWindow(QWidget):
          "Make the listed curves thicker in the viewport so they are easier "
          "to see and to click on. The curve shape is not changed.",
          "_build_width_tab"),
+        ("Replace",
+         "Replace - give a control the shape of another curve. Its name, transform "
+         "and connections stay as they are.",
+         "_build_replace_tab"),
     )
 
     CATEGORIES = (
@@ -109,8 +133,8 @@ class MainWindow(QWidget):
          CREATE_PAGES, "create_tabs"),
         ("Edit", "Edit - change the shape of existing curves",
          EDIT_PAGES, "edit_tabs"),
-        ("Display", "Display - how curves are drawn in the viewport; "
-         "the curve shape is not changed",
+        ("Display", "Display - how curves look in the viewport: line width, and "
+         "which shape a control is drawn with",
          DISPLAY_PAGES, "display_tabs"),
     )
 
@@ -134,14 +158,15 @@ class MainWindow(QWidget):
         root = QVBoxLayout(self)
 
         # 메뉴 (Help > About)
-        self.menu_bar = QMenuBar()
+        self.menu_bar = JUN_mod_menuBar_qt_v01(tool_file=__file__)
         help_menu = self.menu_bar.addMenu("Help")
         help_menu.addAction("About").triggered.connect(self.show_about)
         root.setMenuBar(self.menu_bar)
 
         # 로그창은 탭 빌더가 self.log 를 부를 수 있어 탭보다 먼저 만든다(둘이 공유).
-        self.te_log = QTextEdit()
-        self.te_log.setReadOnly(True)
+        self.te_log = JUN_mod_log_qt_v01(
+            window_title="Curve Tool - Log",
+            object_name="JUN_A00400_CurveTool_log_window")
         self.te_log.setMaximumHeight(110)
 
         # 상위 탭 = 카테고리, 하위 탭 = 기능. 분류는 위 CATEGORIES 표가 정한다.
@@ -542,6 +567,24 @@ class MainWindow(QWidget):
     # Create > From Points
     # --------------------------------------------------------------
 
+    # --------------------------------------------------------------
+    # Create > Controls  (v01.15 - bs_controls 이식)
+    # --------------------------------------------------------------
+
+    def _build_controls_tab(self):
+        """컨트롤러 커브 탭 — 화면은 `app/ui/controls_tab.py` 가 통째로 만든다.
+
+        세 섹션(만들기 · 색 · 셰이프 교체)이라 이 파일에 넣으면 다른 탭들이 묻힌다.
+        로그는 툴 창의 것을 넘겨 한 곳에 쌓는다.
+        """
+        self.controls_tab = ControlsTab(log_callback=self.log)
+        return self.controls_tab
+
+    def _build_replace_tab(self):
+        """셰이프 교체 탭 — 화면은 `app/ui/replace_tab.py` 가 만든다(TSL 두 개 + 버튼)."""
+        self.replace_tab = ReplaceTab(log_callback=self.log)
+        return self.replace_tab
+
     def _build_points_tab(self):
         """리스트에 담은 오브젝트/조인트/컴포넌트의 **월드 위치**를 순서대로 잇는 커브.
 
@@ -647,7 +690,7 @@ class MainWindow(QWidget):
         """씬에서 고른 CV 를 슬라이더로 실시간 Smooth / Rough.
 
         마야 기본 `Curves > Smooth`(`cmds.smoothCurve`)의 결과를 그대로 쓰되,
-        그 명령이 못 하는 Rough(음수)와 **소프트 셀렉션 폴오프**를 얹는다.
+        그 명령이 못 하는 Rough(음수) · **소프트 셀렉션 폴오프** · **닫힌 커브**를 얹는다.
         자세한 근거는 core/smooth_manager.py.
         """
         tab = QWidget()
@@ -656,7 +699,8 @@ class MainWindow(QWidget):
         desc = QLabel(
             "Select curve CVs in the scene, then drag the slider.\n"
             "Left roughens, right smooths - it updates live and is applied when you "
-            "let go.\nSoft selection falloff is used if it is turned on.")
+            "let go.\nSoft selection falloff is used if it is turned on. "
+            "Closed curves are smoothed across the seam.")
         desc.setAlignment(Qt.AlignCenter)
         root.addWidget(desc)
 
@@ -867,9 +911,10 @@ class MainWindow(QWidget):
         if moved or abs(amount) < 1e-6:
             return
 
-        self.log("Nothing moved. Maya's smooth keeps the first and last CVs of a curve "
-                 "(2 at each end for degree 3), so a selection made only of end CVs "
-                 "cannot change. Use 'Check Selection' to see which CVs can move.",
+        self.log("Nothing moved. On an open curve Maya's smooth keeps the first and "
+                 "last CVs (2 at each end for degree 3), so a selection made only of "
+                 "end CVs cannot change - a closed curve has no such ends. "
+                 "Use 'Check Selection' to see which CVs can move.",
                  warn=True)
 
     def on_smooth_check(self):
@@ -898,13 +943,13 @@ class MainWindow(QWidget):
         self.log("  scene selection : {0}".format(cmds.ls(selection=True)))
 
         for shape, weights in selection.items():
-            degree = cmds.getAttr(shape + ".degree")
-            total = cmds.getAttr(shape + ".spans") + degree
-            pinned = smooth_mgr.pinned_indices(total, degree)
+            degree, total, periodic = smooth_mgr.curve_info(shape)
+            pinned = smooth_mgr.pinned_indices(total, degree, periodic=periodic)
             usable = sorted(set(weights) - set(pinned))
 
-            self.log("  {0} : degree {1}, {2} CVs   picked [{3}]".format(
+            self.log("  {0} : degree {1}, {2} CVs, {3}   picked [{4}]".format(
                 shape.split("|")[-1], degree, total,
+                "closed" if periodic else "open",
                 smooth_mgr.summarize_indices(weights)))
 
             if smooth_mgr.has_falloff({shape: weights}):
@@ -1222,14 +1267,14 @@ class MainWindow(QWidget):
         root = QVBoxLayout(tab)
 
         desc = QLabel(
-            "Place joints evenly along each listed curve, bind the curve to them,\n"
-            "and give every joint a zro / con / ctl / tgt controller stack.\n"
-            "Moving a control moves its joint, and the joints move the curve.")
+            "Place joints evenly along each listed curve or NURBS surface, bind it\n"
+            "to them, and give every joint a zro / con / ctl / tgt controller stack.\n"
+            "Moving a control moves its joint, and the joints move the curve / surface.")
         desc.setAlignment(Qt.AlignCenter)
         root.addWidget(desc)
 
         self.tsl_joints = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
-            title="Curves", select_label="List Selected Curves",
+            title="Curves / Surfaces", select_label="List Selected",
             show_sort=False, list_min_height=140, log_callback=self.log)
         root.addWidget(self.tsl_joints, 1)
 
@@ -1238,19 +1283,20 @@ class MainWindow(QWidget):
         jnt_lay = QVBoxLayout(jnt_box)
 
         count_row = QHBoxLayout()
-        count_row.addWidget(QLabel("Count per Curve"))
+        count_row.addWidget(QLabel("Count per Object"))
         self.sb_jnt_count = QSpinBox()
         self.sb_jnt_count.setRange(jnt_mgr.COUNT_MIN, 500)
         self.sb_jnt_count.setValue(jnt_mgr.COUNT_DEFAULT)
         self.sb_jnt_count.setKeyboardTracking(False)
         self.sb_jnt_count.setToolTip(
-            "How many joints to place on each curve, from its start to its end\n"
-            "seen as 0 to 1.\n"
+            "How many joints to place on each curve (or surface row), from its\n"
+            "start to its end seen as 0 to 1.\n"
             "  1 -> one joint at 0.5 (the middle)\n"
             "  2 -> 0 and 1 (both ends)\n"
             "  3 -> 0, 0.5 and 1\n"
-            "On a closed curve the last spot is dropped, because 1 is the same\n"
-            "point as 0 - so 4 gives 0, 0.25, 0.5, 0.75.")
+            "On a closed curve (or a surface closed in that direction) the last\n"
+            "spot is dropped, because 1 is the same point as 0 - so 4 gives\n"
+            "0, 0.25, 0.5, 0.75.")
         count_row.addWidget(self.sb_jnt_count)
         count_row.addStretch(1)
         jnt_lay.addLayout(count_row)
@@ -1275,27 +1321,62 @@ class MainWindow(QWidget):
         space_row.addStretch(1)
         jnt_lay.addLayout(space_row)
 
-        self.chk_jnt_aim = QCheckBox("Aim joints along the curve")
+        # 서피스 전용 (v01.14~) - 커브에는 영향이 없다.
+        dir_row = QHBoxLayout()
+        dir_row.addWidget(QLabel("Surface Direction"))
+        self.jnt_dir_group = QButtonGroup(self)
+        self.rb_jnt_dir_u = QRadioButton("U")
+        self.rb_jnt_dir_u.setChecked(True)
+        self.rb_jnt_dir_u.setToolTip(
+            "NURBS surface only: line the joints up along U\n"
+            "(one row of constant V). Curves ignore this.")
+        self.rb_jnt_dir_v = QRadioButton("V")
+        self.rb_jnt_dir_v.setToolTip(
+            "NURBS surface only: line the joints up along V\n"
+            "(one row of constant U). Curves ignore this.")
+        self.jnt_dir_group.addButton(self.rb_jnt_dir_u)
+        self.jnt_dir_group.addButton(self.rb_jnt_dir_v)
+        dir_row.addWidget(self.rb_jnt_dir_u)
+        dir_row.addWidget(self.rb_jnt_dir_v)
+        dir_row.addSpacing(12)
+        dir_row.addWidget(QLabel("Across"))
+        self.sb_jnt_across = QDoubleSpinBox()
+        self.sb_jnt_across.setRange(0.0, 1.0)
+        self.sb_jnt_across.setDecimals(3)
+        self.sb_jnt_across.setSingleStep(0.05)
+        self.sb_jnt_across.setValue(jnt_mgr.ACROSS_DEFAULT)
+        self.sb_jnt_across.setKeyboardTracking(False)
+        self.sb_jnt_across.setToolTip(
+            "NURBS surface only: where the row sits in the other direction,\n"
+            "0 to 1 of that parameter range. 0.5 = the middle row.\n"
+            "  Direction U -> the V position of the row\n"
+            "  Direction V -> the U position of the row")
+        dir_row.addWidget(self.sb_jnt_across)
+        dir_row.addStretch(1)
+        jnt_lay.addLayout(dir_row)
+
+        self.chk_jnt_aim = QCheckBox("Aim joints along the curve / row")
         self.chk_jnt_aim.setChecked(True)
         self.chk_jnt_aim.setToolTip(
-            "Turn each joint so its X axis points down the curve tangent\n"
-            "(world Y is the up hint). Off: joints keep world orientation.\n"
+            "Turn each joint so its X axis points down the tangent.\n"
+            "Curve: world Y is the up hint. Surface: Y faces the surface normal.\n"
+            "Off: joints keep world orientation.\n"
             "The controls are matched to the joints, so this orients them too.")
         jnt_lay.addWidget(self.chk_jnt_aim)
 
-        self.chk_jnt_bind = QCheckBox("Bind the curve to the new joints")
+        self.chk_jnt_bind = QCheckBox("Bind the curve / surface to the new joints")
         self.chk_jnt_bind.setChecked(True)
         self.chk_jnt_bind.setToolTip(
-            "skinCluster the curve to the joints it just got, so moving a joint\n"
-            "moves the curve. A curve that already has a skinCluster is left\n"
+            "skinCluster the curve or surface to the joints it just got, so moving\n"
+            "a joint moves it. One that already has a skinCluster is left\n"
             "alone and reported in the log.")
         jnt_lay.addWidget(self.chk_jnt_bind)
 
-        self.chk_jnt_group = QCheckBox("Group the new nodes per curve")
+        self.chk_jnt_group = QCheckBox("Group the new nodes per object")
         self.chk_jnt_group.setChecked(True)
         self.chk_jnt_group.setToolTip(
-            "Put everything under <curve>_crvJnt_grp, split into\n"
-            "<curve>_jnt_grp and <curve>_ctl_grp.")
+            "Put everything under <name>_crvJnt_grp (surface: <name>_srfJnt_grp),\n"
+            "split into <name>_jnt_grp and <name>_ctl_grp.")
         jnt_lay.addWidget(self.chk_jnt_group)
 
         root.addWidget(jnt_box)
@@ -1361,10 +1442,11 @@ class MainWindow(QWidget):
 
         root.addWidget(ctl_box)
 
-        self.btn_jnt_create = QPushButton("Create Joints on Curves")
+        self.btn_jnt_create = QPushButton("Create Joints")
         self.btn_jnt_create.setMinimumHeight(34)
         self.btn_jnt_create.setToolTip(
-            "Build joints, bind and controls for every listed curve. One undo step.")
+            "Build joints, bind and controls for every listed curve and surface.\n"
+            "One undo step.")
         self.btn_jnt_create.clicked.connect(self.on_joints_create)
         root.addWidget(self.btn_jnt_create)
 
@@ -1386,12 +1468,14 @@ class MainWindow(QWidget):
         # UUID 로 현재 경로를 되찾아(리네임/리페어런트 안전) 대상 커브를 얻는다.
         curves = self.tsl_joints.get_all_nodes() or self.tsl_joints.get_all_items()
         if not curves:
-            self.log("Curve list is empty. Select curves in the scene and click "
-                     "'List Selected Curves'.", warn=True)
+            self.log("The list is empty. Select curves or NURBS surfaces in the scene "
+                     "and click 'List Selected'.", warn=True)
             return
 
         spacing = (jnt_mgr.SPACING_LENGTH if self.rb_jnt_length.isChecked()
                    else jnt_mgr.SPACING_PARAM)
+        direction = (jnt_mgr.DIRECTION_U if self.rb_jnt_dir_u.isChecked()
+                     else jnt_mgr.DIRECTION_V)
 
         try:
             # 마지막 select 도 chunk 안에서 일어난다(build_joints_on_curves 가 한다) —
@@ -1409,6 +1493,8 @@ class MainWindow(QWidget):
                     use_tgt=self.chk_jnt_tgt.isChecked(),
                     constraints=self._joint_constraints(),
                     size=self.sb_jnt_size.value(),
+                    direction=direction,
+                    across=self.sb_jnt_across.value(),
                 )
         except ValueError as e:
             self.log(str(e), warn=True)
@@ -1435,11 +1521,123 @@ class MainWindow(QWidget):
             return
 
         self.log(
-            "Built {0} joint(s) on {1} curve(s): {2} control(s), {3} bind(s), "
-            "{4} constraint node(s).".format(
+            "Built {0} joint(s) on {1} curve(s) and {2} surface(s): {3} control(s), "
+            "{4} bind(s), {5} constraint node(s).".format(
                 len(result["joints"]), len(result["curves"]),
+                len(result["surfaces"]),
                 len(result["controls"]), len(result["skins"]),
                 len(result["constraints"])))
+
+    # --------------------------------------------------------------
+    # Edit > Combine  (v01.11)
+    # --------------------------------------------------------------
+
+    def _build_combine_tab(self):
+        """좌측 Source 커브의 쉐입을 우측 Target 커브 트랜스폼에 합친다.
+
+        MEL `parent -s -add` 는 쉐입을 **인스턴스**로 붙여서, Source 를 계층째 지우면
+        Target 에 붙은 쉐입도 함께 사라진다. 여기서는 복제한 **독립 쉐입**을 옮겨 붙인다
+        (자세한 실측은 core/combine_manager.py).
+        """
+        tab = QWidget()
+        root = QVBoxLayout(tab)
+
+        desc = QLabel(
+            "Add the shapes of the Source curves to the Target curves.\n"
+            "The added shapes are copies - deleting or editing a Source\n"
+            "later does not affect them.")
+        desc.setAlignment(Qt.AlignCenter)
+        root.addWidget(desc)
+
+        self.tsl_combine_src = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Source", select_label="Select Source",
+            show_sort=False, list_min_height=140, log_callback=self.log)
+        self.tsl_combine_tgt = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Target", select_label="Select Target",
+            show_sort=False, list_min_height=140, log_callback=self.log)
+        list_row = QHBoxLayout()
+        list_row.addWidget(self.tsl_combine_src)
+        list_row.addWidget(self.tsl_combine_tgt)
+        root.addLayout(list_row, 1)
+
+        opt_box = QGroupBox("Options")
+        opt_lay = QVBoxLayout(opt_box)
+
+        # 배치 방식 (v01.13) - 기본은 Source 를 Target 월드 위치로 옮긴 모양
+        opt_lay.addWidget(QLabel("Placement"))
+        self.rb_combine_place = {}
+        for mode, label, tip in (
+                (combine_mgr.PLACE_TARGET, "Move to Target position",
+                 "The shape as if the Source curve were moved to the Target's world\n"
+                 "position (pivot to pivot, like Match Transformation > Position).\n"
+                 "The Source's rotation and scale are kept."),
+                (combine_mgr.PLACE_WORLD, "Keep Source world position",
+                 "The added shape stays exactly where the Source curve is drawn."),
+                (combine_mgr.PLACE_LOCAL, "Keep local CV values",
+                 "The CV values are copied in local space, so the shape follows the\n"
+                 "Target's transform (same as MEL 'parent -s -add').")):
+            rb = QRadioButton(label)
+            rb.setToolTip(tip)
+            opt_lay.addWidget(rb)
+            self.rb_combine_place[mode] = rb
+        self.rb_combine_place[combine_mgr.PLACE_TARGET].setChecked(True)
+
+        self.chk_combine_delete = QCheckBox("Delete Source curves after combining")
+        self.chk_combine_delete.setToolTip(
+            "Remove the Source curves once their shapes are copied.\n"
+            "A Source that is also a Target, or that has a Target under it, is kept.")
+        opt_lay.addWidget(self.chk_combine_delete)
+
+        pair_note = QLabel(
+            "One Target : every Source goes into it.\n"
+            "Several Targets : paired with the Sources row by row.")
+        pair_note.setStyleSheet("color: gray;")
+        opt_lay.addWidget(pair_note)
+        root.addWidget(opt_box)
+
+        btn = QPushButton("Combine Shapes")
+        btn.setMinimumHeight(30)
+        btn.setToolTip("Copy the Source shapes under the Targets. One undo step.")
+        btn.clicked.connect(self.on_combine)
+        root.addWidget(btn)
+
+        return tab
+
+    def on_combine(self):
+        sources = self.tsl_combine_src.get_all_nodes() or self.tsl_combine_src.get_all_items()
+        targets = self.tsl_combine_tgt.get_all_nodes() or self.tsl_combine_tgt.get_all_items()
+        if not sources or not targets:
+            self.log("Fill both lists - Source curves on the left, Target curves on "
+                     "the right.", warn=True)
+            return
+
+        delete_sources = self.chk_combine_delete.isChecked()
+        placement = next((m for m, rb in self.rb_combine_place.items() if rb.isChecked()),
+                         combine_mgr.PLACE_TARGET)
+        try:
+            result = combine_mgr.combine_shapes(
+                sources, targets,
+                placement=placement,
+                delete_sources=delete_sources)
+        except Exception as e:                              # noqa: BLE001
+            self.log("Combine failed: {0}".format(e), warn=True)
+            return
+
+        for item, why in result["skipped"]:
+            self.log("Skipped {0} ({1}).".format(item.split("|")[-1], why), warn=True)
+        if not result["ok"]:
+            self.log(result["message"], warn=True)
+            return
+        for source, target, shapes in result["added"]:
+            self.log("{0} -> {1} : {2}".format(
+                source.split("|")[-1], target.split("|")[-1],
+                ", ".join(s.split("|")[-1] for s in shapes)))
+        self.log(result["message"])
+
+        # 지운 Source 는 리스트에서도 뺀다(남겨 두면 다음 조작이 없는 노드를 찾는다).
+        if result["deleted"]:
+            alive = [n for n in self.tsl_combine_src.get_all_items() if cmds.objExists(n)]
+            self.tsl_combine_src.set_items(alive)
 
     # ==============================================================
     # log / about

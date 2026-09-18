@@ -4,8 +4,11 @@
 # A00440_SetTool - Qt UI (in-Maya)
 #
 # 컴포넌트를 원소로 갖는 세트들끼리 집합론의 기본 연산을 수행한다.
-#   Union ( ∪ ) / Intersection ( ∩ ) / Difference ( ∖ )
-#   Split ( A ∖ S , A ∩ S )  - 씬 선택으로 세트를 두 조각으로 나눈다
+#   Edit   : Union ( ∪ ) / Intersection ( ∩ ) / Difference ( ∖ )
+#            Split ( A ∖ S , A ∩ S )  - 씬 선택으로 세트를 두 조각으로 나눈다
+#   Create : 리스트의 오브젝트 **하나마다** `<이름>_Set` 세트를 만든다
+#
+# 탭은 **세트를 만드는 쪽(Create)과 만들어진 세트를 다루는 쪽(Edit)** 으로 나눈다.
 # 창은 마야 메인 윈도우에 parent 되어 뷰포트 위에 뜬다. 모든 UI 문자열/로그는 영어.
 
 from Framework.qt.qt import (
@@ -16,11 +19,15 @@ from Framework.qt.qt import (
     QPlainTextEdit,
     QMessageBox,
     QPushButton,
+    QTabWidget,
     Qt,
 )
 from Framework.qt.maya_window import maya_main_window
+from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
+from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 
 from tools.A00440_SetTool.app.config.version import VERSION, LAST_UPDATE
+from tools.A00440_SetTool.app.ui.create_tab import CreateTab
 from tools.A00440_SetTool.app.ui.set_tab import SetTab
 
 
@@ -45,7 +52,7 @@ class MainWindow(QWidget):
         main_layout = QVBoxLayout(self)
 
         # 상단 헤더 행 : 메뉴 바(좌) + Always on Top 토글(우)
-        self.menu_bar = QMenuBar()
+        self.menu_bar = JUN_mod_menuBar_qt_v01(tool_file=__file__)
         help_menu = self.menu_bar.addMenu("Help")
         help_menu.addAction("About").triggered.connect(self.show_about)
         help_menu.addAction("Set Notation").triggered.connect(self.show_notation)
@@ -63,13 +70,28 @@ class MainWindow(QWidget):
         main_layout.addLayout(header_row)
 
         # 공용 로그창. 탭보다 먼저 만들어 넘겨준다.
-        self.log_view = QPlainTextEdit()
-        self.log_view.setReadOnly(True)
+        self.log_view = JUN_mod_log_qt_v01(
+            window_title="Set Tool - Log",
+            object_name="JUN_A00440_SetTool_log_window")
         self.log_view.setFixedHeight(110)
 
+        # Edit = 있는 세트를 다룬다, Create = 세트를 만든다.
+        self.tabs = QTabWidget()
         self.set_tab = SetTab(log_view=self.log_view)
-        main_layout.addWidget(self.set_tab, stretch=1)
+        self.create_tab = CreateTab(log_view=self.log_view,
+                                    on_created=self.send_to_edit)
+        self.tabs.addTab(self.set_tab, "Edit")
+        self.tabs.addTab(self.create_tab, "Create")
+
+        main_layout.addWidget(self.tabs, stretch=1)
         main_layout.addWidget(self.log_view)
+
+    def send_to_edit(self, set_names):
+        """Create 탭이 만든 세트를 Edit 탭 리스트에 담는다 (탭도 그쪽으로 넘긴다)."""
+        if not set_names:
+            return
+        self.set_tab.tsl.append_unique(list(set_names))
+        self.tabs.setCurrentWidget(self.set_tab)
 
     # ==================================================================
     # 창 동작
@@ -87,7 +109,8 @@ class MainWindow(QWidget):
             self,
             "About",
             "Set Tool v{0}\nLast update : {1}\n\n"
-            "Set algebra for Maya object sets whose elements are components.".format(
+            "Edit    Set algebra for Maya object sets whose elements are components.\n"
+            "Create  One set per listed object, named '<object>_Set'.".format(
                 VERSION, LAST_UPDATE),
         )
 

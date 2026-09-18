@@ -11,10 +11,15 @@ from Framework.qt.qt import *
 from Framework.qt.maya_window import maya_main_window
 from Framework.qt import JUN_mod_tsl_qt
 from Framework.qt import JUN_mod_timeRange_qt
+from Framework.qt import JUN_mod_progress_qt
+from Framework.qt import JUN_mod_falloffCurve_qt
+from Framework.core import falloff_curve
 
 import maya.cmds as cmds
 
 from Framework.core.maya_undo import undo_chunk
+from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
+from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 from tools.A00410_SecondaryMotion.app.config.version import VERSION, LAST_UPDATE
 from tools.A00410_SecondaryMotion.app.core import bake_manager as bake_mgr
 from tools.A00410_SecondaryMotion.app.core import chain_solver
@@ -28,6 +33,29 @@ _WARN_COLOR = "#ffb454"
 
 # 프리뷰 재계산 디바운스(ms). 슬라이더를 드래그하는 동안 계산을 묶는다.
 _DEBOUNCE_MS = 40
+
+# 커브를 붙일 파라미터 — (키, 슬라이더 속성명, 팝업 제목, 설명).
+# 키는 SolverParams 의 인자 이름과 맞춰 둔다(코드 두 군데가 어긋날 여지를 없앤다).
+CURVE_PARAMS = (
+    ("stiffness_curve", "sr_stiff", "Stiffness curve",
+     "X = chain root -> tip.   Y multiplies Stiffness at that point.\n"
+     "Example: left 1.0, right 0.1 - stiff at the root, loose towards the tip."),
+    ("damping_curve", "sr_damp", "Damping curve",
+     "X = chain root -> tip.   Y multiplies Damping at that point.\n"
+     "Lower Y = that part of the chain keeps wobbling longer."),
+    ("world_curve", "sr_world", "World Damp curve",
+     "X = chain root -> tip.   Y multiplies World Damp at that point.\n"
+     "Higher Y = that part is pulled back to the original pose more."),
+)
+
+# Apply 진행률 팝업의 단계 가중치(비율). 실측 비용에 맞춘 값이다 —
+# 샘플링은 노드 x 프레임 만큼 `getAttr -time`, Bake Keys 는 노드 x 프레임 만큼
+# `setKeyframe` 이라 기록이 압도적으로 무겁고, 레이어 승격은 사실상 즉시 끝난다.
+_W_SAMPLE = 30
+_W_SOLVE = 5
+_W_WRITE_KEYS = 65        # Bake Keys — 노드 x 프레임 setKeyframe
+_W_WRITE_LAYER = 40       # 레이어 커브 생성 + 값 기록
+_W_WRITE_PROMOTE = 5      # 프리뷰 레이어 이름만 바꾸는 경로
 
 # coral_dark 테마에서 홈이 배경에 묻히지 않도록 직접 그린다(A00290/A00380 과 같은 접근).
 SLIDER_STYLE = """
@@ -46,12 +74,18 @@ QSlider::handle:horizontal:hover { background: #ffffff; }
 
 
 class _SliderRow(QWidget):
-    """라벨 + 슬라이더 + 스핀박스가 묶여 움직이는 실수 파라미터 한 줄."""
+    """라벨 + 슬라이더 + 스핀박스가 묶여 움직이는 실수 파라미터 한 줄.
+
+    `graph=True` 면 오른쪽에 `Graph` 버튼이 붙는다 — 체인 위치별 **배수 커브** 팝업을
+    여는 버튼이다(`graphClicked` 시그널). 커브가 평평하지 않으면 버튼에 `*` 를 붙여
+    **지금 이 값에 커브가 걸려 있다**는 것을 한눈에 보이게 한다.
+    """
 
     valueChanged = Signal(float)
+    graphClicked = Signal()
 
     def __init__(self, label, minimum, maximum, value, decimals=3,
-                 step=0.01, tooltip="", parent=None):
+                 step=0.01, tooltip="", graph=False, parent=None):
         super(_SliderRow, self).__init__(parent)
         self._min = float(minimum)
         self._max = float(maximum)
@@ -74,6 +108,17 @@ class _SliderRow(QWidget):
         self.spin.setSingleStep(step)
         self.spin.setMaximumWidth(78)
         row.addWidget(self.spin)
+
+        self.btn_graph = None
+        if graph:
+            self.btn_graph = QPushButton("Graph")
+            self.btn_graph.setMaximumWidth(62)
+            self.btn_graph.setToolTip(
+                "Shape this value along the chain with a curve.\n"
+                "X = chain root -> tip, Y multiplies the value above.")
+            self.btn_graph.clicked.connect(
+                lambda _checked=False: self.graphClicked.emit())
+            row.addWidget(self.btn_graph)
 
         if tooltip:
             self.setToolTip(tooltip)
@@ -106,6 +151,12 @@ class _SliderRow(QWidget):
     def value(self):
         return self.spin.value()
 
+    def mark_graph(self, active):
+        """커브가 걸려 있음을 버튼에 표시한다(평평한 1.0 이면 표시 없음)."""
+        if self.btn_graph is None:
+            return
+        self.btn_graph.setText("Graph *" if active else "Graph")
+
 
 class MainWindow(QWidget):
 
@@ -118,6 +169,10 @@ class MainWindow(QWidget):
 
         self.session = bake_mgr.SecondaryMotionSession(log=self.log)
         self._dirty = True          # 캐시 무효 — 다음 프리뷰에서 다시 샘플링
+        # Loop 를 켠 직후 프리뷰 한 번만 진단을 남기기 위한 일회성 플래그.
+        self._loop_report_pending = False
+        # 파라미터 커브 팝업(키 -> 다이얼로그). 처음 누를 때 만든다.
+        self._curve_dialogs = {}
 
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -135,7 +190,7 @@ class MainWindow(QWidget):
 
         root = QVBoxLayout(self)
 
-        self.menu_bar = QMenuBar()
+        self.menu_bar = JUN_mod_menuBar_qt_v01(tool_file=__file__)
         help_menu = self.menu_bar.addMenu("Help")
         help_menu.addAction("About").triggered.connect(self.show_about)
         root.setMenuBar(self.menu_bar)
@@ -201,20 +256,23 @@ class MainWindow(QWidget):
         pl = QVBoxLayout(phys)
 
         self.sr_stiff = _SliderRow(
-            "Stiffness", 0.0, 1.0, 0.35,
+            "Stiffness", 0.0, 1.0, 0.35, graph=True,
             tooltip="How strongly each node is pulled back to its original (FK) place.\n"
-                    "Higher = follows the parent more closely.")
+                    "Higher = follows the parent more closely.\n"
+                    "'Graph' shapes this value along the chain (root -> tip).")
         self.sr_damp = _SliderRow(
-            "Damping", 0.0, 1.0, 0.12,
-            tooltip="Velocity damping. Higher = settles faster, less wobble.")
+            "Damping", 0.0, 1.0, 0.12, graph=True,
+            tooltip="Velocity damping. Higher = settles faster, less wobble.\n"
+                    "'Graph' shapes this value along the chain (root -> tip).")
         self.sr_falloff = _SliderRow(
             "Falloff", 0.0, 1.0, 0.5,
             tooltip="Root-to-tip stiffness falloff - THE inertia dial.\n"
                     "0 = every node equally stiff. 1 = the tip barely follows,\n"
                     "so nodes further from the parent lag behind more.")
         self.sr_world = _SliderRow(
-            "World Damp", 0.0, 1.0, 0.0,
-            tooltip="Pulls the result back toward the original pose in world space.")
+            "World Damp", 0.0, 1.0, 0.0, graph=True,
+            tooltip="Pulls the result back toward the original pose in world space.\n"
+                    "'Graph' shapes this value along the chain (root -> tip).")
         self.sr_blend = _SliderRow(
             "Blend", 0.0, 1.0, 1.0,
             tooltip="Overall amount. 0 = identical to the original animation.")
@@ -222,6 +280,12 @@ class MainWindow(QWidget):
                   self.sr_world, self.sr_blend):
             w.valueChanged.connect(self._schedule)
             pl.addWidget(w)
+
+        # Graph 버튼 -> 파라미터별 커브 팝업(비모달, 한 번 만들면 값이 남는다).
+        for key, attr, title, info in CURVE_PARAMS:
+            row = getattr(self, attr)
+            row.graphClicked.connect(
+                lambda _checked=False, k=key: self._open_curve(k))
 
         form = QFormLayout()
 
@@ -257,6 +321,24 @@ class MainWindow(QWidget):
         self.sb_sub.valueChanged.connect(self._schedule)
         form.addRow("Substeps", self.sb_sub)
 
+        # 결과를 쓸 회전 축. 체크가 빠진 축에는 커브도 키도 만들지 않으므로
+        # 그 축은 원본 애니메이션 그대로 남는다.
+        axis_row = QHBoxLayout()
+        self.chk_axes = []
+        for axis in ("X", "Y", "Z"):
+            cb = QCheckBox(axis)
+            cb.setChecked(True)
+            cb.setToolTip(
+                "Write the secondary motion into rotate{0}.\n"
+                "Unchecked axes are left exactly as they are - no curve and no key\n"
+                "is written on them, so the original animation stays.\n"
+                "At least one axis has to stay on.".format(axis))
+            cb.toggled.connect(self._on_axis_toggled)
+            axis_row.addWidget(cb)
+            self.chk_axes.append(cb)
+        axis_row.addStretch(1)
+        form.addRow("Rotate Axis", axis_row)
+
         pl.addLayout(form)
 
         # 팁도 회전시킬지 — 체인 끝에 가상 뼈를 하나 붙여 마지막 노드에도 키를 만든다.
@@ -269,6 +351,19 @@ class MainWindow(QWidget):
             "dummy bone. Off: the last node keeps its original rotation.")
         self.chk_tip.toggled.connect(self._invalidate)
         pl.addWidget(self.chk_tip)
+
+        # 구간을 사이클로 보고 푼다 — 샘플링은 그대로라 다시 풀기만 하면 된다.
+        self.chk_loop = QCheckBox("Loop (cycle the range)")
+        self.chk_loop.setToolTip(
+            "Make the result loop: the pose at the END of the range continues\n"
+            "seamlessly into its START.\n"
+            "The range is solved as a cycle - it is pre-rolled a few times so the\n"
+            "swing has settled into a steady state, and only the last pass is kept.\n"
+            "Needs the source animation itself to cycle (first frame pose == last).\n"
+            "The first frame no longer starts at rest, so its rotation will differ\n"
+            "from the original - that is what makes it loop.")
+        self.chk_loop.toggled.connect(self._on_loop_toggled)
+        pl.addWidget(self.chk_loop)
 
         root.addWidget(phys)
 
@@ -310,8 +405,9 @@ class MainWindow(QWidget):
         self.btn_apply.clicked.connect(self.on_apply)
         root.addWidget(self.btn_apply)
 
-        self.te_log = QTextEdit()
-        self.te_log.setReadOnly(True)
+        self.te_log = JUN_mod_log_qt_v01(
+            window_title="Secondary Motion - Log",
+            object_name="JUN_A00410_SecondaryMotion_log_window")
         self.te_log.setMaximumHeight(110)
         root.addWidget(self.te_log)
 
@@ -333,6 +429,49 @@ class MainWindow(QWidget):
         if self.chk_preview.isChecked():
             self._timer.start(_DEBOUNCE_MS)
 
+    def _open_curve(self, key):
+        """파라미터 커브 팝업을 띄운다(없으면 만들고, 있으면 그 창을 앞으로)."""
+        dlg = self._curve_dialogs.get(key)
+        if dlg is None:
+            title, info = "Curve", ""
+            for k, _attr, t, i in CURVE_PARAMS:
+                if k == key:
+                    title, info = t, i
+                    break
+            dlg = JUN_mod_falloffCurve_qt.JUN_mod_falloffCurveDialog_qt_v01(
+                self, title="Secondary Motion - {0}".format(title),
+                # 기본은 **평평한 1.0** — 곱해도 아무것도 바뀌지 않는 상태에서 시작한다.
+                points=falloff_curve.FLAT_POINTS, interp=falloff_curve.FLAT_INTERP,
+                reset_points=falloff_curve.FLAT_POINTS,
+                reset_interp=falloff_curve.FLAT_INTERP,
+                info=info,
+                tooltip="Drag a point to reshape, double-click to add, "
+                        "right-click to remove.\n"
+                        "The first and last points only move vertically.")
+            dlg.changed.connect(lambda k=key: self._on_curve_changed(k))
+            self._curve_dialogs[key] = dlg
+        dlg.popup()
+
+    def _on_curve_changed(self, key):
+        for k, attr, _title, _info in CURVE_PARAMS:
+            if k == key:
+                dlg = self._curve_dialogs.get(key)
+                getattr(self, attr).mark_graph(
+                    dlg is not None and not dlg.is_flat())
+                break
+        self._schedule()
+
+    def _curve_spec(self, key):
+        """솔버에 넘길 `(points, interp, tangents)`. 팝업이 없거나 평평한 1.0 이면 None.
+
+        평평하면 None 을 주는 것이 중요하다 — 커브 평가를 아예 건너뛰어 **예전 경로와
+        완전히 같은 계산**이 되고, 로그/디버깅에서도 '커브 없음' 이 분명해진다.
+        """
+        dlg = self._curve_dialogs.get(key)
+        if dlg is None or dlg.is_flat():
+            return None
+        return (dlg.points(), dlg.interpolation(), dlg.tangents())
+
     def _params(self):
         return chain_solver.SolverParams(
             stiffness=self.sr_stiff.value(),
@@ -342,7 +481,31 @@ class MainWindow(QWidget):
             gravity=tuple(sb.value() for sb in self.sb_grav),
             limit_angle=self.sb_limit.value(),
             blend=self.sr_blend.value(),
-            substeps=self.sb_sub.value())
+            substeps=self.sb_sub.value(),
+            loop=self.chk_loop.isChecked(),
+            stiffness_curve=self._curve_spec("stiffness_curve"),
+            damping_curve=self._curve_spec("damping_curve"),
+            world_curve=self._curve_spec("world_curve"))
+
+    def _axes(self):
+        """체크된 회전 어트리뷰트 튜플 (ROT_ATTRS 순서)."""
+        return tuple(bake_mgr.ROT_ATTRS[i]
+                     for i, cb in enumerate(self.chk_axes) if cb.isChecked())
+
+    def _on_axis_toggled(self, on):
+        if not self._axes():
+            # 마지막 축은 끄지 못하게 되돌린다 — 축이 하나도 없으면 쓸 것이 없다.
+            cb = self.sender()
+            if cb is not None:
+                cb.blockSignals(True)
+                cb.setChecked(True)
+                cb.blockSignals(False)
+            self.log("At least one rotate axis has to stay on.", warn=True)
+            return
+        # 축이 바뀌면 프리뷰 레이어를 다시 만들어야 한다(빠진 축의 커브가 남아 있다).
+        # set_axes 가 알아서 지우고, 이어지는 프리뷰가 새 축으로 다시 만든다.
+        self.session.set_axes(self._axes())
+        self._schedule()
 
     def _mode(self):
         return (scene_sampler.MODE_ROOT if self.rb_root.isChecked()
@@ -359,8 +522,12 @@ class MainWindow(QWidget):
         return (scene_sampler.TARGET_JOINT if self.rb_joint.isChecked()
                 else scene_sampler.TARGET_CTRL)
 
-    def _ensure_cache(self):
-        """필요하면 씬을 다시 샘플링한다. 성공 여부 반환."""
+    def _ensure_cache(self, progress=None):
+        """필요하면 씬을 다시 샘플링한다. 성공 여부 반환.
+
+        progress 를 주면(Apply 의 진행률 팝업) 샘플링 진행이 그쪽으로 보고된다.
+        프리뷰 경로는 그냥 None 으로 둔다.
+        """
         if not self._dirty and self.session.has_cache():
             return True
 
@@ -378,7 +545,7 @@ class MainWindow(QWidget):
         try:
             chains, count, frames = self.session.prepare(
                 nodes, self._mode(), self._target(), rng[0], rng[1],
-                dummy_tip=self.chk_tip.isChecked())
+                dummy_tip=self.chk_tip.isChecked(), progress=progress)
         except Exception as e:
             self.log("Prepare failed: {0}".format(e), warn=True)
             return False
@@ -410,6 +577,25 @@ class MainWindow(QWidget):
             self.session.clear_preview()
             self.log("Preview off - back to the original animation.")
 
+    def _on_loop_toggled(self, on):
+        if on:
+            rng = self.range.values()
+            span = ("frame {0} and frame {1}".format(rng[0], rng[1]) if rng
+                    else "the first and last frame")
+            self.log("Loop on - the range is solved as a cycle. {0} must hold the "
+                     "same pose in the source animation. The first frame no longer "
+                     "starts at rest, so its rotation can differ from the "
+                     "original.".format(span))
+            self._loop_report_pending = True
+        else:
+            self.log("Loop off - the solve starts at rest on the first frame.")
+        self._schedule()
+
+    def _log_loop_report(self):
+        """마지막 솔브의 루프 진단을 로그에 남긴다(Loop 가 꺼져 있으면 아무것도 안 한다)."""
+        for msg, warn in self.session.loop_report():
+            self.log(msg, warn=warn)
+
     def _refresh_preview(self):
         if not self.chk_preview.isChecked():
             return
@@ -419,9 +605,15 @@ class MainWindow(QWidget):
             self.chk_preview.blockSignals(False)
             return
         try:
+            self.session.set_axes(self._axes())
             self.session.update_preview(self._params())
         except Exception as e:
             self.log("Preview failed: {0}".format(e), warn=True)
+            return
+        # Loop 를 켠 직후 한 번만 — 슬라이더를 만질 때마다 찍으면 로그가 묻힌다.
+        if self._loop_report_pending:
+            self._loop_report_pending = False
+            self._log_loop_report()
 
     def on_reset(self):
         self.chk_preview.blockSignals(True)
@@ -433,26 +625,80 @@ class MainWindow(QWidget):
             self.log("No preview layer to remove.")
 
     def on_apply(self):
-        if not self._ensure_cache():
+        # 팝업을 띄우기 전에 값싼 검증부터 — 리스트/구간이 비었으면 로그만 남긴다.
+        if not self.tsl.get_all_nodes():
+            self.log("Chain list is empty. Select the chain and click "
+                     "'Select Chain'.", warn=True)
             return
+        if self.range.values() is None:
+            self.log("Enter valid Start / End frames.", warn=True)
+            return
+
+        # 프리뷰가 켜져 있고 디바운스가 아직 안 터졌으면 먼저 반영한다 —
+        # 안 그러면 마지막 조작 직후 Apply 를 눌렀을 때 한 단계 전 프리뷰가 승격된다.
+        if self.chk_preview.isChecked() and self._timer.isActive():
+            self._timer.stop()
+            self._refresh_preview()
 
         output = self._output()
         params = self._params()
+        # promote 판정(프리뷰 승격) 전에 축을 확정해야 한다 — 축이 바뀌었다면
+        # set_axes 가 프리뷰를 지우므로 승격이 아니라 새로 기록하는 경로로 가야 한다.
+        axes = self.session.set_axes(self._axes())
+
+        need_sample = self._dirty or not self.session.has_cache()
+        promote = (output == outputs.OUTPUT_LAYER and not need_sample
+                   and self.session.has_preview())
+
+        phases = []
+        if need_sample:
+            phases.append(("Sampling scene", _W_SAMPLE))
+        phases.append(("Solving chains", _W_SOLVE))
+        if output == outputs.OUTPUT_KEYS:
+            phases.append(("Baking keys", _W_WRITE_KEYS))
+        elif promote:
+            phases.append(("Applying anim layer", _W_WRITE_PROMOTE))
+        else:
+            phases.append(("Writing anim layer", _W_WRITE_LAYER))
+
+        dlg = JUN_mod_progress_qt.JUN_mod_progress_qt_v01(
+            self, title="Secondary Motion - Apply",
+            message="Starting...", phases=phases)
+        dlg.start()
+        elapsed = 0.0
 
         try:
             with undo_chunk():
-                if not self.session._last_writes:
-                    self.session.solve(params)
-                count, msg = self.session.apply(params, output)
+                if need_sample:
+                    dlg.begin_phase()
+                    if not self._ensure_cache(progress=dlg.callback()):
+                        return
+
+                # 파라미터는 프리뷰 없이도 바뀔 수 있으므로 **항상 다시 푼다**
+                # (예전에는 앞서 만든 _last_writes 를 그대로 써서 슬라이더를 만진
+                #  뒤에도 옛 값이 구워질 수 있었다). 전 구간 솔브는 수십 ms 다.
+                dlg.begin_phase()
+                self.session.solve(params, progress=dlg.callback())
+
+                dlg.begin_phase()
+                count, msg = self.session.apply(
+                    params, output, progress=dlg.callback())
         except Exception as e:
             self.log("Apply failed: {0}".format(e), warn=True)
             return
+        finally:
+            elapsed = dlg.elapsed()
+            dlg.finish()
 
         self.chk_preview.blockSignals(True)
         self.chk_preview.setChecked(False)
         self.chk_preview.blockSignals(False)
         self._dirty = True
-        self.log(msg, warn=(count == 0))
+        self._log_loop_report()
+        if len(axes) < len(bake_mgr.ROT_ATTRS):
+            self.log("Rotate axis: {0} only - the other axes were left "
+                     "untouched.".format(", ".join(a[-1] for a in axes)))
+        self.log("{0}  ({1:.1f}s)".format(msg, elapsed), warn=(count == 0))
 
     # ==============================================================
     # log / about
@@ -486,4 +732,10 @@ class MainWindow(QWidget):
             self.session.clear_preview()
         except Exception:
             pass
+        # 커브 팝업은 자식 창이라 그대로 두면 툴을 닫아도 떠 있는다.
+        for dlg in self._curve_dialogs.values():
+            try:
+                dlg.close()
+            except Exception:
+                pass
         super(MainWindow, self).closeEvent(event)

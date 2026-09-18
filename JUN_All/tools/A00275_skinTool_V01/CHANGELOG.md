@@ -1,5 +1,55 @@
 # Changelog — A00275_skinTool_V01
 
+## v01.21 (2026-09-09)
+
+**[Add] Falloff curve 에 탄젠트(Bezier) — 포인트 사이를 곡선으로.**
+
+`Interpolation` 에 **Bezier** 가 생겼다. 고르면 포인트마다 탄젠트 핸들이 붙어 구간이 곡선이 되고,
+핸들은 드래그로도 `Tangent` 줄의 **각도 / 길이** 숫자로도 조절한다. **`Break`** 로 좌우 핸들을
+독립시키고(끄면 한 직선), **`Auto`** 로 자동 탄젠트로 되돌린다.
+
+- 기존 보간(None/Linear/Smooth/Spline)은 탄젠트를 아예 보지 않으므로 **예전 커브는 그대로**다.
+- `expand_bind()` 가 `curve_tangents=` 를 받아 바인드 계산에도 같은 곡선이 쓰인다 — 화면 모양과
+  실제 웨이트가 어긋나지 않는다.
+- 내부적으로 (포인트, 보간, 탄젠트) 를 **콜러블 하나**로 묶어 넘긴다(`_curve_fn`). 커브를 이루는
+  값이 셋이 되면서 내부 함수마다 인자를 셋씩 나르던 것을 한 군데로 모았다.
+- 공용 위젯([Framework_MOD_falloffCurve_qt](../../docs/Framework_MOD_falloffCurve_qt.md))의
+  기능이라 `A00410_SecondaryMotion` 의 커브 팝업도 같이 얻었다.
+
+**비용**: 베지어 평가는 x 로 t 를 되찾느라 이분법을 돈다 — 25,000회에 0.29s(linear 0.05s).
+정점마다 부르는 Expand Bind 에서도 체감되지 않지만 다른 보간보다 6배쯤 비싸다.
+
+## v01.20 (2026-09-09)
+
+**[Add] Expand Bind 의 Falloff curve — 포인트 값을 숫자로 입력.**
+
+커브의 포인트를 클릭해 고르면 `Point  [2 / 4]   X [0.250]   Y [0.900]` 줄에서 **가로축·세로축
+값을 실수로 직접** 넣을 수 있다. 드래그로 못 맞추던 정확한 값(예: 반경 60% 지점에서 웨이트
+비중 0.25)을 그대로 지정한다.
+
+- 범위 규칙은 드래그와 같다 — 양 끝 포인트는 x 고정이라 X 칸이 꺼지고, 가운데는 이웃 사이로
+  클램프된다(클램프된 값이 칸에 되돌아온다).
+- 공용 위젯([Framework_MOD_falloffCurve_qt](../../docs/Framework_MOD_falloffCurve_qt.md))의
+  기능이라 `A00410_SecondaryMotion` 의 커브 팝업도 같이 얻었다.
+
+## v01.19 (2026-09-09)
+
+**[Change] Falloff 커브 UI 를 Framework 공용 위젯으로 승격 — 기능/모양 변화 없음.**
+
+`A00410_SecondaryMotion` 이 같은 커브 UI 를 필요로 해서(파라미터 배수 커브) 이 툴의 것을
+공용으로 올렸다. Expand Bind 탭의 커브·Interpolation·Curve presets 는 **보이는 것도 하는 일도
+그대로**다.
+
+- `app/core/falloff.py` → **`Framework/core/falloff_curve.py`** (Qt·maya 비의존 모델)
+- `app/ui/falloff_curve_widget.py` → **`Framework/qt/MOD_falloffCurve_qt_v01.py`**
+- 커브 + `Interpolation` + `Curve presets` 세 줄을 공용 **패널** 하나
+  (`JUN_mod_falloffCurvePanel_qt_v01`)로 바꿨다. **프리셋이 보간까지 바꾸므로 콤보를 맞춰 두던
+  동기화**(`_sync_eb_interp_combo`)도 위젯이 맡는다 — 툴에서는 사라졌다.
+- 문서: [Framework_MOD_falloffCurve_qt](../../docs/Framework_MOD_falloffCurve_qt.md)
+
+검증(mayapy 헤드리스): 창 생성, 기본 커브 `[(0,1),(1,0)]`/`linear`, 프리셋이 보간과 콤보까지
+바꾸는 것, `evaluate()` 가 공용 모델과 같은 값인 것 확인.
+
 ## v01.18 (2026-09-08)
 **[Add] Weights > Copy Weights — `Blend` (0~1): 옮겨지는 웨이트가 목표에 얼마나 실릴지.**
 

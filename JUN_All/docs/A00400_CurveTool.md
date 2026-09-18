@@ -2,7 +2,7 @@
 title: A00400_CurveTool 사용법
 aliases: [Curve Tool, CurveTool, A00400]
 tags: [maya-python, tool-guide, curve, mesh-edge, polyToCurve, lineWidth, wrap, blendShape, editPoint, laplacian, smoothCurve, softSelect, joint, skinCluster, controller]
-updated: 2026-09-07
+updated: 2026-09-17
 ---
 
 # A00400_CurveTool 사용법
@@ -14,11 +14,14 @@ Maya 안에서 도는 **커브** PySide 툴이다(arch B, in-Maya).
 | 상위 탭 | 하위 탭 | 내용 |
 |---------|---------|------|
 | **Create**<br>씬에 **새 커브를 만든다** | **From Edges** | ① 선택한 메시 엣지에 부착된 커브 생성(엣지 덩어리마다 커브 하나) ② Reverse Direction(방향 통일) |
+| | **Controls** (v01.15~) | 컨트롤러 커브 **34종**을 만들고(Parent / Child / World / Origin) **색**을 입힌다(인덱스 32색 + **팔레트 팝업의 임의 색**, v01.17~). `bs_controls` 이식 |
 | | **From Points** (v01.04~) | 리스트에 담은 오브젝트·조인트·컴포넌트의 **월드 위치**를 **순서대로** 잇는 커브 하나. 정확히 통과 / 완화 선택 |
-| **Edit**<br>기존 커브의 **형상(CV)** 을 바꾼다 | **Smooth** (v01.05~) | 씬에서 고른 **CV** 를 슬라이더로 실시간 Smooth / Rough. **소프트 셀렉션 폴오프**를 그대로 쓴다 |
+| **Edit**<br>기존 커브의 **형상(CV)** 을 바꾼다 | **Smooth** (v01.05~) | 씬에서 고른 **CV** 를 슬라이더로 실시간 Smooth / Rough. **소프트 셀렉션 폴오프**를 그대로 쓴다. **닫힌 커브도 이음매를 넘어** 고른다 (v01.08~) |
 | | **Wrap** (v01.03~) | **CV 개수가 달라도** 한 커브가 다른 커브의 모양을 따르게 한다. 0~1 envelope 어트리뷰트로 라이브 블렌드 |
-| | **Joints** (v01.07~) | 커브 위에 조인트를 **균일 배치** → 그 조인트로 **커브를 바인드** → 조인트마다 `zro/con/ctl/tgt` 컨트롤러. 컨트롤러가 조인트를, 조인트가 커브를 움직인다 |
-| **Display**<br>**그려지는 방식만** 바꾼다 | **Line Width** (v01.01~) | 리스트업한 커브의 **뷰포트 표시 굵기**를 슬라이더로 조절 — 씬에서 **잘 보이고 잘 집히게**. 형상은 불변 |
+| | **Joints** (v01.07~) | 커브 위에 조인트를 **균일 배치** → 그 조인트로 **커브를 바인드** → 조인트마다 `zro/con/ctl/tgt` 컨트롤러. 컨트롤러가 조인트를, 조인트가 커브를 움직인다. **v01.14~ NURBS 서피스도** — U 또는 V 방향 한 줄로 |
+| | **Combine** (v01.11~) | 좌측 **Source** 커브의 쉐입을 우측 **Target** 커브에 합친다. 인스턴스가 아닌 **복사본**이라 Source 를 지우거나 고쳐도 영향 없음 |
+| **Display**<br>**어떻게 보이는지**를 바꾼다 | **Line Width** (v01.01~) | 리스트업한 커브의 **뷰포트 표시 굵기**를 슬라이더로 조절 — 씬에서 **잘 보이고 잘 집히게**. 형상은 불변 |
+| | **Replace** (v01.16~) | 컨트롤의 **셰이프를 다른 커브 모양으로 교체**한다(이름·트랜스폼·연결은 그대로). 대상과 교체본을 **TSL 두 칸**에 담아 순서대로 짝짓는다 |
 
 ### 분류 기준 (v01.06)
 
@@ -28,8 +31,11 @@ Maya 안에서 도는 **커브** PySide 툴이다(arch B, in-Maya).
   커브 데이터를 건드리지 않는다. 커브를 바꾸는 기능과 보이는 방식만 바꾸는 기능이 한 상자에 섞이면 분류가 흐려진다.
 - **Reverse Direction 은 성격상 Edit 이지만 `Create > From Edges` 에 남겼다** —
   생성 버튼과 **같은 커브 리스트(`self.tsl`)** 를 공유하기 때문이다. 떼어내면 커브를 두 번 리스트업해야 한다.
-- **하위 페이지가 하나뿐인 Display 도 하위 탭 바를 그대로 둔다** — ① 기능 이름이 화면에 남고
-  ② 나중에 커브 색상·CV 크기 같은 표시 기능이 늘어도 구조가 그대로다.
+- **`Display > Replace` 는 셰이프 노드를 갈아 끼우므로 성격은 Edit 에 가깝다** — 그런데도 Display 에 둔 것은
+  쓰는 사람이 "이 컨트롤을 **어떤 모양으로 보이게 할까**" 로 찾기 때문이다(v01.16, 사용자 지정).
+  그래서 Display 의 설명도 "형상 불변" 이 아니라 **"어떻게 보이는지"** 로 바꿨다.
+- ~~하위 페이지가 하나뿐인 Display 도 하위 탭 바를 그대로 둔다~~ — v01.16 에 `Replace` 가 붙어 둘이 됐다.
+  탭 하나짜리였을 때도 탭 바를 둔 이유(기능 이름이 화면에 남고, 늘어나도 구조가 그대로)가 그대로 맞았다.
 
 - **Joints 는 조인트·컨트롤러를 새로 만들지만 Create 가 아니라 Edit** — Create 의 기준은
   "새 **커브**를 만든다" 이고, Joints 는 **이미 있는 커브**를 대상으로 그 커브의 CV 를 무엇이
@@ -328,13 +334,14 @@ Create 직후 **얼마나 잘 맞았는지 로그에 찍는다** — 최대 편�
 
 씬에서 고른 **커브 CV** 를 슬라이더로 실시간 **Smooth / Rough** 한다.
 마야 기본 `Curves > Smooth`(`cmds.smoothCurve`)의 **결과를 그대로 쓰되**, 그 명령이 못 하는
-세 가지를 얹은 것이다.
+네 가지를 얹은 것이다.
 
 | | 마야 기본 `Curves > Smooth` | 이 탭 |
 |---|---|---|
 | Rough(반대 방향) | ❌ **음수 smoothness 를 조용히 무시한다** | ✅ 슬라이더 왼쪽 |
 | 소프트 셀렉션 | ❌ 고른 CV 를 전부 똑같이 민다 | ✅ **폴오프 가중치대로** |
 | 실시간 조절 | ❌ 한 번 실행 | ✅ 드래그하는 동안 계속 |
+| **닫힌(주기) 커브** | ❌ `Cannot smooth CVs on periodic curves` | ✅ **이음매를 넘어서** (v01.08~) |
 
 ### 사용법
 
@@ -343,6 +350,36 @@ Create 직후 **얼마나 잘 맞았는지 로그에 찍는다** — 최대 편�
 3. **슬라이더를 드래그**한다. 오른쪽이 Smooth, 왼쪽이 Rough. 드래그하는 내내 뷰포트에 반영되고,
    **손을 떼는 순간 확정**된다(별도의 Apply 버튼 없음). 확정 후 슬라이더는 **가운데(0)로 돌아온다** —
    같은 자리에서 한 번 더 밀면 한 번 더 적용된다.
+
+### 닫힌 커브 (v01.08~)
+
+원 · 엣지 루프에서 뜬 커브처럼 **닫힌(주기) 커브**도 열린 커브와 똑같이 다룬다.
+따로 켜고 끌 것은 없고, 고르기만 하면 된다.
+
+- **고정되는 CV 가 없다.** 열린 커브는 양 끝이 못 움직이지만 닫힌 커브는 끝이 없으므로
+  `cv[0]` 과 마지막 CV 만 골라도 **서로를 이웃으로 보고** 고르게 밀린다.
+- **Check Selection** 이 커브마다 `open` / `closed` 를 함께 적는다.
+- 열린 커브와 닫힌 커브를 **한꺼번에 골라도** 된다. 각각 제 방식으로 처리된다.
+- degree 1(직선) 커브는 열린 쪽 닫힌 쪽 여전히 제외된다 — 마야의 Smooth 자체가 안 된다.
+
+구현은 **마야의 알고리즘을 그대로 다시 쓴다.** 라플라시안 같은 대체 스무딩을 따로 지으면
+열린 커브와 닫힌 커브의 감촉이 갈라지기 때문이다.
+
+```
+1) 닫힌 커브의 CV                 [ 0 1 2 3 4 5 6 7 ]
+
+2) 앞뒤로 감아 복사한 열린 임시   [ 5 6 7 : 0 1 2 3 4 5 6 7 : 0 1 2 ]
+                                    ^^^^^                     ^^^^^
+                                    패딩 - 마야가 고정하는 끝은 전부 여기 들어간다
+
+3) 임시 커브에 마야 smoothCurve
+
+4) 가운데 구간만 읽어 온다        [ 0 1 2 3 4 5 6 7 ]
+```
+
+- 패딩 폭은 `2 * degree + 4`. degree 7 까지 이 값이면 패딩을 40 으로 키운 결과와 같다(실측).
+- 결과는 마야의 내부 스텐실(degree 3 기준 `[-1/18, 2/9, 2/3, 2/9, -1/18]`)을 **순환으로** 건 것과
+  소수점까지 같다(실측 오차 `8.9e-16`).
 
 ### Multiplier
 
@@ -374,10 +411,20 @@ result[i] = origin[i] + sign(적용값) * weight[i] * (target[i] - origin[i])
 ### 알아둘 것 (mayapy 로 확인)
 
 - **`smoothCurve` 는 음수 smoothness 를 무시한다**(`s=-1` 이면 값이 그대로다). Rough 가 직접 구현인 이유.
-- **주기(periodic) 커브**와 **degree 1(직선) 커브에서는 `smoothCurve` 자체가 실패한다.**
+- **degree 1(직선) 커브에서는 `smoothCurve` 자체가 실패한다.**
   그런 커브는 **미리 걸러** 이유를 로그에 적고 나머지 커브만 처리한다.
-- **커브 양 끝 CV 는 절대 움직이지 않는다.** 실측(CV 12개): degree 3 이면 앞뒤 2개씩,
-  degree 5 면 3개씩, degree 2 면 앞 2 / 뒤 1.
+- **주기(periodic) 커브에서도 실패한다**(`Cannot smooth CVs on periodic curves`).
+  v01.07 까지는 그 커브를 통째로 건너뛰었고, **v01.08 부터는 감아 넣은 임시 커브로 우회**한다(위 참고).
+- **주기 커브는 CV 가 두 가지로 세어진다.** `.cv[i]` 로 고를 수 있는 것은 `spans` 개인데
+  `MFnNurbsCurve.cvPositions()` 는 `spans + degree` 개를 돌려준다 — 뒤의 `degree` 개는 앞의 복사본이다.
+  쓸 때 **그 복사본까지 같이 갱신**하지 않으면 이음매가 벌어진다.
+- **주기 커브에는 `cmds.curve(replace=True)` 가 그냥은 안 통한다** —
+  `Must specify knots with the -per option`. 원본의 `periodic` + `knot` 을 그대로 다시 넘겨야
+  형태가 열린 커브로 바뀌지 않는다. `setAttr .controlPoints` 로 쓰는 길은 쓰지 않았다 —
+  히스토리가 붙은 커브(예: `makeNurbCircle` 이 살아 있는 원)에서는 그 값이
+  **절대 위치가 아니라 트윅(델타)** 이 되어 값이 두 번 섞인다.
+- **열린 커브의 양 끝 CV 는 절대 움직이지 않는다**(닫힌 커브에는 해당 없다).
+  실측(CV 12개): degree 3 이면 앞뒤 2개씩, degree 5 면 3개씩, degree 2 면 앞 2 / 뒤 1.
   → **끝쪽 CV 만 골랐다면 명령은 성공하는데 아무 것도 변하지 않는다.** 그래서 이 탭은
   **실제로 움직인 CV 수**를 세어 `3 of 21 CV(s) moved` 처럼 보고하고, 0 이면 그 이유를 경고로 띄운다.
   `Check Selection` 은 고른 CV 중 **어떤 것이 고정되어 움직일 수 없는지** 미리 알려 준다.
@@ -386,6 +433,15 @@ result[i] = origin[i] + sign(적용값) * weight[i] * (target[i] - origin[i])
   `1.19 → 2.48` 로 커졌지만 특정 CV 는 `0.89 → 0.81` 로 오히려 줄었다. 스무딩이 굽이를 재분배하기
   때문이며 버그가 아니다.
 - `smoothCurve` 는 **히스토리 노드를 만들지 않는다**(일회성 편집).
+- **씬 선택을 지우는 마야 명령이 세 개다**(v01.09 에서 둘을 더 찾았다). `cmds.smoothCurve` 는
+  다른 커브에 걸어도 **활성 선택을 지우고**, `cmds.curve` 는 **만든 커브를 선택하며**,
+  `cmds.delete` 는 지운 것이 선택돼 있었으면 **선택을 비운다.** 이 탭은 슬라이더를 놓을 때마다
+  선택을 다시 읽으므로, 한 번이라도 풀리면 그 뒤로는
+  `Select some curve CVs first ... [RuntimeError: (kFailure): Object does not exist]`
+  (빈 선택에서 `getRichSelection()` 이 던지는 예외) 만 나온다. **닫힌 커브의 임시 사본만**
+  `cmds.curve` 로 새로 만들기 때문에 닫힌 커브에서만 이 증상이 났다
+  (열린 커브는 `cmds.duplicate` — 선택을 안 건드린다). 세 군데 전부 공용
+  `keep_selection()` 컨텍스트로 묶여 있다.
 - **선택을 읽는 경로가 두 개다.** 폴오프까지 얻으려면 `MGlobal.getRichSelection()` 이 필요한데,
   이 호출은 **빈 선택에서 예외를 던지고**(`Object does not exist`) 마야 버전/상태에 따라 다른
   이유로도 실패할 수 있다. 그 실패를 조용히 삼키면 **"선택한 게 없다"** 로 오해되어 CV 를
@@ -421,7 +477,136 @@ result[i] = origin[i] + sign(적용값) * weight[i] * (target[i] - origin[i])
 
 ---
 
-## Edit > Joints (v01.07~) — 커브를 조인트로 움직이게
+## Create > Controls (v01.15~) — 컨트롤러 커브 만들기 · 색 · 셰이프 교체
+
+Brandon Schaal 의 **`bs_controls`**(Control Curves Tool)를 이 툴로 옮긴 탭이다. 원본은 마야 셸프에서
+
+```python
+import bs_controlsUI
+bsCon = bs_controlsUI.BSControlsUI()
+bsCon.bsControlsUI()
+```
+
+로 띄우던 `maya.cmds` 창이었고, **세 섹션(만들기 · 색 · 셰이프 교체)을 순서 그대로** 한 탭에 담았다.
+
+> **셰이프 34종은 툴이 아니라 Framework 가 갖는다** — `Framework/rules/control_shapes.json` +
+> [`Framework.core.control_shapes`](Framework_control_shapes.md). 컨트롤러 셰이프는 이 툴만의 것이 아니어서,
+> `A00460_ControllerTool` 등 다른 툴도 같은 라이브러리를 쓴다.
+
+### 1. Create Controls
+
+| 칸 | 뜻 |
+|----|-----|
+| **Name** | 비우면 `<오브젝트>_ANIM`. **한 단어**면 오브젝트 이름의 흔한 접미사(`_jnt` `_loc` `_grp` …)를 그 단어로 바꾼다(`spine_jnt` + `ctl` → `spine_ctl`). **`_` 가 들어 있으면** 그 이름을 그대로 쓴다(공백은 `_`) |
+| **Thickness** | `1.0` 초과일 때만 셰이프 `lineWidth` 에 넣는다(표시 굵기, 형상 불변) |
+| **셰이프 목록** | 34종. **더블클릭하면 원점에** 하나 만든다 |
+
+| 버튼 | 무엇을 하나 |
+|------|-------------|
+| **Parent** | 선택 오브젝트 자리에 컨트롤을 만들고 **오브젝트의 부모**로 끼운다(원래 부모 밑으로 들어간다) |
+| **Child** | 컨트롤을 **오브젝트 밑**에 두고, 오브젝트의 **자식들은 컨트롤 밑으로** 옮긴다 |
+| **World** | 자리만 맞추고 **월드에 그대로** 둔다 |
+| **Origin** | 선택과 무관하게 **원점에 하나**. 이름을 비우면 셰이프 이름(`circle_pin`) |
+
+전부 **undo 한 스텝**이고, 만든 컨트롤이 선택된 채로 끝난다.
+
+### 2. Control Color
+
+색은 **셰이프에** 건다 — 트랜스폼에 걸면 **자식들이 전부 물려받기** 때문이다(원본과 같은 판단).
+
+- 색칸 31개 = 마야 오버라이드 인덱스. **`T`** = template(회색·선택 불가), **`R`** = reference(그대로 보이되 선택 불가).
+- 색을 지정하면 `overrideDisplayType` 을 `0` 으로 되돌린다 — template/reference 로 둔 채 색을 넣으면 색이 안 보인다.
+- **`Reset Color`** 는 트랜스폼과 셰이프 **양쪽** 오버라이드를 끈다(레이어·기본색으로 돌아간다).
+- **선택을 지우지 않는다** — 원본은 색을 바꿀 때마다 `cmds.select(d=True)` 로 선택을 날려서, 색을 몇 번
+  바꿔 보는 흐름이 그때마다 끊겼다.
+
+#### `Color Palette...` — 인덱스에 없는 색 (v01.17~)
+
+버튼을 누르면 **별도 팔레트 창**이 뜨고, 고른 색이 그대로 들어간다. 옆의 작은 칸은 **마지막으로 고른 색**이고
+누르면 그 색을 다시 입힌다. 취소하면 아무것도 바뀌지 않는다.
+
+- 참고: `ref/ref_01.mel` 의 `Color Palettes`. **어트리뷰트도 같다** — `overrideRGBColors` 를 켜고
+  `overrideColorRGB` 에 0~1 값을 쓴다.
+- **인덱스 색과 임의 색은 스위치 하나(`overrideRGBColors`)로 갈린다.** 그래서 색을 넣을 때마다 그 스위치를
+  맞춰 준다 — 안 맞추면 값만 들어가고 **화면은 이전 모드의 색 그대로**라 "왜 안 바뀌지" 가 된다.
+  `Reset Color` 도 스위치와 RGB 값을 함께 되돌린다.
+- 팔레트는 마야 `colorEditor` 가 아니라 **Qt 팔레트**다 — 이 툴이 PySide 창이라 팝업도 같은 계열이어야
+  부모·테마·항상 위 설정이 맞물린다. 고르는 값(0~1 RGB)과 결과는 ref 와 같다.
+
+> **셰이프 교체는 v01.16 에서 [`Display > Replace`](#display--replace-v0116--컨트롤의-셰이프-갈아-끼우기) 로 옮겼다.**
+> 원본 창에서는 이 자리(세 번째 섹션)에 있었다.
+
+### 원본에서 바꾼 것
+
+| 원본 `bs_controls` | 이 탭 |
+|---|---|
+| 선택이 비면 `cmds.error` 로 **중단** | **로그 경고**만 남기고 나머지는 계속 |
+| 오브젝트마다 undo 가 쪼개짐 | 버튼 한 번 = **undo 한 스텝** |
+| 색 변경 후 **선택 해제** | 선택 유지 |
+| 자리 맞추기에 `parentConstraint` 를 걸었다 지움 | **`matchTransform`**(피벗 · `rotateOrder` · `jointOrient` 를 마야가 처리) |
+| 셰이프 없는 노드를 고르면 `Reset Color` 가 **죽음**(`UnboundLocalError`) | 건너뛰고 알린다 |
+| 셰이프 데이터가 툴 파일 안 | **Framework 공용 데이터**로 승격 |
+
+### 검증 (mayapy 2024 + 오프스크린 Qt, 33항목 통과)
+
+**34종 전부 원본과 CV 단위로 일치** · Gear 셰이프 2개 · thickness → lineWidth · 이름 규칙 3가지 ·
+Parent / Child / World / Origin 계층과 위치 · 선택 없이 누르면 경고 · undo 한 스텝 ·
+색이 셰이프에만 들어가고 트랜스폼은 그대로 · 선택 유지 · T/R · 색 지정이 displayType 을 되돌림 ·
+Reset 이 양쪽을 끔 · 메시도 색이 들어감 · 셰이프 없는 노드는 경고 ·
+셰이프 교체(이름·트랜스폼 보존, 원본 불변, 잔여 노드 없음, 1→N, N→N, 개수 불일치 거절, 미러가 X 를 뒤집음) ·
+UI(탭 존재, 목록 34, 색칸, 버튼 동작, 창 폭).
+
+---
+
+## Display > Replace (v01.16~) — 컨트롤의 셰이프 갈아 끼우기
+
+이미 있는 컨트롤에 **다른 커브의 모양**을 입힌다. 타깃의 **이름 · 트랜스폼 · 연결은 그대로**고
+커브 셰이프 노드만 바뀐다(셰이프 이름은 `<타깃>Shape`).
+
+원본 `bs_controls` 에서는 `Create > Controls` 안의 한 섹션이었고 대상·교체본을 **텍스트 칸**에 담았다.
+v01.16 에서 **하위 탭으로 떼어 내고 두 칸을 공용 TSL** 로 바꿨다 — 리스트에 담아 두고 순서를 손보며
+여러 번 돌리는 것이 실제 작업 방식이기 때문이다.
+
+### 사용법
+
+1. 바꿀 컨트롤을 씬에서 고르고 왼쪽 **`Shapes to replace`** 의 `List Selected`.
+2. 모양을 가져올 커브를 고르고 오른쪽 **`Replacement`** 의 `List Selected`.
+3. 필요하면 `Mirror Shapes` 를 켜고 **`Replace Shapes`**.
+
+TSL 이라 `Add` · `Del` · `Up` · `Down` 으로 목록과 **순서**를 그대로 손볼 수 있다.
+
+### 짝 짓는 규칙 ★
+
+| 왼쪽(대상) | 오른쪽(교체본) | 결과 |
+|---|---|---|
+| N개 | **N개** | **순서대로 1:1** |
+| N개 | M개 (N ≠ M) | **적은 쪽 개수만큼** 앞에서부터 1:1, 남는 것은 **건드리지 않는다**(로그에 몇 쌍을 했는지 적는다) |
+| N개 | **1개** | 그 하나가 **모든 대상**에 들어간다 |
+
+> v01.15 까지는 개수가 다르면 **아예 거절**했다(원본도 그랬다). v01.16 에서 사용자 요청으로
+> **적은 개수만큼 돌리도록** 바꿨다 — 리스트에 담아 둔 것 중 짝이 맞는 데까지 처리하는 편이
+> 실제 흐름에 맞는다.
+
+### 알아둘 것
+
+- **`Mirror Shapes`** 는 `scaleX = -1` 인 그룹에 넣었다 빼 **좌우를 뒤집어** 넣는다(반대쪽 컨트롤용).
+  이때는 타깃 자리에 맞추지 않는다.
+- 복제본(`temp_CRV`) · 미러 그룹(`mirror_GRP`)은 남기지 않는다. 전체가 **undo 한 스텝**.
+- 리스트가 비어 있으면 어느 쪽이 비었는지 로그로 알린다.
+
+### 검증 (mayapy 2024 + 오프스크린 Qt, 13항목 통과)
+
+같은 개수 → 순서대로 1:1 · 대상이 더 많음 → 앞 2쌍만, 나머지 불변 + 로그 · 교체본이 더 많음 → 앞 2쌍 ·
+교체본 1개 → 전부 · Display 하위 탭이 `Line Width` + `Replace` · `Create > Controls` 에서 교체 위젯이 사라짐 ·
+TSL 두 개 · 씬 선택으로 리스트업 · UI 실행 · 빈 리스트 경고 · 창 폭.
+
+---
+
+## Edit > Joints (v01.07~) — 커브(와 NURBS 서피스)를 조인트로 움직이게
+
+> **v01.14~ NURBS 서피스도 받는다.** 리스트에 커브와 서피스를 섞어 담아도 된다.
+> 서피스는 **U 또는 V 방향의 아이소파름 한 줄**을 커브처럼 보고 같은 흐름(배치 → 바인드 → 스택)을 탄다.
+> 자세한 내용은 아래 [NURBS 서피스 (v01.14~)](#nurbs-서피스-v0114) 절.
 
 커브를 애니메이션·리깅에서 쓰려면 **커브를 직접 잡는 대신 무언가가 커브를 끌어 주어야** 한다.
 이 탭은 그 셋업을 한 번에 만든다.
@@ -441,13 +626,13 @@ result[i] = origin[i] + sign(적용값) * weight[i] * (target[i] - origin[i])
 
 ### 사용법
 
-1. 씬에서 커브를 고르고 **List Selected Curves**.
-2. **Count per Curve** 를 정한다.
-3. 필요하면 아래 옵션을 손보고 **Create Joints on Curves**.
+1. 씬에서 커브 또는 NURBS 서피스를 고르고 **List Selected**.
+2. **Count per Object** 를 정한다. 서피스라면 **Surface Direction**(U / V)과 **Across** 도.
+3. 필요하면 아래 옵션을 손보고 **Create Joints**.
 
 만들어진 컨트롤러가 선택된 채로 끝난다. **전체가 undo 한 스텝**이다.
 
-### Count per Curve — 몇 개를, 어디에
+### Count per Object — 몇 개를, 어디에
 
 커브의 **처음~끝을 `[0, 1]`** 로 보고 그만큼 균일하게 놓는다.
 
@@ -481,9 +666,11 @@ result[i] = origin[i] + sign(적용값) * weight[i] * (target[i] - origin[i])
 
 | 옵션 | 기본 | 설명 |
 |------|------|------|
-| **Aim joints along the curve** | 켬 | 조인트 **X 축을 커브 접선**으로 돌린다. up 힌트는 월드 Y, 접선이 Y 와 나란하면 월드 Z 로 갈아탄다. 컨트롤러는 조인트에 맞춰지므로 같이 돈다. 끄면 조인트가 월드 방향 그대로 |
-| **Bind the curve to the new joints** | 켬 | 방금 만든 조인트로 그 커브를 `skinCluster`. **이미 skinCluster 가 걸린 커브는 건너뛰고** 로그에 남긴다(덮어쓰지 않는다) |
-| **Group the new nodes per curve** | 켬 | `<curve>_crvJnt_grp` 밑에 `<curve>_jnt_grp` · `<curve>_ctl_grp` 로 나눠 담는다 |
+| **Surface Direction** (v01.14~) | `U` | 서피스에서 조인트를 **U 를 따라**(V 고정) 놓을지 **V 를 따라**(U 고정) 놓을지. 커브는 무시 |
+| **Across** (v01.14~) | `0.5` | 서피스에서 그 줄이 **반대 방향 어디에** 있는지, 파라미터 범위의 비율 `0~1`. `0.5` = 가운데 줄. 커브는 무시 |
+| **Aim joints along the curve / row** | 켬 | 조인트 **X 축을 접선**으로 돌린다. 커브는 up 힌트가 월드 Y(접선이 Y 와 나란하면 월드 Z), **서피스는 Y 가 서피스 노멀 쪽**. 컨트롤러는 조인트에 맞춰지므로 같이 돈다. 끄면 조인트가 월드 방향 그대로 |
+| **Bind the curve / surface to the new joints** | 켬 | 방금 만든 조인트로 그 커브/서피스를 `skinCluster`. **이미 skinCluster 가 걸린 것은 건너뛰고** 로그에 남긴다(덮어쓰지 않는다) |
+| **Group the new nodes per object** | 켬 | `<name>_crvJnt_grp`(서피스는 **`<name>_srfJnt_grp`**) 밑에 `<name>_jnt_grp` · `<name>_ctl_grp` 로 나눠 담는다 |
 | **zro / con / tgt** | 셋 다 켬 | 컨트롤러 스택에 넣을 널. **`ctl`(큐브 커브)은 항상** 만든다 |
 | **Control Size** | `1.0` | 큐브의 **반변 길이**(반지름 감각) |
 | **Constraint** | Parent | 조인트가 스택 **마지막 노드**(보통 `_tgt`)를 따르는 방식. Parent / Point / Orient / Scale |
@@ -509,8 +696,35 @@ spine_crv_skinCluster          (커브를 세 조인트에 바인드)
 번호는 개수 자릿수만큼 0 을 채운다 — 3개면 `1`~`3`, 12개면 `01`~`12`.
 이름이 이미 쓰이고 있으면 마야가 뒤에 번호를 붙이고, **그 사실을 로그에 남긴다**.
 
+### NURBS 서피스 (v01.14~)
+
+서피스에서는 **한 줄**을 고른다 — 방향(U/V)과 그 줄이 반대 방향 어디에 있는지(Across).
+
+```
+Direction U, Across 0.5            Direction V, Across 0.25
+ V                                  V
+ ↑ ┌───────────────────┐            ↑ ┌───────────────────┐
+ │ │                   │            │ │    ●              │
+ │ │ ●────●────●────●  │  ← 가운데  │ │    ●              │
+ │ │                   │            │ │    ●              │
+ │ └───────────────────┘            │ └───────────────────┘
+ └──────────────────────→ U         └──────────────────────→ U
+```
+
+- **Count · Spacing · 닫힘 처리 · 바인드 · 컨트롤러 스택은 커브와 똑같다.**
+  - **By length** 는 그 줄의 **호 길이** 균등이다. 아이소파름용 길이 함수가 MFn 에 없어서, 줄을 **스팬당 32점**으로
+    촘촘히 찍은 꺾은선 길이로 재고 역보간한다(스팬 1 : 3 인 평면에서 가운데 조인트가 정확히 가운데).
+  - **원통처럼 그 방향으로 닫힌(`formU/formV ≠ 0`) 서피스**는 커브처럼 마지막 자리를 뺀다 — 둘레에 4개면 90° 간격.
+- **Across 는 파라미터 비율**이다. 반대 방향으로 호 길이를 맞추지는 않는다(스팬이 고르지 않으면 `0.5` 가 눈으로 본 정가운데와 조금 다를 수 있다).
+- **조준(Aim)** — X = 그 방향 접선, **Y = 서피스 노멀 쪽**. 노멀은 `tangentU × tangentV` 라 `[tanU, N, tanV]` 를 그대로 행렬에 넣으면
+  왼손계가 되어 회전이 뒤집힌다. 그래서 `Z = X × N`, `Y = Z × X` 로 직교화한다(A00170 AttachCrv 와 같은 판단).
+- **극점(구의 끝처럼 한 점으로 모이는 줄)** 은 접선이 0 이라 방향을 정할 수 없다. 그 조인트는 월드 방향으로 두고
+  **로그에 경고**한다. 줄 전체가 한 점이면 조인트들도 한 점에 겹친다 — Direction 이나 Across 를 바꾸면 된다.
+- 결과 이름은 커브와 같은 규칙이고 최상위 그룹만 `<name>_srfJnt_grp` 다.
+
 ### 알아둘 것 (mayapy 로 확인)
 
+- **NURBS 서피스에도 `skinCluster` 가 걸린다** (v01.14~) — 컨트롤러를 움직이면 서피스 CV 가 따라온다.
 - **커브에도 `skinCluster` 가 걸린다.** 메시 전용이 아니다. `polyToCurve` 로 만든
   **히스토리가 살아 있는 커브**에도 걸리고(디포머가 히스토리 뒤에 끼어든다) 조인트가
   CV 를 정상으로 끈다.
@@ -530,11 +744,81 @@ spine_crv_skinCluster          (커브를 세 조인트에 바인드)
 - **`A00460_ControllerTool` 의 `fk_manager` 를 import 하지 않는다.** 노드 구성은 같지만
   `dev/build_release.py` 가 **툴 하나 + Framework** 만 릴리스로 복사하므로, 다른 툴의 core 를
   참조하면 릴리스에서 곧바로 깨진다. 정말 공유해야 해지면 `Framework` 로 올릴 자리다.
-- 커브가 아닌 항목, 씬에 없는 이름, 이미 바인드된 커브는 **사유와 함께 건너뛴다** — 나머지
-  커브 처리는 계속된다.
+- 커브·서피스가 아닌 항목(메시 등), 씬에 없는 이름, 이미 바인드된 것은 **사유와 함께 건너뛴다** — 나머지
+  처리는 계속된다.
+
+**v01.14 검증** (mayapy 2024 + 오프스크린 Qt, **22항목 전부 통과**): 이동·회전한 평면에서 U 5개가 **서피스 위**에 **같은 간격** ·
+`_srfJnt_grp` + 서피스 skinCluster · V 줄은 U 줄과 **직교**하고 가운데에서 만난다 · Aim 의 X = 줄 방향, Y = 노멀(내적 1.0) ·
+컨트롤러를 움직이면 서피스가 변형 · Across 0 과 1 이 반대 가장자리 · 스팬 1 : 3 에서 By length 는 가운데 0, By parameter 는 -1 ·
+원통 둘레(닫힌 방향) 4개가 겹치지 않고 균등 · 구의 극점 줄에서 크래시 없이 경고 · **커브 기존 동작(0, 5.5, 11) 그대로** ·
+커브+서피스+메시 혼합(메시는 사유와 함께 건너뜀) · 잘못된 방향 거절 · UI 기본값 U / 0.5 · UI 에서 V · 4개 · Across 0.25 로 생성 → **undo 한 번에 전부 제거** ·
+Joints 탭 최소 폭(906)이 창 폭(1176) 안.
 
 - 핵심 API:
-  - `joint_curve_manager.build_joints_on_curves(curves, count, spacing, aim, bind, group, use_zro, use_con, use_tgt, constraints, size, joint_radius)` → 결과 dict
-    (`curves` / `joints` / `controls` / `roots` / `groups` / `skins` / `constraints` / `missing` / `skipped` / `renamed` / `warnings`)
+  - `joint_curve_manager.build_joints_on_curves(curves, count, spacing, aim, bind, group, use_zro, use_con, use_tgt, constraints, size, joint_radius, direction, across)` → 결과 dict
+    (`curves` / `surfaces` / `joints` / `controls` / `roots` / `groups` / `skins` / `constraints` / `missing` / `skipped` / `renamed` / `warnings`)
   - `joint_curve_manager.uniform_us(count, closed)` → `[0, 1]` 위의 균일 위치 목록
-  - `joint_curve_manager.sample_curve(shape, count, spacing)` → `[(월드 위치, 월드 접선), ...]`
+  - `joint_curve_manager.sample_curve(shape, count, spacing)` → `[(월드 위치, 월드 접선, None), ...]`
+  - `joint_curve_manager.sample_surface(shape, count, spacing, direction, across)` → `[(월드 위치, 월드 접선, 월드 노멀), ...]` (v01.14~)
+  - `joint_curve_manager.resolve_target(node)` → `(shape, "curve" | "surface")`, 둘 다 아니면 `(None, None)` (v01.14~)
+
+---
+
+## Edit > Combine (v01.11~) — 커브 쉐입 합치기
+
+좌측 **Source** 리스트의 커브 쉐입을 우측 **Target** 리스트의 커브 트랜스폼 밑에 붙인다.
+컨트롤러 모양을 여러 커브로 그린 뒤 하나로 묶을 때 쓴다.
+
+### 사용법
+
+1. 좌측 **Select Source** 로 합칠 커브들을, 우측 **Select Target** 으로 받을 커브를 담는다.
+   - Target **1 개** → 모든 Source 가 그 Target 으로 간다.
+   - Target **여러 개** → Source 와 **행 순서대로 1:1**. 개수가 다르면 실행하지 않는다.
+2. 옵션
+   - **Placement** (v01.13~)
+     - **Move to Target position**(기본) — Source 를 **Target 의 월드 위치로 옮겼을 때의 모양**으로 붙는다.
+       Maya *Match Transformation > Position* 처럼 **rotate pivot 끼리** 맞추고, Source 의 회전·스케일은 그대로 둔다.
+     - **Keep Source world position** — 붙은 쉐입이 **원래 보이던 자리 그대로** 남는다(v01.11~01.12 기본).
+     - **Keep local CV values** — CV 로컬 값을 그대로 가져가서 Target 트랜스폼을 따라 움직인다(MEL `parent -s -add` 와 같다).
+   - **Delete Source curves after combining** — 복사가 끝난 Source 를 지운다.
+     Source 가 다른 짝의 Target 이거나 **밑에 Target 이 있으면** 지우지 않는다(같이 사라지므로).
+3. **Combine Shapes** — 한 번의 Undo 로 되돌릴 수 있다. 새 쉐입 이름은 `<Target>Shape#`.
+
+### 왜 MEL `parent -s -add` 를 쓰지 않나 (mayapy 로 확인)
+
+`parent -s -add` 는 쉐입을 **옮기거나 복사하지 않고 인스턴스로 하나 더 매단다** — 노드는 하나인데
+부모가 둘이다(`listRelatives(shape, allParents=True)` → `['A', 'B']`).
+
+| A 를 지우는 방법 | B 에 붙은 쉐입 |
+|------------------|----------------|
+| 아웃라이너에서 계층째 (`select -hi A; delete`) | **함께 삭제** |
+| 쉐입 경로 (`delete \|A\|AShape`) | **함께 삭제** |
+| 트랜스폼만 (`delete A` / `doDelete`) | 남는다 |
+
+지우지 않아도 **A 의 CV 를 움직이면 B 도 같이 움직인다** — 같은 노드이기 때문이다.
+
+이 탭은 대신 ① Source 를 `duplicate`(upstream 없이 → 히스토리 없는 현재 모양의 **새 쉐입 노드**)
+② 새 쉐입을 `parent -r -s` 로 Target 에 **옮기고** ③ 임시 트랜스폼을 지운다.
+결과 쉐입은 Source 와 연결이 전혀 없다.
+
+### 알아둘 것
+
+- **히스토리가 있는 Source**(예: `makeNurbCircle`) — 복사본은 입력이 없는 **정적 모양**이다.
+  이후 Source 의 히스토리를 바꿔도 따라가지 않는다.
+- **스킨된 Source** — intermediate(`Orig`) 쉐입은 제외하고, **지금 디폼된 모양**을 복사한다.
+- Target 에 디포머가 있어도 새 쉐입은 그 디포머에 들어가지 않는다(별도 쉐입이다).
+- 한 Source 에 쉐입이 여러 개면 전부 복사한다. 커브가 아닌 항목은 건너뛰고 로그에 남긴다.
+
+---
+
+## 로그창 (v01.10)
+
+로그창은 **공용 위젯 `JUN_mod_log_qt_v01`** 이다. 오른쪽 위에 작은 버튼 셋이 붙어 있다.
+
+| 버튼 | 동작 |
+|------|------|
+| `Expand` | 로그를 **별도 창으로 옮겨** 크게 본다. 확장 중에 들어온 로그도 같은 곳에 쌓이고, 창을 닫으면 제자리로 돌아온다 |
+| `Clear` | 로그를 비운다 |
+| `Copy` | 로그 **전문**을 클립보드로 |
+
+자세한 것은 [`Framework_MOD_log_qt.md`](Framework_MOD_log_qt.md).

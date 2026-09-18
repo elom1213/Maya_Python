@@ -1,5 +1,47 @@
 # Changelog — A00330_NamingTool
 
+## v01.08 (2026-09-17)
+**[UI] Token 칸 폭을 2/3 로 — 120 → 80px.**
+
+- 80px 에 그대로는 안 들어갔다(실제 윈도우 폰트로 측정): `Numbering` 콤보 89px, `Start` 라벨 + 스핀박스 한 줄 107px.
+  - 칸 좌우 여백 0, 규칙 콤보만 padding 1px · 화살표 폭 12px → 79px.
+  - `Start` / `Pad 0` 라벨을 스핀박스 **위**로 → 69px. 그만큼 토큰 영역이 15px 높아졌다.
+- 기존 61항목 재통과, 실제 폰트 캡처로 글자 잘림 없음 확인.
+
+## v01.07 (2026-09-17)
+**[Feature] 상위 탭 `Rename` — `Naming Dyn`(→ `Token`) · `Set Rename` 을 하위 탭으로. `Token` 탭 규칙 · 칸 수 · 프로파일.**
+
+- 상위 탭: `Rename`(Token / Set Rename) · `Copy Name` · `Quick Rename`.
+- **토큰 칸마다 규칙**: `Custom`(글자 그대로) / `Numbering`(Start + Pad 0). A00480_FileTool Export 탭의 Naming 처럼 칸 밑 콤보.
+- **칸 수 자유**: 칸 머리를 눌러 고르고 `Add Token`(오른쪽에 삽입) / `Delete Token`(마지막 한 칸은 남김). 칸이 넘치면 가로 스크롤.
+- **Numbering 개수가 세는 대상을 정한다**: 1 개 = 전체 순번, 2 개 = 오브젝트 / 오브젝트 안 노드(레거시 Index1 / Index2), 3 개 이상은 실행 안 함.
+- **Profile**(json): 콤보 + `New`(지금 칸 복사) / `Rename` / `Delete`. 칸을 고치면 바로 저장. 처음엔 레거시 규칙 `Default`
+  (`dyn_asset_side_{번호}_{번호}`, Pad 2)를 만든다. `data/` 는 git 추적 안 함.
+- **실행 전 검사**: Custom 은 영문·숫자·`_` 만, 이름이 숫자로 시작하면 막는다 — 마야는 `01_a` 를 **조용히 `_a`** 로 만든다(실측).
+- `Preview` 줄: 첫 이름 · 다음 노드 · 다음 오브젝트.
+- 네임스페이스 보존(레거시 Naming Dyn 은 루트로 옮겼다). 빈 Custom 토큰은 건너뛴다(`__` 없음).
+- 핵심 로직은 순수 파이썬 `core/token_ops.py`, 파일은 `core/token_profile_prefs.py`, UI 는 `ui/token_tab.py`.
+
+**검증**(mayapy 2024 headless, 61항목 통과): `Default` 결과 = 레거시 `rename_dynamics`(같은 이름 노드 포함 계층) ·
+번호 규칙 1/2/3 개 · 검사(숫자 시작 · 금지 문자 · 빈 이름) · 단일 Undo · 네임스페이스 보존 · 충돌 보고 ·
+프로파일 생성/깨진 파일/전환/New/Rename/Delete/마지막 남김/다시 열면 복원 · Add/Delete Token 자리 · 가로 스크롤 ·
+칸이 늘어도 창 최소 폭 불변 · 칸 높이 잘림 없음 · 고른 칸 강조 · 하위 탭 구성.
+
+## v01.05 (2026-09-17)
+**[Feature] `Copy Name` 에 `Search` / `Replace`.**
+
+Set Rename 탭의 찾아 바꾸기를 Copy Name 탭에도 넣었다. **Base 이름 속 `Search` 를 `Replace` 로 바꾼 결과**를
+Targets 에 복사한다 — 예: Base `L_arm_jnt`, Search `jnt`, Replace `ctrl` → Target `L_arm_ctrl`.
+
+- 치환은 Set Rename 과 같은 `replace_in_name` 을 쓴다(글자 그대로, 전부 치환, `Case sensitive` 기본 켬).
+- **Base 이름에만** 건다. `Prefix` / `Set suffix` 는 치환 뒤에 붙는다. 네임스페이스 보존은 그대로.
+- `Search` 가 비면 기존 동작과 같다(`copy_name` 새 인자는 전부 기본값이 있어 호출부 호환).
+- 치환 결과가 **빈 이름**이면 rename 이 에러를 내므로, 그 대상은 건너뛰고 `[Warning]` 을 남긴다.
+
+**검증**(mayapy headless, 12항목 통과): 대소문자 구분/무시 · Prefix 는 치환 뒤 · 단일 Undo ·
+빈 이름 건너뛰기 · Search 빈칸 = 기존 복사 · 네임스페이스 보존 · 세트 접미사는 치환 뒤 ·
+UI(치환 적용 · Targets 리스트 갱신 · 로그) · 버전.
+
 ## v01.03 (2026-08-27)
 **[Feature] `Set Rename` 에 `Add` / `Del`, `Copy Name` 이 세트도 대상으로.**
 

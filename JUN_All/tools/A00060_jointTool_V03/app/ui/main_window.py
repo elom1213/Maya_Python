@@ -35,6 +35,8 @@ print("QT version  :  " + str(QT_VERSION))
 import maya.cmds as cmds
 
 from Framework.core.maya_undo import undo_chunk
+from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
+from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 from tools.A00060_jointTool_V03.app.config.version import VERSION, LAST_UPDATE
 from tools.A00060_jointTool_V03.app.core import curve_joint_manager as crv_mgr
 from tools.A00060_jointTool_V03.app.core import obj_joint_manager as obj_mgr
@@ -195,15 +197,16 @@ class MainWindow(QWidget):
         main_layout = QVBoxLayout(self)
 
         # 메뉴 바 (Help > About)
-        self.menu_bar = QMenuBar()
+        self.menu_bar = JUN_mod_menuBar_qt_v01(tool_file=__file__)
         help_menu = self.menu_bar.addMenu("Help")
         act_about = help_menu.addAction("About")
         act_about.triggered.connect(self.show_about)
         main_layout.setMenuBar(self.menu_bar)
 
         # 공유 로그창 (탭 빌더가 self.log 를 호출할 수 있어 탭보다 먼저 생성)
-        self.te_log = QTextEdit()
-        self.te_log.setReadOnly(True)
+        self.te_log = JUN_mod_log_qt_v01(
+            window_title="Joint Tool V03 - Log",
+            object_name="JUN_A00060_jointTool_V03_log_window")
         self.te_log.setMaximumHeight(120)
 
         # 탭 : 상위 = 카테고리, 하위 = 기능
@@ -520,8 +523,14 @@ class MainWindow(QWidget):
             "Pick three objects in chain order - end, middle, end. The new object sits "
             "on the line between the two ends, pushed out towards the middle one by "
             "Distance, and it stays there when the chain moves.\n"
-            "Distance 0 is the midpoint, 1 is the middle object itself, 2 is twice as "
-            "far out. Negative flips it to the other side.")
+            "With Fixed distance on, Distance is how far the object stays from the "
+            "middle object, in scene units - bending the chain no longer moves it "
+            "closer or further away. With it off, Distance is a multiple of the bend: "
+            "0 is the midpoint, 1 is the middle object itself, 2 is twice as far out. "
+            "Negative flips it to the other side either way.\n"
+            "Slide moves it along the line between the two ends: positive towards "
+            "the FIRST object in the list, negative towards the LAST one, 10 being "
+            "all the way there. It is kept as 'poleSlide' and stays live too.")
         note.setWordWrap(True)
         layout.addWidget(note)
 
@@ -539,10 +548,33 @@ class MainWindow(QWidget):
         self.spn_pole_distance.setValue(1.0)
         self.spn_pole_distance.setKeyboardTracking(False)
         self.spn_pole_distance.setToolTip(
-            "How far out along the bend. It is a multiple of the bend itself, not a\n"
-            "scene distance - so a straighter chain gives a smaller step.\n"
+            "How far out along the bend.\n"
+            "Fixed distance ON  : a scene distance from the middle object, kept the\n"
+            "                     same however the chain bends.\n"
+            "Fixed distance OFF : a multiple of the bend itself, so a straighter\n"
+            "                     chain gives a smaller step.\n"
             "The value is kept on the new object as 'poleDistance' and stays live.")
         grid.addWidget(self.spn_pole_distance, 0, 1)
+
+        grid.addWidget(QLabel("Slide"), 1, 0)
+        self.spn_pole_slide = QDoubleSpinBox()
+        self.spn_pole_slide.setRange(-100.0, 100.0)
+        # 0.1 한 칸이 반현의 1% 라 소수점 세 자리로는 거칠다 — 네 자리로 둔다.
+        self.spn_pole_slide.setDecimals(4)
+        self.spn_pole_slide.setSingleStep(0.1)
+        self.spn_pole_slide.setValue(0.0)
+        self.spn_pole_slide.setKeyboardTracking(False)
+        self.spn_pole_slide.setToolTip(
+            "Where it sits between the two END objects.\n"
+            "  0 : halfway (the default)\n"
+            "+10 : all the way at the FIRST object in the list\n"
+            "-10 : all the way at the LAST object in the list\n"
+            "So a positive value brings it closer to the first object and a\n"
+            "negative one closer to the last. One step of 0.1 moves it by 1/200\n"
+            "of the distance between the two ends, and the value is relative to\n"
+            "that distance, so it keeps its meaning at any rig scale.\n"
+            "The value is kept on the object as 'poleSlide' and stays live.")
+        grid.addWidget(self.spn_pole_slide, 1, 1)
 
         grid.addWidget(QLabel("Type"), 0, 2)
         self.cmb_pole_kind = QComboBox()
@@ -553,12 +585,26 @@ class MainWindow(QWidget):
             "group   : an empty transform, nothing drawn")
         grid.addWidget(self.cmb_pole_kind, 0, 3)
 
-        grid.addWidget(QLabel("Name"), 1, 0)
+        grid.addWidget(QLabel("Name"), 2, 0)
         self.le_pole_name = QLineEdit()
         self.le_pole_name.setPlaceholderText("<middle object>_polTgt")
         self.le_pole_name.setToolTip(
             "Leave it empty to name it after the middle object.")
-        grid.addWidget(self.le_pole_name, 1, 1, 1, 3)
+        grid.addWidget(self.le_pole_name, 2, 1, 1, 3)
+
+        self.cb_pole_fixed = QCheckBox(
+            "Fixed distance  -  stay this far from the middle object")
+        self.cb_pole_fixed.setChecked(True)
+        self.cb_pole_fixed.setToolTip(
+            "ON  : Distance is a scene distance from the middle object and the\n"
+            "      object keeps it - straightening or bending the chain no longer\n"
+            "      pulls it in or pushes it out. This is what a pole vector target\n"
+            "      usually wants.\n"
+            "OFF : Distance is a multiple of the bend (how it worked before v03.05),\n"
+            "      so the object moves in as the chain straightens.\n"
+            "It decides how the object is wired, so changing it and pressing Create\n"
+            "Selected again rebuilds the wiring.")
+        grid.addWidget(self.cb_pole_fixed, 3, 0, 1, 4)
 
         layout.addWidget(grp)
 
@@ -569,18 +615,33 @@ class MainWindow(QWidget):
         self.btn_pole_check.clicked.connect(self.on_pole_check)
         row.addWidget(self.btn_pole_check)
 
+        # Create 는 남는 폭을 통째로 쓰던 버튼이었다. 폭을 반으로 나눠 그 옆에
+        # 'Create Selected' 를 세운다 - 같은 배선을 **새 노드에** 거느냐 **고른
+        # 오브젝트에** 거느냐의 차이라 나란히 서 있는 편이 읽기 쉽다.
         self.btn_pole_create = QPushButton("Create")
         self.btn_pole_create.setMinimumHeight(30)
         self.btn_pole_create.setToolTip(
             "Build the object and keep it on the bend. One undo step.")
         self.btn_pole_create.clicked.connect(self.on_pole_create)
         row.addWidget(self.btn_pole_create, 1)
+
+        self.btn_pole_create_selected = QPushButton("Create Selected")
+        self.btn_pole_create_selected.setMinimumHeight(30)
+        self.btn_pole_create_selected.setToolTip(
+            "Same wiring as Create, but on the objects you have selected in the\n"
+            "scene instead of on a new one - nothing is created and nothing is\n"
+            "renamed or reparented, they just start following the bend.\n"
+            "Put the three chain objects in the list above first. One undo step.")
+        self.btn_pole_create_selected.clicked.connect(self.on_pole_create_selected)
+        row.addWidget(self.btn_pole_create_selected, 1)
+
         layout.addLayout(row)
 
         row2 = QHBoxLayout()
         self.btn_pole_update = QPushButton("Update Selected")
         self.btn_pole_update.setToolTip(
-            "Set Distance on the pole targets you have selected. Nothing is rebuilt.")
+            "Set Distance and Slide on the pole targets you have selected.\n"
+            "Nothing is rebuilt.")
         self.btn_pole_update.clicked.connect(self.on_pole_update)
         row2.addWidget(self.btn_pole_update)
 
@@ -604,7 +665,9 @@ class MainWindow(QWidget):
         row = pole_target_manager.plan(
             nodes, self.spn_pole_distance.value(),
             name=self.le_pole_name.text().strip() or None,
-            kind=self.cmb_pole_kind.currentText())
+            kind=self.cmb_pole_kind.currentText(),
+            fixed=self.cb_pole_fixed.isChecked(),
+            slide=self.spn_pole_slide.value())
         for p in row["problems"]:
             self.log("[Warning] " + p)
         if row["note"]:
@@ -620,11 +683,31 @@ class MainWindow(QWidget):
         node, messages = pole_target_manager.create(
             self._pole_nodes(), distance=self.spn_pole_distance.value(),
             name=self.le_pole_name.text().strip() or None,
-            kind=self.cmb_pole_kind.currentText())
+            kind=self.cmb_pole_kind.currentText(),
+            fixed=self.cb_pole_fixed.isChecked(),
+            slide=self.spn_pole_slide.value())
         for m in messages:
             self.log(m)
         if node:
             cmds.select(node)
+
+    def on_pole_create_selected(self):
+        """리스트의 세 오브젝트에 맞춰 **씬에서 고른 오브젝트**를 폴 타깃으로 만든다.
+
+        `Create` 와 같은 배선이지만 노드를 만들지 않는다 - 이미 만들어 둔 컨트롤러를
+        그대로 폴 타깃으로 쓰는 경우가 더 흔하다.
+        """
+        selection = cmds.ls(selection=True, long=True) or []
+        rows, messages = pole_target_manager.create_on(
+            selection, self._pole_nodes(), distance=self.spn_pole_distance.value(),
+            fixed=self.cb_pole_fixed.isChecked(),
+            slide=self.spn_pole_slide.value())
+        for m in messages:
+            self.log(m)
+        if rows:
+            wired = sum(1 for r in rows if r["status"] == "wired")
+            self.log("[Info] {0} of {1} selected object(s) wired.".format(
+                wired, len(rows)))
 
     def on_pole_update(self):
         selection = cmds.ls(selection=True, long=False) or []
@@ -633,7 +716,8 @@ class MainWindow(QWidget):
             return
         for node in selection:
             _ok, messages = pole_target_manager.update(
-                node, self.spn_pole_distance.value())
+                node, self.spn_pole_distance.value(),
+                slide=self.spn_pole_slide.value())
             for m in messages:
                 self.log(m)
 

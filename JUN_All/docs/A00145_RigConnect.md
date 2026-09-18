@@ -4,7 +4,39 @@ MEL `ConnectionTool V04.02`(탭: Constrain / Connect / List Connected) · `Match
 `A00140_ConnectClosest`(최근접 1:1 constraint)를 하나로 합친 툴이다.
 **UI 는 PySide(Qt)**, 로직은 `maya.cmds`(일부 `maya.api.OpenMaya`) 로 작성되었다.
 
-- 버전: `v01.38` (`app/config/version.py`) — **`Mirror` 탭 신규**: 리스트에 담은 오브젝트와
+- 버전: `v01.48` (`app/config/version.py`) — Attribute > Create 의 `Add` / `Edit` 로 **`enum`** · **`string`**
+  어트리뷰트도 정의해 만든다 (§Attribute > Create)
+  · v01.47 은 Constrain > Constraint 의 종류가 **체크박스**:
+  `Parent` + `Scale`, `Point` · `Orient` · `Scale` 중 2~3개를 **한 번에** 건다. 같은 채널을 구동하는 종류는
+  서로를 끈다 (§Constraint)
+  · v01.46 은 Attribute > Edit 에 **`Maintain connections`**(기본 ON):
+  `Up` / `Down` 으로 순서를 바꾸기 전 연결을 이름으로 적어 두고, 옮긴 뒤 어긋난 것만 되돌린다 (§Attribute)
+  · v01.45 는 창 메뉴 바를 공용 위젯으로 — `Help > Copy Tool Name`
+  · v01.44 는 Attribute 탭을 **`Edit` / `Create` 두 하위 탭**으로:
+  예전 `Copy` 와 `Delete` 가 **한 목록**(`Edit`)을 함께 쓰고, 고르는 방법이 선택에서
+  **체크박스**로 바뀌었다. 여기에 **`Order` `Up` / `Down`** 이 들어와 **채널 박스의 나열 순서**를
+  바꾼다 — 마야엔 재정렬 명령이 없어 `deleteAttr` + `undo` 로 하므로 **`Ctrl+Z` 로는 되돌아가지
+  않는다**(로그가 알린다). 필터에 가려진 체크를 쓸지 정하는
+  **`Include attributes hidden by the filter`**(기본 OFF) 도 함께 (§Attribute)
+  · v01.43 은 로그창을 **공용 위젯**(Expand / Clear / Copy)으로 교체 (§로그창)
+  · v01.42 는 Mirror > Create 의 **노드 네트워크 미러 수정** 두 가지:
+  (1) `multiplyDivide` · `vectorProduct` · `plusMinusAverage` 처럼 **셰이딩 노드를 상속하는**
+  리깅 유틸리티가 네트워크에서 통째로 빠져 있었다 — 이제 노드 **분류**(`getClassification`)로
+  셰이딩을 가려 이들도 복제·재연결한다.
+  (2) `A00170_driverTool` 의 AttachCrv **Maintain offset** 처럼 `multMatrix` 에 **값으로 박힌
+  오프셋**은 원본 쪽 프레임 기준이라 미러된 오브젝트를 제자리에서 끌어냈다 — 미러가 놓아 준
+  월드 행렬로 돌아오도록 그 상수를 **다시 푼다** (§노드 네트워크)
+  · v01.41 은 Mirror > Apply 에 **`Keep Children in Place`**(기본 ON):
+  Target 을 옮겨도 **그 아래 자식들은 옮기기 전 월드 위치 / 회전 / 스케일을 지킨다.** 리스트 이름을
+  `Left` / `Right` → **`Source` / `Target`** 으로(모드 `Apply (Source -> Target)`, 버튼 `Mirror to Target`) (§Apply)
+  · v01.40 은 Mirror 탭에 **`Apply` 모드**:
+  새로 만들지 않고, `Target` 리스트의 **이미 있는 오브젝트**를 같은 줄 `Source` 오브젝트의
+  **미러 위치 / 회전**으로 옮긴다(`Translation` / `Rotation` 체크박스). Mirror Plane · Mirror Type 은
+  Create 와 공유 (§Apply)
+  · v01.39 는 Connect > `Pair` 에 **`Swap` 버튼**:
+  `Driven` ↔ `Driver` 두 리스트를 통째로 맞바꿔 **constraint 방향만 뒤집는다**
+  (자리 순서와 `(Null)` 은 그대로) (§Pair)
+  · v01.38 은 **`Mirror` 탭 신규**: 리스트에 담은 오브젝트와
   **그 아래 자식 전부**를 반대쪽으로 미러한다. 이름은 공용 토큰 규칙으로 바꾸고
   **스킨 웨이트 · 컨스트레인트 · 클러스터**를 반대쪽에 다시 세운다.
   반사 평면(YZ/XY/XZ) · Behavior / Orientation / **Reflect**(컨트롤러 기본, 월드
@@ -256,10 +288,39 @@ Targets                       Number: 4212
 타겟(드라이버) → 팔로워로 constraint 를 건다.
 
 - `Targets` / `Followers` 리스트에 오브젝트 추가(Select/Add/Del/Up/Down).
-- Options: `Maintain Offset` 체크(**기본 ON**, v01.28) + constraint 종류 라디오
-  (`Parent` / `Scale` / `Point` / `Orient` / `Point On Poly`).
+- Options: `Maintain Offset` 체크(**기본 ON**, v01.28) + constraint 종류 **체크박스**(v01.47, 예전엔 라디오)
+  (`Parent` / `Scale` / `Point` / `Orient` / `Point On Poly`, 기본은 `Parent` 하나).
 - `Constrain` 클릭.
 - **브로드캐스트**: target 이 1개면 모든 follower 에 동일 target 적용, 아니면 인덱스 1:1.
+
+##### 여러 종류를 함께 걸기 (v01.47)
+
+체크한 종류를 **모두** 건다. 조건은 하나 — **구동하는 채널이 겹치지 않아야 한다.**
+
+| 종류 | 구동 채널 | 함께 걸 수 있는 것 |
+|------|-----------|--------------------|
+| `Parent` | translate + rotate | `Scale` |
+| `Point` | translate | `Orient` · `Scale` |
+| `Orient` | rotate | `Point` · `Scale` |
+| `Scale` | scale | `Parent` 또는 `Point` · `Orient` |
+| `Point On Poly` | translate + rotate (타깃이 버텍스) | **혼자** |
+
+- 예: `Parent` + `Scale` → follower 마다 `parentConstraint` 와 `scaleConstraint` 둘.
+  `Point` + `Orient` + `Scale` → 셋.
+- **겹치는 것을 체크하면 먼저 체크돼 있던 쪽이 꺼진다** — `Parent` 가 켜진 채 `Point` 를 누르면 `Parent` 가 꺼지고
+  `Scale` 은 그대로 남는다. 마야가 두 번째를 `Object is already connected.` 로 거절하기 때문이다(실측: Parent → Point,
+  Parent → Orient). 체크박스에 마우스를 올리면 무엇과 겹치는지 나온다.
+- `Point On Poly` 는 버텍스를 타깃으로 쓰므로 `Scale` 과도 섞을 수 없어 혼자 쓴다.
+- 건 순서는 항상 `Parent` → `Scale` → `Point` → `Orient`. 로그에 종류별 개수가 남는다
+  (`2 Parent constraint(s) created` / `2 Scale constraint(s) created`).
+- **한 follower 에서 한 종류가 실패해도 나머지는 계속 건다**(이미 다른 constraint 가 걸린 채널 등) — 실패는
+  `[WARN] <follower> <- <target> (<종류>): <이유>` 로 하나씩 남는다. 전체가 **Undo 한 번**이다.
+- 아무것도 체크하지 않고 누르면 `[ERR] ... No constraint type is checked.` 만 남기고 아무것도 만들지 않는다.
+
+> **주의 — 마야는 순서에 따라 에러 대신 `pairBlend` 를 끼운다.** 이미 `pointConstraint` 가 걸린 오브젝트에
+> `parentConstraint` 를 걸면 에러가 나지 않고 두 constraint 사이에 **`pairBlend` 가 생겨 섞인다**(실측).
+> 반대 순서(Parent 먼저)면 `already connected` 에러다. 이 탭은 한 번에 거는 종류끼리만 겹침을 막으므로,
+> **이미 constraint 가 걸린 오브젝트**에 다시 걸 때는 채널 상태를 먼저 확인할 것.
 
 ##### Matrix Constraint (v01.07)
 `Matrix Constraint` 체크 시 일반 `*Constraint` 노드 대신 **`multMatrix` + `decomposeMatrix`
@@ -817,55 +878,189 @@ Destination : ab      (Null)   abcd            Destination : ab      abcd
 > 구현: `app/core/attr_match.py`. **maya import 가 없는 순수 파이썬 모듈**이라 DCC 없이
 > 단독으로 테스트·벤치마크할 수 있다. `attr_match.complexity_notes()` 가 위 요약을 문자열로 돌려준다.
 
-### Attribute (v01.33 부터 **하위 탭 3개**)
-
-어트리뷰트를 다루는 세 가지 작업을 중첩 탭으로 나눴다. 셋 다 "어트리뷰트" 지만 **입력이
-서로 달라**(원본 오브젝트 / 저장해 둔 정의 / 지울 대상) 한 화면에 쌓으면 읽기 어렵다.
+### Attribute (v01.44 부터 **하위 탭 2개**)
 
 | 하위 탭 | 하는 일 | 원본이 필요한가 |
 |---------|---------|-----------------|
-| **Copy** (v01.17~) | 씬에 있는 **소스 오브젝트의 어트리뷰트를 복제** | 필요 |
+| **Edit** (v01.44) | 씬에 **이미 있는** 어트리뷰트를 골라 **순서를 바꾸거나 · 복사하거나 · 지운다** | 필요 |
 | **Create** (v01.33) | **프로파일에 적어 둔 정의**로 새로 만든다 | 불필요 |
-| **Delete** (v01.33) | 사용자 정의 어트리뷰트를 **지운다** | — |
 
-#### Copy (v01.17)
-**소스 오브젝트의 어트리뷰트를 골라, 다른 오브젝트들에 같은 정의로 새로 만든다.**
-이름은 그대로 쓰거나 **Prefix / Suffix** 를 붙일 수 있다.
+> [!note] v01.44 에서 `Copy` 와 `Delete` 를 `Edit` 하나로 합쳤다
+> 두 탭은 화면이 이미 같았다 — **오브젝트를 담고 → `List Attributes` 로 나열하고 → 고른 것에
+> 무언가를 한다.** 다른 것은 마지막 버튼 하나뿐인데, 목록은 두 벌을 따로 채워야 했다.
+> 같은 어트리뷰트를 복사하고 나서 원본을 지우려면 **똑같은 나열을 옆 탭에서 한 번 더** 했다.
+>
+> 이번에 들어온 **순서 바꾸기(Up / Down)** 도 성격이 똑같다("고른 것에 무언가를 한다").
+> 새 탭 `Move` 를 하나 더 만들면 같은 목록을 **세 번** 채우게 되므로, 목록을 한 벌로 모으고
+> 그 아래에 동작들을 붙였다.
+>
+> `Create` 는 합치지 않았다. 씬에서 아무것도 읽지 않고 **저장해 둔 프로파일**로 만드는,
+> 입력의 출처가 다른 작업이다. 같은 화면에 두면 "지금 목록이 씬인가 프로파일인가" 가 흐려진다.
+
+#### Edit (v01.44)
+
+```
+┌ Objects and their attributes ──────────────────────────────────────┐
+│ Objects                      Attributes             Number: 5      │
+│ [ ctrl_L_arm   ]             ☑ stretch                             │
+│ [ ctrl_R_arm   ]             ☐ twist                               │
+│ [Select][Add][Del]           ☑ follow                              │
+│ [ List Attributes ]          ☐ vis_ctrl   (회색 = 빌트인)          │
+│                              ☐ lockedAttr (주황 = LOCKED)          │
+│                              ☑ User defined only                   │
+│                              [Filter ....][Check All][Clear Checks]│
+│                              ☐ Include attributes hidden by filter │
+│                              Order  [ Up ][ Down ]                 │
+└────────────────────────────────────────────────────────────────────┘
+┌ Copy to other objects ─────────────────────────────────────────────┐
+│ Targets (new attributes here)  [ctrl_L_hand]                       │
+│ Prefix [ L_ ]   Suffix [ _ctrl ]                                   │
+│ Preview : stretch  ->  L_stretch_ctrl   (+1 more)                  │
+│ ☑ Copy current value                                               │
+│ [        Copy Checked Attributes to Targets        ]               │
+└────────────────────────────────────────────────────────────────────┘
+[            Delete Checked Attributes            ]
+```
+
+**목록 — 씬에 있는 순서 그대로**
+- `List Attributes`: `Objects` 리스트의 **모든 오브젝트**를 훑어 **합집합**을 보여준다. 좌우 컨트롤러에
+  같은 이름을 나란히 만들어 두는 일이 흔해, 하나씩 다루는 것보다 "이 이름을 가진 것 전부" 가
+  실제 작업에 맞는다. 몇 개가 가졌는지는 **항목 툴팁**에 나온다.
+- **이름순으로 정렬하지 않는다.** 보이는 순서가 곧 **채널 박스에 나오는 순서**이고, `Up`/`Down` 이
+  바꾸는 것이 바로 그 순서다. 정렬해 버리면 화면과 씬이 어긋난다. 첫 오브젝트의 순서를 기준으로
+  삼고, 뒤 오브젝트에만 있는 것은 뒤에 이어 붙인다.
+- **`User defined only`**(기본 ON): 사용자 정의(커스텀) 어트리뷰트만 나열. 끄면 `translate` 같은
+  기본 어트리뷰트까지 나온다 — **복사는 되지만 순서는 못 바꾼다**(아래). 그런 행은 **회색**이다.
+- **잠긴 어트리뷰트는 주황색**이고 툴팁에 `LOCKED` 가 붙는다.
+- 컴파운드 **자식**(`translateX`/`tintR`)은 목록에서 빠진다. 부모를 다루면 자식도 함께 따라오고,
+  자식만 따로는 `addAttr` 로 만들 수도 `deleteAttr` 로 지울 수도 없다.
+- **blendShape 노드를 담으면 타겟 이름들이 나열된다.** 타겟은 `weight[i]` 의 별칭이라
+  `listAttr(userDefined=True)` 로는 `attributeAliasList` 밖에 안 나온다 → `aliasAttr` 에서 직접 읽는다.
+  `User defined only` ON 이면 **타겟만**, OFF 면 타겟 + 노드의 모든 어트리뷰트.
+
+**고르는 방법 — 선택이 아니라 체크박스**
+- 예전 `Copy`/`Delete` 는 **하이라이트 선택**으로 골랐다. 이제는 **체크박스**다. 필터를 바꿔도
+  체크는 남으므로 `arm` 으로 걸러 두 개, `leg` 로 걸러 세 개를 **여러 번에 걸쳐 모을 수 있다.**
+- `Check All` 은 **지금 보이는 행만** 켠다. `Clear Checks` 는 **가려진 것까지 전부** 끈다
+  (안 보이는 곳에 체크가 남아 있는 것이 사고의 씨앗이라 끄는 쪽은 넓게 잡는다).
+- **`Include attributes hidden by the filter`**(기본 **OFF**): 체크는 됐지만 필터에 가려진 것을
+  작업 대상에 넣을지 정한다.
+  - OFF — "보이는 것이 작업 대상". 가려진 체크는 **빠진다.**
+  - ON — 가려진 체크도 **포함한다.** `arm` · `leg` 를 번갈아 걸러 모아 둔 것을 한 번에 옮길 때 쓴다.
+  - **어느 쪽이든 로그가 몇 개가 가려졌는지 말한다.** 뺐으면 "고른 게 빠졌다", 넣었으면
+    "안 보이는 것까지 건드렸다" 를 모르고 지나가면 안 되기 때문이다.
+    ```
+    [INFO] 3 checked attribute(s) hidden by the filter were skipped - tick
+           'Include attributes hidden by the filter' to use them
+    ```
+
+**Order — 채널 박스의 나열 순서를 바꾼다 (v01.44)**
+
+체크한 어트리뷰트를 `Up` / `Down` 으로 한 칸씩 옮긴다. **화면만이 아니라 씬의 실제 순서**가
+바뀌고, `Objects` 리스트의 **모든 오브젝트에 같이** 적용된다(좌우 컨트롤러를 한 번에).
+
+- 여러 개를 함께 옮기면 **덩어리가 서로를 밀지 않는다** — 바로 앞(뒤)이 이미 체크된 것이면
+  그 자리는 건너뛴다. 맨 위(아래)에 닿은 것은 더 움직이지 않는다. 레이어 목록과 같은 규칙이다.
+- 옮긴 뒤 목록을 **씬에서 다시 읽고**, 체크는 그대로 살린다. 그래서 `Up` 을 연달아 눌러
+  원하는 자리까지 밀어 올릴 수 있다.
+
+> [!caution] **`Ctrl+Z` 로 되돌아가지 않는다**
+> 마야에는 어트리뷰트를 재정렬하는 명령이 **없다.** `addAttr` 에도 `attributeQuery` 에도 순서
+> 플래그가 없다. 유일한 방법은 **`deleteAttr` → `undo`** 로, 지웠다 되돌리면 그 어트리뷰트가
+> **목록 맨 뒤로** 간다. 원하는 순서대로 전부 한 바퀴 돌리면 결과가 정확히 그 순서가 된다.
+> (실측: 200개 전체 재정렬이 **0.004초**. 값 · 커넥션 · 키는 undo 가 되돌려 주므로 그대로 살아남는다.)
+>
+> 문제는 **delete 와 undo 가 짝이라 undo 큐에 아무것도 남지 않는다**는 것이다. 그래서
+> 순서를 바꾼 뒤 `Ctrl+Z` 를 누르면 되돌아가는 것은 **그 전에 하던 작업**이다(실측 확인).
+> 실행할 때마다 로그가 이렇게 알린다:
+> ```
+> [INFO] Reorder cannot be undone with Ctrl+Z (it uses deleteAttr + undo internally).
+> ```
+> 되돌리려면 **반대 방향으로 같은 횟수만큼** 누르면 된다.
+
+- **빌트인은 못 옮긴다.** `translate` 같은 기본 어트리뷰트는 `deleteAttr` 대상이 아니다. 체크되어
+  있으면 그 이름을 짚어 `[WARN] ctrlA : translate cannot be moved (not user defined)` 로 알리고
+  **나머지만** 옮긴다(조용히 넘어가면 "왜 아무 일도 안 일어나지" 가 된다).
+- **undo 가 꺼져 있으면 아예 시작하지 않는다.** 지우고 되돌릴 수 없으면 어트리뷰트를 **그대로
+  잃기** 때문이다(`[ERR] Undo is disabled ...`).
+- **`deleteAttr` 이 실패했을 때는 `undo` 를 부르지 않는다.** 실패한 자리에서 undo 를 부르면
+  **남의 작업**이 되돌아간다(실측: 사용자가 만든 노드가 사라졌다). 잠긴 어트리뷰트는 잠금을
+  잠시 풀고 옮긴 뒤 **다시 잠근다.**
+
+**`Maintain connections` — 순서를 바꿔도 연결은 이름 그대로 (v01.46, 기본 ON)**
+
+`Up` / `Down` 줄 아래 체크박스. 켜 두면 **어느 어트리뷰트가 어느 어트리뷰트에 물려 있는지**가
+순서와 상관없이 그대로다. `obj_02` 의 `attr_02_a` / `attr_02_b` 자리를 바꿔도:
+
+```
+attr_01_b ─▶ attr_02_b        ← obj_02 의 새 순서 (b, a, c)
+attr_01_a ─▶ attr_02_a
+attr_01_c ─▶ attr_02_c        obj_01 의 순서는 그대로다
+```
+
+- **옮기기 전에** 그 오브젝트의 연결(들어오는 것 · 나가는 것 · 키 커브 · multi 원소)을 **플러그 이름으로
+  적어 두고**, **옮긴 뒤** 다시 읽어 **어긋난 것만** 되돌린다. 어긋난 것이 없으면 씬을 **전혀 건드리지
+  않는다**(재연결 0회). 로그:
+  ```
+         Maintain connections : all 6 connection(s) kept.
+  [OK] Maintain connections : fixed 2 connection(s) (6 checked).      ← 되돌린 게 있을 때
+  ```
+  되돌린 연결은 한 줄씩(`obj_02 : reconnected obj_01.attr_01_a -> obj_02.attr_02_a`) 남는다.
+- `unitConversion` 은 **건너뛴 실제 양 끝**으로 비교한다 — undo 가 변환 노드를 다른 이름으로 되살려도
+  멀쩡한 연결을 끊지 않는다. 다시 이을 때 필요하면 마야가 변환 노드를 새로 만든다.
+- 잠긴 받는 쪽은 잠깐 풀었다가 다시 잠근다. 소스가 사라져 되돌릴 수 없는 연결은 `[WARN]` 으로 짚는다.
+- `Objects` 에 서로 연결된 오브젝트를 **함께** 넣어도 된다 — **전부 먼저 적고 → 전부 옮기고 → 전부
+  확인**한다(한쪽을 옮긴 뒤 다른 쪽을 적으면 이미 어긋난 상태를 "원래" 로 삼게 된다).
+- 끄면 연결을 확인하지 않는다(v01.45 까지의 동작).
+
+> [!note] 이 증상은 사용자 씬에서 보고됐고 **mayapy · 마야 GUI(2024, 병렬 평가)에서는 재현되지 않았다**
+> (이름 · API 연결 · 실제 값 흐름 모두 유지, 17가지 변형). 그래서 원인을 고치는 대신 **결과를 확인하고
+> 어긋나면 되돌리는** 방식으로 만들었다. 검증은 옮긴 직후 연결을 일부러 엇갈리게 만들어 했다.
+
+**Copy — 다른 오브젝트에 같은 정의로 만들기**
 
 ```
 SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
     ──▶  TGT.L_stretch_ctrl   (Prefix "L_", Suffix "_ctrl" → 정의·값 그대로 복제)
 ```
 
-- **Source**: `Source Object` 리스트(첫 항목을 소스로 사용) → `List Attributes` 로 어트리뷰트 목록을
-  오른쪽에 채운다. 목록에서 복사할 항목을 **다중 선택**(`Select All` 버튼 제공).
-  - **`User defined only`**(기본 ON): 사용자 정의(커스텀) 어트리뷰트만 나열. 끄면 `translateX` 같은
-    기본 어트리뷰트까지 전부 나온다.
-  - **`Filter`**(v01.19): 예전에는 검색어가 **조회 인자**여서 Enter/`List Attributes` 로 다시 질의해야
-    했는데, 이제는 이미 채워진 목록을 **입력하는 즉시** 거른다. → 아래 **Filter** 절 참고.
-  - 컴파운드 **자식**(`tintR`/`translateX` 등)은 목록에서 제외된다. 부모를 복사하면 자식도 같이
-    만들어지고, 자식만 따로는 `addAttr` 로 만들 수도 없다.
-  - **blendShape 노드를 소스로 넣으면 타겟 이름들이 나열된다.** 타겟은 `weight[i]` 의 별칭이라
-    `listAttr(userDefined=True)` 로는 `attributeAliasList` 밖에 안 나온다 → `aliasAttr` 에서 직접
-    읽는다. `User defined only` ON 이면 **타겟만**, OFF 면 타겟 + 노드의 모든 어트리뷰트.
-    - 타겟을 복사하면 컨트롤러에 **타겟 이름 그대로의 float 어트리뷰트**가 생긴다(키어블, 값 복사).
-      blendShape weight 의 정의를 그대로 가져오므로 **soft range 0~1 / hard range -10~10** 이다.
-    - 이렇게 만든 어트리뷰트를 `Connect` 탭에서 blendShape 타겟에 이어주면 페이셜 드라이버가 된다.
+- **정의는 `Objects` 의 첫 오브젝트에서 읽는다.** 합집합 목록이라 첫 오브젝트에 없는 것이
+  체크될 수 있는데, 그때는 읽을 곳이 없으므로 **그 이름만 빼고** 이유를 로그에 남긴다.
 - **Targets**: 어트리뷰트를 **새로 만들** 오브젝트들(여러 개).
-- **New Attribute Name**: `Prefix` / `Suffix`. 둘 다 비우면 **소스와 같은 이름**. 아래 `Preview` 가
-  선택한 첫 항목의 결과 이름을 실시간으로 보여준다.
-- **`Copy current value`**(기본 ON): 소스의 **현재 값**도 새 어트리뷰트에 넣는다.
-- `Copy Attributes to Targets` 클릭.
-
-보존되는 정의: **타입**(double/float/long/short/bool/enum/string/message/doubleAngle/doubleLinear/
-컴파운드 `double3`·`float3`/multi), **min·max·soft min·soft max**, **default**, **keyable**,
-**channel box 표시**, **hidden**, **enum 이름 목록**, **usedAsColor**(컬러 어트리뷰트).
-
-- 같은 이름이 **이미 있는 타겟은 건너뛰고** 로그에 `[WARN]` 을 남긴다(덮어쓰지 않는다).
+- **Prefix / Suffix**: 둘 다 비우면 **원본과 같은 이름**. `Preview` 가 체크한 첫 항목의 결과
+  이름을 실시간으로 보여준다.
+- **`Copy current value`**(기본 ON): 원본의 **현재 값**도 새 어트리뷰트에 넣는다.
+- 보존되는 정의: **타입**(double/float/long/short/bool/enum/string/message/doubleAngle/doubleLinear/
+  컴파운드 `double3`·`float3`/multi), **min·max·soft min·soft max**, **default**, **keyable**,
+  **channel box 표시**, **hidden**, **enum 이름 목록**, **usedAsColor**.
+- 같은 이름이 **이미 있는 타겟은 건너뛰고** `[WARN]` 을 남긴다(덮어쓰지 않는다).
 - 이름을 바꾸지 않은 경우에만 원본 **short name** 을 유지한다. Prefix/Suffix 로 이름이 바뀌면
-  short name 은 Maya 가 새로 만들게 둔다(그대로 쓰면 다른 어트리뷰트와 **충돌**).
-- 컴파운드 자식 이름은 부모의 새 이름을 따라간다(`tint`→`L_tint_ctrl` 이면 자식은
-  `L_tint_ctrlR/G/B`).
+  short name 은 마야가 새로 만들게 둔다(그대로 쓰면 다른 어트리뷰트와 **충돌**).
+- 컴파운드 자식 이름은 부모의 새 이름을 따라간다(`tint`→`L_tint_ctrl` 이면 자식은 `L_tint_ctrlR/G/B`).
+- blendShape 타겟을 복사하면 컨트롤러에 **타겟 이름 그대로의 float 어트리뷰트**가 생긴다
+  (blendShape weight 의 정의를 그대로 가져오므로 **soft range 0~1 / hard range -10~10**).
+  이걸 `Connect` 탭에서 타겟에 이어 주면 페이셜 드라이버가 된다.
+- 전체가 하나의 **undo chunk** 라 `Ctrl+Z` 한 번으로 되돌아간다.
+
+**Delete — 담은 오브젝트들에서 지우기**
+
+- 확인 창을 한 번 거친 뒤, `Objects` 의 **모든 오브젝트**에서 체크된 어트리뷰트를 지운다.
+  그 어트리뷰트가 **없는 오브젝트는 조용히 넘어간다**(합집합 목록에서 고른 것이라 "원래 없음" 은
+  알릴 일이 아니다). 지운 뒤 목록을 자동으로 다시 읽는다.
+- **무엇을 지울 수 있나** — 마야에서 지울 수 있는 것은 **사용자 정의 어트리뷰트의 최상위 항목**
+  뿐이다. 실측(Maya 2024):
+
+  | 대상 | `deleteAttr` 결과 |
+  |------|-------------------|
+  | `translateX` 같은 기본 어트리뷰트 | ❌ `Cannot delete child 'translateX' of compound attribute 'translate'.` |
+  | 컴파운드 **자식**(`vecX`) | ❌ 같은 에러 — 자식만 따로는 못 지운다 |
+  | 컴파운드 **부모**(`vec`) | ✅ 지워지고 **자식도 함께** 사라진다 |
+  | **잠긴** 어트리뷰트 | ❌ `'node.attr' is locked and may not be removed.` |
+  | **연결/키가 걸린** 어트리뷰트 | ✅ 지워진다 |
+
+- **잠금은 몰래 풀지 않는다** — 잠금은 "건드리지 말라" 는 의사표시다.
+  `[WARN] node.attr : locked - unlock it first` 로 사유가 남으므로 풀고 다시 누르면 된다.
+  (순서 바꾸기만은 예외다. 자리를 옮길 뿐 잠금 상태를 그대로 되돌려 놓기 때문이다.)
 - 전체가 하나의 **undo chunk** 라 `Ctrl+Z` 한 번으로 되돌아간다.
 
 #### Create (v01.33)
@@ -892,7 +1087,7 @@ SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
 > 아무 뜻도 없다. 체크한 어트리뷰트를 리스트의 **모든** 오브젝트에 똑같이 만든다),
 > 프로파일 그룹의 버튼을 **콤보 아래 줄로** 내렸다.
 > 실측 최소 폭 **675 → 441px** 로, 창 최소 폭(480)과 기본 폭(560) 안에 들어온다
-> (`Copy` 604 · `Delete` 503 보다도 좁다).
+> (예전 `Copy` 604 · `Delete` 503 보다도 좁다 — 둘은 v01.44 에서 `Edit` 으로 합쳐졌다).
 
 **프로파일**
 - 콤보에서 고른다. `New` / `Rename` / `Delete` 로 관리한다
@@ -908,13 +1103,23 @@ SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
   | 항목 | 내용 |
   |------|------|
   | `Name` | 어트리뷰트 롱네임. 영문자/밑줄로 시작, 영숫자/밑줄만 |
-  | `Type` | `float`(double) · `int`(long) · `bool` |
-  | `Min` / `Max` | **체크박스로 켜고 끈다** — 끄면 "제한 없음" |
-  | `Default` | 기본값 (bool 은 On/Off 체크박스) |
-  | `Keyable` | 끄면 채널 박스에 안 보이게 만든다 |
+  | `Type` | `float`(double) · `int`(long) · `bool` · `enum` · `string` (v01.48) |
+  | `Min` / `Max` | **체크박스로 켜고 끈다** — 끄면 "제한 없음" (float / int 만) |
+  | `Items` | enum 항목. `left, mid, right` 처럼 `,` 또는 `:` 로 가른다 (enum 만) |
+  | `Default` | 기본값 — bool 은 On/Off 체크박스, enum 은 **항목 이름 콤보**, string 은 글자 칸 |
+  | `Keyable` | 끄면 채널 박스에 안 보이게 만든다. string 에서는 **`Channel Box`** 로 바뀐다 |
 
 - **`Min`/`Max` 를 체크박스로 둔 이유**: 마야에서 "범위 없음" 과 "범위가 0" 은 다른데,
   스핀박스만 두면 그 둘을 구분해 넣을 방법이 없다.
+- **enum / string (v01.48)**
+  - enum 은 `Items` 를 적으면 `Default` 콤보가 그 항목으로 채워진다. 기본값은 **항목 번호**로 저장된다
+    (마야 `defaultValue` 가 번호다). 항목이 하나도 없으면 저장하지 않는다.
+    범위를 벗어난 번호를 주면 마야는 **조용히 0** 으로 만들기 때문에 저장할 때 항목 수 안으로 자른다.
+  - string 은 `addAttr -dataType string` 으로 만들고 **기본값은 만든 뒤 `setAttr -type string`** 으로 넣는다
+    — `addAttr` 이 문자열 `defaultValue` 를 못 받는다(실측: `Expected float, got str`). 비워 두면 값을 넣지 않는다.
+  - string 은 키를 걸 수 없고 `addAttr -keyable` 을 켜도 채널 박스에 안 나온다(실측). 그래서 같은 체크를
+    **`Channel Box`**(= `setAttr -channelBox`) 로 읽는다. 끄면 Attribute Editor 에만 보인다.
+  - 리스트 표시: `side   enum   [left | mid | right]   default mid`, `note   string   default "hello"`.
 - `Remove` 는 **프로파일에서만** 지운다(씬의 어트리뷰트는 건드리지 않는다).
 - `min > max` 로 적으면 **서로 바꿔** 저장한다(거꾸로 넣는 일이 흔하다).
 
@@ -934,40 +1139,12 @@ SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
   묶음이라 "이 프로파일을 만든다" 가 기본 의도이기 때문이다.
 - 필터에 **가려진 체크는 그대로 만든다.** 체크는 명시적인 의사표시라 필터에 가렸다고 없던 일로
   하면 오히려 놀랍다 — 대신 몇 개가 가려져 있었는지 로그로 알린다.
-  (`Delete` 탭의 **선택**은 반대로 "보이는 것이 작업 대상" 규칙을 따른다. 체크는 남고 선택은
-  스쳐 가는 상태라 규칙이 다르다.)
+  (`Edit` 탭은 반대로 **기본이 "보이는 것이 작업 대상"** 이고, 켜야 가려진 체크까지 포함한다
+  — 거기서는 씬의 어트리뷰트를 **옮기고 지우기** 때문에 안 보이는 것을 건드리는 쪽이 더 위험하다.
+  여기 `Create` 는 없던 것을 만들 뿐이라 되돌리기도 쉽다.)
 - `Create Checked Attributes`: 왼쪽 리스트의 **모든 오브젝트**에 만든다.
   **이미 있으면 건너뛴다** — 타입이나 범위가 달라도 손대지 않는다. 기존 어트리뷰트를 고치면
   거기 걸린 연결·키가 깨지기 때문이다. 건너뛴 것은 `[WARN]` 으로 남는다.
-
-#### Delete (v01.33)
-오브젝트들이 가진 **지울 수 있는** 어트리뷰트를 골라 지운다. 구성은 `Connect` 하위 탭과 같다
-(왼쪽 오브젝트 리스트 + 오른쪽 어트리뷰트 목록 + 검색 + 다중 선택).
-
-- `List Attributes`: 왼쪽 리스트의 **모든 오브젝트**를 훑어 **합집합**을 보여준다. 좌우 컨트롤러에
-  같은 이름을 나란히 만들어 두는 일이 흔해, 하나씩 지우는 것보다 "이 이름을 가진 것 전부"를
-  지우는 쪽이 실제 작업에 맞는다. 몇 개가 가졌는지는 **항목 툴팁**에 나온다.
-- **무엇이 목록에 오르나** — 마야에서 지울 수 있는 것은 **사용자 정의 어트리뷰트의 최상위 항목**
-  뿐이다. 실측(Maya 2024):
-
-  | 대상 | `deleteAttr` 결과 |
-  |------|-------------------|
-  | `translateX` 같은 기본 어트리뷰트 | ❌ `Cannot delete child 'translateX' of compound attribute 'translate'.` |
-  | 컴파운드 **자식**(`vecX`) | ❌ 같은 에러 — 자식만 따로는 못 지운다 |
-  | 컴파운드 **부모**(`vec`) | ✅ 지워지고 **자식도 함께** 사라진다 |
-  | **잠긴** 어트리뷰트 | ❌ `'node.attr' is locked and may not be removed.` |
-  | **연결/키가 걸린** 어트리뷰트 | ✅ 지워진다 |
-
-  그래서 목록에는 기본 어트리뷰트와 컴파운드 자식이 **아예 오르지 않는다**.
-- **잠긴 어트리뷰트는 주황색**으로 표시되고 툴팁에 `LOCKED` 라고 나온다. 목록에는 올리되
-  **이 툴이 몰래 잠금을 풀지는 않는다** — 잠금은 "건드리지 말라" 는 의사표시다. 눌러 보면
-  `[WARN] node.attr : locked - unlock it first` 로 사유가 남으므로 풀고 다시 누르면 된다.
-- `Filter` 로 걸러 `Select All` 로 보이는 것만 전체 선택할 수 있다. **가려진 선택은 제외**되고
-  몇 개였는지 로그에 남는다("보이는 것이 작업 대상" 규칙).
-- `Delete Selected Attributes`: 확인 창을 한 번 거친 뒤 지운다. 그 어트리뷰트가 **없는
-  오브젝트는 조용히 넘어간다**(합집합 목록에서 고른 것이라 "원래 없음" 은 알릴 일이 아니다).
-  지운 뒤 목록을 자동으로 다시 읽는다.
-- 전체가 하나의 **undo chunk** 라 `Ctrl+Z` 한 번으로 되돌아간다.
 
 #### List Connected
 노드 그래프(up/down stream)를 타입별로 탐색한다.
@@ -986,12 +1163,22 @@ Driven                       Driver
 [ rig:jnt_L_arm  ]           [ ctrl_L_arm  ]   [ Get Closest ][ Match by Name ]
 [ rig:jnt_L_hand ]           [ ctrl_L_hand ]
 [ (Null)         ]           [ ctrl_R_foot ]   <- 짝을 못 찾은 자리
+[ Add ][ Del ][ Up ][ Down ] [ Add ][ Del ][ Up ][ Down ]
+[         Sort            ]  [         Sort            ]
+[--------------------- Swap ---------------------------]  <- 두 리스트를 통째로 맞바꾼다
 
 Match by Name : [ ] Same Name Only  [x] Unique  [x] Ignore Namespace   Min [0.40]
 Pairing       : ( ) Closest distance   (o) List order
 ```
 
 - `Driven` / `Driver` 리스트 구성.
+- **`Swap`(v01.39)**: 두 리스트의 `Sort` **아래에 상자 전체 폭**으로 놓인 버튼. 두 리스트를
+  통째로 맞바꾼다 — 지금 `Driven` 인 것이 `Driver` 가 되고 그 반대도 된다.
+  리스트 하나에 딸린 버튼이 아니라 **둘 다에 걸리는** 동작이라 폭을 전체로 둔다. Match 탭의 `Swap` 과 같은 동작이고, 담을 때 방향을 거꾸로 골랐거나 **같은 짝을 반대로
+  한 번 더 걸어 보고 싶을 때** 리스트를 다시 담지 않게 해 준다.
+  - 짝은 **자리**로 서 있으므로 `(Null)` 을 포함한 **행 순서가 그대로 보존**된다 —
+    `Match by Name` 으로 세운 짝을 `List order` 로 그대로 이어서 방향만 반대로 걸 수 있다.
+  - `Pairing` 설정은 건드리지 않는다.
 - constraint 종류 체크박스(`Parent` / `Point` / `Orient` / `Scale`, 다중) + `Maintain Offset`.
 - `Connect`: 짝을 지어 constraint 를 건다. **무엇을 짝으로 볼지는 `Pairing` 이 정한다**(아래).
 - **`Get Closest`(v01.08, Driver 리스트 버튼 행)**: 각 driver 에 가장 가까운 오브젝트를 찾아
@@ -1223,12 +1410,60 @@ crv_l_01 ─▶ pointOnCurveInfo ─▶ fourByFourMatrix ─┐
 | 컨스트레인트 · 디포머(skinCluster / cluster / blendShape) | 위에서 규칙대로 **따로** 다시 만든다 |
 | `animCurve*` · `animBlendNode*` · `pairBlend` | 애니메이션은 미러 대상이 아니다(키 미러는 `A00110_animTool` 의 Mirror Key). 컨스트레인트 + 키가 만드는 블렌드는 컨스트레인트 재생성과 겹친다 |
 | `expression` | 식 안에 **원본 이름이 문자열로 박혀 있어**, 복제하면 미러본이 원본을 또 구동한다 |
-| 셰이딩 · 폴리 히스토리 | 복제본에는 히스토리가 없다 |
+| 머티리얼 · 텍스처 · 폴리 히스토리 | 복제본에는 히스토리가 없다 |
 
-> [!warning] 박혀 있는 값은 그대로 복사된다
-> 연결로 들어오는 값은 미러 쪽에서 다시 계산되지만, 노드에 **박혀 있는** 값
-> (`multMatrix.matrixIn[i]` 의 고정 오프셋 등)은 그대로 복사된다. 반사 평면을 가로지르는
-> 성분이 있으면 그것만 손으로 고쳐야 한다. 실행할 때마다 로그로 알린다.
+> [!caution] 셰이딩은 **타입 상속이 아니라 분류**로 가른다 (v01.42 에 고쳤다)
+> `multiplyDivide` · `vectorProduct` · `plusMinusAverage` 는 마야에서 **셰이딩 노드를
+> 상속한다** — `nodeType(inherited=True)` 가 `['shadingDependNode', 'multiplyDivide']` 다.
+> 그래서 `shadingDependNode` 로 셰이딩을 거르던 v01.41 까지는 **리깅에서 제일 흔한
+> 유틸리티 노드들이 네트워크에서 통째로 빠졌다.** 미러된 쪽은 노드망이 반만 서고 나머지는
+> 원본 노드를 계속 바라봐서, 겉보기엔 "미러가 안 된" 상태가 된다.
+> 지금은 `getClassification` 의 **기능 분류**로 판정한다 — `multiplyDivide` 는
+> `math/operation`, `file` 은 `texture/2d`, `lambert` 는 `shader/surface` 라 둘이 깔끔히
+> 갈린다(앞의 `drawdb/shader/...` 는 하이퍼셰이드 그리기 분류라 **버린다**).
+
+> [!warning] 박혀 있는 값은 그대로 복사된다 — 오프셋만 다시 푼다
+> 연결로 들어오는 값은 미러 쪽에서 다시 계산되지만, 노드에 **박혀 있는** 값은 그대로
+> 복사된다. 그중 **`offsetParentMatrix` 를 구동하는 `multMatrix` 의 오프셋**은 v01.42 부터
+> 자동으로 다시 풀고(아래), 나머지 상수(스케일 · 각도 등)는 반사 평면을 가로지르는 성분이
+> 있으면 손으로 고쳐야 한다. 실행할 때마다 로그로 알린다.
+
+#### ★ maintain offset — 박힌 오프셋을 미러 쪽 기준으로 다시 푼다 (v01.42)
+
+`A00170_driverTool` 의 **AttachCrv > Maintain offset** 처럼, 오브젝트를 **옮기지 않고** 커브에
+붙이는 리그는 `offsetParentMatrix` 를 이렇게 구동한다.
+
+```
+multMatrix.matrixIn[0] = <상수>                # 빌드 시점의 오프셋 (OPM0 · frame0⁻¹)
+multMatrix.matrixIn[1] ◀ fourByFourMatrix      # 커브 위의 라이브 프레임
+multMatrix.matrixIn[2] ◀ parent.worldInverseMatrix
+multMatrix.matrixSum   ▶ obj.offsetParentMatrix
+```
+
+`matrixIn[0]` 은 연결이 아니라 **값**이라 복제하면 그대로 따라오는데, 그 값은 **원본 쪽
+프레임 `frame0` 기준**이다. 미러된 커브의 프레임 `frame'` 과 곱해지는 순간 오브젝트는
+미러 위치가 아니라 원본 쪽으로 끌려간다 (YZ 미러 실측: `x = -4` 로 가야 할 조인트가
+`x = -10.1` 로 갔다 — 커브는 미러됐는데 붙어 있던 조인트만 "미러가 안 된" 것처럼 보인다).
+
+**오프셋의 미러는 "같은 상수" 가 아니라 "미러된 프레임 기준으로 같은 관계"다.** 그래서
+네트워크를 다시 세운 뒤, 미러가 놓아 준 월드 행렬 `T` 로 돌아오도록 그 상수를 다시 푼다.
+
+```
+W = L · OPM · P                                  (마야: 로컬 · offsetParentMatrix · 부모 월드)
+OPM_need    = OPM_now · P · W_now⁻¹ · T · P⁻¹
+matrixIn[k] = (앞쪽 곱)⁻¹ · OPM_need · (뒤쪽 곱)⁻¹   (matrixSum = matrixIn[0]·[1]·…)
+```
+
+로컬 `L` 을 직접 읽지 않고 **현재 상태에서 역산**하므로 피벗 · `jointOrient` · `rotateAxis` 가
+섞여 있어도 그대로 성립한다. 연결되지 않은 `matrixIn` 이 하나도 없으면 풀 자유도가 없으니
+로그로 알리고 넘어간다.
+
+> [!note] Maintain offset 을 **끄고** 붙인 조인트는 회전을 네트워크가 정한다
+> 그쪽은 `decomposeMatrix` 가 `translate` / `rotate` 를 직접 구동하므로 미러가 놓은 자리를
+> 네트워크가 덮어쓴다(위치는 미러된 커브 위라 대칭이다). 이때 미러가 회전을
+> **`jointOrient` 로 옮겨 두면** 네트워크의 `rotate` 와 겹쳐 조인트가 엉뚱한 곳을 본다 —
+> 그래서 `jointOrient` 는 **원본 값 그대로** 두고(= 커브 프레임에 대한 같은 로컬 오프셋),
+> 그 사실을 로그에 남긴다.
 
 > [!tip] 월드 값을 로컬 채널에 바로 꽂은 네트워크는 원래부터 계층에 취약하다
 > `decomposeMatrix` 결과를 driven 의 `translate` 에 바로 꽂으면서 **driven 의
@@ -1285,6 +1520,81 @@ Behavior 도 Orientation 도 **강체 회전**이라, 메시는 회전만 하고
 
 만든 오브젝트는 실행 뒤 씬에서 선택된다. 전체가 **undo 한 번**으로 되돌아간다.
 
+#### Apply — 이미 있는 반대쪽을 미러 위치 / 회전으로 (v01.40)
+
+반대쪽 오브젝트가 **이미 있을 때**(따로 만든 리그, 한쪽 포즈만 고친 경우) 새로 복제하지 않고
+**있는 오브젝트를 옮긴다.** 탭 맨 위 `Mode` 에서 `Apply (Source -> Target)` 를 고르면 리스트가 둘로
+바뀌고, `Options` 박스 대신 `Apply` 박스가 나온다. Mirror Plane · Mirror Type 은 Create 와 **공유**한다.
+
+```
+┌ Mode ─────────────────────────────────────────────────┐
+│  ( ) Create (Objects)   (•) Apply (Source -> Target)  │
+└───────────────────────────────────────────────────────┘
+┌ Source (TSL) ───────────┐ ┌ Target (TSL) ───────────┐
+│  arm_l_ctl              │ │  arm_r_ctl              │
+│  hand_l_ctl             │ │  hand_r_ctl             │
+└─────────────────────────┘ └─────────────────────────┘
+┌ Mirror Plane ─ (그대로) ┐   ┌ Mirror Type ─ (그대로) ┐
+┌ Apply ────────────────────────────────────────────────┐
+│  [v] Translation   [v] Rotation   [v] Keep Children in Place │
+└───────────────────────────────────────────────────────┘
+[                  Mirror to Target                   ]
+```
+
+> [!note] 리스트 이름이 `Left` / `Right` 가 아닌 이유 (v01.41)
+> 원본은 읽기만 하는 **Source**, 옮겨지는 쪽은 **Target** 이다. 아래 스왑처럼 오른쪽 오브젝트가
+> Source 에 들어가는 일이 정상 사용법이라, 좌우 이름은 틀린 설명이 됐다.
+
+- **짝은 같은 줄끼리다** — `Target[i]` 가 `Source[i]` 의 미러 위치 / 회전을 받는다. Source 의 자식은
+  미러되지 않으므로 옮길 오브젝트를 전부 담는다. 개수가 다르면 적은 쪽만큼만 하고 경고한다.
+- **`Keep Children in Place`**(기본 ON, v01.41): Target 을 옮겨도 **그 아래 자식들(과 손자 전부)은
+  옮기기 전 월드 위치 / 회전 / 스케일에 그대로** 남는다. 끄면 예전처럼 자식이 부모를 따라간다(로컬 값 그대로).
+  - 방법: 아무것도 옮기기 전에 각 Target 의 **직계 자식** 월드 행렬을 읽어 두고, 그 Target 을 놓은
+    직후 되돌린다. 손자는 로컬이 그대로라 저절로 제자리다. 피벗 · `jointOrient` · `rotateAxis` 가 있어도
+    월드 행렬로 되돌리므로 상관없다(조인트 자식은 `rotate` 가 바뀐다).
+  - **자식이 그 자신도 Target 이면 붙잡지 않는다** — 제 차례에 자기 미러 위치로 간다. 그 아래 자식은
+    다시 지켜진다. 컨스트레인트 노드(driven 밑에 붙는 노드)는 건너뛴다.
+  - **잠겼거나 연결된 자식은 붙잡을 수 없어 부모를 따라간 채로 남고** 로그에 이유가 찍힌다
+    (Target 과 같은 판정). 단 **컨스트레인트가 구동하는 자식은 보통 이미 제자리**라(월드를 드라이버가
+    잡고 있다) 경고 없이 넘어간다.
+  - Reflect 로 **부모의 좌우손계가 바뀌면** 자식이 월드에서 그대로 있으려면 자기 로컬 손계가 바뀌어야 해
+    **한 축 스케일이 음수**가 된다 — 그래서 이때는 scale 채널도 검사하고, 그런 자식 수를 로그로 알린다.
+- **결과는 "Create 모드가 그 자리에 만들었을 트랜스폼" 과 같다.** 같은 미러 행렬, 같은
+  조인트 / 컨트롤러 줄, 메시는 Reflect 대신 Orientation(Create 와 동일). 포즈를 준 왼쪽 리그에
+  Apply 한 결과는 그 리그를 **새로 Create 한 결과와 행렬 단위로 같다**(mayapy 확인).
+- **이동 / 회전만 바꾼다.** 스케일 **크기**는 Target 오브젝트의 것을 유지한다.
+  조인트는 `jointOrient` 를 그대로 두고 **`rotate`** 가 바뀐다(포즈를 고치는 것이지 리그를 다시
+  짜는 게 아니다).
+- `Reflect` 는 진짜 거울상이라, 반사된 적 없는 오브젝트에 회전을 적용하면 **한 축 스케일이 음수**가
+  된다(Create 결과와 같은 상태). 그런 오브젝트 수를 로그로 알린다.
+
+> [!tip] 좌우 포즈 스왑
+> **Source 의 트랜스폼을 아무것도 옮기기 전에 전부 읽어 둔다.** 그래서 `Source = [arm_l, arm_r]`,
+> `Target = [arm_r, arm_l]` 로 담으면 양쪽이 **한 번에 맞바뀐다.** 한쪽을 먼저 옮기고 나머지를
+> 읽는 방식이면 두 번째가 이미 옮겨진 값을 미러해 버린다.
+
+쓰는 순서는 **부모 -> 자식**이다(자식을 먼저 담아도 된다). 자식을 먼저 놓으면 부모를 놓을 때
+자식이 밀린다.
+
+> [!warning] 잠긴 / 연결된 채널이 있으면 그 오브젝트는 **통째로 건너뛴다**
+> `cmds.xform` 은 잠긴 채널을 **에러 없이 건너뛰고 나머지만 바꾼다** — `rotateX` 가 잠겼으면
+> 이동만 되고 회전은 그대로인 반쪽 결과가 조용히 남는다(실측). 그래서 쓰기 전에 바꿀 채널
+> (`Translation` 이면 translate, `Rotation` 이면 rotate, 좌우손계가 바뀌면 scale)을 검사해,
+> **잠겼거나 컨스트레인트 · 애님 레이어 등이 구동하면** 건너뛰고 이유를 로그에 남긴다.
+> **키만 걸린 채널**은 옮긴다 — 다만 키를 찍지는 않으므로 프레임을 바꾸면 커브 값으로 돌아간다(로그로 알린다).
+
+한 줄이 없는 이름이거나 컴포넌트여도 **그 줄만** 빠지고 뒤의 짝은 밀리지 않는다.
+옮긴 오브젝트는 실행 뒤 선택되고, 전체가 undo 한 번이다.
+
+```
+--- Mirror Source -> Target (YZ plane, joints behavior, others reflect, translation on, rotation on, keep children on) ---
+[WARN] 'hand_r_ctl' skipped - rotateX is locked.
+[WARN] Child 'arm_r_fk_grp' could not be kept in place and followed its parent - translateX is locked.
+       1 object(s) moved to the mirror of their Source partner across the YZ plane (translation + rotation).
+       3 child object(s) kept their world position / rotation.
+[OK] Mirror Source -> Target
+```
+
 
 ---
 
@@ -1307,16 +1617,17 @@ A00145_RigConnect/
     │   ├── constraint_target_manager.py # Target Edit (타깃(드라이버) 교체 = target[i] 입력 연결만 rewire / 추가·삭제 = constraint 명령의 add·remove, offset 재계산, UUID 기반)
     │   ├── attr_match.py           # Match from Source (이름 유사 어트리뷰트 검색: 토큰 역색인 + IDF, maya 비의존 순수 파이썬)
     │   ├── connect_manager.py      # Connect    (MEL 포팅: attr 나열/검색/연결, 52 facial)
-    │   ├── attribute_manager.py    # Attribute > Copy   (어트리뷰트 정의를 읽어 다른 오브젝트에 재생성, prefix/suffix)
+    │   ├── attribute_manager.py    # Attribute > Edit   (정의를 읽어 다른 오브젝트에 재생성 prefix/suffix + 여러 오브젝트 합집합 나열 list_attributes_multi)
+    │   ├── attr_order_manager.py   # Attribute > Edit   (Up/Down = 채널 박스 나열 순서 변경. 마야엔 재정렬 명령이 없어 deleteAttr+undo 로 맨 뒤로 보내는 방식)
     │   ├── attr_profile_prefs.py   # Attribute > Create (프로파일 JSON 저장 + 스펙 정규화, maya 비의존)
     │   ├── attr_create_manager.py  # Attribute > Create (프로파일 스펙 -> addAttr, 이미 있으면 건너뜀)
-    │   ├── attr_delete_manager.py  # Attribute > Delete (지울 수 있는 어트리뷰트 나열 + deleteAttr, 잠김 보고)
+    │   ├── attr_delete_manager.py  # Attribute > Edit   (지울 수 있는 어트리뷰트 나열 + deleteAttr, 잠김 보고)
     │   ├── blendshape_utils.py     # blendShape 타겟(weight 별칭) 조회 — Attribute / Connect 탭 공용
     │   ├── stream_manager.py       # List Connected (MEL 포팅: hyperShade up/down)
     │   ├── maya_scene.py           # Pair (A00140 복사)
     │   ├── closest_connector.py    # Pair (A00140 복사 + 짝짓기 모드: 거리 / 리스트 자리)
     │   └── object_match.py         # Pair > Match by Name (이름으로 오브젝트 짝짓기 — attr_match 엔진 재사용, 비교는 말단 이름·반환은 전체 경로)
-    │   └── mirror_manager.py       # Mirror (계층 복제 -> 미러 행렬 -> 스킨/컨스트레인트/클러스터 재구성, 토큰은 Framework 공용 규칙, MissingTokenError 가 이름 목록 + 세트를 실어 나른다)
+    │   └── mirror_manager.py       # Mirror (계층 복제 -> 미러 행렬 -> 스킨/컨스트레인트/클러스터 재구성, 토큰은 Framework 공용 규칙, MissingTokenError 가 이름 목록 + 세트를 실어 나른다 · mirror_onto = Apply(Source -> Target), 있는 오브젝트에 미러 위치/회전만, keep_children 이면 자식 월드 보존 · 네트워크 재구성 뒤 multMatrix 에 박힌 maintain offset 을 다시 푼다)
     ├── data/                        # 사용자 데이터 (git 제외)
     │   ├── attr_profiles/<이름>.json   # Attribute > Create 프로파일
     │   └── attr_profiles_active.json   # 마지막으로 쓰던 프로파일
@@ -1332,3 +1643,17 @@ A00145_RigConnect/
   (`Framework/rules/mirror_tokens.json`) — `A00110_animTool_V02` 의 Mirror Key 와 **같은 파일**.
 - `app/core`(로직) ↔ `app/ui`(화면) 분리. 위젯은 값만 읽어 매니저에 전달.
 - UI 문자열은 영어, 한국어는 주석/독스트링만.
+
+---
+
+## 로그창 (v01.43)
+
+로그창은 **공용 위젯 `JUN_mod_log_qt_v01`** 이다. 오른쪽 위에 작은 버튼 셋이 붙어 있다.
+
+| 버튼 | 동작 |
+|------|------|
+| `Expand` | 로그를 **별도 창으로 옮겨** 크게 본다. 확장 중에 들어온 로그도 같은 곳에 쌓이고, 창을 닫으면 제자리로 돌아온다 |
+| `Clear` | 로그를 비운다 |
+| `Copy` | 로그 **전문**을 클립보드로 |
+
+자세한 것은 [`Framework_MOD_log_qt.md`](Framework_MOD_log_qt.md).

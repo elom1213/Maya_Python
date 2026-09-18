@@ -1,16 +1,16 @@
 ---
-title: Portfolio — Work Summary (2026-05-06 ~ 2026-09-08)
+title: Portfolio — Work Summary (2026-05-06 ~ 2026-09-17)
 aliases: [Portfolio EN]
 tags: [portfolio, technical-artist, pipeline, unreal, metahuman]
-updated: 2026-09-08
+updated: 2026-09-17
 ---
 
 # Technical Artist / Pipeline TD — Work Summary (EN)
 
 > **Author**: Ji Hun Park (Junny)
-> **Period**: 2026-05-06 – 2026-09-08 (~18 weeks)
+> **Period**: 2026-05-06 – 2026-09-17 (~19 weeks)
 > **Scope**: Autodesk Maya tool development · Unreal Engine bridging · MetaHuman facial · pipeline infrastructure
-> **Volume**: 40+ in-house tools (50 tool folders) · one shared framework powering all of them · 299 commits counted through 2026-07-15
+> **Volume**: 50+ in-house tools (64 tool folders) · one shared framework powering all of them · 299 commits counted through 2026-07-15
 > **Stack**: Python 3, `maya.cmds` / OpenMaya, PySide2 & PySide6 (Qt), PyInstaller, Unreal Engine (Control Rig / KawaiiPhysics / RBF Pose Driver), Houdini Alembic caches
 
 ---
@@ -203,11 +203,11 @@ Default Distance attribute (driver signal x)
 | `A00270_skinMigrate` | One-click **skin weight transfer between meshes of different topology, with bone remapping**; the legacy two-button UI is preserved as a Classic tab |
 | `A00275_skinTool_V01` | The above plus **Update Bind Pose** (a capability Maya lacks, see 3-3), a **Transfer tab** (weights from many source meshes → the selected mesh, **restricted to selected vertices with soft-selection falloff**, no third-party plugin), and an **Expand Bind tab** (binding a ring of joints around lips/eyes spreads the weights by **geodesic edge-length distance** — the equivalent feature in a commercial plugin steps evenly in topology, so uneven spacing skews the weights; **taking the edge loop as input separates the split along the loop from the falloff away from it**, so every row of a multi-row band keeps the loop's ratio. **`Even distribution` removes the problems that came from the radii being distances**: they are absolute scene units, so with the same curve a narrow part of the band only uses the front of the curve while a wide part uses all of it, and uneven joint spacing lets a neighbour push into another joint's place for the same reason. "different widths give different spreads" and "the vertex a joint sits on is not weight 1" are **one cause, not two symptoms**, so a single checkbox that measures by *position* rather than distance fixes both (along the loop, the gap between two neighbouring joints is the whole curve; across it, that spot's own band width is). Weight 1 is pinned rather than left to the curve -- normalisation only yields 1 if the curve ends at 0, and the `Solid` preset ends at 1. Measuring the width means the outward search in this mode must run without a radius cap. The inputs it replaces are greyed out, after measuring that five radius combinations give byte-identical weights -- a value that is visibly live must actually be used; includes a hand-built falloff-curve editor widget), and an **Edit Mesh tab** (reshape or reposition a bound mesh **without changing a single per-vertex weight** -- moving vertices/edges/faces as well as the mesh itself. While editing, the skinCluster envelope is held at 0 so the mesh shows the **rest shape that actually has to be fixed**, and the transform channels the skin locked are released. The commit is where the real work is: a vertex moved in the viewport lands in `<shape>.pnts`, which is added **after** the skin, so left alone it is a constant offset that never follows the joints (measured at two poses: identical world offset). The tab transfers that delta **onto the input shape of the deformer chain** so it becomes a true rest edit, and when the mesh itself moved it advances `skinCluster.geomMatrix` by the same amount, which makes the result **identical to a rig bound at the new place from the start** (measured error 0). The edit state lives on the scene node rather than in the UI, so it can be committed or cancelled after the tool is closed and reopened). A **Copy Weights tab** copies weights vertex-to-vertex **within one mesh** -- each target takes the whole weight row of its nearest source vertex, verbatim. Nearest is measured as Surface / Topology / Volume, and the three genuinely disagree. **Volume must not brute-force it**: on a 22,500-vertex mesh, 5,000 sources x 15,000 targets is about 20 seconds in pure Python, so the sources go into a uniform grid and each target expands one shell at a time, stopping once what it has already found is closer than the next shell can be -- not an approximation but **the same answer as brute force**, at 1.00 second (20x). A **`Blend` (0-1)** decides how much of the copied row lands: `new = (1 - Blend) * old + Blend * source`. Because a **convex combination** of two rows that each sum to 1 sums to 1 again, blending **cannot break normalization**. The tabs are organised as **category (Weights / Bind / Edit) -> function**, which folded seven flat tabs that had only been growing sideways into a two-level structure without changing a single feature or name |
 | `A00430_DemBone` | **Solves skinning weights backwards out of an animated mesh.** A **numpy reimplementation** of EA's Dem Bones (*Smooth Skinning Decomposition with Rigid Bones*, SIGGRAPH Asia 2012): give it an alembic cache plus an animated skeleton and it answers "what would the weights have to be for these joints to reproduce that cache", then **paints them**. It also runs the other way — fixed weights, solve the **bone animation** — or alternates the two. Maya ships no scipy, so the **constrained least-squares solver** (non-negative + sums-to-one, active set with a null-space projection) and the **laplacian weight smoothing** (a Jacobi iteration that always converges, in place of the reference's direct sparse solve) are hand-built, and the reference's Eigen column-vector convention was carried over to **Maya's row-vector convention** — the relative bone transform turns out to be exactly Maya's `bindPreMatrix × matrix`. It also builds **the skeleton itself** when no joints exist at all, clustering the mesh into bones (turning a Houdini sim or blendshape result into a game-engine LBS rig). Porting the paper's clustering verbatim collapsed back to two clusters every round; fixing it meant enlarging the **split seed** and changing the label-flood priority from absolute error to **how much worse a bone is than the best one for that vertex** — 20 bones out of 20,100 vertices in 32.6 s. **20,100 vertices / 40 joints / 100 frames in 17 s**, 0.19% error relative to model size. It **always reports the reconstruction error (RMSE)** so the result can be judged: deformation that linear blend skinning cannot express — cloth, muscle, volume preservation — is unmatchable in principle, and the tool says so rather than quietly returning a bad fit |
-| `A00060_jointTool_V03` | Legacy MEL JointTool folded into Qt: curve-based / divided joint creation in **world space**, twist-only Aim redesign, unused-joint selector. Also builds **straight from the live selection** without listing first — vertices chain in the **order you picked them** (`ls(sl)` returns components in index order; handled by the shared list widget's selection-order tracking). **IK Edit tab** — edit a bone chain that already carries an ikHandle **without deleting the IK or the pole vector constraint**. Maya has no such thing: its 2024 constraints do have an `Update Offset` button (`parentConstraint -e -maintainOffset`), but I checked first that **no equivalent exists for ikHandle**, in the AE template or the command. The hard part is not the handle position but the **pole vector** — snapping the handle to the effector alone leaves the pole vector pointing at the old plane, so **the chain twists about its axis (measured deviation 1.615)**. So the pole vector is derived back out of the edited chain: I established the `poleVectorConstraint` formula by measurement (`pv = (target − ikRoot) × handle.parentInverse(3x3) + offset`) and, since the offset adds linearly in the output space, **only the offset is updated — the constraint and its target are never touched**, exactly the idea behind Maya's `Update Offset`. When `twist` is non-zero the solver stacks that angle on top of the plane (deviation 1.06), so the wanted vector is pre-rotated by −twist about the chain axis while **the twist channel itself, being animatable, is left alone**. The result is **0.00000000** deviation in both position and rotation, verified not just statically but **after dragging the handle away and back, and after a save and reload**. Two traps would have failed silently without measurement: **`getAttr(settable=True)` returns True even for a constraint-driven transform**, so the tool reported the handle as moved while a deviation of 1.0 quietly remained (the tests caught it); and **`snapEnable` parks the handle on the effector while IK is off**, which made the delta compute to zero. Edit state lives on the ikHandle node rather than in the UI, so a session survives closing the tool, and the cases it cannot handle — a rig whose `ikBlend` is wired to an FK/IK switch, `ikSplineSolver`, a perfectly straight chain — **are reported rather than silently mangled**. **V03 re-sorts the tabs**: the old `Curve` tab was not a curve tab at all — of its four sections only two touched a curve, `Clusters` built no joint, and the two orient sections had nothing to do with curves. The giveaway was the list: **one list served five functions while what belonged in it — curves, objects, joints — changed per section**, and one of those functions does no type check and simply throws. So the tool now reads **top tab = category, sub tab = function**, split by *what changes* rather than what goes in (Create / Orient / Chain / Curve / Select), with **a list per sub tab whose title names the type it holds**. Not one function was added, removed or renamed, and `app/core` was not touched — proven by **diffing the widget-attribute set of the old and new windows in one headless process: exactly the two shared lists disappeared**, so no handler lost its reference. **v03.01 restores the IK-handle path** the MEL original had: one handle per start/end pair, and a pole vector constraint only for the chains that were given a target. Three things here only measurement would tell you — **an `ikSCsolver` handle still reports a `poleVector` attribute** (`attributeQuery` says True) yet rejects the constraint, so the gate has to be the solver name; **loading the `ikSpringSolver` plug-in is not enough** because the solver *node* is missing until the MEL proc of the same name runs; and **Maya will stack a second handle on a chain that already has one without a word**, so the tool warns where Maya does not |
+| `A00060_jointTool_V03` | Legacy MEL JointTool folded into Qt: curve-based / divided joint creation in **world space**, twist-only Aim redesign, unused-joint selector. Also builds **straight from the live selection** without listing first — vertices chain in the **order you picked them** (`ls(sl)` returns components in index order; handled by the shared list widget's selection-order tracking). **IK Edit tab** — edit a bone chain that already carries an ikHandle **without deleting the IK or the pole vector constraint**. Maya has no such thing: its 2024 constraints do have an `Update Offset` button (`parentConstraint -e -maintainOffset`), but I checked first that **no equivalent exists for ikHandle**, in the AE template or the command. The hard part is not the handle position but the **pole vector** — snapping the handle to the effector alone leaves the pole vector pointing at the old plane, so **the chain twists about its axis (measured deviation 1.615)**. So the pole vector is derived back out of the edited chain: I established the `poleVectorConstraint` formula by measurement (`pv = (target − ikRoot) × handle.parentInverse(3x3) + offset`) and, since the offset adds linearly in the output space, **only the offset is updated — the constraint and its target are never touched**, exactly the idea behind Maya's `Update Offset`. When `twist` is non-zero the solver stacks that angle on top of the plane (deviation 1.06), so the wanted vector is pre-rotated by −twist about the chain axis while **the twist channel itself, being animatable, is left alone**. The result is **0.00000000** deviation in both position and rotation, verified not just statically but **after dragging the handle away and back, and after a save and reload**. Two traps would have failed silently without measurement: **`getAttr(settable=True)` returns True even for a constraint-driven transform**, so the tool reported the handle as moved while a deviation of 1.0 quietly remained (the tests caught it); and **`snapEnable` parks the handle on the effector while IK is off**, which made the delta compute to zero. Edit state lives on the ikHandle node rather than in the UI, so a session survives closing the tool, and the cases it cannot handle — a rig whose `ikBlend` is wired to an FK/IK switch, `ikSplineSolver`, a perfectly straight chain — **are reported rather than silently mangled**. **V03 re-sorts the tabs**: the old `Curve` tab was not a curve tab at all — of its four sections only two touched a curve, `Clusters` built no joint, and the two orient sections had nothing to do with curves. The giveaway was the list: **one list served five functions while what belonged in it — curves, objects, joints — changed per section**, and one of those functions does no type check and simply throws. So the tool now reads **top tab = category, sub tab = function**, split by *what changes* rather than what goes in (Create / Orient / Chain / Curve / Select), with **a list per sub tab whose title names the type it holds**. Not one function was added, removed or renamed, and `app/core` was not touched — proven by **diffing the widget-attribute set of the old and new windows in one headless process: exactly the two shared lists disappeared**, so no handler lost its reference. **v03.01 restores the IK-handle path** the MEL original had: one handle per start/end pair, and a pole vector constraint only for the chains that were given a target. Three things here only measurement would tell you — **an `ikSCsolver` handle still reports a `poleVector` attribute** (`attributeQuery` says True) yet rejects the constraint, so the gate has to be the solver name; **loading the `ikSpringSolver` plug-in is not enough** because the solver *node* is missing until the MEL proc of the same name runs; and **Maya will stack a second handle on a chain that already has one without a word**, so the tool warns where Maya does not. **The `Pole Target` tab is a case of expanding the maths before building nodes** - a pole vector target that stays out on the bend of three objects reads as `A' = A + n·v` and looks like it needs a vector network, but expanded it is **a weighted average of the three points whose weights always sum to 1**, so it reduces to a single `pointConstraint` (built directly, `translate` is local and breaks inside a chain, and going through world space costs about eight nodes). The fixed-distance mode keeps that same construction and only changes **the value fed into it** (`n = 1 + d/|v|`), and `Slide`, which moves the target between the two ends, also keeps the weights summing to 1. Two things here would have been wrong without measuring: **a constraint weight refuses a negative `setAttr` but accepts the same value through a connection** (with `n > 1` the end weights are negative, so not knowing this blocks the whole feature), and folding the slide into the base point makes the weight `(1-n)·s/2`, which **flips sign once `n > 1`** - the usual case for a pole target |
 | `A00120_FKIK`, `A00190_FKIK_General_Tool` | FK/IK switching and baking. Moved to native `bakeResults` for speed, then fixed to a constraint-free per-frame match bake so that **keys outside the range and anim-layer poses are no longer corrupted** |
 | `A00130_ControlRig` | Control rig generation |
 | `A00180_abSymMesh` | Legacy abSymMesh **re-implemented on OpenMaya** for speed: snap-to-symmetry, mirror deform, selected-vertices-only mode |
-| `A00290_BSTool` | blendShape editing suite — a tab that **replaces Maya's native Shape Editor** (all targets listed, per-target edit toggle, live weight sync, **range/multi-select to drive many weights at once**, **editing animated targets** — keyframed or on an animation layer, with the value applied instantly and recorded as the key at the current frame when Auto Keyframe is on, gesture-level undo), Base Shape editing, **mixing several targets at chosen amounts into other targets and into the final (rigged) mesh in one pass**, **baking a leftover `deleteComponent` back into the whole rig (neutral shape, every target mesh, deltas, skin weights, deformer membership) so the history collapses back to blendShape -> skinCluster**, **reordering a blendShape's targets (the weight indices)** — something Maya has no command for, moving each target's name, deltas, in-betweens, paint weights, connections and Shape Editor group along with it, per-frame shape copy |
+| `A00290_BSTool` | blendShape editing suite — a tab that **replaces Maya's native Shape Editor** (all targets listed, per-target edit toggle, live weight sync, **range/multi-select to drive many weights at once**, **editing animated targets** — keyframed or on an animation layer, with the value applied instantly and recorded as the key at the current frame when Auto Keyframe is on, gesture-level undo), Base Shape editing, **mixing several targets at chosen amounts into other targets and into the final (rigged) mesh in one pass**, **baking a leftover `deleteComponent` back into the whole rig (neutral shape, every target mesh, deltas, skin weights, deformer membership) so the history collapses back to blendShape -> skinCluster**, **reordering a blendShape's targets (the weight indices)** — something Maya has no command for, moving each target's name, deltas, in-betweens, paint weights, connections and Shape Editor group along with it, **batch-renaming targets (the weight aliases Unreal imports morph targets under) by pattern, search/replace or prefix/suffix, with a live preview that refuses invalid or clashing names before anything is applied**, per-frame shape copy · **`A00290_BSTool_V02`** — the same features regrouped from six overflowing top-level tabs into **three categories (Shape / Target / Node) x seven functions**, planned in writing with a move map and a risk list before any code moved |
 | `A00170_driverTool`, `A00150_remapVal`, `A00160_sphericalEye` | **Function-driven stretch** (linear/sigmoid functions as a driven network, laid additively over the original value; sigmoid thresholds & sharpness exposed as **live scene attributes on the driver object** — see 3-1), driven keys / remapValue (master node driving child remaps, sine-wave and slerp-ramp build modes), closest-point curve attach with even distribution, **one-click edge-loop driver setup** (a curve per stored loop, a null at each stored vertex attached to its nearest curve, joints created to follow them - lip / eyelid rigs), **lip zip / seal** (two independent attributes close each lip from a corner toward the centre; the pose captured at build time is the closed shape, stored in head space, so a sealed driver keeps its own orientation and the two lips keep their thickness instead of collapsing onto one point), spherical eye rig (pupil dilation, converge-to-center) |
 
 ### 3-3. Update Bind Pose — implementing a missing Maya capability by working the deformer graph directly
@@ -296,6 +296,29 @@ Default Distance attribute (driver signal x)
   sides. `expression` nodes are deliberately excluded: their node names live inside a **string**, so a
   duplicate would drive the original as well (animation curves and blend nodes are excluded for the same
   kind of reason).
+- **★ Why half the graph was missing — Maya's rigging utilities inherit from the shading node**: to keep
+  materials and textures out of the graph the tool asked whether `nodeType(inherited=True)` contained
+  `shadingDependNode` — and `multiplyDivide`, `vectorProduct` and `plusMinusAverage` genuinely inherit
+  from it (`['shadingDependNode', ...]`). **The three most common rigging utilities were dropped
+  wholesale**, which surfaces only as "the mirror did not work": a half-built graph keeps looking at the
+  original nodes. The test now uses the node **classification** (`getClassification`) instead of type
+  inheritance — `multiplyDivide` is `math/operation`, `file` is `texture/2d`, `lambert` is
+  `shader/surface`. The leading `drawdb/shader/...` is the Hypershade **drawing** classification and
+  carries `shader` even on utility nodes, so it is discarded and only the functional half is read.
+- **★ Mirroring an offset means the same relation in the mirrored frame, not the same constant**: a rig
+  that attaches an object to a curve **without moving it** (`A00170`'s AttachCrv **Maintain offset**)
+  bakes `OPM₀·frame₀⁻¹` into `multMatrix.matrixIn[0]` **as a value**. Being a value rather than a
+  connection, it survives duplication untouched — but that constant is expressed in the **original**
+  frame, so the moment it meets the mirrored curve's frame it drags the object back toward the original
+  side (measured on a YZ mirror: a joint that should land at `x = -4` went to `x = -10.1`). So after the
+  graph is rebuilt the constant is **re-solved** to return the object to the world matrix `T` the mirror
+  placed it at — `OPM_need = OPM_now·P·W_now⁻¹·T·P⁻¹`,
+  `matrixIn[k] = (product before)⁻¹·OPM_need·(product after)⁻¹`. It is derived **from the current state**
+  rather than by reading the local transform, so it holds with pivots, `jointOrient` and `rotateAxis` in
+  play, and it applies to **any** rig driving `offsetParentMatrix` through a `multMatrix`. A joint
+  attached with Maintain offset **off** has its rotation driven by the graph itself, so moving the
+  mirrored rotation into `jointOrient` would stack two rotations — there the original `jointOrient` is
+  kept as is and the fact is reported in the log.
 - **The list defines the scope**: nothing outside it is copied. A mesh skinned to a mirrored joint is
   left alone unless the mesh itself is listed, and drivers or influences outside the scope are
   **referenced as they are** — which makes centre joints and centre controls fall out for free.
@@ -317,7 +340,10 @@ Default Distance attribute (driver signal x)
 - **Verification** (headless `mayapy` 2024): positions and matrices, Behavior producing mirrored motion
   from identical rotation values, Orientation keeping the original rotation, symmetric skin deformation
   across every vertex, all three planes (YZ/XY/XZ), node graphs rebuilt symmetrically without touching
-  the original side, the no-token abort and its override, and a UI smoke test.
+  the original side, the no-token abort and its override, and a UI smoke test — plus seven curve and
+  surface attachments (aim axis ±X, with and without a normal curve, with and without orient, joint vs.
+  group, with and without maintain offset, NURBS surface) checked for **landing on the mirrored place,
+  being independent of the original curve, and following the mirrored curve symmetrically**.
 - **Keywords**: mirror matrices (reflection, determinant), verified against `mirrorJoint`, DG graph
   traversal & rewiring, skinCluster influence remapping, constraint reconstruction, locked-channel
   verification, OpenMaya
@@ -366,6 +392,60 @@ Default Distance attribute (driver signal x)
   transform's is `rotateAxis × R` — composing them the same way breaks one of the two. Assuming a chain
   node's parent is the previous chain node also breaks on rigs with offset groups in between, so the real
   parent is resolved per node.
+- **Parameters shaped along the chain (`Graph`)** — Stiffness, Damping and World Damp can be a
+  **curve** instead of a single slider value: X runs from chain root to tip, Y multiplies the value
+  there, so "stiff at the base, loose towards the tip" is drawn rather than approximated. The curve
+  UI was not written again — the skin tool's Falloff curve was **promoted to a shared framework
+  widget** so both tools use one implementation, and the skin tool actually lost code in the process
+  (the combo-sync it did by hand, because presets also change the interpolation, now lives in the
+  widget). Leaving existing results untouched was a requirement, so the **multiplication order** is
+  preserved: the frame-rate correction is applied to the base value *before* the curve, or a flat
+  curve would still shift results in non-24 fps scenes. Verification was algebraic rather than by
+  eye: a constant 0.5 curve produces **exactly** the same result as halving the parameter, checked
+  for all three. Curve points are set by dragging **or by typing exact X / Y values** — "exactly
+  0.1" cannot be dragged, and in a tool where the value multiplies the result that precision is the
+  point. The numeric path shares its range rules with dragging (ends pinned in x, middle points held
+  between their neighbours) and clamped values are written back into the field, so it is visible on
+  screen why a value did not take.
+  Segments between points can also be **curved via tangents (Bezier)** — handles are dragged or
+  given exact angle/length, and `Break` frees the two sides. Because the angle is defined along the
+  direction each handle points, **an unbroken tangent always reads the same angle on both sides**, so
+  the straight line on screen and the numbers agree. Control-point x is held inside its segment, so
+  however far a handle is pulled the curve stays a function.
+- **Riding on a looping animation (`Loop`)** — adding secondary motion to a cycling range (a walk,
+  an idle) **breaks at the seam**: the solver starts at rest on the first frame, so even with a
+  perfectly cyclic source the first frame has zero swing while the last is still swinging. The range
+  is therefore pre-rolled — concatenated with itself several times — and only the **last pass** is
+  kept, which is the steady state (limit cycle) where first and last frame swing identically. How the
+  passes are concatenated is the crux: the **final pass's target sequence must equal the original
+  range exactly**, or the sliced result lines up with frames one step off. The number of passes is not
+  fixed but **measured** — the seam error decides, doubling 2→4→8→16 — and a setting with zero
+  damping, which has no steady state at all, is honestly reported as unresolved rather than shipped
+  quietly. Choosing the tolerance exposed a trap: **positional error looks more forgiving than
+  rotational error** — a seam within positional tolerance still left rotation keys 0.05° apart,
+  because each node inherits its parent's swing down the chain. Final result: **0.000000°** rotation
+  seam, **0.000002°** measured in the scene after baking, and preview stays real-time with looping on
+  (0.043 s → 0.054 s for 20 bones × 300 frames).
+- **Work measured in seconds needs a progress readout.** Apply can take several seconds depending on the
+  range and chain length, and it said nothing while it ran — so it now shows a **0-100% progress popup**,
+  written as a **shared framework widget** rather than something local to this tool, so other heavy tools
+  get the same popup. The core knows nothing about the widget: it takes a `progress(done, total)`
+  **callback**, so the 13 ms preview path, which passes none, is byte-for-byte the old path. Only the
+  phases that actually run are listed and their weights renormalise (a live cache drops the sampling phase
+  entirely), so the bar never stalls halfway or jumps. Updates always set the value but throttle only the
+  repaint — throttling both leaves the percentage at the moment updates stop **permanently unpainted**
+  (a test caught that). Re-reading the Apply path to place the phases also surfaced two silent bugs:
+  with preview **off**, moving a slider and pressing Apply **baked the previous solve**, and pressing Apply
+  before the debounce fired **promoted the preview from one edit ago**.
+- **The rotation axes the result is written to are selectable (`Rotate Axis`)** — for a tail that should
+  only swing sideways, or when another axis already carries hand-made keys that must survive. **The solve
+  stays three-dimensional and the axis filter lives in the writing step**, so with all three on the result
+  is bit-for-bit what it was before. An unchecked axis is not written as zero, it is **not written at all**:
+  it is never registered on the animation layer, and the bake path does not even `cutKey` it, so the
+  original keys stay. The trap was the preview — a live preview layer still holds curves for the old axes,
+  so after turning an axis off those curves keep overriding the original and **nothing appears to change**.
+  The layer is rebuilt only when the axes actually change, and the sample cache, which does not depend on
+  them, is kept so nothing is re-sampled.
 
 ### 4-3. Wind sway from a periodic function
 `A00390_WindTool`
@@ -479,8 +559,19 @@ Default Distance attribute (driver signal x)
     selection** — even when run on a throwaway curve — so after the first tick there was nothing left to apply
     to. The selection is now saved and restored around the command. Related: Maya never moves the **end CVs** of
     a curve, so the tool counts and reports **how many CVs actually moved** and explains why when that is zero
-    (no silent no-ops).
+    (no silent no-ops). **Closed (periodic) curves** were refused outright by Maya
+    (`Cannot smooth CVs on periodic curves`) and used to be skipped; rather than bolting on a separate laplacian
+    smoother — which would make open and closed curves *feel* different — the CV list is **wrapped around into a
+    padded open temporary curve**, Maya's own `smoothCurve` runs on that, and only the middle window is read back.
+    Maya's end-pinning then happens entirely inside the padding, so the seam smooths like any other stretch of the
+    curve. The result matches Maya's interior stencil (`[-1/18, 2/9, 2/3, 2/9, -1/18]` at degree 3, recovered by
+    probing the command with impulse inputs) applied **cyclically**, to `8.9e-16`.
 - **`A00040_file_exporter_V02`** — export automation: type filters (applied through group hierarchies), referenced-mesh handling, and a choice of flattening to scene root or preserving hierarchy.
+- **`A00480_FileTool`** — **merged file import / export / path features that lived in two tools into one tabbed window**
+  (Export / Import / Path). When moving the exporter I **checked the result against the original** rather than assuming it:
+  the same scene exported with four option combinations through both tools gave **identical file lists, identical hierarchies
+  when the FBX files were re-imported, and identical logs** (verified in mayapy). Pasted-path cleanup moved from the UI into
+  the core so it can be tested without Maya, and a missing FBX plugin is now reported in the log instead of raising.
 - **`A00440_SetTool`** — **set algebra between Maya object sets whose elements are components**: union `∪`,
   intersection `∩` and difference `∖`, folded over any number of sets in list order. On top of those it can
   **split a set in two** using the current scene selection — in set-theoretic terms `{A∖S, A∩S}` is the
@@ -520,6 +611,20 @@ Default Distance attribute (driver signal x)
   verified headlessly that **parent together with point/orient makes two constraints fight over the same
   channels** — Maya rejects the second with `Object is already connected` — so the tool warns instead of
   blocking; the combination that is actually useful is `parent + scale`.
+- **`A00470_MaterialTool`** — **checks material names against a naming convention kept as data rather than code**:
+  one JSON profile per rule set (the first one being `MT_MANU_CH_<character>_<set>_<part>_<extra...>`), so a new
+  convention is a new file, not a new branch in the tool — when the team added a fixed `CH` token to that rule, the
+  change was one entry in the JSON and no code at all. When a **second rule** with a different part list (`MT_MANU_CH_<character>_<part>_<extra...>`) was needed later, that too was **one more file** - the combo box, the pattern display, the diagnosis and the typo suggestions all followed on their own. What the tool really had to get right is **how a name is
+  matched against the rule**. Pairing token 1 with slot 1 collapses the moment a token is left out —
+  `MT_SYN_Sett002_Pantss` is missing `MANU`, and read left to right every later token lands in the wrong slot, so
+  the report claims everything is wrong and helps nobody. I aligned them with a **Needleman-Wunsch style DP** over
+  three moves instead (pair a token with a slot / leave a slot empty / drop a token), scoring a repairable typo
+  above an outright mismatch, so the tool reports what a person would actually say: three bad tokens **and one
+  omitted `MANU`**. Every rule type also knows **how to repair itself** — nearest enum value by edit distance
+  (`SYN -> SIN`, `Pantss -> Pants`), alpha/digit split and re-pad for `Sett002 -> Set002` — and the repaired tokens
+  are assembled into a suggested name, with a headless test asserting that **every suggestion itself passes the
+  rule** (a fix that is not itself valid is worse than no fix). Since the report exists to be handed to someone
+  else, it goes to the clipboard by default.
 - **`A00010_humanIKTool_V02`** — drives **HumanIK characterization** (declaring which joint fills which slot)
   one bone chain at a time, and the point of it is that **defining one side is enough — the other side is a
   single button**. The work of assigning the left arm and leg and then repeating the whole thing on the right
@@ -539,7 +644,7 @@ Default Distance attribute (driver signal x)
   **`setCharacterObject` does nothing but print a warning when the character has a Control Rig, and raises no
   exception**, so the tool had been reporting those as assigned — it now blocks up front and **reads the
   connection back** to judge every assignment.
-- **`A00050_uvTool`**, **`A00030_quickTool`**, **`A00330_NamingTool`** (legacy naming tool port + Quick Rename), **`A00310_SearchTool`** (select by type/name), **`A00360_SortTool`** (sort by world X/Y/Z, name or type and reorder the Outliner).
+- **`A00050_uvTool`**, **`A00030_quickTool_V02`** (PySide rewrite of the legacy `maya.cmds` quick tool - same buttons and behaviour, but results go to a log panel inside the window instead of the script editor, and the logic moved into `core`), **`A00330_NamingTool`** (legacy naming tool port + Quick Rename), **`A00310_SearchTool`** (select by **type, name or state in the scene** - the state rules live in a registry as data, so a new rule is **one function plus one line of registration** and the UI is untouched), **`A00360_SortTool`** (sort by world X/Y/Z, name or type and reorder the Outliner).
 
 ---
 
@@ -553,6 +658,8 @@ I designed the common foundation alongside the tools, not as an afterthought.
   - A shared `undo_chunk` convention so repeated scene edits collapse into **a single Ctrl+Z**.
   - `PathManager` (read/write path separation), Maya main-window parenting, module reloader.
   - **Rules that several tools share live in one file.** The left/right mirror tokens (`_l`<->`_r` ...) used to sit inside each tool, so the lists drifted apart silently; they now live in `Framework/rules/mirror_tokens.json`, read and written by both the animation tool's key mirror and the rigging tool's rig mirror. Name matching is decided on **token boundaries** rather than plain substring replacement - otherwise `arm_lower` becomes `arm_rower` and `_l` swallows `jnt_lf_01`.
+  - **Build it once, then swap it into every tool - the shared log panel.** Every tool used to park its own read-only text box and pin its height; that is now one shared widget carrying **Expand (move the log into its own resizable window), Clear and Copy (the whole log)**, rolled into **all 47 PySide tools**. The swap came down to **two or three lines per tool** by design, not by luck: I first counted **every method the codebase actually calls on a log widget** (ten of them; zero type checks, zero `setStyleSheet` calls) and built the widget to answer to all of those names - so the **60-odd `append` / `appendPlainText` call sites were left untouched**. Height requests are forwarded to the **inner text**, not the container, so the button row cannot eat into the height the tool asked for and shrink the visible log (a trap the shared list widget had already taught me), and Expand **moves** the text rather than cloning it, so there are never two copies to keep in sync. The expanded window's `objectName` is derived from the tool's folder name, which keeps the four tools that ship side-by-side versions (V01/V02/V03 running at once) from closing each other's windows. Verified headlessly (`mayapy` + offscreen Qt) by **constructing all 47 tool windows for real** and checking widget type, name uniqueness, HTML-coloured logs, where the height constraints landed, and an expand/collapse round trip.
+  - **Same approach for menus - the shared menu bar.** The `Help` menu on top of every tool window is now a shared widget, and every tool got **`Copy Tool Name`** (copies the tool folder name to the clipboard) at once. Each tool changed **only the `QMenuBar()` line** - `addMenu("Help")` now returns the existing menu instead of making a second one, so existing items like `About` attach unchanged, and shared items are always sorted to **the bottom** when the menu opens. Shared items live in one registry file, so **one added line reaches all 42 PySide tools and 7 maya.cmds tools**.
   - Recurring Maya traps are fixed **once, in the framework, for every tool**: a shared shape-resolution helper replaced the `extendToShape` pattern across **6 tools** in one pass, removing the `kInvalidParameter: Object is incompatible` failures it caused on meshes carrying more than one shape node.
 - **Deployment / install system**
   - **Drag-&-drop shelf install** — drop a `.py` onto the Maya viewport and an icon shelf button appears. Solved the `sys.modules` cache collision between tools with a per-tool unique install-file convention.
@@ -560,7 +667,7 @@ I designed the common foundation alongside the tools, not as an afterthought.
 - **Standalone pipeline utilities**
   - `A00210_FileManager` — file/version manager that **visualises file reference relationships as a node graph (Lineage)**, switches between Remote (Git) and Local (NAS) source modes, **captures and recreates folder structures** (files included, restored as **0-byte placeholders** with a marker appended to the name so they can never be mistaken for the real scene — the tool never shares actual scene files), and records thumbnails and logs. (`A00211_RefLineage` exports a Maya scene's reference graph straight into it.)
   - `A00220_BackupTool` — periodic and on-save **automatic backup** of watched files (crash insurance).
-  - `A00240_PathTool` · `A00370_ToolLauncher` · `A00230_StartupTool` — launch frequently used folders/tools from buttons and profiles, auto-start them on Windows login, and **re-map paths automatically when the workstation changes**.
+  - `A00240_PathTool` · `A00370_ToolLauncher` · `A00230_StartupTool` — launch frequently used folders/tools from buttons and profiles, auto-start them on Windows login, and **re-map paths automatically when the workstation changes**. PathTool also carries a **path tree** (filter by name or path, `Shift` to expand/collapse a whole branch, copy the absolute path).
 - **Documentation** — every tool carries a usage guide, a CHANGELOG and a version file, backed by a daily WORKLOG.
 
 ---
@@ -570,6 +677,7 @@ I designed the common foundation alongside the tools, not as an afterthought.
 1. **Cross-DCC problem solving.** Maya, Unreal and Houdini caches are stitched into one flow. Generating Unreal node text in particular proved to be a pragmatic way to automate large graph setups **without writing an engine plugin**.
 2. **Modernising legacy assets.** Scattered MEL and single-file scripts were analysed, consolidated into Qt tools, verified for behavioural parity, and documented.
 3. **Artist-first design.** A tool lives or dies at its UI: always-on-top pins, collapsible sections, sorting/search, colour customisation and undo safety were iterated on repeatedly because that is where artists' hands actually land.
+   When features kept piling up and the tab bar only grew sideways, I **regrouped the tabs into category -> function, sorted by what each one changes** (`A00110` · `A00275` · `A00060_V03` · `A00290_V02`). Each regroup started as a written plan listing the **move map and the risks**, so nothing was lost on the way - and in `A00290_V02` that plan caught a timer that keyed off the **top-level tab index** and would have broken silently once the tabs nested.
 4. **Reusable structure.** Because logic (core) and UI are kept apart, moving the KWI Creator from a standalone app into Maya reused the generation core untouched.
 
 ---

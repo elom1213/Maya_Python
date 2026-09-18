@@ -8,12 +8,17 @@
 #   2) Show files : 폴더만 볼지, 파일까지 볼지 토글.
 #   3) File Types : 스캔에서 발견된 확장자 중 표시할 것만 체크(A00210 File Manager 와 동일).
 #   4) Expand  : 창이 작을 때 큰 창에서 트리를 본다.
-#   5) 우클릭  : Reveal in File Explorer — 그 항목을 탐색기에서 연다(폴더=열기, 파일=선택).
+#   5) 우클릭  : Reveal in File Explorer — 그 항목을 탐색기에서 연다(폴더=열기, 파일=선택)
+#               Copy file path — 그 항목의 절대 경로를 클립보드로.
+#   6) Filter  : 이름 또는 경로로 거른다(맞은 것의 부모까지 보이고 그 자리까지 펼친다).
+#   7) Refresh : 디스크를 다시 읽어 갱신한다. Selected(고른 폴더만) · Recursive(아래 전부).
+#               **펼침·선택·스크롤은 그대로 둔다** — 갱신했다고 열어 둔 경로가 닫히지 않는다.
 
 import os
 
 from Framework.qt.qt import (
     Qt,
+    QApplication,
     QWidget,
     QVBoxLayout,
     QHBoxLayout,
@@ -58,6 +63,12 @@ class TreeTab(QWidget):
         self._tree = None         # tree_scanner.build_tree() 결과(모든 파일 포함, 필터 전)
         self._type_states = {}    # 확장자(점 없음) -> 체크 여부
         self._type_actions = {}   # 확장자 -> File Types 메뉴 QAction
+
+        # 지금 살아 있는 트리 위젯들(메인 + Expand 창). 필터·접기 규칙을 함께 먹인다.
+        self._trees = []
+        # Shift 로 한꺼번에 펼치는 중에는 itemExpanded 가 다시 들어와도 무시한다.
+        # (안 그러면 자식마다 같은 작업을 반복해 깊은 트리에서 폭발한다)
+        self._bulk = False
 
         # 폴더/파일 구분용 표준 아이콘(테마 무관). 1회 만들어 재사용한다.
         self._icon_dir = self.style().standardIcon(QStyle.SP_DirIcon)
@@ -131,6 +142,57 @@ class TreeTab(QWidget):
         opt_row.addWidget(self.btn_expand)
 
         layout.addLayout(opt_row)
+
+        # 갱신 행: 디스크를 다시 읽어 바뀐 것만 반영한다(펼침·선택은 유지).
+        ref_row = QHBoxLayout()
+
+        self.btn_refresh = QPushButton("Refresh")
+        self.btn_refresh.setToolTip(
+            "Read the folders again and update the tree.\n"
+            "What is open stays open - only what actually changed on disk moves.")
+        self.btn_refresh.clicked.connect(self.on_refresh)
+        ref_row.addWidget(self.btn_refresh)
+
+        self.chk_ref_selected = QCheckBox("Selected")
+        # 기본으로 켜 둔다 - Refresh 는 대개 "지금 보고 있는 폴더" 를 다시 읽으려고 누른다.
+        # 트리 전체를 다시 읽고 싶을 때만 끄면 된다.
+        self.chk_ref_selected.setChecked(True)
+        self.chk_ref_selected.setToolTip(
+            "Refresh only the folder(s) selected in the tree (a selected file means "
+            "its folder).\nOff = the whole tree from the root path.")
+        ref_row.addWidget(self.chk_ref_selected)
+
+        self.chk_ref_recursive = QCheckBox("Recursive")
+        self.chk_ref_recursive.setToolTip(
+            "Also refresh everything below the folder(s) being refreshed.\n"
+            "Off = that folder's own contents only (what is already known deeper "
+            "is kept).")
+        ref_row.addWidget(self.chk_ref_recursive)
+
+        ref_row.addStretch(1)
+        layout.addLayout(ref_row)
+
+        # 필터 행: 경로/파일 이름으로 찾기
+        flt_row = QHBoxLayout()
+        flt_row.addWidget(QLabel("Filter"))
+        self.ipf_filter = QLineEdit()
+        self.ipf_filter.setPlaceholderText("Find by name or path (space = AND)")
+        self.ipf_filter.setToolTip(
+            "Type part of a file/folder name, or part of the path.\n"
+            "Several words separated by spaces must all match (AND).\n"
+            "Matches stay visible with their parent folders, opened down to the hit.")
+        self.ipf_filter.textChanged.connect(self._on_filter_changed)
+        flt_row.addWidget(self.ipf_filter, stretch=1)
+
+        btn_clear = QPushButton("Clear")
+        btn_clear.setToolTip("Clear the filter and fold the tree back.")
+        btn_clear.clicked.connect(self.ipf_filter.clear)
+        flt_row.addWidget(btn_clear)
+
+        self.lbl_filter_count = QLabel("")
+        flt_row.addWidget(self.lbl_filter_count)
+
+        layout.addLayout(flt_row)
         return group
 
     def _make_tree_widget(self):
@@ -139,7 +201,62 @@ class TreeTab(QWidget):
         tree.setHeaderLabels(["Name"])
         tree.setContextMenuPolicy(Qt.CustomContextMenu)
         tree.customContextMenuRequested.connect(self._on_tree_context_menu)
+        # Shift 를 누른 채 펼치면/접으면 그 아래 전부에 같은 것을 적용한다.
+        tree.itemExpanded.connect(self._on_item_expanded)
+        tree.itemCollapsed.connect(self._on_item_collapsed)
+        self._trees.append(tree)
         return tree
+
+    # =============================================== 펼치기 규칙 (Shift 재귀)
+
+    def _shift_held(self):
+        return bool(QApplication.keyboardModifiers() & Qt.ShiftModifier)
+
+    def _on_item_expanded(self, item):
+        if self._shift_held():
+            self._set_expanded_deep(item, True)
+
+    def _on_item_collapsed(self, item):
+        if self._shift_held():
+            self._set_expanded_deep(item, False)
+
+    def _set_expanded_deep(self, item, expanded):
+        """item 아래 **전부**를 펼치거나 접는다.
+
+        ★ 재귀를 쓰지 않는다 - 경로는 수십 단계로 깊어질 수 있고, 더 중요하게는
+        `setExpanded` 가 `itemExpanded` 를 **다시 쏘기** 때문이다. Shift 는 여전히
+        눌려 있으므로 핸들러가 또 불려 같은 일을 반복한다. `_bulk` 로 한 번만 돌게 막고,
+        명시적 스택으로 훑는다.
+
+        접을 때 자손까지 접어 두는 것이 이 규칙의 핵심이다 - 그래야 **다시 그냥 펼쳤을 때
+        한 단계만** 열린다(Qt 는 접어도 자식의 펼침 상태를 기억한다).
+        """
+        if self._bulk:
+            return
+
+        self._bulk = True
+        try:
+            stack = [item]
+            while stack:
+                node = stack.pop()
+                node.setExpanded(expanded)
+                for i in range(node.childCount()):
+                    stack.append(node.child(i))
+        finally:
+            self._bulk = False
+
+    def _fold_to_default(self, tree):
+        """기본 상태로 접는다 - **루트만 펼치고 그 아래는 전부 접는다.**
+
+        예전에는 `expandAll()` 이라 최하위까지 전부 열린 채로 나왔다. 루트(입력한 경로)만
+        열어 두는 것은 빌드 직후 한 줄만 보이는 것을 막기 위해서다 - 루트 아래의 폴더는
+        하나도 펼쳐져 있지 않다. Depth 를 바꾸면 다시 빌드되므로 그때도 이 상태로 돌아온다.
+        """
+        tree.collapseAll()
+        root = tree.topLevelItem(0)
+        if root is not None:
+            self._set_expanded_deep(root, False)
+            root.setExpanded(True)
 
     # ============================================================== actions
 
@@ -254,7 +371,10 @@ class TreeTab(QWidget):
 
         root_item = self._make_item(self._tree, show_files, exts)
         tree.addTopLevelItem(root_item)
-        tree.expandAll()
+
+        # 기본은 접힌 상태. 필터가 걸려 있으면 그 규칙이 다시 펼쳐 준다.
+        self._fold_to_default(tree)
+        self._apply_filter(tree)
 
     def _make_item(self, node, show_files, exts):
         """node(폴더 가정)와 그 자식을 필터에 맞춰 QTreeWidgetItem 트리로 만든다."""
@@ -277,6 +397,298 @@ class TreeTab(QWidget):
 
         return item
 
+    # ============================================================== Refresh
+
+    def on_refresh(self):
+        """디스크를 다시 읽어 트리를 갱신한다. **펼침·선택·스크롤은 그대로 둔다.**
+
+        갱신 범위는 체크박스 둘이 정한다.
+
+          Selected  : 트리에서 고른 폴더만(파일을 골랐으면 그 폴더). 끄면 루트 전체.
+          Recursive : 그 폴더 **아래 전부**. 끄면 그 폴더의 **바로 아래 한 겹**만 —
+                      이때 더 깊은 곳은 **이미 알고 있는 것을 그대로 둔다**(다시 읽지 않는다).
+
+        ★ 이 기능의 핵심은 "다시 그리지 않는 것" 이 아니라 **"상태를 잃지 않는 것"** 이다.
+        항목을 지웠다 새로 만들면 `QTreeWidgetItem` 객체가 바뀌어 펼침 상태가 날아간다.
+        그래서 **경로로 상태를 적어 두고 다시 입힌다** - 객체가 바뀌어도 열려 있던 경로는
+        그대로 열린 채로 남는다(없어진 경로는 자연히 빠진다).
+        """
+        if self._tree is None:
+            QMessageBox.information(self, "Tree", "Build the tree first.")
+            return
+
+        recursive = self.chk_ref_recursive.isChecked()
+        nodes = self._refresh_target_nodes()
+        if nodes is None:
+            return
+
+        for node in nodes:
+            self._rescan_node(node, recursive)
+
+        for tree in list(self._trees):
+            state = self._capture_view_state(tree)
+            for node in nodes:
+                self._rebuild_children(tree, node)
+            self._restore_view_state(tree, state)
+            self._apply_filter(tree, fold=False)
+
+    def _refresh_target_nodes(self):
+        """갱신할 캐시 노드 목록. 고를 수 없으면 안내하고 None."""
+        if not self.chk_ref_selected.isChecked():
+            return [self._tree]
+
+        paths = []
+        for item in self.tree.selectedItems():
+            path = item.data(0, Qt.UserRole)
+            if not path:
+                continue
+            node = self._find_node(self._tree, path)
+            # 파일을 골랐으면 그 파일이 든 폴더를 갱신한다.
+            if node is not None and not node["is_dir"]:
+                parent = item.parent()
+                path = parent.data(0, Qt.UserRole) if parent is not None else None
+                node = self._find_node(self._tree, path) if path else None
+            if node is not None and node["is_dir"] and node["path"] not in paths:
+                paths.append(node["path"])
+
+        if not paths:
+            QMessageBox.information(
+                self, "Tree",
+                "Select a folder in the tree first, or uncheck 'Selected'.")
+            return None
+
+        # 이미 다른 대상의 안쪽이면 뺀다 - 같은 곳을 두 번 읽지 않는다.
+        roots = [p for p in paths
+                 if not any(p != q and p.startswith(q + os.sep) for q in paths)]
+        return [self._find_node(self._tree, p) for p in roots]
+
+    def _find_node(self, node, path):
+        """캐시 트리에서 path 인 노드를 찾는다(없으면 None). 재귀 대신 스택."""
+        if not path:
+            return None
+        stack = [node]
+        while stack:
+            cur = stack.pop()
+            if cur["path"] == path:
+                return cur
+            stack.extend(cur["children"])
+        return None
+
+    def _rel_depth(self, path):
+        """루트에서 몇 단계 아래인가(루트 자신 = 0)."""
+        rel = os.path.relpath(path, self._root_path)
+        if rel in (".", ""):
+            return 0
+        return len(rel.replace("\\", "/").split("/"))
+
+    def _rescan_node(self, node, recursive):
+        """node 의 자식을 디스크에서 다시 읽어 캐시에 반영한다.
+
+        Depth 설정을 넘어서까지 읽지 않는다 - 화면에 안 보이는 것을 캐시에만 쌓아 두면
+        Depth 를 줄였다 늘렸을 때 결과가 달라진다.
+        """
+        limit = self.spn_depth.value()          # 0 = All
+        rel = self._rel_depth(node["path"])
+
+        if limit and rel >= limit:
+            node["children"] = []               # Depth 상 더 보여 줄 것이 없다
+            return
+
+        if recursive:
+            max_depth = 0 if limit == 0 else (limit - rel)
+        else:
+            max_depth = 1
+
+        fresh = tree_scanner.build_tree(node["path"], max_depth=max_depth)
+        self._merge_children(node, fresh, recursive)
+
+    def _merge_children(self, old_node, fresh_node, recursive):
+        """새로 읽은 자식 목록을 캐시에 합친다.
+
+        ★ Recursive 가 꺼져 있으면 **이미 알고 있는 하위는 그대로 둔다.** 한 겹만 읽었으므로
+        그 결과로 덮어쓰면 밑에 있던 것이 통째로 사라져 **열어 두었던 폴더가 비어 보인다.**
+        """
+        known = {c["path"]: c for c in old_node["children"]}
+        merged = []
+
+        for child in fresh_node["children"]:
+            old = known.get(child["path"])
+            if old is not None and child["is_dir"] and not recursive:
+                old["name"] = child["name"]
+                merged.append(old)              # 하위는 캐시 유지
+            else:
+                merged.append(child)            # 새로 생긴 것 · 파일 · 재귀 결과
+
+        old_node["children"] = merged
+
+    # ---- 위젯 반영 (상태 보존)
+
+    def _find_item(self, tree, path):
+        root = tree.topLevelItem(0)
+        if root is None:
+            return None
+        stack = [root]
+        while stack:
+            item = stack.pop()
+            if item.data(0, Qt.UserRole) == path:
+                return item
+            for i in range(item.childCount()):
+                stack.append(item.child(i))
+        return None
+
+    def _rebuild_children(self, tree, node):
+        """node 에 해당하는 항목의 **자식만** 다시 만든다(항목 자신은 그대로)."""
+        item = self._find_item(tree, node["path"])
+        if item is None:
+            return
+
+        show_files = self.chk_show_files.isChecked()
+        exts = self._checked_exts()
+
+        # 새 자식들을 임시 항목에 만들고 통째로 옮긴다.
+        fresh = self._make_item(node, show_files, exts)
+        item.takeChildren()
+        item.addChildren(fresh.takeChildren())
+
+    def _capture_view_state(self, tree):
+        """펼친 경로 · 고른 경로 · 스크롤 위치를 적어 둔다."""
+        expanded, selected = set(), set()
+        root = tree.topLevelItem(0)
+        if root is not None:
+            stack = [root]
+            while stack:
+                item = stack.pop()
+                path = item.data(0, Qt.UserRole)
+                if path:
+                    if item.isExpanded():
+                        expanded.add(path)
+                    if item.isSelected():
+                        selected.add(path)
+                for i in range(item.childCount()):
+                    stack.append(item.child(i))
+        return (expanded, selected, tree.verticalScrollBar().value())
+
+    def _restore_view_state(self, tree, state):
+        """적어 둔 상태를 다시 입힌다. 사라진 경로는 자연히 빠진다."""
+        expanded, selected, scroll = state
+        root = tree.topLevelItem(0)
+        if root is None:
+            return
+
+        self._bulk = True                        # Shift 규칙이 끼어들지 않게
+        try:
+            stack = [root]
+            while stack:
+                item = stack.pop()
+                path = item.data(0, Qt.UserRole)
+                if path:
+                    item.setExpanded(path in expanded)
+                    item.setSelected(path in selected)
+                for i in range(item.childCount()):
+                    stack.append(item.child(i))
+        finally:
+            self._bulk = False
+
+        root.setExpanded(True)                   # 루트는 늘 열려 있다
+        tree.verticalScrollBar().setValue(scroll)
+
+    # ============================================================== 필터
+
+    def _on_filter_changed(self, _text):
+        # v01.09 : 필터는 펼침을 건드리지 않으므로, 지울 때도 접지 않는다 -
+        # 검색하는 동안 사용자가 직접 열어 둔 폴더가 그대로 남는다.
+        for tree in list(self._trees):
+            self._apply_filter(tree, fold=False)
+
+    def _filter_tokens(self):
+        """공백으로 나눈 토큰들(소문자). 비어 있으면 빈 리스트 = 필터 없음.
+
+        ★ 구분자를 `/` 로 통일한다. 저장된 경로는 윈도우라 `\\` 인데 사람은 `tex/deep` 처럼
+        `/` 로도 친다 - 안 맞춰 두면 같은 경로를 쳐도 안 걸린다(실측으로 밟았다).
+        """
+        text = self.ipf_filter.text().strip().lower().replace("\\", "/")
+        return [t for t in text.split() if t]
+
+    def _apply_filter(self, tree, fold=True):
+        """이름 **또는 경로**로 걸러 맞는 것과 그 부모만 남긴다.
+
+        `fold` 는 **필터가 비어 있을 때** 기본 접힘으로 되돌릴지다. 트리를 새로 그릴 때는
+        True(접고 시작), **Refresh 처럼 지금 상태를 지켜야 할 때는 False** 다 — 그러지
+        않으면 갱신할 때마다 열어 둔 경로가 전부 닫힌다(실제로 밟았다).
+
+        - 토큰은 **AND** 다(`char tex` -> 둘 다 들어간 것만). 공용 필터 위젯과 같은 규칙.
+        - **전체 경로**로 본다. 이름은 경로의 일부라 이름 검색도 그대로 되고, 폴더 이름을
+          치면 그 아래가 통째로 남는다("경로로 찾기").
+        - 맞은 항목의 **부모는 함께 보여 준다** - 안 그러면 트리에서 닿을 수가 없다.
+        - ★ **펼침은 건드리지 않는다**(v01.09). 예전에는 맞은 곳까지 펼쳐 줬는데, 폴더 이름으로
+          찾으면 그 아래 경로가 전부 맞은 것이 되어 **트리가 통째로 펼쳐졌다.** 이제는 걸러진
+          트리가 **지금 접힘 상태 그대로** 보이고, 필요한 곳만 직접 연다(Shift 로 한꺼번에).
+        - 필터를 지워도 펼침은 그대로다. 트리를 새로 그릴 때(`fold=True`)만 기본 접힘으로.
+
+        재귀 대신 후위 순회 스택을 쓴다 - 자식의 판정이 부모에 올라와야 하므로 아래에서
+        위로 접어 올린다.
+        """
+        if tree is None:
+            return
+
+        tokens = self._filter_tokens()
+        root = tree.topLevelItem(0)
+        if root is None:
+            self.lbl_filter_count.setText("")
+            return
+
+        if not tokens:
+            # 필터 없음 - 전부 보이게 하고 기본 접힘으로.
+            stack = [root]
+            while stack:
+                node = stack.pop()
+                node.setHidden(False)
+                for i in range(node.childCount()):
+                    stack.append(node.child(i))
+            if fold:
+                self._fold_to_default(tree)
+            self.lbl_filter_count.setText("")
+            return
+
+        matched = self._mark_matches(root, tokens)
+
+        # 맞은 것이 하나도 없으면 루트만 남는다(빈 화면보다 낫다).
+        self.lbl_filter_count.setText("{0} match(es)".format(matched))
+
+    def _mark_matches(self, root, tokens):
+        """맞는 항목/조상만 보이게 하고 맞은 개수를 돌려준다."""
+        # 1) 후위 순회 순서를 만든다(자식 -> 부모).
+        order = []
+        stack = [root]
+        while stack:
+            node = stack.pop()
+            order.append(node)
+            for i in range(node.childCount()):
+                stack.append(node.child(i))
+        order.reverse()
+
+        matched = 0
+        keep = {}          # id(item) -> 보여야 하는가
+
+        for node in order:
+            path = (node.data(0, Qt.UserRole) or node.text(0) or "")
+            path = path.lower().replace("\\", "/")   # 토큰과 같은 구분자로
+            self_hit = all(t in path for t in tokens)
+            child_hit = any(keep.get(id(node.child(i)), False)
+                            for i in range(node.childCount()))
+
+            keep[id(node)] = self_hit or child_hit
+            if self_hit:
+                matched += 1
+
+        # 2) 보이기/숨기기만 한다. 펼침은 건드리지 않는다(v01.09).
+        for node in order:
+            node.setHidden(not keep.get(id(node), False))
+
+        root.setHidden(False)      # 루트는 언제나 보인다(닿는 길)
+        root.setExpanded(True)
+        return matched
+
     # ----------------------------------------------------- expand / reveal
 
     def on_expand(self):
@@ -297,7 +709,12 @@ class TreeTab(QWidget):
         buttons.rejected.connect(dlg.reject)
         v.addWidget(buttons)
 
-        dlg.exec_()
+        try:
+            dlg.exec_()
+        finally:
+            # 닫힌 창의 트리를 목록에 남겨 두면 다음 필터 입력이 죽은 위젯을 건드린다.
+            if big in self._trees:
+                self._trees.remove(big)
 
     def _on_tree_context_menu(self, pos):
         tree = self.sender()
@@ -307,9 +724,31 @@ class TreeTab(QWidget):
 
         menu = QMenu(tree)
         act_reveal = menu.addAction("Reveal in File Explorer")
+        act_copy = menu.addAction("Copy file path")
         chosen = menu.exec_(tree.viewport().mapToGlobal(pos))
+
         if chosen == act_reveal:
             self._reveal(item.data(0, Qt.UserRole))
+        elif chosen == act_copy:
+            self._copy_path(item.data(0, Qt.UserRole))
+
+    def _copy_path(self, path):
+        """그 항목(폴더든 파일이든)의 **절대 경로**를 클립보드에 넣는다.
+
+        경로는 OS 네이티브 모양(윈도우는 `\\`)으로 바꿔 탐색기 주소창·파일 다이얼로그에
+        그대로 붙여넣을 수 있게 한다(`ShortCut` 탭이 경로를 다루는 방식과 같다).
+        """
+        if not path:
+            return
+
+        text = os.path.normpath(os.path.abspath(path))
+
+        clipboard = QApplication.clipboard()
+        if clipboard is None:
+            QMessageBox.warning(self, "Tree", "Could not access the system clipboard.")
+            return
+
+        clipboard.setText(text)
 
     def _reveal(self, path):
         if not path:

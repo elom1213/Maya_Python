@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-08-28
+# last Update date : 2026-09-17
 # A00130_ControlRig_V02 - Qt UI
 #
 # 계획서: docs/plans/A00130_ControlRig_V02_plan.md
@@ -16,6 +16,10 @@
 #   Pair           : 세트 A 의 하나뿐인 원소로 세트 B 의 하나뿐인 원소를 맞춘다 (Match 뒤)
 #   Constrain      : 포즈 오브젝트를 `Con` 이 가리키는 노드에 parentConstraint (Pair 뒤)
 #
+# v02.23 : Match 표 행 더블클릭 -> 그 Cage set 노드를 마야에서 선택(noExpand).
+# v02.22 : Length 탭 Total 기본값을 **sum** 으로, 콤보 맨 위로.
+# v02.21 : Match 탭 **Check Position** — 세트마다 멤버들이 월드 위치 · 회전이 같은지
+#          Status 칸에 초록 OK / 빨강(무엇이 얼마나 다른지)으로. 씬 불변.
 # v02.10 : **Pair** 탭(세트 1:1 매칭)과 **Constrain** 탭(`Con` -> parentConstraint).
 #          둘 다 Match 뒤에 오고, Constrain 은 Pair 뒤다.
 # v02.09 : 손가락 회전 규칙 — 왼손은 aim(+X / +Y->월드+Y),
@@ -38,6 +42,8 @@
 
 from Framework.qt.qt import *
 from Framework.qt.maya_window import maya_main_window
+from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
+from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 
 print("QT version  :  " + str(QT_VERSION))
 
@@ -56,6 +62,13 @@ from tools.A00130_ControlRig_V02.app.core import scene_utils as su
 
 
 WINDOW_OBJECT_NAME = "JUN_A00130_ControlRig_V02_window"
+
+# Check Position 결과 글자색 (Status 칸). 어두운 테마 위에서 읽히는 밝은 초록 / 빨강.
+# 검사하지 못한 행(세트 없음 등)은 색을 입히지 않는다 - OK 도 문제도 아니다.
+_CHECK_COLORS = {
+    match_manager.CHECK_OK: "#5fd068",
+    match_manager.CHECK_DIFFERENT: "#ff5c5c",
+}
 
 
 # (탭 라벨, 툴팁, 빌더 메서드 이름) — 단계가 늘면 여기에 줄만 넣는다
@@ -124,14 +137,15 @@ class MainWindow(QWidget):
 
         root = QVBoxLayout(self)
 
-        self.menu_bar = QMenuBar()
+        self.menu_bar = JUN_mod_menuBar_qt_v01(tool_file=__file__)
         help_menu = self.menu_bar.addMenu("Help")
         help_menu.addAction("About").triggered.connect(self.show_about)
         root.setMenuBar(self.menu_bar)
 
         # 로그창 (탭 빌더가 self.log 를 부를 수 있어 탭보다 먼저)
-        self.te_log = QTextEdit()
-        self.te_log.setReadOnly(True)
+        self.te_log = JUN_mod_log_qt_v01(
+            window_title="Control Rig Tool - Log",
+            object_name="JUN_A00130_ControlRig_V02_log_window")
         self.te_log.setMinimumHeight(140)
 
         root.addWidget(self._build_source_group())
@@ -284,7 +298,30 @@ class MainWindow(QWidget):
         self.tree_plan.setRootIsDecorated(False)
         self.tree_plan.setAlternatingRowColors(True)
         self.tree_plan.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.tree_plan.setToolTip("Double-click a row to select its cage set in Maya.")
+        self.tree_plan.itemDoubleClicked.connect(self.on_plan_double_clicked)
         layout.addWidget(self.tree_plan, 1)
+
+        match_row = QHBoxLayout()
+
+        # v02.21 - 세트 멤버끼리 월드 위치 · 회전이 같은지 진단한다(씬 불변).
+        self.btn_check_position = QPushButton("Check Position")
+        self.btn_check_position.setMinimumHeight(34)
+        self.btn_check_position.setToolTip(
+            "For every cage set, check whether all of its objects sit at the same\n"
+            "world position and world rotation. Changes nothing.\n"
+            "\n"
+            "The result goes in the Status column:\n"
+            "  green  OK - they all match\n"
+            "  red    what differs, by how much, and which object\n"
+            "\n"
+            "Position = world rotate pivot (what Match lines up).\n"
+            "Rotation = angle between world orientations, so rotate order or\n"
+            "360-degree differences do not count as a mismatch.\n"
+            "Tolerance: {0} units, {1} degrees.".format(
+                match_manager.POSITION_TOLERANCE, match_manager.ROTATION_TOLERANCE))
+        self.btn_check_position.clicked.connect(self.on_check_position)
+        match_row.addWidget(self.btn_check_position, 1)
 
         self.btn_match = QPushButton("Match")
         self.btn_match.setMinimumHeight(34)
@@ -294,7 +331,8 @@ class MainWindow(QWidget):
             "and reported rather than half-moved.\n"
             "Everything is one undo step.")
         self.btn_match.clicked.connect(self.on_match)
-        layout.addWidget(self.btn_match)
+        match_row.addWidget(self.btn_match, 2)
+        layout.addLayout(match_row)
 
         return tab
 
@@ -353,12 +391,13 @@ class MainWindow(QWidget):
 
         grid.addWidget(QLabel("Total"), 2, 0)
         self.cmb_total_mode = QComboBox()
-        self.cmb_total_mode.addItems([mapping_data.TOTAL_STRAIGHT,
-                                      mapping_data.TOTAL_SUM])
+        # v02.22 - sum 이 맨 위 + 기본값. 순서는 mapping_data.TOTAL_MODES 한 곳이 정한다.
+        self.cmb_total_mode.addItems(list(mapping_data.TOTAL_MODES))
+        self.cmb_total_mode.setCurrentText(mapping_data.TOTAL_DEFAULT)
         self.cmb_total_mode.setToolTip(
             "How the whole-limb length is measured.\n"
+            "  sum      : the two segments added up, i.e. fully extended (default)\n"
             "  straight : first joint to last joint, ignoring the bend (what V01 did)\n"
-            "  sum      : the two segments added up, i.e. fully extended\n"
             "They differ by about 3.4% at a 30 degree bend. If the value drives IK\n"
             "stretch, 'sum' is usually what you want.")
         self.cmb_total_mode.currentIndexChanged.connect(lambda *_: self._refresh_length())
@@ -533,6 +572,9 @@ class MainWindow(QWidget):
             "Every object in the pose set is checked for a 'Con' attribute. Whatever "
             "node is connected to it becomes the driver, and a parentConstraint is "
             "built so the driver drives the object.\n"
+            "Maintain offset is on, so the objects keep the place and the rotation "
+            "Pair gave them - each one is measured before and after, and anything "
+            "that moves is reported.\n"
             "Run this after Pair.")
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -677,11 +719,33 @@ class MainWindow(QWidget):
                 row["status"] if not row["note"]
                 else "{0} - {1}".format(row["status"], row["note"]),
             ])
+            # 더블클릭 선택용 - 매핑 표의 이름(네임스페이스 없음)을 담아 두고 누를 때 다시 푼다.
+            # 조인트가 없는 행은 plan() 이 세트를 안 풀어 두므로 row["set"] 을 믿을 수 없다.
+            item.setData(0, Qt.UserRole, row["set_wanted"])
             self.tree_plan.addTopLevelItem(item)
         for col in range(5):
             self.tree_plan.resizeColumnToContents(col)
         self._refresh_ik_label()
         return rows
+
+    def on_plan_double_clicked(self, item, _column=0):
+        """더블클릭한 행의 Cage set **노드 자체**를 마야에서 선택한다(씬 불변, 선택만).
+
+        ★ `cmds.select(set)` 은 세트를 **멤버로 펼쳐** 고른다 - 세트가 아니라 안의 오브젝트가
+        선택된다. 세트 노드를 고르려면 `noExpand=True` 가 필요하다.
+        이름은 누르는 시점에 네임스페이스로 다시 푼다 - 표를 그린 뒤 씬이 바뀌었을 수 있다.
+        """
+        wanted = item.data(0, Qt.UserRole) if item is not None else None
+        if not wanted:
+            return
+        set_node, found = su.resolve(wanted, self._namespace())
+        if not set_node:
+            self.log("[WARN] Cage set not found - looked for {0}.".format(
+                " and ".join(su.candidates(wanted, self._namespace()))))
+            return
+        cmds.select(set_node, replace=True, noExpand=True)
+        note = " (also found {0})".format(", ".join(found[1:])) if len(found) > 1 else ""
+        self.log("Selected set: {0}{1}".format(set_node, note))
 
     # --------------------------------------------------------------
     # IK 세션
@@ -722,6 +786,34 @@ class MainWindow(QWidget):
             self.log("[Warning] missing cage set(s): " + ", ".join(missing_s))
         if not missing_j and not missing_s:
             self.log("[OK] Every template joint and cage set was found.")
+
+    def on_check_position(self):
+        """세트마다 멤버들이 같은 월드 위치 · 회전인지 Status 칸에 색으로 보인다(씬 불변).
+
+        미리보기를 먼저 새로 그린다 - 그사이 씬이 바뀌었을 수 있고, 행 순서가 결과 순서다.
+        새로 그리면 Status 칸이 plan 상태로 돌아가므로 색도 함께 지워진다(오래된 판정이 남지 않는다).
+        """
+        if not self.joints:
+            self.log("[WARN] No mapping loaded.")
+            return
+        rows = self._refresh_plan()
+        if not rows:
+            self.log("[WARN] Nothing to check.")
+            return
+
+        results, messages = match_manager.check_positions(rows, self._namespace())
+        status_col = 4
+        for index, result in enumerate(results):
+            item = self.tree_plan.topLevelItem(index)
+            if item is None:
+                continue
+            item.setText(status_col, result["text"])
+            color = _CHECK_COLORS.get(result["state"])
+            if color:
+                item.setForeground(status_col, QBrush(QColor(color)))
+            item.setToolTip(status_col, result["text"])
+        self.tree_plan.resizeColumnToContents(status_col)
+        self._log_all(messages)
 
     def on_create_template(self):
         if not self.joints:
@@ -977,7 +1069,8 @@ class MainWindow(QWidget):
             "Set '{0}' - attribute '{1}' - maintain offset {2}".format(
                 self.constrain_doc.get("set") or "?",
                 self.constrain_doc.get("attribute") or "Con",
-                "on" if self.constrain_doc.get("maintain_offset") else "off"))
+                "on" if constrain_manager.maintain_offset(self.constrain_doc)
+                else "OFF - the objects will snap onto their drivers"))
 
         self.tree_constrain.clear()
         for row in rows:

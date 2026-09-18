@@ -12,6 +12,13 @@ mirror_manager - Mirror 탭 로직.
   - 노드 네트워크               : 컨스트레인트가 아닌 임의의 유틸리티 노드망도 복제해 다시 잇는다
                                 (pointOnCurveInfo -> fourByFourMatrix -> multMatrix -> ...)
 
+**Source -> Target (`mirror_onto`)**: 새로 만들지 않고, 이미 있는 Target 오브젝트를 같은 줄
+Source 오브젝트의 미러 위치 / 회전으로 옮긴다. 행렬 규칙은 아래와 똑같다(Objects 모드가
+그 자리에 만들었을 트랜스폼). 스케일 크기는 Target 것을 유지하고, 조인트는 `jointOrient`
+대신 `rotate` 가 바뀐다. `keep_children` 이면 Target 의 자식들은 옮기기 전 월드 위치 / 회전을
+지킨다. (v01.41 에 리스트 이름을 Left / Right 에서 바꿨다 - 스왑처럼 오른쪽 오브젝트가 원본일
+수도 있어 좌우 이름이 틀린 설명이 됐다.)
+
 **스코프 규칙**: 미러 대상은 리스트에 올라온 오브젝트와 그 자손뿐이다. 스코프 밖 노드는
 복제하지 않고 *그대로 참조*한다 - 스코프 밖 메시에 스킨이 걸려 있어도 그 메시는 복제되지
 않고, 스코프 밖 조인트가 드라이버면 미러된 컨스트레인트도 같은 조인트를 본다(센터 처리).
@@ -774,12 +781,23 @@ def _copy_clusters(scope, node_map, axis, other_mode, token_pairs, warnings):
 #              양쪽에서 구동해 버린다.
 
 # 상속 타입에 이게 있으면 네트워크로 안 본다.
+#
+# **`shadingDependNode` 로 셰이딩을 거르면 안 된다** (v01.42 에 고쳤다) - 마야에서
+# `multiplyDivide` · `vectorProduct` · `plusMinusAverage` 는 **셰이딩 노드를 상속한다**
+# (`nodeType(inherited=True)` 가 `['shadingDependNode', 'multiplyDivide']`). 리깅에서 제일
+# 흔한 유틸리티 노드들이 통째로 네트워크에서 빠져서, 미러된 쪽은 노드망이 반만 서고
+# 원본 노드를 계속 바라보고 있었다. 셰이딩 여부는 `_is_shading_node` 가 노드 **분류**
+# (`getClassification` 의 `shader/*` · `texture/*`)로 판정한다 - `multiplyDivide` 는
+# `math/operation`, `file` 은 `texture/2d` 라 둘이 깔끔히 갈린다.
 _NETWORK_SKIP_INHERITED = (
     "constraint",         # 컨스트레인트는 따로 다시 만든다
     "geometryFilter",     # skinCluster / cluster / blendShape ... (따로 다시 만든다)
-    "shadingDependNode",  # 셰이딩 · 텍스처
     "polyModifier", "polyBase", "polyCreator",   # 폴리 히스토리(복제본엔 히스토리가 없다)
 )
+
+# 셰이딩으로 보는 분류 접두사(노드 타입 -> 판정 캐시).
+_SHADING_CLASSES = ("shader", "texture")
+_shading_cache = {}
 
 # 정확히 이 타입이면 네트워크로 안 본다.
 _NETWORK_SKIP_TYPES = {
@@ -798,9 +816,47 @@ def _is_dag(node):
     return "dagNode" in (cmds.nodeType(node, inherited=True) or [])
 
 
+def _is_shading_node(type_):
+    """머티리얼 · 텍스처인가. 마야 노드 **분류**로 판정한다(타입 상속이 아니라).
+
+    `getClassification` 은 `'drawdb/shader/operation/multiplyDivide:math/operation'`
+    처럼 (그리기 분류):(기능 분류) 를 돌려준다. 앞의 `drawdb/...` 는 하이퍼셰이드 스윙
+    때문에 유틸리티 노드에도 `shader` 가 들어 있으므로 **버리고**, 뒤쪽 기능 분류만 본다.
+    `file` -> `texture/2d`, `lambert` -> `shader/surface` 는 걸리고,
+    `multiplyDivide` -> `math/operation`, `condition` -> `utility/general` 은 통과한다.
+    """
+    cached = _shading_cache.get(type_)
+    if cached is not None:
+        return cached
+
+    try:
+        classifications = cmds.getClassification(type_) or []
+    except Exception:                                # noqa: BLE001  (플러그인 타입 등)
+        classifications = []
+
+    shading = False
+    for classification in classifications:
+        for part in classification.split(":"):
+            part = part.strip()
+            if not part or part.startswith("drawdb"):
+                continue
+            head = part.split("/", 1)[0]
+            if head in _SHADING_CLASSES:
+                shading = True
+                break
+        if shading:
+            break
+
+    _shading_cache[type_] = shading
+    return shading
+
+
 def _skip_network_node(node):
     """네트워크로 데려가면 안 되는 노드인가."""
-    if cmds.nodeType(node) in _NETWORK_SKIP_TYPES:
+    type_ = cmds.nodeType(node)
+    if type_ in _NETWORK_SKIP_TYPES:
+        return True
+    if _is_shading_node(type_):
         return True
     for type_ in cmds.nodeType(node, inherited=True) or []:
         if type_ in _NETWORK_SKIP_INHERITED:
@@ -928,12 +984,13 @@ def _mirror_networks(scope, node_map, token_pairs, warnings):
 
     created = [dup_map[node] for node in network if node in dup_map]
     if created:
-        # 연결로 들어오는 값은 미러 쪽에서 다시 계산되지만, 노드에 **박혀 있는** 값
-        # (multMatrix 의 고정 오프셋 등)은 그대로 복사된다. 반사 평면을 가로지르는
-        # 성분이 있으면 그것만 손으로 고쳐야 한다.
+        # 연결로 들어오는 값은 미러 쪽에서 다시 계산되지만, 노드에 **박혀 있는** 값은
+        # 그대로 복사된다. offsetParentMatrix 를 구동하는 multMatrix 의 오프셋은
+        # `_rebake_network_offsets` 가 다시 풀어 주고, 나머지(스케일 · 각도 상수 등)는
+        # 반사 평면을 가로지르는 성분이 있으면 손으로 고쳐야 한다.
         warnings.append(
             "Utility node values that are not connected were copied as-is - "
-            "check any baked offsets (e.g. multMatrix matrixIn).")
+            "check any baked values other than the offsets that were re-solved.")
     return created
 
 
@@ -952,6 +1009,196 @@ def _connect_once(source, destination, done, warnings):
     except Exception as e:
         warnings.append("Could not connect '{0}' -> '{1}' ({2}).".format(
             source, destination, e))
+
+
+# ==================================================================
+# 네트워크에 박힌 오프셋 다시 풀기 (maintain offset)
+# ==================================================================
+#
+# A00170 driverTool 의 AttachCrv > Maintain offset 처럼, 오브젝트를 **옮기지 않고** 커브에
+# 붙이는 리그는 `offsetParentMatrix` 를 이렇게 구동한다:
+#
+#     multMatrix.matrixIn[0] = <상수>            # 빌드 시점의 오프셋(월드)
+#     multMatrix.matrixIn[1] < fourByFourMatrix  # 커브 위의 라이브 프레임
+#     multMatrix.matrixIn[2] < parent.worldInverseMatrix
+#     multMatrix.matrixSum   > obj.offsetParentMatrix
+#
+# `matrixIn[0]` 은 **연결이 아니라 값**이라 복제하면 그대로 따라온다 - 그런데 그 값은
+# `OPM0 * frame0^-1` 로, **원본 쪽 프레임**을 기준으로 잡힌 상수다. 미러된 커브의 프레임
+# `frame'` 과 곱해지는 순간 오브젝트는 미러 위치가 아니라 원본 쪽으로 끌려간다
+# (YZ 미러 실측: x = -4 로 가야 할 조인트가 x = -10.1 로 갔다).
+#
+# 그래서 네트워크를 다시 세운 뒤, **미러가 놓아 준 월드 행렬로 되돌리도록 그 상수를
+# 다시 푼다.** 오프셋의 미러는 "같은 상수" 가 아니라 "미러된 프레임 기준으로 같은 관계"다.
+#
+#     W = L * OPM * P          (마야: 로컬 * offsetParentMatrix * 부모 월드)
+#     OPM_need = OPM_now * P * W_now^-1 * T * P^-1        (T = 미러 목표 월드)
+#     matrixIn[k] = (앞쪽 곱)^-1 * OPM_need * (뒤쪽 곱)^-1
+#
+# `L`(로컬)을 직접 읽지 않고 현재 상태에서 역산하므로, 피벗 · jointOrient · rotateAxis 가
+# 섞여 있어도 그대로 성립한다.
+
+def _parent_world(node):
+    """부모 transform 의 월드 행렬. 월드 바로 밑이면 단위행렬."""
+    parents = cmds.listRelatives(node, parent=True, fullPath=True) or []
+    if not parents:
+        return om.MMatrix()
+    return om.MMatrix(cmds.getAttr(parents[0] + ".worldMatrix[0]"))
+
+
+def _network_source_node(plug, created):
+    """plug 를 구동하는 노드가 이번 미러에서 만든 네트워크 노드면 그 이름, 아니면 None."""
+    sources = cmds.listConnections(plug, source=True, destination=False,
+                                   plugs=True) or []
+    if not sources:
+        return None
+    name = sources[0].split(".", 1)[0]
+    node = _long(name) or name
+    return node if node in created else None
+
+
+def _static_matrix_index(mult):
+    """multMatrix 에서 **연결되지 않은** 첫 matrixIn 인덱스. 없으면 None.
+
+    반환: (인덱스, 전체 인덱스 목록)
+    """
+    indices = cmds.getAttr(mult + ".matrixIn", multiIndices=True) or []
+    for index in indices:
+        plug = "{0}.matrixIn[{1}]".format(mult, index)
+        if not (cmds.listConnections(plug, source=True, destination=False) or []):
+            return index, indices
+    return None, indices
+
+
+def _rebake_offset(node, mult, target):
+    """`mult` 의 고정 matrixIn 을 다시 풀어 `node` 를 목표 월드 행렬 `target` 에 놓는다.
+
+    실패 사유 문자열을 반환한다(성공이면 None).
+    """
+    index, indices = _static_matrix_index(mult)
+    if index is None:
+        return ("'{0}' has no baked matrix to re-solve - every matrixIn is "
+                "connected".format(_short(mult)))
+
+    world_now = om.MMatrix(cmds.xform(node, query=True, worldSpace=True, matrix=True))
+    if abs(world_now.det4x4()) < 1e-10:
+        return "'{0}' has a degenerate world matrix".format(_short(node))
+
+    opm_now = om.MMatrix(cmds.getAttr(node + ".offsetParentMatrix"))
+    parent = _parent_world(node)
+    opm_need = (opm_now * parent * world_now.inverse()
+                * om.MMatrix(list(target)) * parent.inverse())
+
+    # matrixSum = matrixIn[0] * matrixIn[1] * ... 이므로 앞뒤 곱을 나눠 가운데를 푼다.
+    pre = om.MMatrix()
+    post = om.MMatrix()
+    for other in indices:
+        value = om.MMatrix(cmds.getAttr("{0}.matrixIn[{1}]".format(mult, other)))
+        if other < index:
+            pre = pre * value
+        elif other > index:
+            post = post * value
+
+    solved = pre.inverse() * opm_need * post.inverse()
+    cmds.setAttr("{0}.matrixIn[{1}]".format(mult, index), list(solved),
+                 type="matrix")
+    return None
+
+
+def _rotation_driver(node, created):
+    """node 의 rotate(또는 축별 rotateX/Y/Z)를 구동하는 네트워크 노드. 없으면 None."""
+    for attr in ("rotate", "rotateX", "rotateY", "rotateZ"):
+        driver = _network_source_node("{0}.{1}".format(node, attr), created)
+        if driver:
+            return driver
+    return None
+
+
+def _restore_joint_orient(orig, dup):
+    """rotate 가 네트워크에 물린 조인트의 jointOrient 를 원본 값으로 되돌린다.
+
+    `_apply_world_matrix` 는 조인트를 놓을 때 회전을 **jointOrient 로 옮긴다**(rotate 0).
+    그런데 그 rotate 를 네트워크가 다시 구동하면 두 회전이 겹쳐 - 조인트가 엉뚱한 방향을
+    본다(AttachCrv 를 Maintain offset 없이 쓴 조인트에서 실측). 이때 jointOrient 는 미러가
+    정할 값이 아니라 **커브 프레임에 대한 로컬 오프셋**이라, 원본이 갖고 있던 값을 그대로
+    두는 것이 반대쪽에 같은 리그를 세우는 것이다.
+    """
+    value = cmds.getAttr(orig + ".jointOrient")[0]
+    cmds.setAttr(dup + ".jointOrient", *value)
+
+
+def _restore_network_placement(resolved_pairs, placed, created, warnings):
+    """다시 세운 네트워크가 미러 위치에서 끌어낸 오브젝트를 제자리로 되돌린다.
+
+    두 가지를 처리한다.
+      - offsetParentMatrix 를 구동하는 multMatrix : 박힌 오프셋을 다시 푼다(maintain offset).
+      - rotate 를 구동당하는 조인트               : jointOrient 를 원본 값으로 되돌린다.
+        (이쪽은 네트워크가 회전을 통째로 정하므로 미러 위치로 되돌릴 수는 없다)
+
+    placed  : {복제 롱네임: 미러가 놓은 월드 행렬}
+    created : 이번 미러에서 만든 네트워크 노드 목록
+    반환: (다시 푼 오프셋 수, jointOrient 를 되돌린 조인트 수)
+    """
+    if not created:
+        return 0, 0
+
+    created = set(created)
+    fixed = 0
+    restored = 0
+    for orig, dup in resolved_pairs:
+        target = placed.get(dup)
+        if target is None:
+            continue
+
+        mult = _network_source_node(dup + ".offsetParentMatrix", created)
+        if not mult:
+            # offsetParentMatrix 가 아니라 rotate 를 직접 구동하는 네트워크.
+            if (cmds.nodeType(dup) == "joint"
+                    and _rotation_driver(dup, created)):
+                try:
+                    _restore_joint_orient(orig, dup)
+                except Exception as e:               # noqa: BLE001
+                    warnings.append(
+                        "jointOrient of '{0}' could not be restored ({1}).".format(
+                            _short(dup), e))
+                    continue
+                restored += 1
+                warnings.append(
+                    "'{0}' has its rotation driven by the rebuilt network - it "
+                    "sits where the network puts it, not where the mirror placed "
+                    "it (its jointOrient was kept as on the original).".format(
+                        _short(dup)))
+            continue
+
+        world = cmds.xform(dup, query=True, worldSpace=True, matrix=True)
+        if max(abs(a - b) for a, b in zip(world, target)) < 1e-4:
+            continue                      # 이미 제자리 - 박힌 오프셋이 없는 네트워크
+
+        if cmds.nodeType(mult) != "multMatrix":
+            warnings.append(
+                "'{0}' was pulled off its mirrored place by '{1}' - only a "
+                "multMatrix offset can be re-solved, fix it by hand.".format(
+                    _short(dup), _short(mult)))
+            continue
+
+        try:
+            reason = _rebake_offset(dup, mult, target)
+        except Exception as e:                       # noqa: BLE001
+            reason = str(e)
+        if reason:
+            warnings.append("Offset of '{0}' could not be re-solved ({1}).".format(
+                _short(dup), reason))
+            continue
+
+        world = cmds.xform(dup, query=True, worldSpace=True, matrix=True)
+        if max(abs(a - b) for a, b in zip(world, target)) > 1e-3:
+            warnings.append(
+                "Offset of '{0}' was re-solved but it is still off its mirrored "
+                "place - check '{1}'.".format(_short(dup), _short(mult)))
+            continue
+        fixed += 1
+
+    return fixed, restored
 
 
 # ==================================================================
@@ -1199,6 +1446,7 @@ def mirror(objects, plane=PLANE_YZ, joint_mode=MODE_BEHAVIOR,
 
     # ---- 트랜스폼 (부모 -> 자식 순서로 놓아야 자식이 안 밀린다) ----
     reflected_meshes = 0
+    placed = {}                     # {복제 롱네임: 미러가 놓은 월드 행렬}
     for orig, dup in resolved_pairs:
         mode = joint_mode if cmds.nodeType(orig) == "joint" else other_mode
         # 메시에 Reflect 를 그대로 쓰면 **월드 행렬이 왼손계**가 되어 노멀이 뒤집힌 채
@@ -1213,6 +1461,7 @@ def mirror(objects, plane=PLANE_YZ, joint_mode=MODE_BEHAVIOR,
             cmds.xform(orig, query=True, worldSpace=True, matrix=True), axis, mode)
         try:
             _apply_world_matrix(dup, matrix)
+            placed[dup] = matrix
         except Exception as e:
             warnings.append("Could not place '{0}' ({1}).".format(_short(dup), e))
 
@@ -1265,11 +1514,23 @@ def mirror(objects, plane=PLANE_YZ, joint_mode=MODE_BEHAVIOR,
                                   token_pairs, warnings)
 
     networks = []
+    rebaked = 0
+    restored = 0
     if do_networks:
         try:
             networks = _mirror_networks(scope_orig, plug_map, token_pairs, warnings)
         except Exception as e:
             warnings.append("Node network could not be mirrored ({0}).".format(e))
+        else:
+            # 네트워크에 **값으로** 박힌 오프셋(multMatrix 의 maintain offset)은 원본 쪽
+            # 프레임 기준이라 미러된 오브젝트를 제자리에서 끌어낸다. 미러가 놓아 준
+            # 월드 행렬로 돌아오도록 그 상수를 다시 푼다.
+            try:
+                rebaked, restored = _restore_network_placement(
+                    resolved_pairs, placed, networks, warnings)
+            except Exception as e:
+                warnings.append(
+                    "Baked network offsets could not be re-solved ({0}).".format(e))
 
     constraints = []
     if do_constraints:
@@ -1295,5 +1556,324 @@ def mirror(objects, plane=PLANE_YZ, joint_mode=MODE_BEHAVIOR,
         infos.append("{0} constraint(s) rebuilt.".format(len(constraints)))
     if do_networks:
         infos.append("{0} utility node(s) rebuilt.".format(len(networks)))
+        if rebaked:
+            infos.append("{0} baked offset(s) re-solved so the mirrored objects "
+                         "kept their mirrored place.".format(rebaked))
+        if restored:
+            infos.append("{0} joint(s) driven by the network kept the jointOrient "
+                         "of the original.".format(restored))
 
     return (created_roots, warnings, infos)
+
+
+# ==================================================================
+# Source -> Target : 이미 있는 반대쪽 오브젝트에 미러 결과를 적용
+# ==================================================================
+#
+# `mirror()` 는 복제본을 **새로 만든다.** 반대쪽이 이미 있을 때(리그를 따로 만들었거나,
+# 한쪽 포즈만 고쳤을 때)는 만들 필요 없이 **있는 오브젝트를 옮기면** 된다.
+#
+# 규칙은 "Objects 모드가 그 자리에 만들었을 트랜스폼" 과 같다. 같은 `_mirror_matrix`,
+# 같은 조인트/컨트롤러 방식, 메시의 Orientation 폴백까지 그대로 따른다. 다른 점은 둘:
+#   - 이동 / 회전만 바꾼다. 스케일 **크기**는 오른쪽 오브젝트의 것을 유지한다.
+#   - 조인트는 `jointOrient` 를 건드리지 않고 `rotate` 에 넣는다(포즈를 고치는 것이지
+#     리그를 다시 짜는 게 아니다). `xform -ws -m` 이 원래 그렇게 동작한다(mayapy 확인).
+
+# 되읽은 월드 행렬 허용 오차.
+_APPLY_TOLERANCE = 1e-4
+
+
+def _resolve_pair_items(sources, targets, warnings):
+    """Source[i] <-> Target[i] 를 짝짓는다. 반환: [(source 롱네임, target 롱네임)].
+
+    걸러내기 **전에** 인덱스로 짝짓는다 - 한 줄이 빠졌다고 뒤의 짝이 한 칸씩 밀리면
+    엉뚱한 오브젝트가 옮겨진다.
+    """
+    sources = [(item or "").strip() for item in sources]
+    targets = [(item or "").strip() for item in targets]
+    if len(sources) != len(targets):
+        warnings.append(
+            "Source has {0} item(s) and Target has {1} - only the first {2} pair(s) "
+            "are used.".format(len(sources), len(targets),
+                               min(len(sources), len(targets))))
+
+    pairs = []
+    seen_targets = set()
+    for index, (src, dst) in enumerate(zip(sources, targets)):
+        row = index + 1
+        if not src or not dst:
+            continue
+        if "." in src or "." in dst:
+            warnings.append("Row {0} ('{1}' -> '{2}') holds a component - only objects "
+                            "can be mirrored.".format(row, src, dst))
+            continue
+        src_path, dst_path = _long(src), _long(dst)
+        if not src_path or not dst_path:
+            warnings.append("Row {0}: '{1}' does not exist.".format(
+                row, src if not src_path else dst))
+            continue
+        if dst_path in seen_targets:
+            warnings.append("Row {0}: '{1}' is already listed in Target - "
+                            "skipped.".format(row, _short(dst_path)))
+            continue
+        seen_targets.add(dst_path)
+        pairs.append((src_path, dst_path))
+    return pairs
+
+
+def _plug_blocker(plug):
+    """plug 에 값을 쓸 수 없는 이유. 쓸 수 있으면 None, 키가 걸려 있으면 'keyed'.
+
+    `xform` 은 잠긴 채널을 **에러 없이 건너뛰고 나머지만** 바꾼다(이동만 되고 회전은 안 되는
+    반쪽 결과). 그래서 쓰기 전에 막힌 채널을 먼저 찾아 그 오브젝트를 통째로 건너뛴다.
+    `getAttr(settable=True)` 는 컨스트레인트가 구동해도 True 라 쓸 수 없다 - 연결로 판정한다.
+    """
+    if cmds.getAttr(plug, lock=True):
+        return "locked"
+    if not cmds.connectionInfo(plug, isDestination=True):
+        return None
+    sources = cmds.listConnections(plug, source=True, destination=False,
+                                   skipConversionNodes=True) or []
+    # 키만 걸린 채널은 값이 들어간다(시간을 바꾸면 커브 값으로 돌아간다).
+    # 애님 레이어(animBlendNode*) · pairBlend · 컨스트레인트는 값이 안 남는다.
+    if sources and all(cmds.nodeType(src).startswith("animCurve") for src in sources):
+        return "keyed"
+    return "connected"
+
+
+def _channel_blockers(node, channels):
+    """channels(translate/rotate/scale) 중 막힌 plug 와 키 걸린 plug.
+
+    반환: (blocked [(plug, 이유)], keyed [plug])
+    """
+    blocked, keyed = [], []
+    for channel in channels:
+        for plug in [node + "." + channel] + [node + "." + channel + a for a in "XYZ"]:
+            if not cmds.objExists(plug):
+                continue
+            reason = _plug_blocker(plug)
+            if reason == "keyed":
+                keyed.append(plug)
+            elif reason:
+                blocked.append((plug, reason))
+    return blocked, keyed
+
+
+def _determinant3(matrix):
+    """월드 행렬 16개 값의 회전/스케일 3x3 부분의 행렬식."""
+    m = matrix
+    return (m[0] * (m[5] * m[10] - m[6] * m[9])
+            - m[1] * (m[4] * m[10] - m[6] * m[8])
+            + m[2] * (m[4] * m[9] - m[5] * m[8]))
+
+
+def _row_length(matrix, row):
+    return math.sqrt(sum(matrix[row * 4 + col] ** 2 for col in range(3)))
+
+
+def _compose_applied_matrix(current, target, translate, rotate):
+    """오른쪽 오브젝트의 지금 월드 행렬에 target 의 위치 / 회전만 옮겨 담는다.
+
+    회전 = 축 방향(행 0~2 를 정규화한 것). 스케일 크기는 current 의 축 길이를 유지한다.
+    Reflect 의 target 은 왼손계라, 회전을 받으면 한 축의 스케일이 음수가 된다
+    - 그게 Reflect 의 정의다(Objects 모드 결과와 같은 상태).
+    """
+    out = list(current)
+    if rotate:
+        for row in range(3):
+            length = _row_length(target, row)
+            if length < 1e-9:
+                continue
+            scale = _row_length(current, row)
+            for col in range(3):
+                out[row * 4 + col] = target[row * 4 + col] / length * scale
+    if translate:
+        for col in range(3):
+            out[12 + col] = target[12 + col]
+    return out
+
+
+def _children_to_keep(node, target_paths):
+    """node 의 직계 자식 트랜스폼 중 제자리에 둘 것과 지금 월드 행렬. [(롱네임, matrix)]
+
+    직계만 본다 - 자식을 월드에 붙잡아 두면 손자는 로컬이 그대로라 저절로 제자리다.
+    제외: 그 자신이 Target 인 자식(제 차례에 미러 위치로 옮겨진다), 컨스트레인트 노드
+    (driven 밑에 붙어 있을 뿐 위치에 의미가 없다). 조인트도 트랜스폼이라 포함된다.
+    """
+    kept = []
+    for child in cmds.listRelatives(node, children=True, fullPath=True) or []:
+        if child in target_paths:
+            continue
+        if "transform" not in (cmds.nodeType(child, inherited=True) or []):
+            continue                     # shape
+        if _is_constraint(child):
+            continue
+        kept.append((child, cmds.xform(child, query=True, worldSpace=True, matrix=True)))
+    return kept
+
+
+def _restore_children(kept, parent_flipped, warnings, keyed_plugs):
+    """부모를 옮긴 뒤 자식들을 읽어 둔 월드 행렬로 되돌린다. 반환: (되돌린 수, 스케일 부호가 바뀐 수)
+
+    부모의 좌우손계가 바뀌었으면(Reflect <-> 그 밖) 자식이 월드에서 그대로 있으려면 자기 로컬의
+    손계가 바뀌어야 한다 - 즉 scale 부호를 써야 하므로 scale 채널도 검사한다.
+    `mirror_onto` 의 Target 과 같은 이유로, 막힌 채널이 있으면 그 자식은 건드리지 않고
+    (부모를 따라간 채로 남는다) 이유를 알린다.
+    """
+    restored = 0
+    flipped = 0
+    for child, matrix in kept:
+        current = cmds.xform(child, query=True, worldSpace=True, matrix=True)
+        if max(abs(a - b) for a, b in zip(current, matrix)) <= _APPLY_TOLERANCE:
+            restored += 1                 # 부모가 안 움직였다(값이 이미 같다)
+            continue
+
+        channels = ["translate", "rotate"] + (["scale"] if parent_flipped else [])
+        blocked, keyed = _channel_blockers(child, channels)
+        if blocked:
+            warnings.append("Child '{0}' could not be kept in place and followed its "
+                            "parent - {1}.".format(
+                                _short(child),
+                                ", ".join("{0} is {1}".format(plug.split(".", 1)[1], why)
+                                          for plug, why in blocked[:3])
+                                + (" ..." if len(blocked) > 3 else "")))
+            continue
+
+        cmds.xform(child, worldSpace=True, matrix=matrix)
+        result = cmds.xform(child, query=True, worldSpace=True, matrix=True)
+        if max(abs(a - b) for a, b in zip(result, matrix)) > _APPLY_TOLERANCE:
+            warnings.append("Child '{0}' could not be kept exactly in place (a pivot, "
+                            "limit or non-uniform parent scale got in the way) - check "
+                            "it.".format(_short(child)))
+        restored += 1
+        keyed_plugs.extend(keyed)
+        if parent_flipped:
+            flipped += 1
+    return restored, flipped
+
+
+def mirror_onto(sources, targets, plane=PLANE_YZ, joint_mode=MODE_BEHAVIOR,
+                other_mode=MODE_REFLECT, translate=True, rotate=True,
+                keep_children=True):
+    """Source 오브젝트를 미러한 위치 / 회전을 Target 오브젝트에 적용한다. (새로 만들지 않는다)
+
+    sources    : Source 리스트(원본, 읽기만 한다). Target 과 **같은 자리끼리** 짝이다.
+    targets    : Target 리스트(옮겨질 오브젝트).
+    plane      : PLANE_YZ / PLANE_XY / PLANE_XZ
+    joint_mode : Target 이 조인트일 때의 방식(Behavior / Orientation)
+    other_mode : 그 밖의 방식(Behavior / Orientation / Reflect). 메시는 Objects 모드와
+                 같게 Reflect 대신 Orientation 으로 둔다.
+    translate / rotate : 무엇을 옮길지.
+    keep_children : Target 의 자식(과 그 아래 전부)이 옮기기 전 월드 위치 / 회전 / 스케일을
+                 지킨다. 자식 중 그 자신이 Target 인 것은 제외(제 미러 위치로 간다).
+                 False 면 자식은 부모를 따라 움직인다(로컬 그대로).
+
+    Source 월드 행렬은 **아무것도 옮기기 전에 전부 읽어 둔다.** 그래서 Source = [a, b],
+    Target = [b, a] 로 담으면 양쪽이 동시에 맞바뀌고(좌우 포즈 스왑), Target 이 Source 의
+    조상이어도 결과가 흔들리지 않는다. 지킬 자식의 월드 행렬도 같은 때 읽는다.
+    쓰기는 부모 -> 자식 순서다(자식을 먼저 놓으면 부모를 놓을 때 밀린다).
+
+    반환: (moved, warnings, infos)
+    """
+    warnings = []
+    infos = []
+
+    if not (translate or rotate):
+        raise RuntimeError("Nothing to apply - check Translation and/or Rotation.")
+
+    axis = _PLANE_NORMAL.get(plane)
+    if axis is None:
+        raise ValueError("Unknown mirror plane '{0}'.".format(plane))
+
+    pairs = _resolve_pair_items(sources, targets, warnings)
+    if not pairs:
+        raise RuntimeError("Nothing to mirror - list objects in both Source and Target.")
+
+    # ---- 읽기 : 옮기기 전에 원본 행렬을 전부 ----
+    # 옮기기만 하고 이름·계층은 안 바꾸므로 롱네임이 끝까지 유효하다.
+    jobs = []
+    fallback_meshes = 0
+    for src, dst in pairs:
+        if cmds.nodeType(dst) == "joint":
+            mode = joint_mode if joint_mode != MODE_REFLECT else MODE_BEHAVIOR
+        else:
+            mode = other_mode
+            if mode == MODE_REFLECT and _shape_of(dst, "mesh"):
+                mode = MODE_ORIENTATION
+                fallback_meshes += 1
+        source_matrix = cmds.xform(src, query=True, worldSpace=True, matrix=True)
+        jobs.append((src, dst, _mirror_matrix(source_matrix, axis, mode)))
+
+    # 지킬 자식도 아무것도 옮기기 전에 읽는다(앞 줄 Target 이 움직이면 그 아래 자식도 밀린다).
+    target_paths = set(dst for _, dst, _ in jobs)
+    children = {}
+    if keep_children:
+        for _, dst, _ in jobs:
+            children[dst] = _children_to_keep(dst, target_paths)
+
+    # ---- 쓰기 : 부모 -> 자식 (경로 깊이 순, 같은 깊이는 리스트 순서) ----
+    jobs.sort(key=lambda job: job[1].count("|"))
+
+    channels = (["translate"] if translate else []) + (["rotate"] if rotate else [])
+    moved = []
+    keyed_plugs = []
+    flipped = 0
+    kept_count = 0
+    kept_flipped = 0
+    for src, dst, target in jobs:
+        current = cmds.xform(dst, query=True, worldSpace=True, matrix=True)
+        new_matrix = _compose_applied_matrix(current, target, translate, rotate)
+
+        check = list(channels)
+        flips = rotate and (_determinant3(new_matrix) < 0) != (_determinant3(current) < 0)
+        if flips:
+            check.append("scale")        # 좌우손계가 바뀌면 스케일 부호도 써야 한다
+
+        blocked, keyed = _channel_blockers(dst, check)
+        if blocked:
+            warnings.append("'{0}' skipped - {1}.".format(
+                _short(dst), ", ".join("{0} is {1}".format(plug.split(".", 1)[1], why)
+                                       for plug, why in blocked[:3])
+                + (" ..." if len(blocked) > 3 else "")))
+            continue
+
+        cmds.xform(dst, worldSpace=True, matrix=new_matrix)
+
+        result = cmds.xform(dst, query=True, worldSpace=True, matrix=True)
+        if max(abs(a - b) for a, b in zip(result, new_matrix)) > _APPLY_TOLERANCE:
+            warnings.append("'{0}' could not be placed exactly (a pivot, limit or "
+                            "connection got in the way) - check it.".format(_short(dst)))
+        moved.append(dst)
+        keyed_plugs.extend(keyed)
+        if flips:
+            flipped += 1
+
+        # 이 Target 의 자식을 제자리로. 부모 -> 자식 순서라, 자식 밑의 Target 은 뒤에서
+        # 제 미러 위치로 절대 배치되므로 여기서 되돌린 결과에 흔들리지 않는다.
+        if children.get(dst):
+            count, sign = _restore_children(children[dst], flips, warnings, keyed_plugs)
+            kept_count += count
+            kept_flipped += sign
+
+    infos.append("{0} object(s) moved to the mirror of their Source partner across the "
+                 "{1} plane ({2}).".format(
+                     len(moved), plane.upper(),
+                     " + ".join(part for part, on in (("translation", translate),
+                                                      ("rotation", rotate)) if on)))
+    if keep_children:
+        infos.append("{0} child object(s) kept their world position / rotation.".format(
+            kept_count))
+    if kept_flipped:
+        infos.append("{0} child object(s) took a negative scale on one axis to stay in "
+                     "place under a parent that changed handedness.".format(kept_flipped))
+    if fallback_meshes:
+        infos.append("{0} mesh(es) used Orientation instead of Reflect "
+                     "(same as the Objects mode).".format(fallback_meshes))
+    if flipped:
+        infos.append("{0} object(s) changed handedness, so one scale axis flipped "
+                     "sign (Reflect <-> Behavior / Orientation).".format(flipped))
+    if keyed_plugs:
+        infos.append("{0} keyed channel(s) were changed without setting a key - "
+                     "key them or the curve wins on the next frame change.".format(
+                         len(keyed_plugs)))
+    return (moved, warnings, infos)

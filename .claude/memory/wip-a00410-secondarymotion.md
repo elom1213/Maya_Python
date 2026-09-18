@@ -5,10 +5,10 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 023af178-09b0-4514-8e85-069cf18e3ef9
-  modified: 2026-07-29T09:04:00.209Z
+  modified: 2026-09-10T00:00:00.000Z
 ---
 
-`A00410_SecondaryMotion` (2026-07-30, v01.02, 헤드리스 검증 + 푸시 완료, **마야 실기 UI 테스트 대기**)
+`A00410_SecondaryMotion` (2026-09-10, v01.08, 헤드리스 검증 완료, **마야 실기 UI 테스트 대기**)
 — FK 컨트롤러/조인트 체인에 언리얼 KawaiiPhysics 식 **관성(찰랑임)** 을 얹어 **키로 굽는** in-Maya PySide 툴.
 
 **Why:** 마야 nucleus 계열은 성능 이전에 **작업 흐름**이 안 맞는다 — 시작 프레임부터 순차 재생해야
@@ -49,7 +49,53 @@ Jiggle 은 메시 포인트 전용(조인트에 못 씀), spring 컨스트레인
 - **검증 관용구**: "기록한 회전으로 계산된 실제 씬 위치 == 솔버 위치" **왕복 검증**이 가장 강력했다
   (조인트 9.7e-13 / 컨트롤러 5.4e-12). 반드시 **비자명 jointOrient·rotateAxis·rotateOrder 혼합**으로
   테스트할 것 — JO 가 0 인 씬으로 테스트하면 통과해도 아무것도 검증하지 못한다.
+- **v01.03 Apply 진행률 팝업**: 공용 위젯 [[framework-progress-widget]] 을 쓴다.
+  core(`prepare`/`solve`/`ensure_layer`/`write_curves`/`bake_keys` + `outputs.py` spec)가
+  `progress(done, total, message=None)` 콜백만 받고, **13ms 프리뷰 경로에는 안 넘긴다**.
+  단계 가중치 = 샘플링 30 / 솔브 5 / **Bake Keys 65**(노드×프레임 `setKeyframe`) /
+  레이어 기록 40 / 프리뷰 레이어 승격 5. 캐시가 살아 있으면 샘플링 단계를 **목록에서 뺀다**.
+- **v01.03 조용한 버그 2개(진행률 붙이다 발견)**: ① 프리뷰를 **끔 채** 슬라이더를 만지고
+  Apply 하면 `_last_writes` 에 남은 **앞서 계산한 값이 그대로 구워졌다**(슬라이더는 캐시를
+  무효화하지 않는다) → Apply 는 **항상 다시 푸다**(전 구간 솔브는 수슭 ms). ② 디바운스(40ms)가
+  터지기 전에 Apply 하면 **한 단계 전 프리뷰가 승격**됐다 → 대기 중인 타이머를 먼저 반영.
+- **v01.04 `Loop` (사이클)**: 구간을 사이클로 풀어 **첫 프레임 == 마지막 프레임**이 되게 한다.
+  기본 솔브가 **첫 프레임에 정지 상태로 출발**하는 것이 이음매가 튀는 원인이다 → 같은 구간을 여러
+  바퀴 이어 붙여 프리롤하고 **마지막 한 바퀴만** 쓴다(정상상태 = limit cycle).
+  - **★ 이어 붙이는 순서**: `targets[:-1] * (n-1) + targets` — **마지막 바퀴의 목표열이 원본과
+    정확히 같아야** 잘라낸 f 번째가 원본 f 번째와 1:1 로 맞는다(반대로 붙이면 회전 재구성이 밀린다).
+  - **★ 위치 오차는 회전 오차보다 관대해 보인다.** 허용 오차 1e-4(체인 길이 비)에서 **위치 이음매는
+    통과인데 회전 키가 0.05deg 벌어졌다** — 체인을 내려가며 부모 스윙 델타가 누적되기 때문.
+    한 바퀴 더 도는 비용이 싸므로 **1e-6** 으로 조였다(→ 회전 이음매 0.000000deg).
+  - 바퀴 수는 고정하지 않고 **이음매를 재서** 2->4->8->16(`LOOP_MAX_CYCLES`). `damping=0` 은
+    정상상태가 아예 없어 절대 안 닫힌다 → 못 닫았다고 알리고 최선의 시도를 기록.
+  - 전제는 **입력 애니가 순환하는 것**(첫/끝 포즈 동일). 아니면 `input_cyclic=False` 로 먼저 경고.
+  - 비용: 20본x300f 솔브 0.034s -> 0.048s, 프리뷰 0.043s -> 0.054s (**프리뷰 실시간 유지**).
+  - API: `SolverParams.loop`, `chain_solver.solve_loop() -> (sim, LoopInfo)`,
+    `solve()` 는 loop 면 그쪽으로 디스패치(본체는 `_solve_once`), `session.loop_report()`.
+- **v01.05 파라미터 커브(`Graph`)**: Stiffness / Damping / World Damp 를 **체인 위치별 배수 커브**로.
+  가로축 = 루트(0) -> 팁(1), 세로축 = 그 자리에서 값에 곱할 배수. UI 는 공용
+  [[framework-falloff-curve-widget]] 의 비모달 팝업(A00275 Expand Bind 와 같은 위젯).
+  - `stiffness_i = stiffness * curve_s(u) * (1 - falloff*u)`, `damping_i = damping * curve_d(u)`,
+    `world_i = world_damping * curve_w(u)`. 커브는 **노드마다 한 번만** 평가해 배열로 든다.
+  - **★ fps 보정은 커브를 곱하기 전 기본값에** 건다 — 순서를 바꾸면 커브가 평평해도 24fps 아닌
+    씬에서 결과가 달라진다(무회귀의 조건).
+  - UI 는 커브가 평평하면 `None` 을 넘긴다(계산을 아예 건너뜀 = 예전 경로). 버튼은 `Graph *` 표식.
+  - **★ 검증 대조군 함정**: `falloff=0` 으로 대조군을 잡으면 모든 노드가 같은 stiffness 라
+    **체인이 통째로 강체처럼 늦어져 자식 로컬 회전이 전부 0** 이 된다(흔들림이 루트 회전 하나로 감).
+    대조군은 기본값 `falloff=0.5`. 그리고 커브는 노드 위치마다 평가되므로 **정확히 1.0 인 곳은
+    루트뿐** — "커브 왼쪽이 1 이니 루트쪽 노드는 그대로" 는 틀린 기대다.
+  - 검증 관용구: **상수 0.5 커브 == 값을 절반으로 준 것과 완전히 동일**(대수적, 세 파라미터 모두).
+- **v01.08 `Rotate Axis` (X/Y/Z 체크박스)**: 결과를 고른 회전 축에만 기록한다.
+  솔버·포즈 재구성은 **그대로 3차원**이고, `bake_manager` 의 기록 경로만 `self.axes` 로 거른다
+  (`session.set_axes()` · `normalize_axes()` · `ROT_INDEX`). 빠진 축은 0 을 쓰는 게 아니라
+  **아예 안 쓴다** — 레이어에 등록하지 않고(base 값이 보임), Bake Keys 는 `cutKey` 도 안 한다.
+  - **★ 축을 바꾸면 프리뷰 레이어를 반드시 지워야 한다.** 살아 있는 레이어에는 이미 예전 축의
+    커브가 들어 있어서, 축을 끈 뒤에도 그 커브가 계속 원본을 덮어써 **꺼진 것처럼 보이지 않는다**.
+    `set_axes` 가 바뀜 때만 지운다(샘플 캐시는 축과 무관 → 재샘플링 없음). Apply 는
+    **promote 판정 앜에** 축을 확정해야 예전 축의 프리뷰가 승격되지 않는다.
+  - UI 는 **마지막 한 축을 둆 수 없게** 되돌린다 — "축 0개" 예외 경로 자체를 없앨다.
+  - 결과의 뜻: "그 평면으로 시뮬레이션" 이 아니라 **3차원 해의 그 축 오일러 성분만** 쓴 것.
 - 문서: `JUN_All/docs/A00410_SecondaryMotion.md`, 계획서 `docs/plans/A00410_ChainPhysics_plan.md`.
 - 미해결: 빠른 구동 + Substeps=3 에서 왕복 오차 4.7e-05(~3ppm), 원인 미특정. 콜라이더/키 감축 없음(v01.03~04 예정).
 
-관련: [[mayapy-headless-verify]], [[tsl-selection-order]], [[undo-chunk-by-default]], [[maya-2023-compat]]
+관련: [[framework-progress-widget]], [[mayapy-headless-verify]], [[tsl-selection-order]], [[undo-chunk-by-default]], [[maya-2023-compat]]

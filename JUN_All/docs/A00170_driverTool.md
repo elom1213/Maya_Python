@@ -30,6 +30,12 @@
      `pointOnCurveInfo(parameter=최근접) → fourByFourMatrix → multMatrix(* parentInverseMatrix)
      → decomposeMatrix → translate`(옵션: `rotate`) 네트워크를 만든다. **부모 계층 안전**
      (parentInverse 사용)하고, 빌드 후 **커브가 변형되면 따라간다**.
+     **Maintain offset**(v01.22~, 기본 ON)이면 오브젝트를 커브 위로 옮기지 않는다 — 지금 자리·회전·
+     스케일을 그대로 두고 `offsetParentMatrix` 를 구동해 **이후 커브가 움직인 만큼만** 따라간다.
+   - **NURBS surface**(v01.23~, `_archive/.../JUN_PY_matrixPinning_V01_01.py` 이식): Attachment 칸에
+     커브 대신 서피스를 넣으면 `closestPointOnSurface` 로 구한 **최근접 (u, v)** 에
+     `pointOnSurfaceInfo → fourByFourMatrix → …` 같은 네트워크로 붙는다(follicle 대용, 뒤집힘 없음).
+     Maintain offset · Orient · Aim Axis · set 옵션이 그대로 적용되고, Distribute 도 서피스에서 동작한다.
    - **Distribute Drivers on Curve** (ref 원래 동작): **Count**(양의 정수)만큼 **새 드라이버**
      (Locator/Null)를 만들어 커브의 시작~끝(`minValue`~`maxValue`) 사이에 **균일한 파라미터 간격**으로
      배치·어태치한다. 파라미터는 ref 의 `makeParameterValueList` 그대로 구한다 — **Distribute across
@@ -136,7 +142,8 @@ A00170_driverTool/
 
 #### Default
 
-1. 커브를 선택하고 **Get** → **Attachment Curve** 설정.
+1. 커브 **또는 NURBS surface** 를 선택하고 **Get** → **Attachment Curve / Surface** 설정
+   (transform 이든 shape 든 된다. 둘 다 아니면 로그로 경고하고 빌드하지 않는다).
 2. **Objects** 리스트에 커브에 붙일 오브젝트들을 추가(`Select`/`Add`).
 3. 옵션:
    - **Orient to curve tangent**(기본 ON): 켜면 **Aim Axis**(`+X`/`-X`) 축을 커브 접선에 맞추고
@@ -151,6 +158,27 @@ A00170_driverTool/
      있으니 그런 경우 norCrv 를 쓰거나 Orient 를 끈다.
    - **Group pointOnCurveInfo nodes into a set**(기본 ON): 이번 빌드로 생긴 `pointOnCurveInfo`
      노드들을 모두 담는 objectSet 한 개(`<curve>_atcPOCI_SET`)를 만든다(나중에 한 번에 선택·관리용).
+   - **Maintain offset**(기본 ON, v01.22~): 켜면 리스트의 오브젝트가 **빌드 전 위치·회전·스케일을
+     그대로 유지**한다. `translate`/`rotate`/`scale` 채널 값도 바뀌지 않고 연결도 걸리지 않는다
+     (컨트롤러면 그대로 애니메이션할 수 있다). 대신 `offsetParentMatrix` 에
+     `상수 오프셋 × 커브 프레임 × 부모 worldInverseMatrix` 를 물려, 이후 커브(와 norCrv)가 움직인 만큼만
+     따라간다. 끄면 기존대로 `translate`(Orient 면 `rotate` 도)를 커브 지점에 맞춘다.
+     **Distribute 에는 적용되지 않는다**(새로 만든 드라이버라 지킬 자리가 없다).
+     - 오프셋을 들고 가는 프레임은 **직교 정규**로 다시 짠다 — X=커브 접선, 업 시드=norCrv 접선(norCrv
+       OFF 면 월드 +Y). ref 프레임(Y=norCrv 접선, Z=norCrv **노멀**)은 X 와 직교가 아니라 커브가 휘면
+       shear 가 오브젝트로 새고, **직선 norCrv 의 노멀은 커브를 평행 이동만 해도 부호가 뒤집힌다**
+       (Maya 2024 실측).
+     - `offsetParentMatrix` 가 이미 다른 노드에 연결된 오브젝트는 건너뛰고 로그로 알린다.
+   - **대상이 NURBS surface 일 때**(v01.23~):
+     - 오브젝트마다 `closestPointOnSurface`(임시)로 최근접 **(u, v)** 를 구해 `pointOnSurfaceInfo`
+       (`turnOnPercentage=0`, 실제 파라미터 값)에 넣는다. 노드 이름 `<obj>_atc_POSI`, 세트 `<surface>_atcPOSI_SET`.
+       u/v 는 이 노드의 `parameterU` / `parameterV` 를 고쳐 나중에 옮길 수 있다.
+     - **Orient**: X = **tangentU**(Aim Axis `-X` 면 반대), Y = **surface normal**, Z = X × Y.
+       ref(matrixPinning)는 Z 에 **+tangentV** 를 넣는데, 마야의 normal 이 `tangentU × tangentV` 라
+       그 행렬은 **왼손 좌표계**(det < 0)다 — decomposeMatrix 가 음수 스케일로 받아 회전 한 축이
+       뒤집힌다(Maya 2024 실측). 그래서 normal 을 업 시드로 직교 정규화한 오른손 프레임을 쓴다
+       (Z 는 −tangentV 방향, tangentU/V 가 직교가 아니어도 shear 없음).
+     - **norCrv 옵션은 쓰지 않는다**(서피스 normal 이 업 벡터). 서피스를 넣으면 체크박스가 비활성화된다.
 4. **Attach to Closest Point** 클릭. 각 오브젝트가 자신과 가장 가까운 커브 파라미터 지점에 붙고,
    로그에 오브젝트별 파라미터가 출력된다. norCrv 를 만들었으면 그 이름도 로그에 표시된다(이후
    그 커브를 조정해 방향을 잡는다). 씬에 없는 항목은 skip 후 경고하고, 세트 이름도 로그에 표시된다.
@@ -164,12 +192,17 @@ A00170_driverTool/
 - **Driver Type**: `Locator`(spaceLocator) 또는 `Null`(빈 그룹).
 - **Distribute across full range (open curve)**(기본 ON): 열린 커브면 켜서 양 끝에 정확히
   드라이버를 둔다. 주기적/닫힌 커브면 꺼서 seam 에서 첫·마지막이 겹치지 않게 한다.
+- **Surface Axis**(`U`/`V`, 서피스일 때만 활성): 서피스면 ref 'Pin by given number' 처럼 이 방향으로
+  균일 분배하고 **다른 방향은 파라미터 범위의 가운데**에 둔다. ref 는 `v=0.5` 고정이었는데, 범위가
+  0~1 이 아닌 서피스(`rebuildSurface -kr 2` 등)에서는 가운데가 아니게 되어 범위 기준으로 바꿨다.
+  full range 규칙은 고른 방향에 그대로 적용된다.
 
 **Distribute Drivers on Curve** 클릭 → `<curve>_1_drv`, `<curve>_2_drv` … (Count 자릿수만큼 0 패딩)
 드라이버가 생성되어 커브 시작~끝에 균일 배치된다. 로그에 드라이버별 파라미터가 출력된다.
 
-> 어태치는 오브젝트의 `translate`(옵션 `rotate`)에 노드를 **연결**한다. Closest 모드에서 이미
-> 연결/잠금된 채널이 있으면 해당 오브젝트만 실패 처리(로그 경고)하고 나머지는 계속한다.
+> 어태치는 오브젝트의 `translate`(옵션 `rotate`)에 노드를 **연결**한다(Maintain offset 이면
+> `offsetParentMatrix` 하나). Closest 모드에서 이미 연결/잠금된 채널이 있으면 해당 오브젝트만
+> 실패 처리(로그 경고)하고 나머지는 계속한다.
 
 #### 4.3.1 Edge Loop — 루프에서 드라이버 셋업 한 번에 (v01.14~)
 
@@ -471,3 +504,17 @@ Filter 에 적은 문구로 **첫 오브젝트를 다시 질의**(`listAttr(obj.
 
 - 네 탭의 모든 결과·경고(`[WARN]`)·오류(`[ERROR]`)는 창 하단의 **공유 로그창**에 누적된다.
 - **Help > About** 에 네 탭의 빌드 모드 설명이 함께 표기된다.
+
+---
+
+## 로그창 (v01.24)
+
+로그창은 **공용 위젯 `JUN_mod_log_qt_v01`** 이다. 오른쪽 위에 작은 버튼 셋이 붙어 있다.
+
+| 버튼 | 동작 |
+|------|------|
+| `Expand` | 로그를 **별도 창으로 옮겨** 크게 본다. 확장 중에 들어온 로그도 같은 곳에 쌓이고, 창을 닫으면 제자리로 돌아온다 |
+| `Clear` | 로그를 비운다 |
+| `Copy` | 로그 **전문**을 클립보드로 |
+
+자세한 것은 [`Framework_MOD_log_qt.md`](Framework_MOD_log_qt.md).

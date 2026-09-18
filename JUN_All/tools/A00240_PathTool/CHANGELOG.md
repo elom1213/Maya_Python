@@ -2,6 +2,58 @@
 
 All notable changes to this tool are documented here.
 
+## [01.09] - 2026-09-17
+### Changed
+- **Tree tab: the Filter no longer expands the tree.** Before, every folder on the way to a
+  match was opened - and since a folder name (`charA`) matches every path below it, searching
+  for a folder expanded the whole subtree. Now the filter only hides what does not match; the
+  tree keeps its current expanded/collapsed state and you open what you need (Shift + expand
+  still opens everything below).
+- Clearing the filter no longer folds the tree back to the default - folders you opened while
+  searching stay open. `Build`, `Depth` and `Show files` still start folded as before.
+
+## [01.08] - 2026-09-16
+### Added
+- **Tree tab: `Refresh`.** Reads the folders again and updates the tree **without losing the
+  view** - what is expanded stays expanded, the selection and the scroll position are kept,
+  and only what actually changed on disk moves (new / removed / renamed entries).
+  - **`Selected`** (on by default) - refresh only the folder(s) selected in the tree; a
+    selected file means its folder. Off = the whole tree from the root path.
+  - **`Recursive`** - also refresh everything below. Off = that folder's own contents only,
+    and whatever is already known deeper is kept as it is.
+  - The refresh never scans past the `Depth` setting, and `Show files` / `File Types` /
+    `Filter` stay applied afterwards.
+  - With `Selected` on and nothing selected, nothing happens and the tool says what to do -
+    quietly re-reading the whole tree would be worse.
+
+## [01.07] - 2026-09-16
+### Added
+- **Pin (always on top).** A `Pin` toggle sits at the top-right of the window. Turning
+  it on keeps Path Tool above other windows (the label becomes `Pinned`).
+- **Tree tab: Filter.** Find items by **name or path** - matching is done against the
+  full path, so a file name (`skin_color`), a folder name (`tex`) or a path fragment
+  (`charA/tex`) all work. Several words are **AND**. Separators `/` and `\` are treated
+  the same. Matches keep their parent folders visible and the tree opens down to the
+  hit; `N match(es)` is shown next to the box. Clearing the filter folds the tree back.
+- **Tree tab: Copy file path.** The right-click menu now has `Copy file path` next to
+  `Reveal in File Explorer`. It puts the item's **absolute path** on the clipboard
+  (folder or file), in OS-native form so it can be pasted into Explorer or a file dialog.
+
+### Changed
+- **Tree tab: the tree no longer opens fully expanded.** Build (and a Depth change) now
+  leaves **only the root expanded** - every folder under it is folded.
+  - plain expand -> one level
+  - **Shift + expand** -> everything below, down to the leaves
+  - **Shift + collapse** -> everything below folds
+  - after a Shift-collapse, a plain expand opens **one level** again
+  Qt remembers a child's expanded state when you fold a parent, so a plain fold/unfold
+  re-opens what was open; **Shift + collapse is how that memory is cleared**. The rule
+  applies at every depth.
+- **App / taskbar icon is now yellow**, matching the `yellow_mid` UI theme (it was
+  purple, left over from an earlier theme). Same artwork, recoloured from the qss
+  palette (`#c8b86f` / `#e6d68f` / `#a09150`); `.svg` -> `.png` + multi-size `.ico`
+  (16-256 px) rebuilt.
+
 ## [01.06] - 2026-07-03
 ### Added
 - **App / taskbar icon.** Added a purple folder-tree icon

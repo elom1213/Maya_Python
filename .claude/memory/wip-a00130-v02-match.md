@@ -77,6 +77,13 @@ V01 은 `Targets` 리스트에 **손으로 순서대로** 담아야 했고 그�
 - **회귀 테스트는 실제 케이지 파일을 저장해 두 방식으로 불러 본다** — 임포트만으로 테스트하면
   이 버그를 못 잡는다.
 
+**매칭 순서는 매핑 표가 아니라 씬 계층이 정한다** ★ (v02.20, 2026-09-17 사용자 보고) — 표 순서대로 맞추면 자식을
+맞춘 뒤 부모가 움직여 **자식이 어긋났고** Match 를 여러 번 눌러야 했다(실측 `(3,7,-4)` → `(8.87,12,-3.96)`).
+`_run_ops`: ① `(DAG 깊이, 표 순서)` 로 정렬 ② 계층 밖 연결(컨스트레인트로 따라가는 그룹 등)은 깊이로 못 푸니, 한 바퀴 뒤
+멤버별 **맞춘 직후 월드 행렬 vs 지금** 을 비교해 밀려난 것만 재매칭(MAX_PASSES 5, 순환이면 이름 짚어 경고).
+같은 멤버가 두 행에 있으면 행렬은 멤버 단위로 기록 — op 단위로 기록하면 두 op 가 서로를 "밀었다" 고 보고 영원히 돈다.
+검증은 **수정 전 코드로 같은 테스트를 돌려 실패하는지**까지 확인했다(13항목 중 5 실패 → 수정 후 0).
+
 **하위 세트는 통째로 무시**하고 **재귀하지 않는다** — 하위 세트 안의 오브젝트도 안 건드린다.
 판정은 `nodeType(inherited=True)` ([[maya-set-rename-traps]] ⑧ 과 같은 방법).
 `cmds.sets(<세트 아닌 노드>, q=True)` 는 **None + 경고**라 먼저 `is_set()` 으로 갈라야 한다.
@@ -94,3 +101,13 @@ V01 은 `Targets` 리스트에 **손으로 순서대로** 담아야 했고 그�
 
 검증 **110항목** — `plan()`/`apply()` 를 갈라 둬서 `Check` 와 미리보기가 **씬을 안 바꾸고**
 같은 계산을 쓴다. [[mayapy-headless-verify]] · [[qapplication-before-maya-standalone]].
+
+**Check Position (v02.21, 2026-09-17)** — Match 버튼 왼쪽. 세트마다 **멤버끼리** 월드 위치(rotate pivot) · 회전(쿼터니언 각도)이
+같은지 미리보기 `Status` 칸에 초록 OK / 빨강(무엇이 얼마나, 어느 멤버). `match_manager.check_positions(rows, namespace)`, 씬 불변.
+- **컴포넌트 멤버(`cube.vtx[0]`)는 `xform -q -ws -m/-rp` 가 에러 없이 오브젝트 값을 돌려준다** — 이름에 `.` 이면 먼저 거른다.
+- 비균등 스케일 + 회전 부모 아래(shear)는 matchTransform 으로도 같은 방향이 안 나온다(15.14°) — 오판이 아니라 진짜 불일치.
+- 조인트 없는 행은 plan() 이 멤버를 안 펴므로 check 에서 `su.resolve(set_wanted, namespace)` 로 직접 편다.
+- 표를 다시 그리면(`_refresh_plan`) 색이 지워진다 — 의도(오래된 판정 방지).
+- **행 더블클릭 → Cage set 선택 (v02.23)** — `item.setData(0, UserRole, row["set_wanted"])` 로 담고 누를 때 `su.resolve` 후
+  `cmds.select(set, noExpand=True)`([[maya-set-rename-traps]]). 오프스크린 테스트에서 `QTest.mouseDClick` 만 보내면
+  **itemDoubleClicked 가 안 온다**(press 가 먼저 와야 한다) — `mouseClick` 다음 `mouseDClick`.
