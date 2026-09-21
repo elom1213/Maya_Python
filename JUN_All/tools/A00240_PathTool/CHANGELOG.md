@@ -2,6 +2,44 @@
 
 All notable changes to this tool are documented here.
 
+## [01.13] - 2026-09-18
+### Changed
+- **Shrink is now as tall as A00220_BackupTool's shrink: 350 x 155** (was 350 x 78 - too small).
+  The file tree grows with it (icons 20 x 24, lines 4 px) and the window keeps its normal
+  inner margin - the 2 px margin was only there to fit the tree into 78 px.
+
+## [01.12] - 2026-09-18
+### Changed
+- **Shrink animation loops forever.** Each stage stays on screen 0.5 s - only the top file,
+  then with its two children, then the full tree - and it starts over, one round every 1.5 s.
+  It no longer stops when the tree is complete. Nothing is redrawn during the 0.5 s holds.
+- **The bottom pair of files is gone** - the tree is now 5 rows: the top file, two children,
+  one grandchild under each.
+- **Thicker lines** - the branch lines and the file icon outline are 2 px instead of 1 px
+  (the icon is now 10 x 12). With 5 rows each row is about 15 px, so it still fits the 350 x 78 window.
+
+## [01.11] - 2026-09-18
+### Added
+- **Shrink: a small file tree grows next to the buttons.** Only the top file icon shows at first;
+  0.5 s later three files unfold out of it, and 0.5 s after that each of them unfolds one more
+  file below it. Each step takes 0.25 s - the new icon slides from its parent to its row while
+  the branch line grows with it and it fades in. When the tree is complete the animation stops
+  (no timer keeps running while the window sits shrunk), and it plays again from the start every
+  time Shrink is turned on.
+- The icons are drawn in code (a 7 x 9 pixel file with a folded corner) in the theme's text
+  colour, like the dino in A00220_BackupTool.
+- While shrunk the window's inner margin is 2 px instead of 11 px so the seven rows fit in the
+  same 350 x 78 window (about 10 px per row).
+
+## [01.10] - 2026-09-18
+### Added
+- **Menu bar with `Help`** - the shared menu bar every tool uses, so `Help > Copy Tool Name`
+  (and any common item added later) works here too.
+- **Shrink toggle**, next to `Pin`. Hides the tabs and the menu bar and makes the window
+  350 x 78 px - the width of A00220_BackupTool when it is shrunk, and half its height.
+  Press again to go back to the size it had before. The empty space left of the buttons is
+  where a small file tree animation will play (planned for v01.11).
+
 ## [01.09] - 2026-09-17
 ### Changed
 - **Tree tab: the Filter no longer expands the tree.** Before, every folder on the way to a

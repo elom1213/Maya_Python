@@ -3,6 +3,73 @@
 `A00130_ControlRig`(V01)의 **템플릿 조인트 패러다임 재작성판**이다.
 계획서: `JUN_All/docs/plans/A00130_ControlRig_V02_plan.md`
 
+## v02.27 (2026-09-21)
+**[Fix] `Orient & Place` — 오른팔 전체가 **왼팔의 Behavior 미러**가 된다. 그리고 **한 조인트 = 한 규칙**.**
+
+- **증상**: `helper_upperarm_l` 이 forward `+X` · `+Y` 가 월드 `-Y` · `+Z` 가 월드 `-Z` 일 때,
+  `helper_upperarm_r` 은 forward `-X` 는 맞는데 `+Y` 가 월드 `-Y`, `+Z` 가 월드 `-Z` 로 **왼쪽과 같은 롤**이 됐다.
+  원하는 값(= Behavior 미러)은 `+Y` -> 월드 `+Y`, `+Z` -> 월드 `+Z` 다.
+- **원인**: 오른팔에 **규칙이 둘** 걸려 있었고 둘의 답이 달랐다. 이른 A3 미러가 방향을 넣은 뒤
+  `arm_r` A2 가 덮는데, A2 는 `+Z` 를 **미러된 폴 타깃** 쪽으로 둔다 — 폴 타깃은 x 만 뒤집혀 있으므로
+  `+Z` 가 왼쪽과 **같은 쪽**을 보게 된다. Behavior 미러라면 뒤집혀 있어야 한다(실측 차이 1.98).
+- **수정**: 오른팔은 **늦은 미러 하나**가 전부 갖는다. `clavicle_r` A1 · `arm_r` A2 · `hand_l -> hand_r`
+  늦은 미러를 모두 **없애고**, 팔 미러(`helper_clavicle_l -> helper_clavicle_r`, 하위 전부)를
+  `"stage": "late"` 로 돌렸다 — 왼팔·왼손이 다 정렬된 **뒤에** 통째로 미러한다.
+  `"position_stage": "early"` 로 **위치만** 먼저 미러한다(오른쪽 폴 타깃이 A2 앞에서 물리고 그때 포즈에서
+  거리를 굽기 때문). 결과: 오른팔 23개가 왼팔 미러와 **5.7e-14** 로 일치.
+- **[Change] 표는 한 조인트에 한 행이다.** 예전에는 규칙마다 행을 만들어 미러와 A2 양쪽에 걸린 조인트가
+  두 번 나오고 `also claimed by ...` 가 붙었다. 이제 **나중 단계가 최종 권한**이고, 위치를 먼저 옮겨 두는
+  준비 단계는 규칙이 아니라 노트(`prepared by A3 position`)로 적는다. 84 조인트 = 84 행.
+- **[Fix] 미러는 채널이 구동되는 조인트를 건너뛴다.** `helper_polTgt_arm_r` 은 제 컨스트레인트가 몰고 있어
+  미러가 밀어 넣으면 반쯤 옮겨지거나 에러만 났다(두 번째 실행부터). 로그에 `1 driven, left to their own rule` 로 적는다.
+- **검증**(mayapy 2024, **46항목 통과**): 오른팔 23개가 미러와 일치 · 사용자 시나리오 그대로(왼쪽 `+Z`->월드 `-Z`
+  일 때 오른쪽 `+Z`->월드 `+Z`) · 한 조인트 한 행(84/84, 규칙 없는 것은 `helper_root` 뿐) ·
+  **옛 규칙과 대조**(네임스페이스 `A:`/`B:` 두 벌)해서 **오른팔 밖 60개는 한 톨도 안 바뀜** ·
+  멱등 · 미러 끄기 · 폴 타깃 좌우 대칭(위치 · `poleDistance` · 회전 0). 마야 GUI 에서는 아직 안 눌러 봄.
+
+## v02.26 (2026-09-18)
+**[Feature] `Orient & Place` 표에 필터 — Joint · Rule · Note 에서 글자를 찾아 그 행만 남긴다.**
+
+- **요청**: 검색으로 joint 혹은 Rule, note 에 어떤 글자가 있는지 찾고 걸러 보기.
+- 표 위에 `Filter [.....] [Clear]  In [All v]  Number: N / M`. 대소문자 무시, 공백으로 나눈 단어는 **모두** 맞아야 하고
+  각 단어는 찾는 열 **어느 것에든** 있으면 된다 — 예: `arm A2` = Joint 에 `arm`, Rule 에 `A2`.
+- `In` : `All`(Joint + Rule + Note, 기본) · `Joint` · `Rule` · `Note`.
+- **표에 보이는 것만 바꾼다** — `Orient & Place` 는 여전히 모든 규칙을 돈다. `Check` 로 표를 다시 채워도 필터는 남는다.
+- 공용 위젯 `JUN_mod_filter_qt` 에 **`tree_columns`**(여러 열 검색)를 더해 썼다. 예전 `tree_column` 쓰는 곳은 그대로.
+- **검증**(mayapy 2024, 44항목 통과): 템플릿 씬 113행에서 `In` 4가지 x 검색어 8개의 보이는 행을 전수 대조 · Number 라벨 ·
+  Check 뒤 필터 유지 · 필터(`clavicle`)가 걸린 채 `Orient & Place` 가 가려진 척추까지 정렬. 공용 위젯 PySide6 6항목(한 열 = 예전과 같음).
+
+## v02.25 (2026-09-18)
+**[Feature] `Orient & Place` — 손 규칙: `helper_hand_l` 은 `helper_lowerarm_l` 과 같은 방향, `helper_hand_r` 은 왼손의 미러.**
+
+- **요청**: hand_l 은 상위 본 lowerarm_l 과 회전값이 같도록, hand_r 은 hand_l 을 미러한 방향이도록.
+- 팔의 끝 조인트 처리(`tail`)에 두 가지를 더했다. 전에는 둘 다 `preserve`(손대지 않음).
+  - **`parent`** (`arm_l`) — 끝 조인트를 부모와 **같은 월드 방향**으로. 체인을 aim 한 **뒤**에 돌고 손가락 위치는 붙잡아 둔다.
+    결과: `hand_l` 의 `jointOrient` · `rotate` 가 0.
+  - **`mirror`** (`arm_r`) — A2 는 끝 조인트를 건드리지 않고, 원래 있던 **늦은 미러**(`helper_hand_l -> helper_hand_r`, 손가락 정렬 뒤)가
+    덮는다. 그 미러가 전에도 `hand_r` 을 덮고 있었는데 `preserve` 라고 적혀 있어 표에 두 규칙이 겹쳐 보였다.
+- **알아 둘 것** — 오른팔 A2 규칙은 `+Z` 가 **월드 `+Z` 쪽**이라 왼팔의 완전한 Behavior 미러가 아니다(Behavior 미러면 `-Z` 쪽).
+  그래서 왼손을 Behavior 미러한 `hand_r` 은 **`lowerarm_r` 에 대해 X 축으로 180도**다(`jointOrient` X = -180, 실측).
+  요청대로 "왼손의 미러" 를 따랐다.
+- **검증**(mayapy 2024, 9항목 통과): 템플릿 전체 두 벌(예전 `preserve` / 새 규칙) 대조 — `hand_l` = `lowerarm_l`(회전 오차 0) ·
+  `jointOrient`/`rotate` 0 · `hand_r` = `hand_l` 의 Behavior 미러(4x4, 3e-14) · **두 손 말고는 손가락까지 전부 예전과 같음**(2e-13) ·
+  손/손가락 위치 불변 · undo · 잠긴 회전 경고 · 표(`A2 same as parent`, 오른손은 늦은 미러).
+
+## v02.24 (2026-09-18)
+**[Feature] `Orient & Place` — `helper_clavicle_l` 에 규칙: `+X` 가 바로 아래 `helper_upperarm_l` 을 보고, `+Y` 가 월드 `+Y` 쪽.**
+
+- **요청**: helper_clavicle_l 의 하위본(helper_upperarm_l)을 X forward 로 향하고 up 벡터는 Y 축이 되도록.
+- A1 규칙(`aim_groups`)에 **`aim_at`** 을 더했다 — 마지막 조인트가 **겨누기만 할** 조인트. 쇄골 리스트에 upperarm 을
+  같이 적으면 upperarm 의 방향까지 A1 이 잡아 A2 팔 규칙과 겹친다. `aim_at` 은 겨누기만 하고 방향은 A2 에 맡긴다.
+- **오른쪽 쇄골도 같이 넣었다** — `clavicle_r` : forward `-X` 로 `helper_upperarm_r`, `-Y` 가 월드 `+Y` 쪽.
+  이른 팔 미러가 **정렬 전의 왼쪽 쇄골**을 복사하므로, 이게 없으면 오른쪽만 옛 방향으로 남는다.
+  이 규칙은 왼쪽 쇄골의 **Behavior 미러와 행렬 단위로 같다**(검증 오차 4e-16).
+- forward 우선이라 쇄골이 기울면 `+Y` 는 그만큼 월드 `+Y` 에서 기운다(표의 `Up dev`).
+- 규칙이 없는 조인트는 이제 `helper_root` 하나.
+- **검증**(mayapy 2024, 10항목 통과): 템플릿 전체 계층 두 벌(예전 규칙 / 새 규칙)로 — 쇄골 `+X` · `+Y` 방향 ·
+  오른쪽 = 왼쪽의 Behavior 미러(4x4) · **쇄골 둘을 뺀 모든 조인트가 예전과 같음**(월드 행렬, 1e-13) · 팔 위치 불변 ·
+  undo · upperarm 이 없으면 경고 후 건너뜀 · 표(규칙 이름 · `aims at` 메모 · upperarm 은 계속 A2).
+
 ## v02.23 (2026-09-17)
 **[Feature] `Match` 표 — 행을 더블클릭하면 그 Cage set 노드를 마야에서 선택.**
 

@@ -1,8 +1,8 @@
 ---
 title: A00380_MeshTool 사용법
-aliases: [Mesh Tool, MeshTool, A00380, Peak, Match]
-tags: [maya-python, tool-guide, mesh, modeling, peak, normal, match, kangaroo, layout]
-updated: 2026-09-16
+aliases: [Mesh Tool, MeshTool, A00380, Peak, Match, By Weight]
+tags: [maya-python, tool-guide, mesh, modeling, peak, normal, match, kangaroo, layout, skin-weight, corrective]
+updated: 2026-09-18
 ---
 
 # A00380_MeshTool 사용법
@@ -12,11 +12,14 @@ Maya 안에서 도는 **메시 편집** PySide 툴이다(arch B, in-Maya). **Pea
 - **Peak** (v01.00~) = 선택한 메시/버텍스를 **각자의 노말 방향으로 팽창(+) · 수축(-)** 시킨다.
   후디니의 **peak 노드**와 같은 개념이고, 마야 기본 방식(컴포넌트 선택 → Move 툴 `axis = normal`)의
   느린 점을 해결하는 것이 목적이다.
-- **Match** (v01.01~) = 리스트업한 **From 메시의 같은 인덱스 버텍스 위치**로, 선택한 메시의 버텍스를
-  이동시킨다(소프트 셀렉션 falloff 반영). **Kangaroo 의 Geometry > Match** 기능을 Kangaroo 없이
-  재현한 것이다.
+- **Match** (v01.01~) = **Source 메시의 같은 인덱스 버텍스 위치**로 다른 메시의 버텍스를 이동시킨다.
+  **Kangaroo 의 Geometry > Match** 기능을 Kangaroo 없이 재현한 것이다. v01.09 부터 하위 탭 두 개:
+  - **Default** — 좌(Source) / 우(Targets) 리스트. **우측 메시들을 좌측 모양으로** 바꾼다(v01.10~).
+    좌 1개면 `1 <= n`, 여러 개면 `n <= n`(리스트 순서대로 짝, 개수가 다르면 작은 쪽만큼).
+  - **By Weight** (v01.09~) — 스킨 메시의 **조인트 웨이트를 마스크로** 써서, 메시들을 타깃 모양 쪽으로
+    `웨이트 × 델타` 만큼 옮긴다. 블렌드셰이프 타깃에 웨이트 맵(마스크)을 칠한 것과 결과가 같다.
 
-- **버전**: `app/config/version.py` (v01.05)
+- **버전**: `app/config/version.py` (v01.12)
 - **설치**: `__dragDrop_A00380.py` 를 Maya 뷰포트로 드래그&드롭 → 셸프 버튼 **MeshTool** → `tools.A00380_MeshTool.run(True)`
 
 ---
@@ -86,18 +89,32 @@ Maya 안에서 도는 **메시 편집** PySide 툴이다(arch B, in-Maya). **Pea
 
 ## 3-2. Match 탭 (v01.01~)
 
-리스트업한 **From 메시**의 버텍스 위치로, 현재 선택한 메시의 버텍스를 **같은 인덱스끼리** 이동시킨다.
-버텍스 대응이 **인덱스 기준**이라, 두 메시는 **토폴로지(버텍스 순서·개수)가 같아야** 정확히 맞는다
+v01.09 부터 Match 탭은 **하위 탭 두 개**다 — `Default`(이 절) 와 `By Weight`(3-3 절).
+하위 탭을 옮기면 Default 의 확정 안 한 미리보기는 되돌아간다(둘 다 같은 메시의 `pnts` 에 쓰므로).
+
+### Match > Default
+
+**좌측 Source 메시**의 버텍스 위치로, **우측 Targets 메시들**의 버텍스를 **같은 인덱스끼리** 이동시킨다
+(v01.10~. 그 전에는 From 한 칸 + 씬 선택이었다). 버텍스 대응이 **인덱스 기준**이라, 두 메시는 **토폴로지(버텍스 순서·개수)가 같아야** 정확히 맞는다
 (예: 블렌드셰이프 타겟, 복제본, 스컬프트 전/후처럼 위상이 같은 메시). Kangaroo 의 `setModelVerts`
 (Geometry > Match) 와 같은 규칙이다.
 
 ```
-┌ Match ─────────────────────────────┐
-│ ┌ From Mesh (vertex-index match) ─┐ │
-│ │ [ From 리스트 (TSL) ]           │ │  ← [List From Mesh] 로 선택을 등록
-│ └─────────────────────────────────┘ │
-│ Select the mesh/verts to move, then │  ← 대상은 그냥 씬에서 선택만
-│ Apply (or drag Weight to preview).  │
+┌ Match ──────────────────────────────────────────┐
+│ ┌ Meshes (vertex-index match) ────────────────┐ │
+│ │ [List Selected]        [List Selected]      │ │
+│ │ Source    Number: 1    Targets   Number: 3  │ │
+│ │ ┌───────────┐          ┌───────────┐        │ │
+│ │ │ head_A    │          │ head_01   │        │ │  ← 우측이 바뀐다
+│ │ │           │          │ head_02   │        │ │
+│ │ └───────────┘          │ head_03   │        │ │
+│ │ [Add][Del][Up][Down]   [Add][Del][Up][Down] │ │
+│ └─────────────────────────────────────────────┘ │
+│ 1 <= 3 : every Target takes the Source's shape. │  ← 모드 줄
+│ ┌ Source ────────┬ Target (modified) ─────────┐ │  ← 짝 미리보기 (짝 없는 줄은 회색)
+│ │ head_A         │ head_01                    │ │
+│ │ head_A         │ head_02 ...                │ │
+│ └────────────────┴────────────────────────────┘ │
 │ ┌ Options ────────────────────────┐ │
 │ │ [x] World space                 │ │
 │ │ [x] Respect soft selection      │ │
@@ -110,26 +127,138 @@ Maya 안에서 도는 **메시 편집** PySide 툴이다(arch B, in-Maya). **Pea
 └─────────────────────────────────────┘
 ```
 
-**사용 순서** (v01.03~ 대상 로드 단계 제거)
-1. **From 메시를 선택**하고 **List From Mesh** 로 From 리스트에 등록한다(1개).
-2. 이동시킬 **대상 메시(또는 버텍스)를 씬에서 선택**한다. 소프트 셀렉션을 켜면 falloff 가 반영된다.
-3. **Apply Match** — 그 순간의 선택을 대상으로 삼아 매칭하고 확정한다(**Ctrl+Z 한 번**에 되돌아감).
-4. (선택) 확정 전에 결과를 보고 싶으면 **Weight 슬라이더를 끌어** 0(원본)~1(완전 매칭)을 실시간
-   미리보기한다. 슬라이더를 잡는 순간의 선택이 대상이 된다. **Reset** 은 미리보기를 원본으로 되돌린다.
+**사용 순서** (v01.10~)
+1. 모양의 기준이 될 메시를 선택 → 좌측 **Source** 의 `List Selected`.
+2. 바꿀 메시들을 선택 → 우측 **Targets** 의 `List Selected`. 짝 순서는 `Up` / `Down` 으로 맞춘다
+   (메시 오브젝트는 고른 순서대로 담긴다).
+3. 모드 줄과 짝 미리보기 표로 확인하고 **Apply Match** — 확정(**Ctrl+Z 한 번**에 전부 되돌아감).
+4. (선택) **Weight 슬라이더를 끌어** 0(원본)~1(완전 매칭)을 실시간 미리보기. **Reset** 은 원본으로.
 
-> 별도의 "Load Target" 버튼은 없다. Apply(또는 슬라이더를 잡는 순간)에 **현재 씬 선택**을 대상으로 읽는다.
+**짝짓기 규칙**
+
+| 좌 Source | 우 Targets | 결과 |
+|---|---|---|
+| **1개** | n개 | **`1 <= n`** — 우측 n개가 전부 그 하나의 모양이 된다 |
+| n개 | n개 | **`n <= n`** — k 번째 Target 이 k 번째 Source 모양이 된다 |
+| a개 | b개 (a ≠ b, a > 1) | **작은 쪽 수(min)만큼만** 짝짓는다. 남는 메시는 **로그에 이름과 순번**을 적는다 — 남은 Source 는 "no Target - skipped", 남은 Target 은 "no Source - left unchanged" |
+
+- 같은 메시가 양쪽에 있으면 그 짝은 건너뛰고 로그에 적는다.
+- 리스트를 바꾸면 **이전 미리보기는 되돌리고 버린다** — 옛 짝으로 확정되는 일이 없다.
+- 로그에는 확정한 짝이 `Target <= Source` 로 한 줄씩 남는다.
+
+> v01.09 까지는 From 한 칸 + **씬 선택**이 대상이었다. v01.10 부터 대상은 **우측 리스트**다.
+
+**진행률 팝업 (v01.11~)** — `Apply Match` 를 누르면 공용 위젯
+[`JUN_mod_progress_qt_v01`](Framework_MOD_progress_qt.md) 팝업이 뜨고, 게이지 · 단계 이름 · 지금 처리 중인
+메시(`Reading head_02` / `Writing head_02`) · 경과 시간을 보여 준다. 끝나면 스스로 닫히고 로그에 걸린 시간이
+붙는다(`... at weight 1.000 (0.4s).`).
+
+| 단계 | 비중 | 언제 |
+|---|---|---|
+| Reading meshes | 30 | 짝마다 Source / Target 점을 읽는다 — **미리보기 세션이 이미 있으면 빠진다**(그땐 Writing 이 0~100%) |
+| Writing vertices | 70 | Target 메시마다 `pnts` 에 쓴다 |
+
+- 닫기 버튼 · Esc 없음(모달) — 도는 중에 창만 닫히거나 Apply 를 또 누르는 일이 없다.
+- 코어(`match_manager`)는 위젯을 모르고 `progress(done, total, message)` 콜백만 받는다. 슬라이더 미리보기에는
+  넘기지 않으므로 팝업이 뜨지 않는다.
 
 **옵션**
 
 | 옵션 | 설명 |
 |------|------|
-| **World space** (기본 켜짐) | 대상 버텍스가 From 버텍스의 **월드 위치**에 앉는다. 끄면 두 메시의 **로컬(오브젝트 공간) 좌표**를 맞춘다(둘의 트랜스폼이 달라도 로컬이 같으면 무변화). |
-| **Respect soft selection** (기본 켜짐) | 소프트 셀렉션 falloff 를 **버텍스별 블렌드 배율**로 쓴다. `final = 원본 + softw·weight·(타겟-원본)`. |
+| **World space** (기본 켜짐) | Target 버텍스가 Source 버텍스의 **월드 위치**에 앉는다. 끄면 두 메시의 **로컬(오브젝트 공간) 좌표**를 맞춘다(둘의 트랜스폼이 달라도 로컬이 같으면 무변화). |
+| **Respect soft selection** (기본 켜짐) | 소프트 셀렉션이 켜져 있고 **Target 메시의 버텍스를 골라 두었으면** 그 버텍스만 falloff 를 **버텍스별 블렌드 배율**로 움직인다. `final = 원본 + softw·weight·(Source-원본)`. 버텍스를 고르지 않았으면 메시 전체. |
 
-> **인덱스 대응**: 대상 버텍스 `i` → From 버텍스 `i`. From 이 대상보다 버텍스가 적으면, 대응 인덱스가
-> 없는 대상 버텍스는 **건너뛰고 로그로 알린다**. 버텍스 수가 다르면 "토폴로지 불일치" 경고를 남기되
-> 겹치는 인덱스는 이동한다.
-> **From 은 대상에서 자동 제외**된다(From 을 함께 선택해도 자기 자신엔 매칭하지 않는다).
+> **인덱스 대응**: Target 버텍스 `i` → Source 버텍스 `i`. Source 가 Target 보다 버텍스가 적으면, 대응
+> 인덱스가 없는 Target 버텍스는 **건너뛰고 로그로 알린다**. 버텍스 수가 다르면 짝마다 "토폴로지 불일치"
+> 경고를 남기되 겹치는 인덱스는 이동한다.
+
+**검증 (v01.10, mayapy 2024 + 오프스크린 Qt, 테마 적용)** — 짝짓기 순수 함수 3종(1<=3 · 3<=2 · 2<=3),
+1<=n 세 메시가 Source 와 같아짐 + Ctrl+Z 한 번에 셋 다 원위치, 3<=2 · 2<=3 짝 + 남는 메시 로그,
+미리보기 0.5 / discard, 양쪽에 같은 메시 건너뜀, 리스트를 바꾼 뒤 옛 미리보기 세션으로 확정되지 않음.
+창 최소 크기 540 x 732(좌우 리스트 두 개가 폭을 정한다 — TSL 머리줄의 `Order` 체크박스를 빼서 291 → 238px 씩).
+마야 GUI 에서는 아직 안 눌러 봄.
+
+---
+
+## 3-3. Match > By Weight (v01.09~)
+
+스킨 웨이트를 **마스크**로 써서 메시를 타깃 모양 쪽으로 옮긴다. 블렌드셰이프에서 타깃마다 웨이트 맵을
+칠해 "이 타깃이 원본을 얼마나 바꿀지" 정하는 것과 **보이는 결과가 같다.** 조인트별로 영역을 나눈
+코렉티브(예: 스컬프트 하나를 `jnt_01` 영역 / `jnt_02` 영역으로 쪼개기)를 만들 때 쓴다.
+
+| 이름 | 뜻 |
+|------|-----|
+| **Weight Mesh** (M_w) | 조인트에 바인드된 메시. **웨이트만 읽는다** — 움직이지 않는다 |
+| **Joints** (jnt_i) | M_w 를 바인드한 조인트. 체크한 것만 쓴다 |
+| **Target Mesh** (M_tgt) | 목표 모양. M_w 와 같은 메시(토폴로지) |
+| **Meshes to Move** (M_j) | 옮길 메시들. M_w 와 같은 메시(토폴로지) |
+
+```
+┌ By Weight ─────────────────────────┐
+│ ┌ Weight Mesh (skinned) ─────────┐ │
+│ │ Weight Mesh [ body_skin ][Load]│ │
+│ │ Joints              Number: 3  │ │
+│ │ [v] jnt_01                     │ │  ← 체크박스 (Shift/Ctrl 다중 체크)
+│ │ [v] jnt_02                     │ │
+│ │ [ ] jnt_03   (회색 = 웨이트 0) │ │
+│ │ [Filter ...]                   │ │
+│ │ [Check All] [Clear]            │ │
+│ └────────────────────────────────┘ │
+│ Target Mesh [ body_sculpt ][Load]  │
+│ ┌ Meshes to Move ────────────────┐ │
+│ │ [ M_01 ]  (Up / Down 로 순서)  │ │
+│ │ [ M_02 ]                       │ │
+│ └────────────────────────────────┘ │
+│ ┌ Pairing (joint weights -> mesh)┐ │
+│ │ (o) Joint k -> Mesh k          │ │
+│ │ ( ) Sum -> every mesh          │ │
+│ │ Mesh   Joint weights           │ │  ← 짝 미리보기
+│ │ M_01   jnt_01                  │ │
+│ │ M_02   jnt_02                  │ │
+│ └────────────────────────────────┘ │
+│ Strength [ 1.000 ]                 │
+│ [       Apply By Weight        ]   │
+└────────────────────────────────────┘
+```
+
+**계산** — 버텍스 인덱스로 대응하고 **오브젝트(로컬) 공간**에서 계산한다(블렌드셰이프와 같다).
+
+```
+new[v] = cur[v] + mask[v] × Strength × (M_tgt[v] − cur[v])
+mask[v] = M_j 에 짝지은 조인트들의 M_w 웨이트 합 (1 로 자름)
+```
+
+예: `jnt_01` 웨이트가 0.2 인 `vtx[0]`, 1.0 인 `vtx[1]` → M_01 의 `vtx[0]` 은 M_tgt 까지 델타의 **20%**,
+`vtx[1]` 은 **100%**(M_tgt 에 정확히 안착) 움직인다. 웨이트 0 인 버텍스는 그대로다.
+
+**사용 순서**
+1. 스킨 메시를 선택하고 Weight Mesh 의 **Load** — 바인드한 조인트가 **이름순**으로 나온다. 웨이트가 하나도
+   없는 인플루언스는 회색이다. 체크박스는 공용 동작 `MOD_checkList_qt`(Shift/Ctrl 로 여러 행 골라 한 번에
+   체크), 필터는 공용 `MOD_filter_qt`.
+2. 목표 메시를 선택하고 Target Mesh 의 **Load**.
+3. 옮길 메시들을 선택하고 Meshes to Move 의 **List Selected**.
+4. **Pairing** 을 고른다.
+   - **Joint k -> Mesh k** (기본): 체크한 조인트 k 번째(목록 순서) → 메시 리스트 k 번째.
+     `jnt_01 -> M_01`, `jnt_02 -> M_02`. 순서는 메시 리스트의 `Up` / `Down` 으로 맞춘다.
+     개수가 다르면 남는 쪽은 건너뛴다(표에 회색으로).
+   - **Sum -> every mesh**: 체크한 조인트 웨이트를 **더한 하나의 마스크**를 모든 메시에.
+   짝 미리보기 표가 체크 · 리스트 · 방식이 바뀔 때마다 갱신된다.
+5. **Apply By Weight** — 한 번에 적용된다. **Ctrl+Z 한 번**에 전부 되돌아간다.
+
+**알아둘 것**
+- 버텍스 수가 M_w 와 다른 메시는 건너뛰고 로그로 알린다. M_tgt 가 다르면 아무것도 하지 않는다.
+- 이동은 Default 와 같은 방식(`shape.pnts` 구간 setAttr)이라 히스토리 · 스킨이 걸린 M_j 에서도 동작한다.
+- **M_j 의 블렌드셰이프 타겟 Edit 가 켜져 있으면**(마야 Shape Editor 나 A00290 Shape Editor 탭, v01.12~)
+  이동을 **그 타겟의 델타에 넣는다** — 마야에서 Edit 를 켜고 버텍스를 손으로 옮긴 것과 같다.
+  로그에 `into sculpt target bs.target` 이 붙는다. 스킨 앞에 들어가므로 조인트를 돌려도 편집이 따라간다.
+  - 델타는 블렌드셰이프 입력(스킨 앞) 공간이다. **바인드 포즈에서** 적용해야 화면 결과가 공식과 맞는다
+    (마야에서 손으로 편집할 때와 같은 조건).
+  - 마야처럼 타겟 weight 로 나누지 않는다. Edit 는 보통 weight 1 로 켜지므로 그대로 맞는다.
+  - 라이브 타겟(타겟 메시가 씬에 연결돼 있음)이면 타겟 메시의 버텍스를 옮긴다. origin world 면
+    공간을 되돌려서 옮긴다(이 조합은 마야 자체 편집이 어긋나는데, 이 툴은 공식대로 맞는다).
+- M_tgt 의 트랜스폼(위치)은 결과에 영향을 주지 않는다 — 로컬 좌표끼리 비교한다.
+- `Strength` 는 모든 마스크에 곱해진다(0~1).
 
 ---
 
@@ -153,6 +282,23 @@ Maya 안에서 도는 **메시 편집** PySide 툴이다(arch B, in-Maya). **Pea
 ## 5. 구현 메모 (수정할 때 주의)
 
 `app/core/peak_manager.py`(Peak) 와 `app/core/match_manager.py`(Match) 에 정리돼 있다.
+By Weight 는 `app/core/weight_match_manager.py` — 웨이트는 `MFnSkinCluster.getWeights` 로 한 번에 읽고,
+이동은 Match 의 `MatchTarget` 을 그대로 쓴다(버텍스별 가중치 자리에 소프트 셀렉션 대신 마스크를 넣는다).
+
+**블렌드셰이프 타겟 Edit 모드 (v01.12, `app/core/sculpt_target.py`)** — `sculptTarget` 이 켜지면 셰이프의
+`tweakLocation` 이 `<bs>.inputTarget[g].vertex[0]` 에 연결돼 `.pnts` 가 평범한 tweak 가 아니게 된다.
+Maya 2024 mayapy 실측:
+
+| 쓰기 방법 | 결과 |
+|------|------|
+| `setAttr shape.pnts[..]` | 타겟 델타에 **더해지고**(절대값 아님) `RuntimeError: Maya command error`, 구간이면 일부 원소 누락 — **v01.11 까지의 에러 원인** |
+| `move -r -os vtx` | 정상. 이동량이 편집 중 아이템 `inputPointsTarget` 에 그대로 더해진다. 단 1만 버텍스에 11초, undo 14초 |
+| `xform -os -t vtx` | 타겟에 안 들어간다 |
+
+그래서 마야 `move` 와 같은 일을 한 번에 한다: 아이템 `5000 + 1000 × sculptInbetweenWeight` 의
+`inputPointsTarget` / `inputComponentsTarget` 에 이동량을 더해 setAttr 두 번(undo 가능). 1만 버텍스 0.03초.
+라이브 타겟이면 `inputPointsTarget` 이 연결된 메시에서 다시 계산되므로 그 메시의 `pnts` 를 옮긴다.
+Default 탭과 Peak 탭은 아직 이 경로를 쓰지 않는다(Edit 중인 메시에 쓰면 같은 에러).
 Match 는 Peak 의 공용 헬퍼(`_undo_disabled`, `_selection_map`, `_dag_path`, `_soft_weights`,
 `_contiguous_runs`, `_shape_of`)와 preview/restore/commit·`shape.pnts` 구간 setAttr 모델을
 **그대로 재사용**한다. Peak 과 다른 점은 이동량 계산뿐이다:

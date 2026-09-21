@@ -4,7 +4,20 @@ MEL `ConnectionTool V04.02`(탭: Constrain / Connect / List Connected) · `Match
 `A00140_ConnectClosest`(최근접 1:1 constraint)를 하나로 합친 툴이다.
 **UI 는 PySide(Qt)**, 로직은 `maya.cmds`(일부 `maya.api.OpenMaya`) 로 작성되었다.
 
-- 버전: `v01.48` (`app/config/version.py`) — Attribute > Create 의 `Add` / `Edit` 로 **`enum`** · **`string`**
+- 버전: `v01.53` (`app/config/version.py`) — Match 에 **`Keep Children in Place`**(기본 OFF):
+  팔로워만 움직이고 **그 아래 오브젝트는 있던 월드 자리에 그대로** 둔다. Mirror 탭의 같은 이름
+  체크박스와 **같은 코어**(`app/core/keep_children.py`)를 쓴다 (§Match)
+  · v01.52 는 Attribute 가 만든 어트리뷰트는 **반드시 채널 박스에
+  보인다**: `Keyable` 을 꺼도 "키만 못 거는 보이는 채널" 이 된다. 레퍼런스로 들어온 어트리뷰트는
+  마야가 표시 변경을 거부하므로 **만들 때** 해 둔다. `Edit` 에 이미 숨은 것을 되살리는
+  **`Show in Channel Box`** 버튼 (§Attribute)
+  · v01.51 은 Attribute > **Set Value** 하위 탭: 여러 오브젝트의 공통
+  어트리뷰트에 값을 한 번에 — float / int 는 `Start` + `Step`(리스트 순서대로), enum 은 **항목 이름**을
+  골라서 (옛 Number Tool 이식, §Attribute > Set Value)
+  · v01.50 은 Attribute > **Create** 목록에도 같은 다중 선택 + 다중 체크
+  · v01.49 는 Attribute > Edit 목록에서 **Shift / Ctrl 로 여러 행을 골라
+  한 번에 체크**한다 (§Attribute > Edit)
+  · v01.48 은 Attribute > Create 의 `Add` / `Edit` 로 **`enum`** · **`string`**
   어트리뷰트도 정의해 만든다 (§Attribute > Create)
   · v01.47 은 Constrain > Constraint 의 종류가 **체크박스**:
   `Parent` + `Scale`, `Point` · `Orient` · `Scale` 중 2~3개를 **한 번에** 건다. 같은 채널을 구동하는 종류는
@@ -141,6 +154,8 @@ Targets : locator2            Followers : SIN_Body1.vtx[81]
     타겟에만 의미가 있고 mesh/cluster/component/vertex 타겟에는 무시된다.
   - **Parent Followers to Targets**(기본 OFF) — 매칭 후 각 follower 를 타겟(컴포넌트면 소유
     오브젝트) 아래로 `parent` 한다. 이미 그 자식이면 스킵, 매칭된 월드 위치는 유지된다.
+  - **Keep Children in Place**(v01.53~, **기본 OFF**) — 팔로워를 옮겨도 그 **아래 오브젝트는
+    있던 월드 자리**에 남는다(아래 절).
   - **`1 <- n`**(v01.32~, **기본 ON**) — Targets 에 오브젝트가 **정확히 하나**일 때 Followers
     **전부**를 그 하나에 매칭한다. 컨트롤러 여러 개를 한 자리에 모으거나, 한 버텍스/캐시 위치로
     모두 보낼 때 쓴다.
@@ -158,6 +173,38 @@ Targets : locator2            Followers : SIN_Body1.vtx[81]
 - **Cache (remember without creating nodes)** — 타겟의 월드 T/R/S 를 **값으로만** 기억한다(아래).
 - **Swap**: Targets ↔ Followers 목록 교환.
 - (MEL 의 Blend Shape 버튼은 제거됨.)
+
+##### Keep Children in Place — 팔로워만 옮기고 자식은 두기 (v01.53)
+
+팔로워를 타겟으로 보내면 그 **아래 계층도 통째로 따라간다**. 컨트롤만 자리를 잡고 그 밑에 달린
+것들은 **지금 자리에 그대로 있어야 할 때**가 있어서, 체크박스 하나로 고른다. **기본은 꺼짐** —
+평소에는 자식이 부모를 따라가는 것이 맞다.
+
+```
+Targets : jnt_arm_L          Followers : ctrl_arm_L   (그 아래 ctrl_hand_L, geo_pad)
+[x] Keep Children in Place
+                 [ Match ]
+[OK] Match
+       1 matched, 0 skipped [TRK] (n <- n)
+       [note] 2 child object(s) kept their world position / rotation
+```
+
+- **직계 자식만** 잡는다 — 자식을 월드에 붙잡아 두면 **손자들은 로컬이 그대로**라 저절로 제자리다.
+- **읽기는 아무것도 옮기기 전에 전부** 한다. 앞 줄 팔로워가 움직이면 그 아래 자식도 밀리므로,
+  옮기기 시작한 뒤에 읽으면 이미 늦은 값이다.
+- **팔로워끼리 부모/자식이면 부모부터 맞춘다**(체크가 켜졌을 때만 순서를 정렬한다). 자식 쪽
+  팔로워는 보존 대상에서 빠진다 — 제 차례에 **제 타겟**으로 가야 하니까. 순서를 안 맞추면
+  자식을 먼저 맞춰 놓고 부모가 다시 끌고 간다.
+- **잠기거나 연결된 채널**이 있는 자식은 잡을 수 없다 — 부모를 따라간 채로 두고 이유를 로그에
+  적는다(`xform` 은 잠긴 채널을 에러 없이 건너뛰고 나머지만 써서 **반쪽 결과**를 만든다).
+- 컨스트레인트 노드는 자식으로 세지 않는다(driven 밑에 붙어 있을 뿐 위치에 의미가 없다).
+- 부모가 **좌우손계를 바꾸면**(음수 스케일 타겟에 `Scale` 을 켜고 매칭) 자식이 월드에 그대로
+  있으려면 자기 로컬 스케일 부호가 바뀐다. 그때만 `scale` 채널까지 검사하고, 몇 개가 그렇게
+  됐는지 로그에 적는다.
+- 키가 걸린 자식 채널을 바꿨으면 **키는 안 찍는다** — 몇 개인지 알리므로 필요하면 직접 키를 건다
+  (안 그러면 프레임을 옮기는 순간 커브 값으로 돌아간다).
+- 로직은 **Mirror 탭의 같은 체크박스와 공용**이다(`app/core/keep_children.py`, v01.53 에서
+  `mirror_manager` 에서 떼어 냈다). 두 탭의 동작이 갈라지지 않는다.
 
 #### Cache — 로케이터 없이 "원래 자리" 기억하기 (v01.30)
 
@@ -878,12 +925,13 @@ Destination : ab      (Null)   abcd            Destination : ab      abcd
 > 구현: `app/core/attr_match.py`. **maya import 가 없는 순수 파이썬 모듈**이라 DCC 없이
 > 단독으로 테스트·벤치마크할 수 있다. `attr_match.complexity_notes()` 가 위 요약을 문자열로 돌려준다.
 
-### Attribute (v01.44 부터 **하위 탭 2개**)
+### Attribute (v01.44 부터 하위 탭, v01.51 부터 **3개**)
 
 | 하위 탭 | 하는 일 | 원본이 필요한가 |
 |---------|---------|-----------------|
 | **Edit** (v01.44) | 씬에 **이미 있는** 어트리뷰트를 골라 **순서를 바꾸거나 · 복사하거나 · 지운다** | 필요 |
 | **Create** (v01.33) | **프로파일에 적어 둔 정의**로 새로 만든다 | 불필요 |
+| **Set Value** (v01.51) | 여러 오브젝트가 **공통으로 가진** 어트리뷰트의 **값**을 한 번에 넣는다 (숫자 + Step, enum 은 이름) | 필요 |
 
 > [!note] v01.44 에서 `Copy` 와 `Delete` 를 `Edit` 하나로 합쳤다
 > 두 탭은 화면이 이미 같았다 — **오브젝트를 담고 → `List Attributes` 로 나열하고 → 고른 것에
@@ -896,6 +944,48 @@ Destination : ab      (Null)   abcd            Destination : ab      abcd
 >
 > `Create` 는 합치지 않았다. 씬에서 아무것도 읽지 않고 **저장해 둔 프로파일**로 만드는,
 > 입력의 출처가 다른 작업이다. 같은 화면에 두면 "지금 목록이 씬인가 프로파일인가" 가 흐려진다.
+
+#### ★ 만든 어트리뷰트는 반드시 채널 박스에 보인다 (v01.52)
+
+**`Edit > Copy` 와 `Create` 로 만든 어트리뷰트는 예외 없이 채널 박스에 올라온다.**
+예전에는 `Keyable` 을 끄면 **아무 데도 안 보이는** 어트리뷰트가 만들어졌다.
+
+마야에서 유저 어트리뷰트가 채널 박스에 나오는 길은 **둘뿐**이다.
+
+| 상태 | 채널 박스 | 키 |
+|------|-----------|-----|
+| `keyable = on` | 보인다 | 걸 수 있다 |
+| `keyable = off` + `channelBox = on` | 보인다 (non-keyable displayed) | 못 건다 |
+| 둘 다 아님 | **안 보인다** — Attribute Editor 에만 있다 | 못 건다 |
+
+`addAttr` 은 `keyable` 을 주지 않으면 **세 번째 상태**로 만든다. 그래서 툴이 만든 직후에
+표시 상태를 정리한다(`app/core/attr_display.py`). 이제 `Keyable` 은 **보이냐 마냐가 아니라
+키를 걸 수 있냐**를 정한다 — 꺼도 **보이되 키만 못 거는** 채널이 된다.
+
+> [!warning] 레퍼런스로 들어온 어트리뷰트는 **고칠 수 없다** (Maya 2024 실측)
+> ```
+> setAttr: The attribute 'RIG:ctl.plain' is from a referenced file,
+>          thus the channelBox state cannot be changed.
+> ```
+> `keyable` 도 같은 문구로 거부된다. **레퍼런스 쪽에서는 손쓸 방법이 없다** — 그래서
+> 어트리뷰트를 **만드는 그 순간에** 보이게 해 두는 것이 유일한 해법이다.
+> 한 번 제대로 만들어 두면 그 상태는 파일에 저장되어(`setAttr -k on` / `-cb on`),
+> **`.ma` · `.mb` 어느 쪽으로 저장해도 레퍼런스로 불러왔을 때 그대로 보인다**(실측).
+> 레퍼런스된 노드에 **새로 더한** 어트리뷰트는 레퍼런스 에디트로 남아 씬을 다시 열어도 유지된다.
+
+**이미 숨은 채로 만들어진 것** 은 `Edit` 탭의 `Display` 줄에 있는 **`Show in Channel Box`**
+로 되살린다 — 체크한 어트리뷰트를 `Objects` 의 모든 오브젝트에서 채널 박스로 올린다.
+keyable 이던 것은 keyable 그대로 두고, 숨어 있던 것만 non-keyable displayed 로 바꾼다.
+레퍼런스에서 온 것은 위의 이유로 못 고치므로 **그 사유를 로그에 적는다**(리그 씬에서 고쳐 저장할 것).
+
+그 밖에 실측으로 확인한 것:
+
+- `addAttr -h true` 로 숨겨 만든 것도 `setAttr -k/-cb` 로 **되살아난다**
+  (`attributeQuery -hidden` 은 계속 `True` 라고 답한다 — 표시 여부와는 별개다).
+- **컴파운드는 부모만 켜도 자식이 안 나온다** → 자식까지 함께 켠다.
+- 잠긴(locked) 어트리뷰트도 표시 상태는 바뀐다. **잠금은 그대로 둔다.**
+- `string` 은 `keyable` 을 켜도 채널 박스에 안 나온다 → **항상 `channelBox`** 로 켠다.
+- `message` 는 채널 박스에 값이 없다 → 건드리지 않고 사유만 남긴다.
 
 #### Edit (v01.44)
 
@@ -911,12 +1001,15 @@ Destination : ab      (Null)   abcd            Destination : ab      abcd
 │                              [Filter ....][Check All][Clear Checks]│
 │                              ☐ Include attributes hidden by filter │
 │                              Order  [ Up ][ Down ]                 │
+│                              ☑ Maintain connections                │
+│                              Display [ Show in Channel Box ]       │
 └────────────────────────────────────────────────────────────────────┘
 ┌ Copy to other objects ─────────────────────────────────────────────┐
 │ Targets (new attributes here)  [ctrl_L_hand]                       │
 │ Prefix [ L_ ]   Suffix [ _ctrl ]                                   │
 │ Preview : stretch  ->  L_stretch_ctrl   (+1 more)                  │
 │ ☑ Copy current value                                               │
+│ ☑ Show in Channel Box                                              │
 │ [        Copy Checked Attributes to Targets        ]               │
 └────────────────────────────────────────────────────────────────────┘
 [            Delete Checked Attributes            ]
@@ -941,6 +1034,10 @@ Destination : ab      (Null)   abcd            Destination : ab      abcd
 **고르는 방법 — 선택이 아니라 체크박스**
 - 예전 `Copy`/`Delete` 는 **하이라이트 선택**으로 골랐다. 이제는 **체크박스**다. 필터를 바꿔도
   체크는 남으므로 `arm` 으로 걸러 두 개, `leg` 로 걸러 세 개를 **여러 번에 걸쳐 모을 수 있다.**
+- **여러 행을 한 번에 체크 (v01.49)** — `Shift` / `Ctrl` 클릭으로 여러 행을 고른 뒤, 고른 행 중 **하나의
+  체크박스를 누르면 고른 행 전부**가 같은 상태가 된다(`Space` 도 같다). 고른 것은 그대로 남아 몇 번이고
+  켜고 끌 수 있다. 고르지 않은 행의 체크박스는 그 행 하나만 바꾼다. 필터에 가려진 행은 고른 범위 안에
+  있어도 **바꾸지 않는다**. 동작은 Framework 공용 [`MOD_checkList_qt`](Framework_MOD_checkList_qt.md).
 - `Check All` 은 **지금 보이는 행만** 켠다. `Clear Checks` 는 **가려진 것까지 전부** 끈다
   (안 보이는 곳에 체크가 남아 있는 것이 사고의 씨앗이라 끄는 쪽은 넓게 잡는다).
 - **`Include attributes hidden by the filter`**(기본 **OFF**): 체크는 됐지만 필터에 가려진 것을
@@ -1030,6 +1127,10 @@ SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
 - **Prefix / Suffix**: 둘 다 비우면 **원본과 같은 이름**. `Preview` 가 체크한 첫 항목의 결과
   이름을 실시간으로 보여준다.
 - **`Copy current value`**(기본 ON): 원본의 **현재 값**도 새 어트리뷰트에 넣는다.
+- **`Show in Channel Box`**(기본 ON, v01.52): 원본이 **숨어 있던** 어트리뷰트라도 사본은
+  채널 박스에 보이게 만든다(keyable 이던 것은 keyable 그대로). 끄면 예전처럼 **원본의 표시
+  상태를 그대로** 따라간다. 켜 두는 편이 낫다 — 레퍼런스로 불러온 뒤에는 마야가 표시 변경을
+  거부해서 숨은 채로 굳는다(위 [채널 박스](#-만든-어트리뷰트는-반드시-채널-박스에-보인다-v0152)).
 - 보존되는 정의: **타입**(double/float/long/short/bool/enum/string/message/doubleAngle/doubleLinear/
   컴파운드 `double3`·`float3`/multi), **min·max·soft min·soft max**, **default**, **keyable**,
   **channel box 표시**, **hidden**, **enum 이름 목록**, **usedAsColor**.
@@ -1064,6 +1165,8 @@ SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
 - 전체가 하나의 **undo chunk** 라 `Ctrl+Z` 한 번으로 되돌아간다.
 
 #### Create (v01.33)
+> v01.50: 어트리뷰트 목록도 Shift / Ctrl 로 여러 행을 골라 체크박스 한 번(또는 `Space`)으로 함께 켜고 끈다 (Framework 공용 동작 [`MOD_checkList_qt`](Framework_MOD_checkList_qt.md)).
+
 **씬에 원본이 없어도** 어트리뷰트를 만든다. 정의를 **프로파일**에 적어 두고, 컨트롤러를
 고른 뒤 `Create` 한 번이면 끝이다. 리그마다 늘 같은 어트리뷰트를 손으로 `addAttr` 하던
 일을 없애는 것이 목적이다.
@@ -1107,7 +1210,7 @@ SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
   | `Min` / `Max` | **체크박스로 켜고 끈다** — 끄면 "제한 없음" (float / int 만) |
   | `Items` | enum 항목. `left, mid, right` 처럼 `,` 또는 `:` 로 가른다 (enum 만) |
   | `Default` | 기본값 — bool 은 On/Off 체크박스, enum 은 **항목 이름 콤보**, string 은 글자 칸 |
-  | `Keyable` | 끄면 채널 박스에 안 보이게 만든다. string 에서는 **`Channel Box`** 로 바뀐다 |
+  | `Keyable` | **켜면 키를 걸 수 있는 채널, 끄면 키만 못 거는 채널** — 어느 쪽이든 채널 박스에는 보인다 (v01.52). string 에서는 **`Channel Box`** 로 바뀌고 켜진 채 잠긴다 |
 
 - **`Min`/`Max` 를 체크박스로 둔 이유**: 마야에서 "범위 없음" 과 "범위가 0" 은 다른데,
   스핀박스만 두면 그 둘을 구분해 넣을 방법이 없다.
@@ -1117,8 +1220,9 @@ SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
     범위를 벗어난 번호를 주면 마야는 **조용히 0** 으로 만들기 때문에 저장할 때 항목 수 안으로 자른다.
   - string 은 `addAttr -dataType string` 으로 만들고 **기본값은 만든 뒤 `setAttr -type string`** 으로 넣는다
     — `addAttr` 이 문자열 `defaultValue` 를 못 받는다(실측: `Expected float, got str`). 비워 두면 값을 넣지 않는다.
-  - string 은 키를 걸 수 없고 `addAttr -keyable` 을 켜도 채널 박스에 안 나온다(실측). 그래서 같은 체크를
-    **`Channel Box`**(= `setAttr -channelBox`) 로 읽는다. 끄면 Attribute Editor 에만 보인다.
+  - string 은 키를 걸 수 없고 `addAttr -keyable` 을 켜도 채널 박스에 안 나온다(실측). 그래서
+    **`setAttr -channelBox`** 로 올린다. v01.52 부터는 **늘 올리므로** 고를 것이 없어
+    체크는 **`Channel Box` 로 켜진 채 잠긴다**(그 사실을 보여 주는 표시다).
   - 리스트 표시: `side   enum   [left | mid | right]   default mid`, `note   string   default "hello"`.
 - `Remove` 는 **프로파일에서만** 지운다(씬의 어트리뷰트는 건드리지 않는다).
 - `min > max` 로 적으면 **서로 바꿔** 저장한다(거꾸로 넣는 일이 흔하다).
@@ -1145,6 +1249,79 @@ SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
 - `Create Checked Attributes`: 왼쪽 리스트의 **모든 오브젝트**에 만든다.
   **이미 있으면 건너뛴다** — 타입이나 범위가 달라도 손대지 않는다. 기존 어트리뷰트를 고치면
   거기 걸린 연결·키가 깨지기 때문이다. 건너뛴 것은 `[WARN]` 으로 남는다.
+
+#### Set Value (v01.51)
+
+옛 **Number Tool**(`_archive/legacy_tools/01_Modules/JUN_PY_numberTool_V01_01.py`)의 이식이다.
+원래 의도 그대로 — **여러 오브젝트를 담고 → 그 오브젝트들이 공통으로 가진 어트리뷰트를 나열하고
+→ 고른 어트리뷰트를 한 번에 바꾼다.** 원본은 모든 값을 실수 칸 하나로 `setAttr` 해서 enum 도
+정수로만 넣을 수 있었다. 여기서는 **고른 어트리뷰트의 종류에 따라 입력칸이 바뀐다.**
+
+```
+┌ Objects and the attributes they share ─────────────────────────────┐
+│ Objects (order = step order)  Common Attributes      Number: 12    │
+│ [ ctrl_01 ]                   visibility                           │
+│ [ ctrl_02 ]                   translateX                           │
+│ [ ctrl_03 ]                   mode        <- 선택                  │
+│ [Select][Add][Del][Up][Down]  ☑ Channel Box Only                   │
+│ [ List Common Attributes ]    [Filter ....]                        │
+└────────────────────────────────────────────────────────────────────┘
+┌ Value ─────────────────────────────────────────────────────────────┐
+│ Attribute : mode   (enum)                                          │
+│ Item [ Low  (5)        v]   Step [ 1 ]      <- enum / bool         │
+│ Start [ 0.0 ]  Step [ 0.25 ]                <- float / int         │
+│ Repeat every [ Off ] objects   ☑ Clamp to range          [ Get ]   │
+│ Object          Current  New   Note                                │
+│ ctrl_01.mode    Off      Low                                       │
+│ ctrl_02.mode    Off      High                                      │
+│ ctrl_03.mode    Off      Max                                       │
+│ [                     Set Values                     ]             │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+**목록 — 공통으로 가진 것만**
+- `List Common Attributes`: `Objects` 의 **모든 오브젝트가 가진** 어트리뷰트(교집합)만 보여 준다.
+  `Edit` 탭은 합집합이지만, 여기서는 한 번에 모두에게 넣는 것이 목적이라 하나라도 없으면 뺀다.
+  순서는 첫 오브젝트의 채널 순서.
+- 값 하나로 넣을 수 있는 종류만 나온다 — **float · int · bool · enum**. 문자열 · 행렬 · compound
+  부모(`translate` 등, 자식 `translateX` 는 나온다)는 빠진다.
+- **`Channel Box Only`**(기본 ON): 채널박스에 보이는 것만(`Connect` 탭과 같은 판정 — keyable +
+  channelBox, hidden 제외). 끄면 노드의 모든 숫자 / enum 어트리뷰트.
+- blendShape 노드면 타겟 이름(별칭)이 맨 앞에 나온다.
+- 여러 어트리뷰트를 `Shift` / `Ctrl` 로 골라 같은 값을 한 번에 넣을 수 있다. 입력칸은 **첫 번째로
+  고른 어트리뷰트의 종류**를 따르고, 종류가 다른 것은 건너뛰고 알린다.
+
+**값 — 종류마다 다른 입력칸**
+
+| 종류 | 입력 | Step 의 뜻 |
+|------|------|------------|
+| float | `Start` 실수 (소수 4자리) | 오브젝트마다 더할 값 |
+| int (long/short/byte) | `Start` 정수 (소수점 없음) | 오브젝트마다 더할 정수 |
+| enum | `Item` 콤보 — **항목 이름**(값) 에서 고른다 | 몇 항목씩 건너뛸지. 끝에서 처음으로 돈다 |
+| bool | `Item` 콤보 — `Off` / `On` | 1 이면 Off, On 번갈아 |
+
+- **Step 은 `Objects` 리스트 순서대로** 쌓인다: i 번째 오브젝트 = `Start + i × Step`.
+  그래서 이 탭의 오브젝트 리스트는 `Up` / `Down` 이 켜져 있다. Step 0 = 모두 같은 값.
+- **`Repeat every N objects`**(기본 Off): N 개마다 시작값으로 돌아간다.
+  `Start 0, Step 1, Repeat 3` → `0, 1, 2, 0, 1, 2 …`.
+- **enum 은 이름으로 넣는다.** `Off:Low=5:High:Max` 처럼 값이 건너뛰는 enum 도 콤보에 `Low (5)` 로
+  보이고, 고른 항목의 **이름**을 오브젝트마다 다시 찾아 그 오브젝트의 값으로 넣는다 — 오브젝트마다
+  항목 값이 달라도 같은 이름이면 맞게 들어간다. 그 이름이 없는 오브젝트는 건너뛴다.
+- **`Clamp to range`**(기본 ON, float / int): 어트리뷰트의 min / max 밖이면 잘라서 넣는다(미리보기
+  Note 에 `clamped to range`). 끄면 마야가 거부해 그 오브젝트는 실패로 남는다 — 마야는 범위를
+  **자르지 않고 에러를 낸다**.
+- `Get`: 첫 오브젝트의 현재 값을 `Start`(enum 이면 `Item`)로 읽어 온다.
+
+**미리보기와 적용**
+- 입력을 바꿀 때마다 아래 표에 **오브젝트마다 현재 값 → 새 값**이 나온다. 건너뛸 것은 회색이고
+  `Note` 에 이유가 있다 — `locked` · `driven by a connection` · `no enum item 'X'` · 종류 불일치.
+- `Set Values`: 미리보기대로 넣는다. **undo 한 번**으로 되돌린다.
+- **키가 걸린 어트리뷰트**(animCurve · 애니메이션 레이어)는 현재 프레임에 **키를 찍고** `setAttr`
+  한다. `setAttr` 만 하면 다음 프레임에 커브 값으로 돌아가 버린다. 로그에 `n keyed` 로 센다.
+- 키가 아닌 다른 노드가 구동하는 어트리뷰트는 건너뛴다(`setAttr` 이 실패한다).
+
+> 원본 Number Tool 도 같은 기능으로 `JUN_PY_numberTool_V01_02.py`(maya.cmds 단일 파일)를 새로
+> 두었다. V01_01 은 그대로 남아 있다. 현행은 이 탭이다.
 
 #### List Connected
 노드 그래프(up/down stream)를 타입별로 탐색한다.
@@ -1549,6 +1726,8 @@ Behavior 도 Orientation 도 **강체 회전**이라, 메시는 회전만 하고
   미러되지 않으므로 옮길 오브젝트를 전부 담는다. 개수가 다르면 적은 쪽만큼만 하고 경고한다.
 - **`Keep Children in Place`**(기본 ON, v01.41): Target 을 옮겨도 **그 아래 자식들(과 손자 전부)은
   옮기기 전 월드 위치 / 회전 / 스케일에 그대로** 남는다. 끄면 예전처럼 자식이 부모를 따라간다(로컬 값 그대로).
+  v01.53 부터 구현은 **`app/core/keep_children.py` 공용**이고 `Match` 탭의 같은 이름 체크박스와 나눠 쓴다
+  (Match 는 기본 OFF — 두 탭의 **기본값만** 다르고 동작은 같다).
   - 방법: 아무것도 옮기기 전에 각 Target 의 **직계 자식** 월드 행렬을 읽어 두고, 그 Target 을 놓은
     직후 되돌린다. 손자는 로컬이 그대로라 저절로 제자리다. 피벗 · `jointOrient` · `rotateAxis` 가 있어도
     월드 행렬로 되돌리므로 상관없다(조인트 자식은 `rotate` 가 바뀐다).
@@ -1608,6 +1787,7 @@ A00145_RigConnect/
     ├── config/version.py
     ├── core/                       # UI 비의존 maya.cmds 로직
     │   ├── match_manager.py        # Match (MEL Match Tool 포팅: 위치/회전 매칭·컨트롤 생성·버텍스 노말, 대량 매칭용 _Ctx 캐시, capture(), resolve_pairs())
+    │   ├── keep_children.py        # Match · Mirror 공용 (부모를 옮겨도 직계 자식을 월드 자리에 붙잡아 둔다: 사전 읽기 -> 되돌리기, 잠긴/연결된 채널은 건너뛰고 보고)
     │   ├── snapshot_manager.py     # Match > Cache (노드 없이 월드 T/R/S 만 기억하는 추상 스냅샷, maya 비의존)
     │   ├── constrain_manager.py    # Constrain  (MEL 포팅)
     │   ├── skin_constraint_manager.py # Skin Weight to Constraint (스킨 웨이트 → weighted Parent/Scale/Point/Orient constraint)
@@ -1622,6 +1802,8 @@ A00145_RigConnect/
     │   ├── attr_profile_prefs.py   # Attribute > Create (프로파일 JSON 저장 + 스펙 정규화, maya 비의존)
     │   ├── attr_create_manager.py  # Attribute > Create (프로파일 스펙 -> addAttr, 이미 있으면 건너뜀)
     │   ├── attr_delete_manager.py  # Attribute > Edit   (지울 수 있는 어트리뷰트 나열 + deleteAttr, 잠김 보고)
+    │   ├── attr_display.py         # Attribute 공용     (만든 어트리뷰트를 채널 박스에 올린다. 레퍼런스는 못 고치므로 만들 때 해 둔다)
+    │   ├── attr_value_manager.py   # Attribute > Set Value (공통 어트리뷰트 교집합 · Start/Step/Repeat 값 계산 · enum 은 이름으로 · 키 걸린 plug 는 키+setAttr)
     │   ├── blendshape_utils.py     # blendShape 타겟(weight 별칭) 조회 — Attribute / Connect 탭 공용
     │   ├── stream_manager.py       # List Connected (MEL 포팅: hyperShade up/down)
     │   ├── maya_scene.py           # Pair (A00140 복사)

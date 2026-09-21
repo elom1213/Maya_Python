@@ -15,5 +15,16 @@
 
 #           Match list (v02.23) - double-click a row to select its cage set in Maya.
 
-VERSION = "02.23"
-LAST_UPDATE = "2026-09-17"
+#           Orient (v02.24) - clavicles get an A1 rule: +X at the upperarm, +Y toward world +Y
+#                            (the right one is its behavior mirror).
+
+#           Orient (v02.25) - helper_hand_l turns to match helper_lowerarm_l (arm tail "parent"),
+#                            helper_hand_r is the behavior mirror of it (arm tail "mirror").
+
+#           Orient table (v02.26) - Filter: find text in Joint / Rule / Note, "In" picks the columns.
+
+#           Orient (v02.27) - the whole right arm is the behavior mirror of the finished
+#                            left one (mirrored last), and every joint carries one rule.
+
+VERSION = "02.27"
+LAST_UPDATE = "2026-09-21"

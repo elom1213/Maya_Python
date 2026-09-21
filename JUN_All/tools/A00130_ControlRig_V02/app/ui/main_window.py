@@ -44,6 +44,7 @@ from Framework.qt.qt import *
 from Framework.qt.maya_window import maya_main_window
 from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
 from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
+from Framework.qt import JUN_mod_filter_qt
 
 print("QT version  :  " + str(QT_VERSION))
 
@@ -68,6 +69,15 @@ WINDOW_OBJECT_NAME = "JUN_A00130_ControlRig_V02_window"
 _CHECK_COLORS = {
     match_manager.CHECK_OK: "#5fd068",
     match_manager.CHECK_DIFFERENT: "#ff5c5c",
+}
+
+# Orient & Place 표 필터가 찾는 열 (v02.26). 표 열 = Joint 0 · Rule 1 · Up dev 2 · Status 3 · Note 4.
+# 콤보 순서가 곧 이 dict 의 순서다.
+ORIENT_FILTER_COLUMNS = {
+    "All": (0, 1, 4),
+    "Joint": (0,),
+    "Rule": (1,),
+    "Note": (4,),
 }
 
 
@@ -451,10 +461,10 @@ class MainWindow(QWidget):
 
         note = QLabel(
             "Place the template joints by hand first, then press Orient & Place. The "
-            "left side is mirrored onto the right, the spine is squared up, and the "
-            "arms and legs are aimed down the chain with the pole target deciding the "
-            "roll. Finally the foot and toe pole targets are moved out along their own "
-            "+Z - that last step is why this is not called Orient.")
+            "spine is squared up, the left arm and both legs are aimed down the chain "
+            "with the pole target deciding the roll, and the right arm is then mirrored "
+            "from the finished left one. Finally the foot and toe pole targets are moved "
+            "out along their own +Z - that last step is why this is not called Orient.")
         note.setWordWrap(True)
         layout.addWidget(note)
 
@@ -474,12 +484,16 @@ class MainWindow(QWidget):
         self.chk_mirror = QCheckBox("Mirror the left side onto the right first")
         self.chk_mirror.setChecked(True)
         self.chk_mirror.setToolTip(
-            "The arm is mirrored with Maya's behaviour rule (the right arm's forward\n"
-            "axis ends up being -X). The leg is mirrored by position only and then\n"
-            "aimed, because its forward axis stays +X.\n"
+            "The whole right arm - clavicle, arm, hand and fingers - is the behaviour\n"
+            "mirror of the left one and nothing else touches it, so its forward axis\n"
+            "ends up being -X. The leg is mirrored by position only and then aimed,\n"
+            "because its forward axis stays +X.\n"
             "\n"
-            "This has to run BEFORE the arms and legs are aimed: aiming reads the pole\n"
-            "targets, and mirroring is what puts the right-hand ones in place.")
+            "Positions are mirrored first, before the pole targets are wired. The arm\n"
+            "orientation is mirrored LAST, once the left side has been aimed - mirror\n"
+            "it earlier and you copy the left arm as you left it.\n"
+            "\n"
+            "Off: the right arm is left exactly as it is.")
         self.chk_mirror.stateChanged.connect(lambda *_: self._refresh_orient())
         opt.addWidget(self.chk_mirror)
 
@@ -492,6 +506,34 @@ class MainWindow(QWidget):
         self.tree_orient.setRootIsDecorated(False)
         self.tree_orient.setAlternatingRowColors(True)
         self.tree_orient.setSelectionMode(QAbstractItemView.ExtendedSelection)
+
+        # --- 필터 (v02.26) : Joint / Rule / Note 열에서 글자를 찾아 그 행만 남긴다.
+        # **보이는 것만 바꾼다** - Orient & Place 는 여전히 모든 규칙을 돈다(이 표는 계획을 보여 줄 뿐).
+        self.lbl_orient_number = QLabel("Number: 0")
+        self.lbl_orient_number.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+
+        filter_row = QHBoxLayout()
+        self.flt_orient = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
+            tree_widget=self.tree_orient, tree_columns=ORIENT_FILTER_COLUMNS["All"],
+            placeholder="Type part of a joint, rule or note (e.g. arm A2)",
+            number_label=self.lbl_orient_number)
+        self.flt_orient.le_filter.setToolTip(
+            "Show only the rows that contain this text (case-insensitive).\n"
+            "Space-separated words all have to match, each in any searched column.\n"
+            "This only changes what the table shows - Orient & Place still runs\n"
+            "every rule.")
+        filter_row.addWidget(self.flt_orient, 1)
+        filter_row.addWidget(QLabel("In"))
+        self.cmb_orient_filter_in = QComboBox()
+        self.cmb_orient_filter_in.addItems(list(ORIENT_FILTER_COLUMNS))
+        self.cmb_orient_filter_in.setToolTip(
+            "Which columns the filter looks in. All = Joint, Rule and Note.")
+        self.cmb_orient_filter_in.currentTextChanged.connect(
+            lambda text: self.flt_orient.set_tree_columns(ORIENT_FILTER_COLUMNS[text]))
+        filter_row.addWidget(self.cmb_orient_filter_in)
+        filter_row.addWidget(self.lbl_orient_number)
+        layout.addLayout(filter_row)
+
         layout.addWidget(self.tree_orient, 1)
 
         row = QHBoxLayout()
@@ -975,6 +1017,8 @@ class MainWindow(QWidget):
             self.tree_orient.addTopLevelItem(item)
         for col in range(5):
             self.tree_orient.resizeColumnToContents(col)
+        # 새로 채운 행은 숨김이 풀려 있다 - 적어 둔 필터를 다시 먹인다.
+        self.flt_orient.refresh()
         return rows, messages
 
     def on_check_orient(self):

@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-07-01
+# last Update date : 2026-09-18
 # A00220_BackupTool - main window (Qt, standalone)
 #
 # 컴퓨터 비정상 종료에 대비해 지정 파일들을 주기적으로 자동 백업한다.
@@ -40,6 +40,7 @@ from Framework.qt.qt import (
 
 from Framework.qt import JUN_mod_collapsible_qt
 from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
+from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 
 from ..config.version import VERSION
 from ..config.app_meta import icon_path
@@ -114,6 +115,9 @@ class MainWindow(QWidget):
         self._countdown_timer.timeout.connect(self._tick_countdown)
 
         self._build_ui()
+        # Settings 가 접힌 채로 시작하므로 그 본문 높이만큼 창을 줄여 둔다 - 안 줄이면 남는
+        # 높이를 파일 목록이 먹어, 펼칠 때 창이 680 을 넘어 커진다(v01.17).
+        self.resize(350, 680 - self._settings_section.body_height())
         self._load_prefs_to_ui()
         self._set_state(STATE_DEACTIVE)
 
@@ -121,6 +125,12 @@ class MainWindow(QWidget):
 
     def _build_ui(self):
         root = QVBoxLayout(self)
+
+        # 메뉴 바 (v01.16) - 공용 위젯이라 모든 툴과 같은 Help 공통 항목(Copy Tool Name 등)이
+        # 저절로 붙는다. setMenuBar 는 레이아웃 항목이 아니라서 아래 인덱스(0 = 헤더 행)가 그대로다.
+        self.menu_bar = JUN_mod_menuBar_qt_v01(tool_file=__file__)
+        self.menu_bar.addMenu("Help")
+        root.setMenuBar(self.menu_bar)
 
         # -------------------------
         # 상단 헤더 행 : Always on Top(Pin) 토글(우측). A00110_animTool 과 동일 패턴 —
@@ -234,8 +244,9 @@ class MainWindow(QWidget):
     def _build_settings_group(self):
         # 접이식 Settings 섹션(A00110 의 JUN_mod_collapsible_qt 패턴).
         # 헤더 클릭으로 접고/펼치며, 토글 시 접힌/펼친 높이만큼 창을 줄이거나 늘린다.
+        # 기본은 접힘 (v01.17) - 설정은 한 번 정하면 거의 안 건드린다.
         section = JUN_mod_collapsible_qt.JUN_mod_collapsible_qt_v01(
-            "Settings", expanded=True)
+            "Settings", expanded=False)
         self._settings_section = section
         section.toggled.connect(self._on_settings_toggled)
 
@@ -378,6 +389,8 @@ class MainWindow(QWidget):
         백업은 계속 돈다 - 감추는 것은 화면뿐이다.
         """
         root = self.layout()
+        # 메뉴 바도 줄어든 동안은 감춘다 - 줄인 크기(155px)를 메뉴 바가 생기기 전과 같게 둔다.
+        self.menu_bar.setVisible(not enabled)
         if enabled:
             self._full_height = self.height()
             for widget in self._shrink_hidden:

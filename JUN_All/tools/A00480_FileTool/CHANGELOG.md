@@ -1,5 +1,34 @@
 # Changelog — A00480_FileTool
 
+## v01.05 (2026-09-18)
+- **The hidden meshes are selected in the scene.** After `Check` - and after an `Export` that
+  a rule stopped - the meshes Check Hide Mesh found are selected (their transforms, hidden
+  or not), and the log says what was selected. If every rule passes, the selection is left
+  alone.
+- Rules can hand back the nodes to select (`RuleResult.nodes`), so future rules get the
+  same behaviour without UI changes.
+
+## v01.04 (2026-09-18)
+- **Check Hide Mesh looks at the meshes only.** A mesh fails when the mesh itself is hidden -
+  its transform or shape `visibility` / `lodVisibility` is off, or a display layer / drawing
+  override on the mesh hides it. Hidden groups, joints, locators and other non-mesh objects
+  are fine, so a mesh that is switched on but sits under a hidden group no longer fails
+  (v01.03 looked at every parent).
+
+## v01.03 (2026-09-18)
+- **Export rules** - checks that run before anything is exported. Pick them in the new
+  `Rules (n/m)` drop-down next to Type Filter; `Check` runs them without exporting.
+  - Every checked rule runs on **every listed set first**. If any rule fails, **no file is
+    exported at all** - not even the sets that passed. All problems are logged in one go.
+  - First rule: **Check Hide Mesh** (off by default). Looks at every mesh in the listed
+    sets (members and everything under them, nested sets and component members too) and
+    fails if any of them is hidden in the scene: its own, its shape's or any parent's
+    `visibility` / `lodVisibility` is off, or a display layer / drawing override hides it.
+    The log lists each set and hidden mesh with the reason. Intermediate (orig) shapes are
+    ignored.
+  - New rules are one entry in `app/core/export_rules.py` (`EXPORT_RULES`); the drop-down
+    and Export / Check pick them up without UI changes.
+
 ## v01.02 (2026-09-17)
 - Fix: the Pin button label was clipped. The button keeps its 72 x 22 size; its
   vertical padding is now 0 (the theme's 8px padding left only 4px for the text).

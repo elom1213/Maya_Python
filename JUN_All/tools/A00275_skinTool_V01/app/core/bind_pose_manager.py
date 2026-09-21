@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-07-20
+# last Update date : 2026-09-21
 # A00275_skinTool_V01 - 바인드 포즈 갱신 로직 (maya.cmds / maya.api, UI 비의존)
 #
 # "조인트를 이동·회전한 현재 상태를 새 바인드 포즈로 만든다."
@@ -19,6 +19,12 @@
 #   2) (Keep current shape 모드) 스킨이 만들어내던 변형량을 체인 입력 셰이프에 굽는다.
 #      delta = skinCluster 출력 - skinCluster 입력  을 체인 헤드 셰이프에 더한다.
 #      → 새 입력이 곧 예전 출력이 되어, 화면상 형상이 그대로 유지된다.
+#   2-b) (Keep current shape 모드) 잠긴(user) 버텍스 노멀도 현재 값으로 다시 굽는다.
+#      skinCluster 는 deformUserNormals 로 잠긴 노멀을 스킨 행렬과 함께 회전시키므로,
+#      1) 에서 변형이 항등이 되는 순간 노멀만 rest 로 되돌아간다. 위치는 유지되는데
+#      셰이딩만 달라지는 증상이 이것이다. 잠기지 않은 노멀은 위치에서 계산되므로 둔다.
+#      ★ **쓰는 방식이 중요하다** - face-vertex 마다 컴포넌트 명령으로 쓰면 마야가
+#      메모리와 레퍼런스 편집으로 무너진다(v01.29 가 그랬다). `_bake_normals` 참고.
 #   3) bindPose(dagPose) 노드를 현재 포즈로 다시 만들고 skinCluster.bindPose 에 재연결.
 #      → 마야의 Go to Bind Pose 가 이제 이 포즈로 돌아온다.
 #
@@ -141,7 +147,13 @@ def _reaches_shape(node, shape_long, seen):
 
 
 def _mesh_from_plug(plug, what):
-    """지오 플러그의 데이터를 MFnMesh 로 연다. 메시가 아니면 명확한 예외."""
+    """지오 플러그의 데이터를 (data, MFnMesh) 로 연다. 메시가 아니면 명확한 예외.
+
+    **data 를 함께 돌려주는 이유**: `MPlug.asMObject()` 가 준 데이터는 그 MObject 가
+    살아 있는 동안만 유효하다. `_mesh_from_plug(plug).getPoints()` 처럼 MObject 를
+    지역 변수로만 두면, 함수가 반환되는 순간 데이터가 풀려 쓰레기 값(1e19 같은 수)을
+    읽을 수 있다. 호출부가 data 를 붙들고 있다가 다 읽은 뒤에 놓아야 한다.
+    """
 
     data = plug.asMObject()
 
@@ -149,14 +161,22 @@ def _mesh_from_plug(plug, what):
         raise GeometryNotMesh(
             "{0} is not polygon mesh data (got {1})".format(what, data.apiTypeStr))
 
-    return om.MFnMesh(data)
+    return data, om.MFnMesh(data)
+
+
+def _output_geometry_plug(deformer, index=0):
+    """<deformer>.outputGeometry[index] 플러그."""
+    fn = om.MFnDependencyNode(_depend_node(deformer))
+    return fn.findPlug("outputGeometry", False).elementByLogicalIndex(index)
 
 
 def _deformer_input_points(deformer, index=0):
     """디포머가 실제로 받는 입력 지오의 포인트 (상위 디포머 결과가 반영된 값)."""
     plug = _input_geometry_plug(deformer, index)
-    return _mesh_from_plug(plug, "{0}.input[{1}]".format(deformer, index)).getPoints(
-        om.MSpace.kObject)
+    data, fn = _mesh_from_plug(plug, "{0}.input[{1}]".format(deformer, index))
+    points = fn.getPoints(om.MSpace.kObject)
+    del fn, data                     # 다 읽은 뒤에 놓는다 (위 주석 참고)
+    return points
 
 
 def _deformer_output_points(deformer, index=0):
@@ -164,11 +184,230 @@ def _deformer_output_points(deformer, index=0):
 
     화면의 shape 을 읽으면 하류 디포머까지 섞이므로, 반드시 이 디포머의 출력을 읽는다.
     """
-    fn = om.MFnDependencyNode(_depend_node(deformer))
-    plug = fn.findPlug("outputGeometry", False).elementByLogicalIndex(index)
-    return _mesh_from_plug(
-        plug, "{0}.outputGeometry[{1}]".format(deformer, index)).getPoints(
-            om.MSpace.kObject)
+    plug = _output_geometry_plug(deformer, index)
+    data, fn = _mesh_from_plug(
+        plug, "{0}.outputGeometry[{1}]".format(deformer, index))
+    points = fn.getPoints(om.MSpace.kObject)
+    del fn, data
+    return points
+
+
+# =========================
+# 버텍스 노멀 (잠긴 노멀 유지)
+# =========================
+#
+# skinCluster 는 `deformUserNormals` 가 켜져 있으면(기본값) **잠긴(user) 노멀을 스킨
+# 행렬로 같이 회전시킨다.** 그래서 bindPreMatrix 를 현재 포즈로 바꿔 스킨 변형이 항등이
+# 되는 순간, 회전이 사라지고 노멀이 Orig 셰이프에 저장된 rest 노멀로 되돌아간다.
+# 위치는 pnts 에 구워서 유지되는데 노멀만 튀는 이유가 이것이다 (mayapy 로 확인).
+#
+# 잠기지 않은 노멀은 위치에서 다시 계산되므로 손댈 필요가 없다 — 위치가 같으면 노멀도
+# 같다(확인 완료). 따라서 **잠긴 노멀 중 실제로 값이 달라진 것만** 다시 굽는다.
+
+
+def _is_referenced(node):
+    """참조된 노드인가.
+
+    참조 메시에 노멀을 쓰면 **face-vertex 마다 레퍼런스 편집**이 생긴다 — API 로 쓰든
+    명령으로 쓰든 마찬가지다(실측: face-vertex 89,700 개 -> 편집 131,698 개).
+    """
+    try:
+        return bool(cmds.referenceQuery(node, isNodeReferenced=True))
+    except Exception:
+        return False
+
+
+def _face_ids(counts):
+    """면마다 꼭짓점 수가 담긴 배열 -> face-vertex 평탄 순서의 면 번호."""
+    faces = []
+    for face, count in enumerate(counts):
+        faces.extend([face] * count)
+    return faces
+
+
+def _deformer_output_state(deformer, index=0, with_normals=True):
+    """디포머 출력 메시를 **한 번만 당겨** 포인트와 노멀을 함께 읽는다.
+
+    디포머 출력 플러그를 당기는 것(`plug.asMObject()`)은 **스킨 평가를 강제한다.**
+    v01.29 는 노멀 때문에 이 당김을 세 번 더 했다(갱신 전 · 갱신 후 · 되읽기).
+    포인트와 노멀은 **같은 메시 데이터**에서 나오므로 한 번에 읽고, 갱신 뒤 재확인은
+    헤드 셰이프만 본다 — 당김이 v01.28 과 똑같이 **입력 1 · 출력 1** 로 돌아왔다.
+    (마야가 죽던 원인은 이 읽기가 아니라 **쓰기 방식**이었다 - `_bake_normals` 참고.)
+
+    반환: `(points, normals)` — `normals` 는 `with_normals` 일 때만이고
+          `(faces, vertices, ids, values, data)` 꼴이다(앞의 셋은 face-vertex 평탄 순서).
+
+    ★ **`values` 와 함께 `data`(메시 데이터 MObject)를 들고 나간다.** `getNormals()` 가
+    준 배열은 그 데이터가 살아 있는 동안만 유효해서, 데이터를 놓고 나면 뒤이은
+    `setAttr`(bindPreMatrix · pnts) 가 버퍼를 재활용하며 **값이 조용히 뒤바뀐다** —
+    실제로 노멀이 이웃 face-vertex 값으로 밀려 들어갔다(v01.30 에서 잡음).
+    값을 파이썬 튜플 수십만 개로 펴는 대신 데이터를 붙들면 메모리도 안 는다.
+    """
+
+    plug = _output_geometry_plug(deformer, index)
+    data, fn = _mesh_from_plug(
+        plug, "{0}.outputGeometry[{1}]".format(deformer, index))
+
+    points = fn.getPoints(om.MSpace.kObject)
+
+    normals = None
+    if with_normals:
+        counts, vertices = fn.getVertices()
+        _n_counts, ids = fn.getNormalIds()
+        normals = (_face_ids(counts), list(vertices), list(ids),
+                   fn.getNormals(om.MSpace.kObject), data)
+
+    del fn
+    return points, normals
+
+
+def _head_normal_state(shape):
+    """체인 헤드 셰이프의 face-vertex 별 (잠금 여부, 노멀 인덱스, 노멀).
+
+    **디포머를 돌리지 않는다** — 셰이프가 들고 있는 데이터를 그대로 읽을 뿐이다.
+    갱신이 끝나면 스킨 출력 노멀이 곧 이 값이 되므로, "무엇이 달라질지" 는 이것과
+    스킨 출력을 견주면 알 수 있다. 갱신 후에 출력을 다시 당길 필요가 없다.
+
+    잠긴 노멀만 다시 구워야 한다. 안 잠긴 것까지 쓰면 **그 자리에서 잠겨**, 이후 디폼에
+    노멀이 따라 돌지 않는 메시가 된다(노멀을 쓰는 일은 곧 잠그는 일이다).
+    """
+
+    fn = om.MFnMesh(_dag_path(shape))
+    _counts, ids = fn.getNormalIds()
+    values = fn.getNormals(om.MSpace.kObject)
+
+    cache = {}
+    flags = []
+    for i in ids:
+        if i not in cache:
+            cache[i] = fn.isNormalLocked(i)
+        flags.append(cache[i])
+
+    # fn 도 함께 돌려준다 - 위 `_deformer_output_state` 와 같은 이유로, 이 함수가
+    # 반환된 뒤에도 `values` 가 가리키는 데이터가 살아 있어야 한다.
+    return flags, list(ids), values, fn
+
+
+def _vertex_ranges(shape, vertices, limit=4000):
+    """버텍스 번호들을 `shape.vtx[a:b]` 로 묶는다. 너무 잘게 갈라지면 None.
+
+    연속된 번호는 한 덩어리로 묶이므로, 메시 대부분을 쓸 때는 컴포넌트가 몇 개 안 된다.
+    """
+    out = []
+    ordered = sorted(set(vertices))
+    if not ordered:
+        return out
+
+    start = prev = ordered[0]
+    for v in ordered[1:]:
+        if v == prev + 1:
+            prev = v
+            continue
+        out.append((start, prev))
+        start = prev = v
+        if len(out) > limit:
+            return None
+    out.append((start, prev))
+
+    return ["{0}.vtx[{1}]".format(shape, a) if a == b
+            else "{0}.vtx[{1}:{2}]".format(shape, a, b) for a, b in out]
+
+
+def _snapshot_normals_for_undo(shape, vertices):
+    """노멀 값을 undo 큐에 남기는 **싼 명령 하나**.
+
+    `MFnMesh` 로 쓴 노멀은 undo 에 안 올라간다. 그런데 `polyNormalPerVertex -freezeNormal`
+    을 **먼저** 한 번 돌려 두면(이미 잠긴 노멀에는 값이 안 바뀌는 no-op 이다) 마야가 그
+    시점의 노멀 데이터를 undo 레코드에 담아 둔다. 그 뒤의 API 쓰기는 큐에 없지만,
+    Ctrl+Z 가 이 명령을 되돌리면서 **옛 노멀이 통째로 복구된다**(실측 1,560/1,560).
+
+    컴포넌트를 `vtx[a:b]` 로 묶어 넘기므로 명령 하나에 인자 몇 개뿐이다 — v01.29 처럼
+    face-vertex 마다 값을 실어 보내는 것과는 비용이 전혀 다르다.
+
+    **쓸 버텍스만** 건다. `vtx[*]` 로 걸면 잠기지 않은 노멀까지 그 자리에서 잠긴다.
+    """
+    comps = _vertex_ranges(shape, vertices)
+    if not comps:
+        return False
+    try:
+        cmds.polyNormalPerVertex(*comps, freezeNormal=True)
+        return True
+    except Exception:
+        return False
+
+
+def _bake_normals(shape, faces, vertices, values, vertex_fv_count):
+    """face-vertex 별 노멀을 shape 에 다시 쓴다. 쓴 개수를 돌려준다.
+
+    ★ **`MFnMesh` 로 쓴다. 컴포넌트 명령(`polyNormalPerVertex`)으로 쓰면 안 된다** —
+    v01.29 가 마야를 내린 이유다(실측).
+
+      | face-vertex 359,400 장 메시 하나 | polyNormalPerVertex | MFnMesh |
+      |---|---|---|
+      | 시간           | 6.3 초        | 0.2 초 |
+      | 마야 메모리     | **+1.2 GB**   | 늘지 않음 |
+
+      undo 레코드가 face-vertex 하나에 3 KB 넘게 붙는다. 캐릭터 한 벌이면 수 GB 다.
+
+      **참조(reference)된 리그에서는 더 나쁘다** — face-vertex 89,700 개에
+      **레퍼런스 편집 131,698 개**가 생겼다(노멀을 안 쓰면 145 개). 편집 목록은 그 뒤
+      모든 조작과 저장에서 다시 훑이므로 씬이 통째로 못 쓰게 된다.
+
+    **대신 undo 에 안 올라간다** — 호출부가 그 사실을 로그로 알린다.
+    `mesh.n[]` 은 파일로 저장될 때의 표현일 뿐이라 setAttr 해도 평가에 반영되지 않고,
+    `normalPerVertex...vertexNormalXYZ` 구간 쓰기는 한 버텍스의 face-vertex 를 하나로
+    뭉개 하드 엣지(split normal)를 잃는다(둘 다 확인).
+
+    ── 두 가지로 나눠 쓰는 이유 ──────────────────────────────────────────────
+    한 버텍스의 face-vertex 가 **전부 같은 값**이면 `setVertexNormals` 로 쓴다.
+    `setFaceVertexNormals` 로 쓰면 공유돼 있던 노멀이 **쪼개져**(28 -> 56) 메시가
+    괜히 무거워진다. 값이 갈리는(하드 엣지) 자리만 face-vertex 단위로 쓴다.
+    """
+
+    if not faces:
+        return 0
+
+    # 버텍스별로 모은다
+    by_vertex = {}
+    for k in range(len(faces)):
+        by_vertex.setdefault(vertices[k], []).append(k)
+
+    vtx_list, vtx_values = [], om.MVectorArray()
+    fv_faces, fv_verts, fv_values = [], [], om.MVectorArray()
+
+    for vertex, items in by_vertex.items():
+        first = values[items[0]]
+        same = all(abs(values[k].x - first.x) < 1e-6
+                   and abs(values[k].y - first.y) < 1e-6
+                   and abs(values[k].z - first.z) < 1e-6 for k in items)
+
+        if same and len(items) == vertex_fv_count.get(vertex, -1):
+            vtx_list.append(vertex)
+            vtx_values.append(first)
+            continue
+
+        for k in items:
+            fv_faces.append(faces[k])
+            fv_verts.append(vertices[k])
+            fv_values.append(values[k])
+
+    # undo 를 위한 스냅샷을 먼저 남긴다 (위 함수 주석 참고).
+    undoable = _snapshot_normals_for_undo(shape, vertices)
+
+    fn = om.MFnMesh(_dag_path(shape))
+
+    if vtx_list:
+        fn.setVertexNormals(vtx_values, vtx_list, om.MSpace.kObject)
+    if fv_faces:
+        fn.setFaceVertexNormals(fv_values, fv_faces, fv_verts, om.MSpace.kObject)
+
+    # ★ 하류에 알린다. face-vertex 마다 노멀을 주면 공유돼 있던 노멀이 쪼개지는데,
+    #   API 로 쓰면 **그 사실이 디포머 출력까지 가지 않는다** — skinCluster 출력이
+    #   옛 노멀 공유 구조를 들고 있어 값이 이웃과 뒤섞인다(실측: 40 개 중 26 개가 틀렸다).
+    #   명령으로 쓸 때는 명령이 알아서 해 주던 일이다.
+    cmds.dgdirty(shape)
+
+    return len(faces) if undoable else -len(faces)
 
 
 def _upstream_geometry_plug(node, out_plug_name):
@@ -405,12 +644,15 @@ def resolve_targets(nodes=None):
 # 메인 동작
 # =========================
 
-def update_bind_pose(skin_clusters, keep_shape=True, rebuild_dag_pose=True):
+def update_bind_pose(skin_clusters, keep_shape=True, rebuild_dag_pose=True,
+                     keep_normals=True):
     """현재 조인트 포즈를 새 바인드 포즈로 만든다.
 
     keep_shape=True  : 지금 보이는(변형된) 형상을 그대로 유지한 채 rest 로 굳힌다.
     keep_shape=False : bindPreMatrix 만 갱신 → 메시는 원래 rest 형상으로 스냅백한다
                        (Move Skinned Joints Tool 로 조인트를 옮긴 것과 같은 결과).
+    keep_normals     : 잠긴(user) 버텍스 노멀도 함께 굽는다 (keep_shape 일 때만 뜻이 있다).
+                       끄면 노멀은 rest 로 돌아간다 — 셰이딩이 달라진다.
 
     반환: (처리한 skinCluster 수, 메시지 리스트)
     """
@@ -438,11 +680,15 @@ def update_bind_pose(skin_clusters, keep_shape=True, rebuild_dag_pose=True):
                 delta = None
                 head = None
                 reason = None       # 굽지 못한 이유 (요약 줄에 그대로 싣는다)
+                out_normals = None
+                head_state = None
 
                 if keep_shape:
                     try:
                         skin_in = _deformer_input_points(sc, geo_index)
-                        skin_out = _deformer_output_points(sc, geo_index)
+                        # 출력은 **한 번만** 당긴다 - 포인트와 노멀을 같은 데이터에서.
+                        skin_out, out_normals = _deformer_output_state(
+                            sc, geo_index, with_normals=keep_normals)
 
                         if len(skin_in) != len(skin_out):
                             reason = ("skin input/output vertex counts differ "
@@ -474,6 +720,13 @@ def update_bind_pose(skin_clusters, keep_shape=True, rebuild_dag_pose=True):
                                           skin_out[i].z - skin_in[i].z)
                                          for i in range(len(skin_in))]
 
+                                # 잠긴(user) 노멀은 스킨 행렬을 따라 돌고 있었다.
+                                # 바인드를 갱신하면 그 회전이 사라진다. 헤드 셰이프를
+                                # **디포머를 돌리지 않고** 읽어 두면, 갱신 뒤에 무엇이
+                                # 달라질지 지금 다 알 수 있다.
+                                if keep_normals:
+                                    head_state = _head_normal_state(head)
+
                         # 라이브 blendShape 타겟 경고
                         _, risky = _live_blendshape_targets(mesh)
                         for node, hot in risky:
@@ -492,6 +745,8 @@ def update_bind_pose(skin_clusters, keep_shape=True, rebuild_dag_pose=True):
                     except GeometryNotMesh as e:
                         head = None
                         delta = None
+                        out_normals = None
+                        head_state = None
                         reason = ("{0} - 'Keep current shape' only works on polygon "
                                   "meshes. Use 'Snap mesh to rest shape' instead"
                                   .format(e))
@@ -532,6 +787,23 @@ def update_bind_pose(skin_clusters, keep_shape=True, rebuild_dag_pose=True):
                 # ---- 2) 현재 형상을 체인 입력에 굽는다 -----------------------
                 if keep_shape and head is not None and delta is not None:
                     _bake_delta(head, delta)
+
+                    # ---- 2-b) 잠긴 노멀도 현재 값으로 다시 굽는다 ------------
+                    if keep_normals and out_normals and head_state:
+                        count = _restore_locked_normals(head, out_normals,
+                                                        head_state, messages)
+                        if count:
+                            if count > 0:
+                                messages.append(
+                                    "[Info] {0}: {1} locked vertex normal(s) re-baked "
+                                    "so the shading stays as it was.".format(sc, count))
+                            else:
+                                messages.append(
+                                    "[Warning] {0}: {1} locked vertex normal(s) "
+                                    "re-baked, but they could not be put on the undo "
+                                    "queue - Ctrl+Z will bring the joints back and "
+                                    "leave these normals. Run Update Bind Pose again "
+                                    "after an undo.".format(sc, -count))
 
                 # ---- 3) bindPose 노드 재생성 -------------------------------
                 if rebuild_dag_pose:
@@ -610,6 +882,99 @@ def _bake_delta(shape, delta):
     else:
         cmds.setAttr("{0}.pnts[0:{1}]".format(shape, n - 1),
                      *flat, type="double3")
+
+
+def _restore_locked_normals(head, out_normals, head_state, messages):
+    """바인드 갱신으로 rest 로 돌아갈 잠긴 노멀을, 갱신 전 값으로 다시 굽는다.
+
+    위치는 pnts 에 굽는 것으로 유지되지만, 잠긴(user) 노멀은 skinCluster 가
+    `deformUserNormals` 로 회전시키고 있던 것이라 스킨 변형이 항등이 되는 순간
+    헤드(Orig) 셰이프의 rest 노멀로 돌아간다. 그래서 여기서 따로 굽는다.
+
+    **갱신 전에 다 판단한다** — 갱신이 끝나면 스킨 출력 노멀은 헤드 값과 같아지므로,
+    "무엇이 달라질지" 는 (스킨 출력 vs 헤드) 로 알 수 있다. v01.29 는 갱신 뒤에 출력을
+    다시 당겨 견줬는데, 디포머 출력을 그렇게 여러 번 당길 이유가 없다(v01.30).
+
+    잠기지 않은 노멀은 위치에서 계산되므로 손대지 않는다. 잠긴 것 중에서도 **실제로
+    달라질 face-vertex 만** 쓴다 — 조인트를 옮기기만 한 경우처럼 노멀이 그대로면
+    아무것도 건드리지 않는다.
+
+    반환: 쓴 face-vertex 수.
+    """
+
+    faces, vertices, out_ids, out_values, _data = out_normals
+    flags, head_ids, head_values, _fn = head_state
+
+    if len(flags) != len(faces):
+        messages.append(
+            "[Warning] {0}: the input shape has {1} face-vertices but the skin output "
+            "has {2}, so locked vertex normals were left untouched.".format(
+                head.split("|")[-1], len(flags), len(faces)))
+        return 0
+
+    # 쓸 것만 모은다. face-vertex 가 수십만 개일 수 있으므로 중간 목록을 늘리지 않는다.
+    write_faces, write_verts = [], []
+    write_values = om.MVectorArray()
+
+    for i, locked in enumerate(flags):
+        if not locked:
+            continue
+        a = out_values[out_ids[i]]
+        b = head_values[head_ids[i]]
+        if (abs(a.x - b.x) > 1e-5 or abs(a.y - b.y) > 1e-5
+                or abs(a.z - b.z) > 1e-5):
+            write_faces.append(faces[i])
+            write_verts.append(vertices[i])
+            write_values.append(om.MVector(a.x, a.y, a.z))
+
+    if not write_faces:
+        return 0
+
+    # ★ 참조된 셰이프에는 쓰지 않는다. 마야는 참조 메시의 노멀 변경을 **face-vertex 마다
+    #   레퍼런스 편집**으로 보존한다 — face-vertex 89,700 개에 편집 131,698 개가 생겼다
+    #   (노멀을 안 쓰면 145 개). 편집 목록은 그 뒤 모든 조작·저장에서 다시 훑이므로
+    #   씬이 통째로 못 쓰게 된다. API 로 쓰든 명령으로 쓰든 마찬가지다(둘 다 실측).
+    if _is_referenced(head):
+        messages.append(
+            "[Warning] {0} is referenced, so {1} locked vertex normal(s) were left "
+            "alone. Writing them there would add about {2:,} reference edits to the "
+            "scene - it bloats the file and can bring Maya down. Work in the rig file "
+            "(or import the reference) and run again, or turn 'Keep locked vertex "
+            "normals' off to stop this check.".format(
+                head.split("|")[-1], len(write_faces), int(len(write_faces) * 1.5)))
+        return 0
+
+    fv_count = {}
+    for v in vertices:
+        fv_count[v] = fv_count.get(v, 0) + 1
+
+    written = _bake_normals(head, write_faces, write_verts, write_values, fv_count)
+
+    # 되읽어 확인 — 헤드 셰이프만 다시 읽는다(디포머를 돌리지 않는다).
+    try:
+        _flags, ids_now, values_now, _fn_now = _head_normal_state(head)
+        worst = 0.0
+        if len(ids_now) == len(head_ids):
+            k = 0
+            for i, locked in enumerate(flags):
+                if not locked:
+                    continue
+                a = out_values[out_ids[i]]
+                b = head_values[head_ids[i]]
+                if (abs(a.x - b.x) > 1e-5 or abs(a.y - b.y) > 1e-5
+                        or abs(a.z - b.z) > 1e-5):
+                    got = values_now[ids_now[i]]
+                    worst = max(worst, abs(a.x - got.x), abs(a.y - got.y),
+                                abs(a.z - got.z))
+                    k += 1
+        if worst > 1e-3:
+            messages.append(
+                "[Warning] {0}: vertex normals still differ by up to {1:.4f} after "
+                "re-baking.".format(head.split("|")[-1], worst))
+    except Exception:
+        pass
+
+    return written
 
 
 def _rebuild_bind_pose(sc, influences):
@@ -720,6 +1085,21 @@ def diagnose(skin_clusters):
                     lines.append("  {0}  : NOT A MESH ({1})".format(label, e))
                 except Exception as e:
                     lines.append("  {0}  : FAILED ({1})".format(label, e))
+
+            # 잠긴(user) 노멀 — 있으면 바인드 갱신 때 따로 구워야 한다
+            try:
+                fn = om.MFnMesh(_dag_path(mesh))
+                locked = sum(1 for i in range(fn.numNormals) if fn.isNormalLocked(i))
+                deform = (cmds.getAttr(sc + ".deformUserNormals")
+                          if cmds.attributeQuery("deformUserNormals", node=sc,
+                                                 exists=True) else "n/a")
+                lines.append("  locked norms : {0} / {1}  (deformUserNormals = {2})"
+                             .format(locked, fn.numNormals, deform))
+                if locked:
+                    lines.append("     -> these rotate with the skin, so they are "
+                                 "re-baked when the shape is kept")
+            except Exception as e:
+                lines.append("  locked norms : FAILED ({0})".format(e))
 
             # 체인 워크
             lines.append("  chain walk   :")

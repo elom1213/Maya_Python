@@ -13,7 +13,7 @@ updated: 2026-09-16
 **V02 에서만 다른 것**만 적는다.
 
 - **아키텍처**: (B) Standalone/Qt — PySide, Maya 내 실행 (green_dark 테마)
-- **버전**: `app/config/version.py` (v02.00)
+- **버전**: `app/config/version.py` (v02.02 — Mix Targets 두 목록에 Shift / Ctrl 다중 선택 + 다중 체크, 회색 행은 건너뜀 · Framework 공용 동작 [`MOD_checkList_qt`](Framework_MOD_checkList_qt.md) · v02.00 탭 재편)
 - **설치**: `__dragDrop_A00290_V02.py` 를 Maya 뷰포트로 드래그&드롭 → 셸프 버튼 **BSToolV2**
   → `tools.A00290_BSTool_V02.run(True)`
 - **V01 과 동시에 띄울 수 있다** — 창 · 타겟 확장창 · 로그 확장창의 `objectName` 이 전부 갈렸다.
@@ -39,7 +39,7 @@ V01 은 상위 탭이 **6개인데 한 줄에 안 들어갔다.** 실측으로 �
 | 상위 탭 | 뜻 | 하위 탭 |
 |---|---|---|
 | **Shape** | 타겟의 **모양(델타)** 이 바뀐다 — 끝나면 버텍스가 움직여 있다 | `Shape Editor` · `Base Shape` · `Mix Targets` |
-| **Target** | **버텍스를 하나도 안 움직인다** — 바뀌는 것은 이름과 인덱스뿐 | `Naming` · `Target Order` |
+| **Target** | **버텍스를 하나도 안 움직인다** — 바뀌는 것은 이름과 인덱스뿐 | `Naming` · `Delete` · `Target Order` |
 | **Node** | 타겟 하나를 고르지 않는다 — **노드/리그를 통째로** 다룬다 | `Extract` · `Bake Delete` |
 
 **툴을 켜면 `Shape > Shape Editor` 가 열린다** — V01 에서 처음 보이던 화면과 같다.
@@ -162,3 +162,47 @@ A00290_BSTool_V02/
 - V01 과 `objectName` 이 전부 갈림(창 · 타겟창 · 로그 확장창)
 
 > 실제 Maya GUI 육안 확인은 아직이다.
+
+---
+
+## 7. `Target > Delete` (v02.03)
+
+`Target` 하위 탭은 `Naming` · **`Delete`** · `Target Order` 다(표는 `MainWindow.TARGET_PAGES`).
+
+### 7-1. Delete — 체크한 타겟을 노드에서 지운다
+
+```
+BlendShape Node [ faceBS            ] [<- Set]
+[ List Targets ]
+Targets                                  Number: 5
+ [x] browUp_L
+ [x] browUp_R
+ [ ] smile_L
+ [ ] smile_R
+ [ ] jawOpen        ← 회색: weight 가 lock (마야가 안 지운다)
+Filter [            ]
+[ Check All ] [ Uncheck All ]
+2 of 5 target(s) checked for deletion.
+[ DELETE CHECKED TARGETS ]   → 확인 대화상자 → 삭제 → 목록을 노드에서 다시 읽음
+```
+
+- **지우는 방법 = 마야 Shape Editor 의 Delete** — MEL `blendShapeDeleteTargetGroup(bs, index)`
+  (`scripts/others`). weight · 델타 · 인비트윈 · combinationShape · 타겟 폴더 정보 · 별칭을 함께 지운다.
+- **왜 직접 `removeMultiInstance` 하지 않나** — `inputTargetGroup[i]` 를 통째로 지우면 **Ctrl+Z 로 델타가
+  돌아오지 않는다**(`target_order_manager` 에서 실측한 함정). 이 MEL 은 `inputTargetItem` · `targetWeights`
+  같은 잎을 먼저 지우고 그룹을 지워 undo 가 온전하다. 툴은 `undo_chunk()` 로 감싸 **Ctrl+Z 한 번**.
+- **lock 된 weight** 는 마야가 경고만 하고 건너뛰므로, 목록에서 **회색으로 잠가** 체크 자체를 못 하게 한다.
+- **보이는 것만 지운다** — 필터에 가려진 체크 행은 남기고 상태 줄에 그 수를 적는다(`Naming` 의 선택 규칙과 같다).
+- 라이브로 연결돼 있던 **타겟 메시는 씬에 남는다**(마야도 그렇다). 남은 타겟의 **인덱스는 그대로**라
+  빈 자리가 생긴다 — 메우려면 `Target Order`.
+
+코어 `app/core/delete_target_manager.py` (`list_targets` · `is_locked` · `delete_targets`).
+
+### 7-2. 검증 (mayapy 2024 + 오프스크린 Qt, 테마 적용)
+
+- 코어: 타겟 4개(인비트윈 포함) 중 2개 삭제 · lock 1개 거절 · 없는 이름 건너뜀 → undo 로 **델타와 인비트윈까지**
+  복원(0.5 / 1.5 / 2.5 그대로) → redo 로 다시 삭제.
+- UI 12항목: `Target` 하위 탭이 `Naming` · `Delete` · `Target Order` · 각 페이지가 스크롤 안 · `<- Set` 으로 5개 · lock 행 회색 · 체크 없으면 버튼 꺼짐 · Check All 이 lock 을 건너뜀 · 필터에
+  가려진 체크 2개는 제외 · 삭제 후 목록 · undo 로 5개와 델타 복원.
+- 창 최소 크기 586 x 321(기본 620 x 1000 안) — **가로 스크롤 없음**. Delete 페이지 최소 300 x 518.
+

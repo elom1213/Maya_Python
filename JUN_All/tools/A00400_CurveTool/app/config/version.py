@@ -20,5 +20,23 @@
 # 01.17  Color Palette      - Controls 색에 팔레트 팝업(임의 RGB) 추가 — ref_01.mel 과 같이
 #                           overrideRGBColors + overrideColorRGB
 
-VERSION = "01.17"
-LAST_UPDATE = "2026-09-18"
+# 01.18  Display > Transform - 리스트업한 커브의 **셰이프**를 각자의 피벗 기준으로
+#                           스케일 / 이동 / 회전. CV 를 전부 골라 툴을 쓴 것과 같은 결과이고
+#                           트랜스폼 채널은 건드리지 않는다. 축(X/Y/Z)마다 켜고 끈다.
+#                           기본은 Scale 만 켬
+
+# 01.19  Display > Transform - 값 칸 아홉 개를 전부 **슬라이더**로 끌어서 정한다. 슬라이더는
+#                           자주 쓰는 구간(스케일 0~5 · 이동 ±10 · 회전 ±180)이고, 그보다 큰
+#                           값을 쳐 넣으면 범위가 그 값까지 늘어난다
+
+# 01.20  Display > Transform - **Live**(기본 켬) : 슬라이더를 끄는 동안 씬의 커브가 따라
+#                           변한다. 세션이 잡아 둔 CV 원위치에서 매번 다시 계산해 누적되지
+#                           않고, 드래그는 undo 큐에 안 쌓이다가 멎으면 한 항목으로 기록된다
+
+# 01.21  Display > Shape Edit  - 옛 `Line Width` 탭을 옛 `Transform` 탭 안으로 합치고,
+#                           그 탭 이름을 **Shape Edit** 으로. 이 탭이 건드리는 것은 전부
+#                           셰이프 노드다(CV 도 lineWidth 도) — 트랜스폼 채널은 불변.
+#                           커브 목록(TSL)을 한 번만 만들면 모양도 굵기도 손본다
+
+VERSION = "01.21"
+LAST_UPDATE = "2026-09-21"

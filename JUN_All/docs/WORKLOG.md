@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-09-17
+updated: 2026-09-21
 ---
 
 # 작업 일지 (WORKLOG)
@@ -29,7 +29,229 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-09-18 (오늘)
+## 2026-09-21 (오늘)
+
+> [!summary] A00400 **Display > Shape Edit** — `Line Width` 탭을 `Transform` 탭 안으로 합치고 이름을 바꿨다 (v01.20->01.21)
+- 요청: Line Width 탭 기능을 Transform 탭으로 옮기고 Line Width 탭은 없앤다. Transform 탭 이름은 `Shape Edit` 이 좋으면 그대로, 아니면 더 나은 이름으로.
+- **`Shape Edit` 으로 했다.** 근거: 이 탭이 건드리는 것은 **전부 셰이프 노드**다 — CV 위치도, `nurbsCurve.lineWidth` 도 셰이프에 붙어 있고 **트랜스폼 채널(translate/rotate/scale)은 하나도 건드리지 않는다.** 옛 이름 `Transform` 은 오히려 트랜스폼 채널을 만지는 것처럼 읽혔다.
+- 합친 실익: **커브 목록(TSL)을 한 번만 만든다.** 예전에는 굵기를 바꾸려고 같은 커브를 Line Width 탭에서 또 리스트업해야 했다.
+- 선 굵기 상자는 변환 블록과 **따로 논다** — `Live` 도 `Apply` 도 거치지 않고 슬라이더에서 손을 떼는 순간 적용(예전 동작 그대로, 드래그 한 번 = undo 한 스텝). 그래서 버튼 줄 **아래**에 제 상자로 뒀다.
+- 파일도 이름을 맞췄다: `ui/shape_xform_tab.py` -> `ui/shape_edit_tab.py`, 클래스 `ShapeTransformTab` -> `ShapeEditTab`(`git mv` 로 이력 보존). 코어 `shape_xform_manager.py` 는 변환 계산 그대로라 이름 유지. main_window 에서 옛 탭 빌더와 굵기 동작 7개를 걷어냈다.
+- 오프스크린 Qt 12항목 통과: Display 하위 탭이 `Replace` / `Shape Edit` 둘뿐 · 스핀박스·슬라이더 드래그 적용 · **드래그가 undo 한 스텝** · `Get` · `Use Maya Default (-1)` · 셰이프 스케일 적용 · 트랜스폼 채널 불변. 마야 GUI 에서는 아직 안 눌러 봄. #A00400
+
+> [!summary] A00275 **Bind Pose** — `Update Bind Pose` 가 **마야를 내리던** 것 수정 (v01.29->01.30)
+- 증상: 어제 넣은 노멀 재굽기(v01.29) 뒤로 `Update Bind Pose` 를 누르면 마야가 다운.
+- ★ 원인: **노멀을 face-vertex 마다 컴포넌트 명령(`polyNormalPerVertex`)으로 쓴 것.** 실측 — face-vertex 359,400 장 메시 하나에 **마야 메모리 +1.2 GB**(undo 레코드가 face-vertex 당 3 KB 넘는다) · 6.3초. **참조된 리그**는 더 나쁘다: face-vertex 89,700 개에 **레퍼런스 편집 131,698 개**(노멀을 안 쓰면 145 개). 캐릭터 한 벌이면 수 GB · 수십만 편집이라 버틸 수가 없다.
+- 수정: **`MFnMesh.setVertexNormals` / `setFaceVertexNormals` 한두 번**으로 쓴다 → +114 MB · 1.8초. 한 버텍스의 face-vertex 가 전부 같은 값이면 버텍스 단위로 써서 **공유 노멀을 쪼개지 않는다**(28→56 방지).
+- ★ **`cmds.dgdirty` 가 반드시 필요하다** — API 로 쓰면 노멀이 쪼개진 사실이 **skinCluster 출력까지 가지 않아** 출력이 옛 공유 구조를 들고 값이 이웃과 뒤섞인다(40개 중 26개가 틀렸다). 명령으로 쓸 때 명령이 대신 해 주던 일.
+- ★ **undo 를 되살렸다** — 쓸 버텍스 범위(`vtx[a:b]`)에만 `polyNormalPerVertex -freezeNormal` 을 **먼저 한 번** 걸면(이미 잠긴 노멀엔 값이 안 바뀌는 no-op) 그 시점 노멀이 undo 레코드에 담긴다. 뒤이은 API 쓰기는 큐에 없지만 Ctrl+Z 가 그 명령을 되돌리며 **옛 노멀이 통째로 복구**된다(1,560/1,560).
+- ★ **참조된 셰이프에는 아예 안 쓴다** — 편집 폭발은 API 로 써도 같다(마야가 참조 메시 노멀 변경을 face-vertex 마다 편집으로 보존). 개수를 적은 경고를 남기고 건너뛴다.
+- 디포머 출력 당김을 **4회 → 1회**(v01.28 과 같음). `getNormals()` 배열은 **그 메시 데이터가 살아 있는 동안만** 유효해서, 놓고 나면 뒤이은 setAttr 이 버퍼를 재활용해 값이 밀린다 — 데이터를 함께 붙들었다.
+- 새 옵션 `Keep locked vertex normals`(기본 ON). mayapy 2024 검증: 잠김/안 잠김/부분 잠김 · undo · Snap to rest · blendShape · parallel EM + 스킨 2개 · 359k face-vertex 시간·메모리 · 참조 리그 편집 수 · 오프스크린 UI. 마야 GUI 에서는 아직 안 눌러 봄. #A00275
+
+> [!summary] A00400 **Display > Transform** — 슬라이더를 끄는 동안 **씬의 커브가 라이브로 따라 변한다** (v01.19->01.20)
+- 요청: 셰이프 조절 슬라이더를 움직이면 씬의 커브가 그에 맞게 실시간으로 변형되게.
+- 새 코어 `ShapeTransformSession` — 세션 시작 때 **CV 원위치**를 잡아 두고 값이 바뀔 때마다 **원위치에서 다시** 계산해 절대 위치로 쓴다. 그래서 슬라이더를 왕복해도 **누적되지 않는다**(2배 → 1.5배로 끌면 원본의 1.5배).
+- undo 는 A00110 Stagger Offset 방식 그대로: 드래그 중 미리보기는 `undoInfo(stateWithoutFlush=False)` 로 **큐에 안 쌓고**, 멎으면(0.35초 디바운스 · 슬라이더 릴리스) **마지막 기록 상태로 되돌린 뒤** 한 번에 써서 **한 항목**으로 기록한다(restore-before-commit) → **드래그 한 번 = Ctrl+Z 한 번**.
+- ★ 두 가지를 실수로 잡아냈다: ① 세션을 닫을 때 **위젯 값이 아니라 세션이 실제로 건 값(`applied`)** 을 확정해야 한다 — 닫는 계기가 "값이 방금 바뀐 것" 이라 위젯은 이미 다음 값이다. ② 리스트 교체는 **TSL 모델 신호**로 즉시 닫아야 한다. `_live_update` 안에서 늦게 닫으면 그 순간 값 칸을 0 으로 돌리며 **사용자가 방금 끈 값이 사라진다**.
+- `Live` 체크박스(기본 ON, 끄면 예전처럼 Apply 에서만). 라이브 중 `Apply` 는 **또 걸지 않고 지금 모양을 확정**(값은 1/0 으로), `Reset` 은 **드래그 전 모양으로 되돌린다**(undo 한 스텝). 사용자가 Ctrl+Z 를 누르면 씬이 어긋난 것을 탐침으로 알아채고 세션을 버린다.
+- mayapy 2024 오프스크린 Qt **41항목**(+ v01.19 의 34항목 회귀) 통과. 한 틱 비용 200커브 **30ms**(1커브 0.3ms). 창 최소 높이 +22px. 마야 GUI 에서는 아직 안 눌러 봄. #A00400
+
+> [!summary] A00145 **Match > Keep Children in Place** — 팔로워만 옮기고 그 아래 오브젝트는 있던 자리에 (v01.52->01.53)
+- 요청: Targets 에 맞춰 움직이는 Followers 의 **자식들은 지금 자리에 그대로** 있어야 할 때가 있다. 체크박스로, **기본은 해제**.
+- Mirror 탭(v01.41)에 이미 같은 기능이 있어 `mirror_manager` 에서 **공용 `app/core/keep_children.py`** 로 떼어 냈다(capture -> 부모 이동 -> restore, 잠기거나 연결된 채널은 건너뛰고 사유 보고). mirror 쪽은 같은 이름으로 위임만 남겨 동작 불변 — 두 탭의 기본값만 다르다(Mirror ON / Match OFF).
+- Match 규칙: 직계 자식만(손자는 로컬이 그대로라 저절로 제자리) · 읽기는 **아무것도 옮기기 전에 전부** · 켜져 있으면 **부모 -> 자식 순서**로 매칭(팔로워끼리 부모/자식이면 자식을 먼저 맞췄다가 부모가 다시 끌고 간다) · 자식 쪽 팔로워는 보존 대상에서 제외 · 손계가 바뀌면 scale 채널까지 검사. 로그 플래그에 `K` 가 붙고 지킨 개수를 적는다.
+- mayapy 2024 27항목 + 오프스크린 Qt UI 10항목 통과(자식 보존 · 끄면 따라감 · 손자 · 자식 팔로워 · 회전/스케일 · 음수 스케일 · 잠긴 자식 · 컨스트레인트 노드 · 1<-n · undo · **Mirror 회귀**). 마야 GUI 에서는 아직 안 눌러 봄. #A00145
+
+> [!summary] A00400 **Display > Transform** — 값 칸 아홉 개를 전부 **슬라이더**로 끌어서 조절 (v01.18->01.19)
+- 요청: 커브 셰이프 조절용 SpinBox 를 **모두 슬라이더로** 조절할 수 있게.
+- 3열 그리드(축 체크 + 숫자 칸)를 **축마다 한 줄**(`[v] X [───●───] [ 1.000 ]`)로 바꿨다. 아홉 개 값 전부 슬라이더와 숫자 칸이 **양방향**으로 맞물린다. 새 `_AxisSlider` 위젯(툴 안, `QSlider` 는 정수라 step 으로 나눠 정수 칸으로 쓴다).
+- ★ **슬라이더 범위는 자주 쓰는 구간**(스케일 0~5 · 이동 ±10 · 회전 ±180)이고 숫자 칸은 예전 그대로 전체 범위(±1000 / ±100000 / ±3600). 전체 범위를 슬라이더로 덮으면 한 픽셀이 수십 단위라 못 쓰고, 그렇다고 잘라내면 사용자가 친 값이 조용히 바뀐다 → **범위 밖 값을 치면 슬라이더 범위가 그 값까지 늘어난다.** `Reset Values` 가 값과 범위를 함께 되돌린다.
+- 슬라이더는 값만 정한다 — 씬은 예전처럼 `Apply to Shapes` 에서만 바뀐다(드래그 중 라이브 변형 아님). `Uniform` 은 슬라이더 드래그에도 걸리고, 끈 축은 슬라이더·숫자 칸이 회색이 된다.
+- mayapy 2024 오프스크린 Qt **34항목** 통과(양방향 동기 · 범위 확장 · Reset · Uniform · 꺼진 줄/축 · 슬라이더 값으로 실제 적용 · undo 한 스텝). 탭 최소 폭은 **826 그대로**, 최소 높이만 496->712 로 창 최소 높이 +26px. 마야 GUI 에서는 아직 안 눌러 봄. #A00400
+
+> [!summary] A00130 V02 **Orient & Place** — 오른팔 전체를 **왼팔의 Behavior 미러**로, 그리고 **한 조인트 = 한 규칙** (v02.26->02.27)
+- 요청: `helper_clavicle_r` 하위 헬퍼 본은 전부 왼쪽을 Behavior 미러한 방향이어야 한다. 예) 왼쪽 `helper_upperarm_l` 이 `+X` forward · `+Y`→월드 `-Y` · `+Z`→월드 `-Z` 면, 오른쪽은 `-X` forward · `+Y`→월드 `+Y` · `+Z`→월드 `+Z`. 그리고 규칙을 둘씩 받는 본(A3 + A3(late) 등)을 하나만 받게.
+- ★ 원인: **오른팔에 규칙이 둘이었고 둘의 답이 달랐다.** 이른 A3 미러가 넣은 방향을 `arm_r` A2 가 덮는데, A2 는 `+Z` 를 **미러된 폴 타깃** 쪽으로 둔다 — 폴 타깃은 x 만 뒤집히므로 `+Z` 가 **왼쪽과 같은 쪽**을 본다(미러와 1.98 차이, 실측). 사용자가 본 "오른쪽 `+Y`·`+Z` 가 왼쪽과 같은 방향" 이 정확히 이것이다.
+- 수정: 오른팔은 **늦은 미러 하나**가 전부 갖는다. `clavicle_r` A1 · `arm_r` A2 · `hand_l -> hand_r` 늦은 미러를 **없애고**, 팔 미러(`clavicle_l -> clavicle_r` 하위 전부)를 `"stage": "late"` 로 — 왼팔·왼손이 다 정렬된 뒤 통째로 복사한다. 결과 오른팔 23개가 미러와 **5.7e-14** 일치.
+- ★ **위치만 먼저 미러한다**(`"position_stage": "early"`) — 오른쪽 폴 타깃이 A2 앞에서 팔에 물리고 **그때 포즈에서 거리를 굽기** 때문. 덕분에 좌우 `poleDistance` 가 같다(3.6742 = 3.6742).
+- 표: **한 조인트에 행 하나**. 나중 단계가 최종 권한이고, 위치를 먼저 옮기는 준비 단계는 규칙이 아니라 노트(`prepared by A3 position`)로. 84 조인트 = 84 행, 규칙 없는 것은 `helper_root` 하나.
+- 미러가 **채널이 구동되는 조인트를 건너뛴다** — `helper_polTgt_arm_r` 은 제 컨스트레인트가 몰고 있어 두 번째 실행부터 반쯤 옮겨지거나 에러만 났다. 로그에 `1 driven, left to their own rule`.
+- mayapy 2024 **46항목 통과**: 미러 일치 · 사용자 시나리오 재현 · 한 조인트 한 행 · **옛 규칙과 두 벌(`A:`/`B:`) 대조해 오른팔 밖 60개는 불변** · 멱등 · 미러 끄기 · 폴 타깃 좌우 대칭. 마야 GUI 에서는 아직 안 눌러 봄. #A00130
+
+> [!summary] A00110 V02 **Mirror Key > Scale** — 스케일 채널도 반대쪽으로, **미러 없이 값 그대로** (v02.15->02.16)
+- 요청: Mirror Key 탭에 `Scale` 체크박스를 더해 스케일도 복붙되게. **스케일은 그대로 변화 없이** 복사.
+- `Channels` 에 `Scale`(기본 OFF) 추가. 켜면 소스의 `scaleX/Y/Z` 가 타겟에 **부호도 안 뒤집고** 그대로 들어간다 — 크기는 좌우가 같아야 하는 값이고, 반사 행렬을 거쳐 다시 분해하면 축 순서에 따라 **음수 스케일이나 셰어**가 섞인다. 그래서 `Behavior` 를 켜든 끄든(월드 반사 모드에서도) 스케일 경로는 하나다.
+- 구간 미러 · 현재 프레임 미러 둘 다 적용. 셋 다 끄면 `Enable Translate, Rotate and/or Scale.` 로 막고, **Scale 만 켜고도** 실행된다. 잠긴 스케일 채널은 다른 채널과 똑같이 건너뛴다.
+- `mirror_key_manager` 에 `S_AXES` · `_scale_values` · `do_scale` 인자(기본 False — 기존 호출부는 그대로). mayapy 2024 헤드리스 **30항목** 통과: 두 모드 값 일치 · 음수 스케일 보존 · 스위치 OFF 면 스케일 키 0 · 스케일만 애니된 소스도 `Source keys` 가 잡음 · Bake · 잠긴 채널 · 현재 프레임 per-channel 키잉 · 센터 self-mirror · undo 한 스텝 · 오프스크린 Qt 배선(창 최소 폭 586 그대로). 마야 GUI 에서는 아직 안 눌러 봄. #A00110
+
+> [!summary] A00145 **Attribute** — 만든 어트리뷰트가 숨어 있던 문제: 이제 **반드시 채널 박스에 보인다**, 레퍼런스로 불러와도 (v01.51->01.52)
+- 요청: `Edit`(Copy) · `Create` 로 만든 어트리뷰트가 전부 숨어 있다. 채널 박스에 보이게 하고, 그 오브젝트를 **레퍼런스로 불러와도 늘 보이게** 해 달라.
+- ★ 원인은 마야의 상태가 **셋**이라는 것 — `keyable on` / `keyable off + channelBox on`(non-keyable displayed) / **둘 다 아님(= 아무 데도 안 보임)**. `addAttr` 은 `keyable` 을 주지 않으면 세 번째로 만든다. `Keyable` 을 끄면 보이지도 않는 어트리뷰트가 됐다.
+- ★ **레퍼런스로 들어온 어트리뷰트는 표시 상태를 바꿀 수 없다**(실측): `setAttr: The attribute 'RIG:ctl.plain' is from a referenced file, thus the channelBox state cannot be changed.` `keyable` 도 같은 문구로 거부. → **만드는 순간에 해 두는 것이 유일한 해법**이고, 한 번 해 두면 `.ma`·`.mb` 어느 쪽이든 레퍼런스로 불러와도 그대로 보인다(실측).
+- 새 코어 `app/core/attr_display.py` — `show_in_channel_box / show_attributes / is_visible`. `Create` 와 `Edit > Copy` 가 만든 직후 부른다. `Keyable` 은 이제 **보이냐 마냐가 아니라 키를 걸 수 있냐**를 정한다.
+- UI: `Edit` 에 `Display > Show in Channel Box`(이미 숨은 채로 만들어진 것 되살리기, 레퍼런스면 사유를 로그에) · Copy 박스에 `Show in Channel Box`(기본 ON, 끄면 원본 표시 상태를 그대로) · string 은 키를 못 걸어 `Channel Box` 체크가 **켜진 채 잠긴다**.
+- 실측 곁가지: `addAttr -h` 로 숨긴 것도 `setAttr -k/-cb` 로 되살아난다(`attributeQuery -hidden` 은 계속 True) · **컴파운드는 부모만 켜면 자식이 안 나온다**(자식까지) · 잠긴 어트리뷰트도 표시는 바뀌고 잠금은 그대로 · string 은 `keyable` 로 안 나와 `channelBox` 로 · `message` 는 건드리지 않는다.
+- mayapy 2024 헤드리스 **33항목** 통과(Create / Copy / 되살리기 / **레퍼런스 왕복** / 오프스크린 Qt UI). 마야 GUI 에서는 아직 안 눌러 봄. #A00145
+
+> [!summary] A00275 **Bind Pose** — `Update Bind Pose` 가 **버텍스 노멀**을 바꿔 버리던 버그 수정 (v01.28->01.29)
+- 증상: 리깅된 아바타의 조인트를 바인드와 다르게 회전시킨 뒤 `Update Bind Pose`(Keep current shape) 를 누르면 **위치는 그대로인데 셰이딩이 달라진다.**
+- ★ 원인(mayapy 2024 확인): **`skinCluster.deformUserNormals`(기본 ON)가 잠긴(user) 노멀을 스킨 행렬로 같이 회전**시킨다. `bindPreMatrix` 를 현재 포즈로 바꾸면 스킨 변형이 항등이 되므로 그 회전이 사라져 **노멀만 Orig 셰이프의 rest 값으로 되돌아간다.** 위치는 `pnts` 에 구워 유지되니 노멀만 튄다. 잠기지 않은 노멀은 위치에서 계산되므로 **위치가 같으면 노멀도 같다**(차이 0 확인) — 문제는 잠긴 노멀뿐이다.
+- 수정: 갱신 전 **스킨 출력의 face-vertex 노멀**을 잡아 두고, 갱신 뒤 값이 **실제로 달라진 잠긴 노멀만** 체인 헤드(Orig) 셰이프에 다시 굽는다. `polyNormalPerVertex` 에 컴포넌트를 몰아 한 번에 — **undo 되고**(`MFnMesh.setFaceVertexNormals` 는 안 된다) 히스토리 노드도 안 생기고 face-vertex 6,400개에 0.05초. 쓰고 나서 되읽어 확인, 남으면 경고.
+- 안 잠긴 노멀은 **건드리지 않는다** — 전부 쓰면 그 자리에서 잠겨 이후 디폼에 노멀이 따라 돌지 않는 메시가 된다. 한 버텍스의 face-vertex 가 전부 같은 값이면 `.vtx[i]` 하나로 써서 공유 노멀이 쪼개지지 않게 했다.
+- ★ 겸사: `MPlug.asMObject()` 로 얻은 메시 데이터를 **지역 변수에만 두고 MFnMesh 를 반환**하던 `_mesh_from_plug` 를 고쳤다. MObject 가 먼저 풀리면 `1e19` 같은 **쓰레기 값을 읽는다**(진단 중 실제로 겪음).
+- Diagnose 에 `locked norms : N / M (deformUserNormals = True)` 줄 추가.
+- mayapy 2024 검증: 잠김/안 잠김/부분 잠김, undo(위치·노멀·bindPreMatrix 전부 복귀), `Snap mesh to rest`, blendShape 가 스킨 앞에 있는 체인 — 전부 노멀 차이 0. 마야 GUI 에서는 아직 안 눌러 봄. #A00275
+
+> [!summary] A00440 **Find 탭** — 고른 오브젝트가 **어느 세트에 들어 있는지** 찾아 리스트업, 행 클릭이 그 세트를 씬에서 선택 (v01.03->01.04)
+- 요청: 오브젝트를 TSL 에 담고, 그것들이 속한 세트 `set_i` 를 전부 다른 TSL 에 올린다. 아래 리스트는 Shift 다중 선택이 되고 **씬에서도 그 세트가 선택**되어야 한다.
+- 새 화면 `app/ui/find_tab.py` — 위 `Objects` TSL → `Find Sets` → 아래 `Sets` TSL. 세트마다 `arm_Set : 2 / 3 object(s)` 로 몇 개가 걸렸는지 로그. `Info` · `To Edit`(고른 것 없으면 전부) 버튼. 씬은 **아무것도 바뀌지 않는다**(조회 전용).
+- 코어 — `maya_sets.sets_of / parent_sets / shapes_of / is_default_set / is_render_set` + `set_manager.run_find_sets`. 옵션 4개: 셰이프까지 볼지(기본 ON — **컴포넌트 세트와 셰이딩 그룹은 셰이프에 붙는다**) · 셰이딩 그룹 · 부모 세트(A ∈ B ∈ C) · 마야 기본 세트.
+- ★ **행 클릭이 멤버가 아니라 세트를 선택**하도록 공용 TSL 에 `select_no_expand` 를 새로 뒀다(`cmds.select` 는 세트를 펼친다). `Find` 탭에서만 켠다 — `Edit` 탭 Split 은 "씬 선택 == A 의 멤버" 를 사고 감지에 쓰고 있어 예전 동작 그대로 둔다. 호출부 133곳이 전부 키워드 인자라 기본값 OFF 로 영향 없음.
+- ★ 실측 두 가지: `listSets` 는 면·버텍스를 함께 담은 세트를 **두 번** 돌려준다(중복 제거) · **`listRelatives(<세트>, shapes=True)` 는 에러가 아니라 세트를 펼쳐 멤버의 셰이프를 준다** → DAG 인지 먼저 확인하고 묻는다.
+- 옵션 라벨이 길어 창 최소 폭이 531 → 615 로 늘어나던 것을 라벨을 줄여 되돌렸다(Find 탭 469 < Edit 493). mayapy 2024 헤드리스 **41항목** 통과(코어 + 오프스크린 Qt). 마야 GUI 에서는 아직 안 눌러 봄. #A00440
+
+> [!summary] A00400 **Display > Transform** — 리스트업한 커브의 **셰이프**를 각자의 피벗 기준으로 스케일 · 이동 · 회전 (v01.17->01.18)
+- 요청: 커브 쉐입을 커브 피벗 기준으로 키우고/줄이고, 같은 방식으로 옮기고 돌린다. X/Y/Z 중 원하는 축만. 기본은 스케일만 켬.
+- 새 코어 `app/core/shape_xform_manager.py` — `new = pivot + T + R * (S * (cv - pivot))`. 기준점은 트랜스폼의 **rotate pivot**, 계산은 **오브젝트 공간**(그 커브 자신의 축)이라 회전된 좌우 컨트롤에 같은 값을 넣으면 각자 자기 축으로 같은 만큼 변한다. 트랜스폼 채널은 안 건드린다. 셰이프가 여러 개면 전부 같은 피벗으로.
+- 새 화면 `app/ui/shape_xform_tab.py` — TSL + Scale/Move/Rotate 세 줄(줄마다 X/Y/Z 체크 + 값), Scale 의 `Uniform`, `Apply to Shapes` / `Reset Values`. 기본은 Scale 만 켜짐(끄면 그 줄 칸이 비활성).
+- CV 쓰기는 `cmds.curve(shape, replace=True, point=...)` 한 번 — undo 되고 히스토리 커브에도 통한다(`setCVPositions` 는 undo 가 안 남고, `setAttr .controlPoints` 는 히스토리가 있으면 트윅이 된다). 닫힌 커브는 `periodic` + `degree` + `knot` 까지.
+- mayapy 2024 코어 23항목 + 오프스크린 Qt UI 20항목 통과. CV 를 전부 골라 `cmds.scale`/`move`/`rotate` 를 건 결과와 소수점까지 일치(스케일·이동·회전 × 피벗 이동/트랜스폼 회전/음수 스케일/degree 1). **`cmds` 의 `-pivot` 은 `-objectSpace` 를 줘도 월드 좌표**라 비교할 때 월드 피벗을 넘겨야 한다(확인). 마야 GUI 에서는 아직 안 눌러 봄. #A00400
+
+---
+
+## 2026-09-18
+
+> [!summary] A00380 By Weight — **블렌드셰이프 타겟 Edit 가 켜진 메시**에서 Apply 에러 수정(v01.12)
+- 원인: `sculptTarget` 이 셰이프 `tweakLocation` 을 `bs.inputTarget[g].vertex[0]` 에 연결하면 `setAttr shape.pnts` 가 타겟 델타로 **더해지면서** `RuntimeError` 를 낸다(구간 쓰기는 원소 누락까지). `move -r -os` 는 정상이지만 1만 버텍스 11초 · undo 14초.
+- 수정: 새 `app/core/sculpt_target.py` — Edit 중인 아이템(`5000 + 1000 × sculptInbetweenWeight`)의 `inputPointsTarget` / `inputComponentsTarget` 에 이동량을 더해 setAttr 두 번(1만 버텍스 0.03초, undo 한 번). 라이브 타겟이면 타겟 메시 `pnts` 를 옮긴다(origin world 면 공간 변환). 로그에 `into sculpt target ...`.
+- mayapy 2024 43항목: Edit 없음 · w=1 · 조인트 둘 · 기존 델타 · w=0.5 · origin world/local + 회전·스케일 · 라이브 · 인비트윈 0.5 가 마야 `move` 결과와 일치, undo, pnts 안 건드림. 라이브 + origin world 는 **마야 자체 편집이 어긋나** 공식과 대조해 일치. 마야 GUI 에서는 아직 안 눌러 봄.
+- 남은 것: Match > Default · Peak 은 Edit 중인 메시에 쓰면 같은 에러. #A00380
+
+> [!summary] Framework **리로드 뒤 `super(type, obj)` TypeError 수정** — A00380 `Apply By Weight` 중 `MOD_log_qt_v01.eventFilter` 에서 터지던 것
+- 원인: 툴 실행(`run(True)`)이 DEV_MODE 에서 `Framework` 를 `importlib.reload` 한다. 이미 떠 있던 창의 로그 위젯(옛 클래스 인스턴스)은 툴 창에 eventFilter 를 걸어 둔 채 남는데, `super(JUN_mod_log_qt_v01, self)` 의 클래스 이름이 이제 **새 클래스**를 가리켜 옛 인스턴스와 맞지 않는다. 그 창에 이벤트가 올 때마다(씬 변경 → 다른 툴 창 갱신 등) 에러.
+- 수정: `Framework/qt` 10개 파일의 `super(Class, self)` 32곳을 zero-arg `super()` 로 — 메서드가 정의된 클래스(`__class__` 셀)에 묶여 리로드 뒤에도 맞다. 전부 자기 클래스 메서드 바로 안인지 AST 로 확인 후 치환.
+- mayapy 2024: 로그 위젯 생성 → eventFilter 설치 → 모듈 reload → 이벤트/eventFilter·expand·collapse 호출. 수정 전 같은 TypeError 재현, 수정 후 전부 통과. 마야 GUI 에서는 아직 안 눌러 봄. #Framework
+
+> [!summary] A00380 **Apply Match 진행률 팝업**(v01.11) — 공용 `JUN_mod_progress_qt_v01` 을 그대로 씀(새로 안 만듦)
+- 단계 `Reading meshes`(30) / `Writing vertices`(70), 메시마다 이름을 띄운다. 미리보기 세션이 있으면 읽기가 끝나 있으므로 Writing 만(자리를 남기면 게이지가 30% 에서 시작해 보인다).
+- 코어에는 `from_pairs(..., progress=None)` · `commit(weight, progress=None)` 콜백만. 로그에 걸린 시간.
+- mayapy 오프스크린: 팝업 5번 전부 보인 채 100% 도달 후 닫힘, 미리보기 뒤 Apply 는 Writing 한 단계, 기존 Match 12항목 그대로 통과. #A00380
+
+> [!summary] A00380 Match > Default 를 **좌(Source) / 우(Targets) 리스트**로(v01.10) — 우측 메시들을 좌측 모양으로, 좌 1개 = `1 <= n`, 여러 개 = `n <= n`
+- 개수가 다르면 작은 쪽 수만큼 짝짓고 남는 메시는 로그에 이름 · 순번으로. 짝 미리보기 표 + 모드 줄. 코어 `match_manager.pair_meshes` / `MatchSession.from_pairs`(같은 Source 는 한 번만 읽음).
+- 테스트에서 잡은 것: 리스트를 바꿔도 **옛 미리보기 세션으로 Apply 가 확정**됐다 → 리스트가 바뀌면 되돌리고 버린다. 로그 이름은 셰이프가 아니라 트랜스폼으로.
+- 창 최소 435x651 → 540x732(좌우 TSL). TSL `Order` 체크박스를 빼서 한 쪽 291 → 238px — 메시 오브젝트는 고른 순서가 원래 유지된다.
+- mayapy 2024 + 오프스크린 12항목 통과. 마야 GUI 에서는 아직 안 눌러 봄. #A00380
+
+> [!summary] A00290_V02 **`Target > Delete`** — 체크한 타겟을 blendShape 노드에서 지우기(v02.03). `Target` 하위 탭 = `Naming` · `Delete` · `Target Order` (처음엔 `Edit` 아래 두 겹으로 묶었다가 요청대로 한 겹으로)
+- 노드 지정 → 타겟 체크 목록 → `DELETE CHECKED TARGETS`(확인 대화상자). 공용 `JUN_mod_checkList_qt` + Filter, 필터에 가려진 체크는 안 지운다.
+- 삭제는 마야 Shape Editor 와 같은 MEL `blendShapeDeleteTargetGroup` — `inputTargetGroup` 통째 삭제는 undo 로 델타가 안 돌아오는데, 이 MEL 은 잎부터 지워 Ctrl+Z 한 번에 델타 · 인비트윈까지 복원(실측). lock 된 weight 는 회색으로 잠금.
+- mayapy 2024: 코어(삭제 · lock 거절 · undo/redo) + 오프스크린 UI 12항목 통과, 최소 창 586px 로 가로 스크롤 없음. 마야 GUI 에서는 아직 안 눌러 봄. #A00290
+
+> [!summary] A00220 `Settings` 접이식을 **기본 접힘**으로(v01.17)
+- 시작 창 높이를 본문 높이만큼 줄여 파일 목록 크기는 그대로. 오프스크린(런치 테마) 실측: 접힘 612px → 펼침 890px(수정 전 기본과 같음) → 다시 접으면 612px. #A00220
+
+> [!summary] A00380 Match 를 하위 탭 **Default / By Weight** 로(v01.09) — By Weight = 스킨 웨이트를 마스크로 메시들을 타깃 쪽으로 `웨이트 × 델타`
+- **요청**: 기존 Match 는 Default 로 이식. By Weight 는 스킨 메시 M_w 의 조인트를 체크 목록으로, 타깃 M_tgt 한 칸, 옮길 메시 M_j TSL — 블렌드셰이프 마스크와 같은 결과.
+- `new = cur + mask × Strength × (M_tgt − cur)` (오브젝트 공간, 인덱스 대응). 짝짓기 두 방식: **Joint k -> Mesh k**(기본, jnt_01→M_01) / **Sum -> every mesh**. 짝 미리보기 표.
+- 조인트 목록은 공용 `MOD_checkList_qt` + `MOD_filter_qt`. 웨이트는 `MFnSkinCluster.getWeights` 한 번, 이동은 Match 의 `MatchTarget`(pnts 구간 setAttr) 재사용 → Ctrl+Z 한 번.
+- 창 크기: 그대로 넣으면 최소 435x615 → 660x1002. 스크롤 + 긴 그룹 제목 줄임 + 라디오 세로 배치(테마에서 라디오 하나 245px)로 435x651(하위 탭 바만큼).
+- mayapy 2024: 코어 11항목(예시 0.2/1.0 · 짝 · 합 × 0.5 · undo · 토폴로지 불일치 · 스킨 없음) + Qt 오프스크린 탭(로드 · 회색 조인트 · 짝 표 · 적용 · undo) 통과. 마야 GUI 에서는 아직 안 눌러 봄. #A00380
+
+> [!summary] `A00480_FileTool` 규칙에 걸린 **숨긴 메시를 마야에서 선택** — Check 와 막힌 Export 둘 다 (v01.04 -> 01.05)
+- **요청**: Check 를 하고 하이드된 메시가 있다면 그 메시를 마야 씬에서 선택.
+- `RuleResult.nodes`(문제 노드, 전체 경로) 추가 → `run_rules` 가 `(passed, logs, nodes)`. UI 는 받은 노드를 `select(replace)` 하고 로그. 앞으로의 규칙도 nodes 만 채우면 같은 동작.
+- 막힌 Export 뒤에도 선택(같은 검사). 모두 통과면 선택을 건드리지 않는다.
+- mayapy 2024 29항목(Check 선택 = 숨긴 4개 · 막힌 Export 선택 · 통과 시 선택 유지 · 중복 없는 전체 경로). #A00480
+
+> [!summary] `A00480_FileTool` `Check Hide Mesh` 는 **메시 자신만** 검사 — 숨겨진 그룹 · 조인트 등은 괜찮다 (v01.03 -> 01.04)
+- **요청**: 메시에 대해서만 검사, 메시가 아닌 오브젝트는 hide 되어 있어도 좋다.
+- 조상을 거슬러 올라가던 검사를 메시의 **쉐입 + 트랜스폼** 둘로 줄였다. 그래서 켜진 메시가 숨겨진 그룹 안에 있는 경우도 이제 안 걸린다.
+- mayapy 2024 24항목(숨긴 그룹/조인트 아래 메시 · 숨긴 로케이터는 통과, 메시 자신의 원인 5종은 여전히 잡음, 걸리면 FBX 0개). #A00480
+
+> [!summary] `A00480_FileTool` Export 에 **규칙** — 내보내기 전에 모든 세트를 검사, 하나라도 걸리면 파일을 하나도 안 쓴다. 첫 규칙 `Check Hide Mesh` (v01.02 -> 01.03)
+- **요청**: 내보낼 때 여러 규칙을 추가·선택 적용. 첫 규칙 Check Hide Mesh — Set's Name 세트 안 메시 중 visibility 가 꺼진 것이 있으면 내보내기를 시작하지 않고 어떤 세트 · 어떤 메시인지 경고. 규칙은 계속 늘고 여러 개를 동시에 적용. (중간 추가 요청: 도중에 멈추지 말고 한 개도 내보내지 말 것)
+- `app/core/export_rules.py` — 레지스트리 `EXPORT_RULES`(한 줄 = 규칙) + `run_rules`: 켠 규칙을 **전부** 돌리고 모든 세트를 먼저 검사, 실패면 `export_sets` 를 부르지 않는다. 규칙 예외도 실패로 친다.
+- 숨김 판정 = 씬에서 실제로 안 보임: 자기 · 쉐입 · **조상**의 visibility / lodVisibility / 디스플레이 레이어 / 드로잉 오버라이드. intermediate(Orig) 쉐입 제외. 원인을 로그에.
+- UI 는 Type Filter 옆 `Rules (n/m)` 드롭다운 + `Check`(내보내지 않고 검사) — 규칙이 늘어도 창 크기 그대로(HEAD 와 나란히 재서 같음).
+- mayapy 2024 24항목(원인 6종 · Orig 무시 · 하위 세트/컴포넌트 · 조인트 아래 · 실패 시 FBX 0개 · 통과 시 내보냄 · Check). #A00480
+
+> [!summary] `A00130_ControlRig_V02` `Orient & Place` 표에 **필터** — Joint · Rule · Note 에서 글자 찾기, `In` 으로 열 선택 (v02.25 -> 02.26) + 공용 필터 `tree_columns`
+- **요청**: 검색으로 joint 혹은 Rule, note 에 어떤 글자가 있는지 찾고 걸러 보기.
+- 공용 `JUN_mod_filter_qt` 는 트리를 한 열만 봤다 → `tree_columns`(여러 열) + `set_tree_columns()` 추가. 단어마다 어느 열이든, 단어끼리는 AND, 열 사이엔 줄바꿈을 끼워 경계를 넘은 글자는 안 맞게. 기존 `tree_column` 사용처(A00275 · A00330)는 그대로.
+- 표 필터는 **보이는 것만** 바꾼다 — Orient & Place 는 여전히 모든 규칙(툴팁·문서에 명시).
+- mayapy 2024 44항목(113행 x `In` 4 x 검색어 8 전수 대조 · Check 뒤 유지 · 가려진 척추도 정렬) + 공용 위젯 PySide6 6항목. #A00130 #Framework
+
+> [!summary] `A00130_ControlRig_V02` `Orient & Place` 에 **손 규칙** — `hand_l` = `lowerarm_l` 과 같은 방향, `hand_r` = 왼손의 미러 (v02.24 -> 02.25)
+- **요청**: hand_l 은 상위 본 lowerarm_l 과 회전값이 같도록, hand_r 은 hand_l 을 미러한 방향.
+- 팔 `tail` 에 `parent`(끝 조인트 = 부모의 월드 방향, arm_l) · `mirror`(A2 는 안 건드리고 늦은 미러가 덮음, arm_r) 추가. 전에는 둘 다 `preserve`.
+- 오른손은 원래 늦은 미러가 덮고 있었다 — `preserve` 표시와 겹쳐 보이던 것을 `mirror` 로 정리.
+- **발견**: 오른팔 A2 는 `+Z`→월드 `+Z` 라 왼팔의 Behavior 미러가 아니다 → 왼손을 미러한 `hand_r` 은 `lowerarm_r` 대비 X 180도(실측). 요청대로 미러를 따르고 보고.
+- mayapy 2024 9항목 — 템플릿 두 벌 대조로 두 손 말고 전부 예전과 같음(2e-13). #A00130
+
+> [!summary] `A00130_ControlRig_V02` `Orient & Place` 에 **쇄골 규칙** — `clavicle_l` 의 `+X` 가 `helper_upperarm_l`, `+Y` 가 월드 `+Y` (v02.23 -> 02.24)
+- **요청**: helper_clavicle_l 의 바로 하위본(helper_upperarm_l)을 X forward 로, up 은 Y 축.
+- A1(`aim_groups`)에 `aim_at` 추가 — 리스트 밖 조인트를 **겨누기만**. upperarm 을 리스트에 넣으면 방향까지 잡아 A2 팔 규칙과 겹친다.
+- **오른쪽 쇄골도 규칙으로** — 이른 팔 미러가 정렬 전 왼쪽을 복사하므로 왼쪽만 넣으면 좌우가 어긋난다. `-X` / `-Y`→월드 `+Y` 가 왼쪽의 Behavior 미러와 행렬 단위로 같다(4e-16).
+- mayapy 2024 10항목 — 템플릿 전체 두 벌(예전/새 규칙) 대조로 **쇄골 둘 말고는 전부 예전과 같음**(1e-13). 규칙 없는 조인트는 `helper_root` 하나. #A00130
+
+> [!summary] `A00060_jointTool_V03` `Orient > Aim` 에 **Mode `Chain` / `Root`** — Root 는 루트 하나로 모든 최하위 자식까지, 루트마다 pole 하나 (v03.10 -> 03.11)
+- **요청**: A00145 Mirror 탭의 Mode 처럼 라디오 두 개. Chain 은 지금처럼 Start/End, Root 는 그 자리에 Root 리스트 하나 — 리스트의 각 루트부터 최하위 자식까지 aim, 루트에 대응하는 pole tgt 하나를 향하게.
+- 분기점은 **첫 번째 자식**을 조준(마야 `Orient Joint` 와 같은 규칙), 나머지 가지도 끝까지. 계산은 Chain 과 같은 `_apply_tasks` 공유.
+- **발견한 버그(두 모드 공통)**: X 를 자식으로 조준해도 자식이 제자리에 남는 건 자식이 이미 부모 X 축 위에 있을 때뿐 — 분기점의 다른 가지, 정렬 안 된 체인은 위치가 틀어졌다(실측 1.49, 가이드는 "완전 보존"). 돌린 직후 움직인 자식만 원위치시키도록 고쳤다. 정렬된 체인은 예전과 결과 차이 0.
+- mayapy 2024 34항목(분기 계층 X/보조축/위치 · undo · 잘못된 입력 · pole 부족 · Chain 예전 일치 · 비정렬 위치 보존 · 잠긴 자식 경고 · UI 전환/실행). #A00060
+
+> [!summary] `A00240_PathTool` Shrink 세로를 **A00220 과 같은 155px** 로 (v01.12 -> 01.13)
+- **요청**: 줄었을 때 세로가 A00220 이 줄었을 때와 같도록 - 지금(78px)은 작다.
+- `SHRINK_HEIGHT` 78 -> 155. 78px 에 트리를 넣으려던 창 여백 2px 조정은 필요 없어져 걷어냈다(기본 여백).
+- 트리는 줄 높이에 맞춰 커진다 - 한 행 26.6px 에서 칸 2px(아이콘 20 x 24, 선 4px). 코드 변경 없이 기존 배치 계산 그대로.
+- 오프스크린 PySide6: A00220 실제 줄인 크기(350 x 155)와 같음 · 여백 불변 · 반복/복원 8항목 + 캡처. #A00240
+
+> [!summary] `A00240_PathTool` Shrink 애니메이션 피드백 — **무한 반복** · 맨 밑 한 쌍 제거(5행) · 선 2px (v01.11 -> 01.12)
+- **요청**: 처음부터 끝까지 무한 반복, 맨 밑의 아이콘 1 · 2 제거, 전체 선 굵게.
+- 반복은 단계마다 0.5초씩 보이게(파일 0 → 둘까지 → 완성 → 처음) 한 바퀴 1.5초 — 완성 직후 바로 되감으면 완성된 트리가 한순간만 보여서. 머무는 구간엔 다시 그리지 않는다.
+- "전체 선" = 연결선 + 아이콘 테두리로 보고 둘 다 2px(아이콘 10 x 12). 5행이 되어 한 행 14.8px 에 들어간다.
+- 오프스크린 PySide6 시각별 아이콘 수 · 실시간 3.4초 반복 확인 + 캡처 6장. #A00240
+
+> [!summary] A00460 FK & IK 에 **Skip End Joints**(v01.07) — FK 에서 체인 끝 n 개 조인트는 컨트롤러를 만들지 않는다
+- **요청**: 정수 칸(기본 0), FK 모드에서 최하위 자식 n 개 생략 — `jnt_01>02>03>04`, n=2 → 01, 02 만.
+- Bone Root 는 **가지마다**: 조인트의 높이(가장 깊은 잎까지 거리) < n 이면 그 아래 전부 건너뜀. 가장 긴 가지 기준이라 남긴 조인트의 부모가 빠지지 않는다. Bone Chain 은 리스트 마지막 n 개. IK 에서는 칸이 꺼지고 무시.
+- 건너뛴 조인트는 컨스트레인트도 없이 부모 조인트를 따라가고, 로그에 이름이 나온다.
+- mayapy 2024 17항목(기본 체인 · n=0 · n≥길이 · IK 무시 · Chain · 분기 · 칸 활성/비활성 · UI 실행 + undo) 통과. #A00460
+
+> [!summary] `A00240_PathTool` Shrink **파일 트리 애니메이션** — 파일 0 → 0.5초 뒤 셋이 펼쳐지고 → 다시 0.5초 뒤 하나씩 더 (v01.10 -> 01.11)
+- **요청**: 계획대로 애니메이션 작업. 계획서 확인 5가지는 전부 추천안(다 자라면 정지 · 줄었을 때 여백 2px · 0.25초 ease-out · 테마 글자색 · 켤 때마다 재생).
+- `app/ui/file_tree_anim.py` — 7x9 픽셀 파일 아이콘을 QPainter 로(공룡과 같은 방식). 펼침 = 진행값 하나로 위치(부모 자리 → 자기 줄, 부채꼴) · 연결선 길이 · 투명도가 함께.
+- 다 자라면 타이머를 멈춘다(줄여 둔 창은 오래 켜 두는 상태). 여백 2px 로 그릴 자리 190 x 74, 한 행 10.6px.
+- 오프스크린 PySide6 14항목(시각별 아이콘 수 · 크기 · 여백 복원 · 재재생 · 실시간 완료 후 정지) + 시각별 캡처 7장 눈 확인. #A00240
+
+> [!summary] `A00220_BackupTool`(v01.16) · `A00240_PathTool`(v01.10) 에 **Help 메뉴**(공용 메뉴 바) + A00240 **Shrink** — 애니메이션은 계획서
+- **요청**: 두 툴에 Help 메뉴(공통 기능 그대로). A00240 에도 Shrink - A00220 이 줄었을 때의 가로, 세로 절반. 줄어든 뒤 파일 트리가 자라나는 애니메이션 계획서.
+- 공용 `JUN_mod_menuBar_qt_v01` 를 `setMenuBar` 로 — 레이아웃 인덱스가 안 바뀌어 A00220 Shrink(공룡을 index 1 로 옮김)와 안 부딪힌다. 줄어든 동안은 메뉴 바도 감춰 A00220 은 155px 그대로.
+- A00220 줄었을 때 **350 x 155**(green_mid 실측) → A00240 **350 x 78**. 78px 에선 버튼 행 아래로 그릴 자리가 20px 뿐이라, 애니메이션 자리를 **버튼 옆**에 두어 172 x 56 확보.
+- 계획서 `docs/plans/A00240_PathTool_shrink_animation_plan.md` — 7행을 56px 에 넣는 게 핵심 제약(한 행 8px). 줄었을 때만 여백 2px 로 한 행 10px · 7x9 픽셀 아이콘 추천, 확인 5가지.
+- 오프스크린 PySide6: 두 툴 Help > Copy Tool Name 클립보드 · A00220 155px 유지 · A00240 350x78 ↔ 원래 크기. #A00220 #A00240
+
+> [!summary] A00145 Attribute > **Set Value** 하위 탭(v01.51) — 옛 Number Tool 이식: 여러 오브젝트의 **공통** 어트리뷰트에 값을 한 번에, 종류별 입력칸
+- **요청**: `JUN_PY_numberTool_V01_01` 은 실수 하나로만 넣어 enum 도 정수로 넣어야 했다 → 정수 · 실수 · 간격 점프 · enum 은 **텍스트로 골라서**, 그리고 A00145 Attribute 탭으로 이식.
+- 목록은 **교집합**(모두가 가진 것), float/int/bool/enum 만, `Channel Box Only` 기본 ON. float/int = `Start` + `Step`(리스트 순서대로 누적) + `Repeat every N`, enum/bool = 콤보에서 **항목 이름** + 항목 Step(끝에서 처음으로). enum 은 이름으로 오브젝트마다 값을 다시 찾는다(`Off:Low=5:High` 처럼 값이 건너뛰어도 맞다).
+- 적용 전 미리보기 표(현재 → 새 값, 건너뛸 이유), `Clamp to range`(마야는 범위 밖을 자르지 않고 에러), 키 걸린 plug 는 키 + setAttr, undo 한 번.
+- 원본도 `JUN_PY_numberTool_V01_02.py` 로 새 버전(maya.cmds, 같은 기능). V01_01 은 그대로.
+- mayapy 2024: core(enum 이름/간격 순환 · clamp · 키 · 잠김 건너뛰기 · 각도 단위) + Qt 오프스크린 탭(enum/int Repeat/float + undo) + V01_02 로직(UI 창 빼고) 통과. 마야 GUI 에서는 아직 안 눌러 봄. #A00145
+
+> [!summary] 공용 다중 체크 동작 `MOD_checkList_qt_v01` 을 **4개 툴 6개 목록**으로 확대 — A00145 Create(v01.50) · A00290_V02 Mix Targets(v02.02) · A00275 By Weight(v01.28) · A00210 Scan/Folders(v01.31)
+- **요청**: 방금 만든 공용 위젯으로 바꿀 수 있는 툴 교체.
+- A00275 는 자체 eventFilter(56줄, 공용 동작의 원본)를 지우고 공용으로. A00290 Sources 는 한 번에 바뀐 행마다 라벨을 다시 써야 해서 helper 가 `checksChanged` 를 `itemChanged` 보다 **먼저** 쏘게 바꿨다.
+- helper 수정: **비활성(회색) 행은 건너뛴다** — A00290 Targets 에서 소스로 잠긴 행이 고른 범위에 들어와도 체크되지 않는다(Qt 기본과 같다).
+- 제외: 트리/표(A00210 미리보기 · A00275 Layer · A00420 · A00280), 옛 버전 A00290 V01.
+- mayapy 2024 실제 클릭(A00145 Create 3 · Edit 14 · A00275 5 · A00290 9) + PySide6 오프스크린(A00210 3) 통과. #Framework #A00145 #A00290 #A00275 #A00210
+
+> [!summary] `A00145_RigConnect` Attribute > Edit 에 **Shift/Ctrl 다중 선택 + 다중 체크** — 공용 동작 `Framework/qt/MOD_checkList_qt_v01` 신설 (v01.48 -> 01.49)
+- **요청**: Edit 목록에서 Shift 클릭으로 다중 선택·다중 체크. 이 성질의 목록 UI 를 공용으로 만들지 판단.
+- **판단: 공용으로 만든다. 단 새 위젯이 아니라 기존 `QListWidget` 에 붙이는 동작으로.** 체크박스 목록이 6개 툴에 있고, Qt 기본 처리는 체크박스 누르기가 선택을 한 행으로 풀어 다중 체크가 한 번밖에 안 된다(A00275 실측) - 툴마다 다시 짜면 같은 함정을 또 밟는다. 필터·라벨은 그대로 둔다.
+- 고른 행의 체크박스(또는 Space) = 보이는 고른 행 전부, 선택 유지. 필터에 가려진 행은 안 바꾼다. `itemChanged` 는 한 번.
+- mayapy 2024 실제 클릭 14항목 + PySide6 오프스크린 통과. #A00145 #Framework
 
 > [!summary] `A00145_RigConnect` `Attribute > Create` 의 `Add` / `Edit` 로 **enum · string** 어트리뷰트도 정의해 만든다 (v01.47 -> 01.48)
 - **요청**: Create 탭 Add 버튼으로 Enum, String 종류도 생성.

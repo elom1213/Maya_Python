@@ -1,6 +1,6 @@
 ---
 name: wip-a00130-orient
-description: A00130_ControlRig_V02 Orient & Place 단계 — 규칙 A1/A2/A3 가 결국 한 계산(aim+up hint). 부모를 돌리면 후손이 전부 딸려 움직이고, forward 를 맞추면 up 은 직교화만큼 기운다 (v02.04)
+description: A00130_ControlRig_V02 Orient & Place 단계 — 규칙 A1/A2/A3 가 결국 한 계산(aim+up hint). 부모를 돌리면 후손이 전부 딸려 움직이고, forward 를 맞추면 up 은 직교화만큼 기운다. 쇄골은 aim_at(v02.24). 오른팔은 규칙 없이 **늦은 Behavior 미러 하나**(v02.27)
 metadata:
   type: project
 ---
@@ -89,3 +89,43 @@ A2 가 **오른쪽 폴 타깃 위치를 읽으므로** 미러가 먼저다.
 
 검증 **Orient 67 + Match 110 + Length 126 + IK 44 = 347항목**.
 [[mayapy-headless-verify]] · [[undo-chunk-by-default]]
+
+**쇄골 (v02.24, 2026-09-18)** — `clavicle_l` : A1 `+X` 가 **`aim_at: helper_upperarm_l`**, `+Y`→월드 `+Y`.
+`aim_at` = 리스트 밖 조인트를 **겨누기만**(리스트에 upperarm 을 넣으면 방향까지 잡아 A2 와 겹친다).
+**★ 왼쪽만 규칙을 주면 오른쪽이 어긋난다** — 이른 팔 미러가 **정렬 전** 왼쪽 쇄골을 복사한다. 그래서
+`clavicle_r` 도 규칙으로: `-X` / `-Y`→월드 `+Y` = 왼쪽의 Behavior 미러와 행렬 단위로 같다(4e-16).
+검증은 템플릿 전체 두 벌(예전/새 규칙)을 네임스페이스 `A:`/`B:` 로 만들어 **쇄골 둘 말고 전부 같은지** 대조.
+규칙 없는 조인트는 이제 `helper_root` 하나.
+
+**★ 오른팔은 규칙 하나 = 왼팔의 Behavior 미러 (v02.27, 2026-09-21)**
+
+사용자 요청: `helper_clavicle_r` 하위는 **전부 왼쪽의 Behavior 미러**. 왼쪽 `+X` fwd · `+Y`→월드 `-Y` ·
+`+Z`→월드 `-Z` 면 오른쪽은 `-X` fwd · `+Y`→월드 `+Y` · `+Z`→월드 `+Z`.
+
+**왜 어긋났나** — 오른팔에 규칙이 **둘**이었다(이른 A3 미러 + `arm_r` A2). A2 가 뒤에 덮는데
+**A2 는 `+Z` 를 미러된 폴 타깃 쪽으로 둔다.** 폴 타깃은 x 만 뒤집혀 있으니 `+Z` 가 **왼쪽과 같은 쪽**을
+본다 → 롤이 미러가 아니라 복사가 된다(실측 차이 1.98). v02.24/02.25 의 `clavicle_r` A1 · `hand_r` 늦은
+미러도 같은 뿌리의 땜질이었다.
+
+**고친 방식** — 오른쪽 규칙을 **전부 없애고** 팔 미러 하나(`clavicle_l -> clavicle_r`, children)를
+`"stage": "late"` 로 돌린다. 왼팔·왼손이 다 정렬된 **뒤**라야 진짜 미러다(23개, 차이 5.7e-14).
+**위치만** `"position_stage": "early"` 로 먼저 — 오른쪽 폴 타깃이 A2 앞에서 물리며 **그때 포즈에서
+거리를 굽기** 때문(좌우 `poleDistance` 가 같아진다).
+
+**미러는 구동되는 채널을 건너뛴다** — `helper_polTgt_arm_r` 은 제 컨스트레인트가 몰고 있어 두 번째
+실행부터 반쯤 옮겨지거나 에러만 냈다. `su.blocked_channels` 로 걸러 로그에 남긴다.
+
+**표: 한 조인트 = 한 행** — 규칙마다 행을 만들면 겹친 조인트가 두 번 나온다(`also claimed by ...`).
+**나중 단계가 최종 권한**이고 준비 단계(위치 미러)는 노트(`prepared by A3 position`)로. 84 = 84.
+
+> 규칙이 겹쳐 보이면 표를 고칠 게 아니라 **규칙을 줄여야 한다.** 두 규칙은 답도 달랐다.
+
+검증 46항목 — **옛 json 과 새 json 을 네임스페이스 `A:`/`B:` 두 벌로 돌려 오른팔 밖 60개가 불변**임을
+대조하는 방식이 이 저장소에서 두 번째로 유용했다(v02.24 에서도 썼다).
+
+**손 (v02.25, 2026-09-18)** — 팔 `tail` 이 `preserve` 에서: `arm_l` = **`parent`**(hand_l 이 lowerarm_l 과 같은 월드 방향,
+jointOrient/rotate 0), `arm_r` = **`mirror`**(A2 는 안 건드림 - 늦은 미러 `hand_l -> hand_r` 가 덮는다. 전에도 덮고 있었는데
+`preserve` 라 적혀 표에 두 규칙이 겹쳐 보였다).
+**★ 오른팔 A2 는 왼팔의 Behavior 미러가 아니다** — arm_r 은 `+Z`→월드 `+Z`, Behavior 미러면 `-Z` 쪽. 그래서 왼손을
+미러한 `hand_r` 은 `lowerarm_r` 에 대해 **X 180도**(실측 jointOrient X=-180). 사용자 요청("hand_l 의 미러")대로 두고 보고했다.
+오른손을 lowerarm_r 과 맞추고 싶어지면 `arm_r` tail 을 `parent` 로 바꾸면 된다(단 그러면 미러가 아니다).

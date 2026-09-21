@@ -11,7 +11,7 @@
 #   Constrain : Constraint / Skin Weight / Group Create / Transfer / Target Edit /
 #               Update
 #   Connect   : Connect / List Connected / Pair
-#   Attribute : Edit / Create
+#   Attribute : Edit / Create / Set Value
 #
 # 로직은 app/core 에 위임하고 이 모듈은 위젯 구성/시그널 연결/로그 출력만 담당한다.
 # 모든 UI 문자열(버튼/라벨/로그)은 영어. (한국어는 주석/독스트링만)
@@ -20,6 +20,7 @@ from Framework.qt.qt import *
 from Framework.qt.maya_window import maya_main_window
 from Framework.qt import JUN_mod_tsl_qt
 from Framework.qt import JUN_mod_filter_qt
+from Framework.qt import JUN_mod_checkList_qt
 
 print("QT version  :  " + str(QT_VERSION))
 
@@ -46,8 +47,10 @@ from tools.A00145_RigConnect.app.core import object_match as obj_match
 from tools.A00145_RigConnect.app.core import snapshot_manager as snap_mgr
 from tools.A00145_RigConnect.app.core import attr_profile_prefs as aprefs
 from tools.A00145_RigConnect.app.core import attr_create_manager as acreate_mgr
+from tools.A00145_RigConnect.app.core import attr_display as adisp
 from tools.A00145_RigConnect.app.core import attr_delete_manager as adel_mgr
 from tools.A00145_RigConnect.app.core import attr_order_manager as aord_mgr
+from tools.A00145_RigConnect.app.core import attr_value_manager as aval_mgr
 from tools.A00145_RigConnect.app.core import mirror_manager as mir_mgr
 from tools.A00145_RigConnect.app.core import (
     CONSTRAINT_TYPES, PAIRING_CLOSEST, PAIRING_ORDER,
@@ -253,6 +256,24 @@ class MainWindow(QWidget):
             "Skipped for a component follower - a vertex or CV cannot be "
             "parented.")
         opt_layout.addWidget(self.cb_mt_parent)
+
+        # 자식 보존 : 팔로워를 옮겨도 그 아래 오브젝트는 있던 월드 자리에 둔다.
+        # Mirror 탭의 같은 이름 체크박스와 **같은 코어**(app/core/keep_children.py)를 쓴다.
+        # 기본은 꺼짐 - 평소에는 자식이 부모를 따라가는 것이 맞다(사용자 지정, v01.53).
+        self.cb_mt_keep_children = QCheckBox("Keep Children in Place")
+        self.cb_mt_keep_children.setChecked(False)
+        self.cb_mt_keep_children.setToolTip(
+            "On : every child under a follower keeps the world position, "
+            "rotation and scale it had\n"
+            "     before the Match - only the follower itself moves. A child "
+            "that is itself listed in\n"
+            "     Followers still goes to its own target (followers are then "
+            "matched parent first).\n"
+            "     A child with locked or driven channels cannot be held and "
+            "follows its parent (logged).\n"
+            "Off (default): children move with their follower (their local "
+            "values stay the same).")
+        opt_layout.addWidget(self.cb_mt_keep_children)
 
         # 1 <- n : 타겟이 하나면 팔로워 전부를 그 하나에. 타겟이 여럿이면 켜져 있어도
         #          평소대로 n <- n (인덱스 1:1) 이라 늘 켜 둬도 된다.
@@ -1375,6 +1396,8 @@ class MainWindow(QWidget):
          "_build_attribute_edit_page"),
         ("Create", "Create attributes from a saved profile (name / type / range) "
          "on the listed objects", "_build_attribute_create_page"),
+        ("Set Value", "Set an attribute the listed objects share, all at once - "
+         "number with a step, or enum item by name", "_build_attribute_value_page"),
     )
 
     def _build_attribute_tab(self):
@@ -1443,9 +1466,14 @@ class MainWindow(QWidget):
         self.lw_aedit_attrs.setMinimumHeight(170)
         self.lw_aedit_attrs.setToolTip(
             "Check the attributes to work on.\n"
+            "Shift / Ctrl click to select several rows - clicking the check box of a\n"
+            "selected row (or Space) checks or unchecks every selected row.\n"
             "Hover a row to see which objects carry it.\n"
             "Rows that cannot be reordered (built-ins) are shown in grey.")
         self.lw_aedit_attrs.itemChanged.connect(self._update_attr_preview)
+        # v01.49 : Shift/Ctrl 다중 선택 + 고른 행 한꺼번에 체크 (Framework 공용 동작).
+        self.chk_aedit_attrs = JUN_mod_checkList_qt.JUN_mod_checkList_qt_v01(
+            self.lw_aedit_attrs)
         right.addWidget(self.lw_aedit_attrs, 1)
 
         # 기본값 ON : 리깅에서 다루는 것은 거의 항상 사용자 정의 어트리뷰트다.
@@ -1513,6 +1541,22 @@ class MainWindow(QWidget):
             "Off          : the move does not check connections.")
         right.addWidget(self.cb_aedit_keep_conn)
 
+        # --- 채널박스 표시 고치기 (v01.52) ---
+        # 이미 숨은 채로 만들어져 버린 어트리뷰트를 되살리는 자리다. 새로 만드는 쪽은
+        # 아래 Copy 와 Create 탭이 알아서 보이게 만든다.
+        display_row = QHBoxLayout()
+        display_row.addWidget(QLabel("Display"))
+        btn_show_cb = QPushButton("Show in Channel Box")
+        btn_show_cb.setToolTip(
+            "Bring the checked attributes back into the channel box on every listed\n"
+            "object. Keyable ones stay keyable; the rest become 'non-keyable displayed'.\n"
+            "Attributes that came in from a REFERENCE cannot be changed - Maya refuses -\n"
+            "so those have to be fixed in the rig scene and saved.")
+        btn_show_cb.clicked.connect(self.on_aedit_show_cb)
+        display_row.addWidget(btn_show_cb)
+        display_row.addStretch(1)
+        right.addLayout(display_row)
+
         src_layout.addLayout(right, 1)
         layout.addWidget(src_box)
 
@@ -1546,6 +1590,17 @@ class MainWindow(QWidget):
         self.cb_attr_value.setToolTip(
             "Also set the source value on the new attribute.")
         copy_layout.addWidget(self.cb_attr_value)
+
+        self.cb_attr_show_cb = QCheckBox("Show in Channel Box")
+        self.cb_attr_show_cb.setChecked(True)
+        self.cb_attr_show_cb.setToolTip(
+            "On (default) : the new attribute is always visible in the channel box,\n"
+            "               even when the source attribute is hidden. Keyable sources\n"
+            "               stay keyable, the rest become 'non-keyable displayed'.\n"
+            "Off          : the copy keeps the display state of the source.\n\n"
+            "Worth leaving on : once the object is loaded as a REFERENCE, Maya refuses\n"
+            "to change the channel box state, so a hidden attribute stays hidden.")
+        copy_layout.addWidget(self.cb_attr_show_cb)
 
         btn_copy = QPushButton("Copy Checked Attributes to Targets")
         btn_copy.setMinimumHeight(32)
@@ -1714,6 +1769,7 @@ class MainWindow(QWidget):
         prefix = self.le_attr_prefix.text().strip()
         suffix = self.le_attr_suffix.text().strip()
         copy_value = self.cb_attr_value.isChecked()
+        show_cb = self.cb_attr_show_cb.isChecked()
 
         # 목록은 오브젝트들의 합집합이라, 첫 오브젝트에 없는 것이 체크될 수 있다.
         # 정의를 읽을 곳이 없으므로 미리 걸러 이유를 말한다.
@@ -1727,13 +1783,33 @@ class MainWindow(QWidget):
 
         def _do():
             created, skipped = att_mgr.copy_attributes(
-                source, attrs, targets, prefix, suffix, copy_value)
+                source, attrs, targets, prefix, suffix, copy_value,
+                show_in_channel_box=show_cb)
             for target, name, reason in skipped:
                 self.log("[WARN] {0}.{1} : {2}".format(target, name, reason))
             self.log("       {0} attribute(s) created on {1} target(s)".format(
                 len(created), len(targets)))
 
         self._run("Copy Attributes", _do)
+
+    def on_aedit_show_cb(self):
+        """체크한 어트리뷰트를 채널박스에 보이게 한다 (이미 숨어 있는 것 되살리기).
+
+        새로 만들 때는 Copy / Create 가 알아서 보이게 하므로, 이 버튼은 **예전에 숨은
+        채로 만들어진 것**을 위한 것이다. 레퍼런스에서 온 어트리뷰트는 마야가 표시 변경을
+        거부하므로 여기서 고칠 수 없다 - 이유를 그대로 로그에 적는다.
+        """
+        objects = self.tsl_aedit_objs.get_all_items()
+        attrs = self._aedit_checked()
+
+        def _do():
+            shown, skipped = adisp.show_attributes(objects, attrs)
+            for obj, name, reason in skipped:
+                self.log("[WARN] {0}.{1} : {2}".format(obj, name, reason))
+            self.log("       {0} attribute(s) now visible in the channel box".format(
+                len(shown)))
+
+        self._run("Show in Channel Box", _do)
 
     def on_aedit_delete(self):
         """체크한 어트리뷰트를 Objects 목록의 오브젝트들에서 지운다."""
@@ -1758,6 +1834,351 @@ class MainWindow(QWidget):
         # 지운 뒤에는 목록이 실제와 어긋나므로 다시 읽는다.
         if objects:
             self.on_aedit_list()
+
+    # --------------------------------------------------------------
+    # Attribute > Set Value   (여러 오브젝트의 공통 어트리뷰트를 한 번에 바꾸기)
+    # --------------------------------------------------------------
+
+    def _build_attribute_value_page(self):
+        """옛 Number Tool(`JUN_PY_numberTool_V01_01`) 이식.
+
+        오브젝트들을 담고 → **공통으로 가진** 어트리뷰트를 나열하고 → 고른 어트리뷰트를
+        한 번에 바꾼다. 원본은 실수 하나로만 넣어서 enum 도 정수로 넣어야 했다. 여기서는
+        고른 어트리뷰트의 종류에 따라 입력칸이 바뀐다:
+          - float / int : 시작값 + Step (int 는 소수점 없는 칸)
+          - enum / bool : 항목 **이름**을 콤보에서 고르고, Step 은 "몇 항목씩 건너뛸지"
+        Step 은 **오브젝트 리스트 순서대로** 누적되고, Repeat 가 N 이면 N 개마다 처음으로.
+        적용 전에 표에서 오브젝트마다 현재 값 -> 새 값을 미리 본다.
+        """
+        page = QWidget()
+        layout = QVBoxLayout(page)
+
+        # --- 오브젝트 + 공통 어트리뷰트 ---
+        src_box = QGroupBox("Objects and the attributes they share")
+        src_layout = QHBoxLayout(src_box)
+
+        left = QVBoxLayout()
+        # Step 이 리스트 순서대로 쌓이므로 Up / Down / Sort 가 의미 있다.
+        self.tsl_aval_objs = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Objects (order = step order)", select_label="Select",
+            list_min_height=170, log_callback=self.log)
+        left.addWidget(self.tsl_aval_objs)
+        btn_list = QPushButton("List Common Attributes")
+        btn_list.setToolTip(
+            "List the attributes EVERY object in the list has, that take a\n"
+            "number or an enum item (float / int / bool / enum).")
+        btn_list.clicked.connect(self.on_aval_list)
+        left.addWidget(btn_list)
+        src_layout.addLayout(left, 1)
+
+        right = QVBoxLayout()
+        head = QHBoxLayout()
+        head.addWidget(QLabel("Common Attributes"))
+        head.addStretch(1)
+        self.lbl_aval_number = QLabel("Number: 0")
+        head.addWidget(self.lbl_aval_number)
+        right.addLayout(head)
+
+        self.lw_aval_attrs = QListWidget()
+        self.lw_aval_attrs.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.lw_aval_attrs.setMinimumHeight(170)
+        self.lw_aval_attrs.setToolTip(
+            "Select the attribute(s) to set.\n"
+            "The value editor follows the first selected attribute's type;\n"
+            "selected attributes of another type are skipped.")
+        self.lw_aval_attrs.itemSelectionChanged.connect(self._aval_on_attr_changed)
+        right.addWidget(self.lw_aval_attrs, 1)
+
+        self.cb_aval_channel_box = QCheckBox("Channel Box Only")
+        self.cb_aval_channel_box.setChecked(True)
+        self.cb_aval_channel_box.setToolTip(
+            "On  : only attributes shown in the Channel Box.\n"
+            "Off : every number / enum attribute of the nodes.")
+        self.cb_aval_channel_box.toggled.connect(
+            lambda _c: self.lw_aval_attrs.count() and self.on_aval_list())
+        right.addWidget(self.cb_aval_channel_box)
+
+        self.flt_aval = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
+            self.lw_aval_attrs, placeholder="Type any part of an attribute name",
+            number_label=self.lbl_aval_number)
+        right.addWidget(self.flt_aval)
+        src_layout.addLayout(right, 1)
+        layout.addWidget(src_box)
+
+        # --- 값 ---
+        val_box = QGroupBox("Value")
+        val_layout = QVBoxLayout(val_box)
+
+        self.lbl_aval_info = QLabel("Attribute : -")
+        val_layout.addWidget(self.lbl_aval_info)
+
+        self.stk_aval = QStackedWidget()
+
+        # 0 : 숫자 (float / int)
+        num_page = QWidget()
+        num_row = QHBoxLayout(num_page)
+        num_row.setContentsMargins(0, 0, 0, 0)
+        num_row.addWidget(QLabel("Start"))
+        self.sp_aval_start = QDoubleSpinBox()
+        self.sp_aval_step = QDoubleSpinBox()
+        for sp in (self.sp_aval_start, self.sp_aval_step):
+            sp.setRange(-1e9, 1e9)
+            sp.setDecimals(4)
+            sp.setKeyboardTracking(False)
+            sp.valueChanged.connect(self._aval_update_preview)
+        self.sp_aval_start.setToolTip("Value for the first object in the list.")
+        num_row.addWidget(self.sp_aval_start, 1)
+        num_row.addWidget(QLabel("Step"))
+        self.sp_aval_step.setToolTip(
+            "Added per object, in list order: object i gets Start + i * Step.\n"
+            "0 = every object gets the same value.")
+        num_row.addWidget(self.sp_aval_step, 1)
+        self.stk_aval.addWidget(num_page)
+
+        # 1 : 항목 (enum / bool)
+        enum_page = QWidget()
+        enum_row = QHBoxLayout(enum_page)
+        enum_row.setContentsMargins(0, 0, 0, 0)
+        enum_row.addWidget(QLabel("Item"))
+        self.cmb_aval_item = QComboBox()
+        self.cmb_aval_item.setToolTip("Item for the first object in the list.")
+        self.cmb_aval_item.currentIndexChanged.connect(self._aval_update_preview)
+        enum_row.addWidget(self.cmb_aval_item, 1)
+        enum_row.addWidget(QLabel("Step"))
+        self.sp_aval_item_step = QSpinBox()
+        self.sp_aval_item_step.setRange(-999, 999)
+        self.sp_aval_item_step.setKeyboardTracking(False)
+        self.sp_aval_item_step.setToolTip(
+            "Items to move forward per object, in list order (wraps around).\n"
+            "0 = every object gets the same item.")
+        self.sp_aval_item_step.valueChanged.connect(self._aval_update_preview)
+        enum_row.addWidget(self.sp_aval_item_step)
+        self.stk_aval.addWidget(enum_page)
+
+        val_layout.addWidget(self.stk_aval)
+
+        opt_row = QHBoxLayout()
+        opt_row.addWidget(QLabel("Repeat every"))
+        self.sp_aval_repeat = QSpinBox()
+        self.sp_aval_repeat.setRange(0, 99999)
+        self.sp_aval_repeat.setKeyboardTracking(False)
+        self.sp_aval_repeat.setSpecialValueText("Off")
+        self.sp_aval_repeat.setToolTip(
+            "Go back to the start value every N objects.\n"
+            "e.g. Start 0, Step 1, Repeat 3 -> 0, 1, 2, 0, 1, 2 ...\n"
+            "Off = keep stepping to the end of the list.")
+        self.sp_aval_repeat.valueChanged.connect(self._aval_update_preview)
+        opt_row.addWidget(self.sp_aval_repeat)
+        opt_row.addWidget(QLabel("objects"))
+        opt_row.addSpacing(12)
+        self.cb_aval_clamp = QCheckBox("Clamp to range")
+        self.cb_aval_clamp.setChecked(True)
+        self.cb_aval_clamp.setToolTip(
+            "On  : values past the attribute's min / max are clamped.\n"
+            "Off : Maya refuses them and the object is reported as failed.")
+        self.cb_aval_clamp.toggled.connect(self._aval_update_preview)
+        opt_row.addWidget(self.cb_aval_clamp)
+        opt_row.addStretch(1)
+        btn_get = QPushButton("Get")
+        btn_get.setToolTip("Read the current value of the first object as the start.")
+        btn_get.clicked.connect(self.on_aval_get)
+        opt_row.addWidget(btn_get)
+        val_layout.addLayout(opt_row)
+
+        # 미리보기: 오브젝트마다 현재 값 -> 새 값. 건너뛸 것은 이유를 적는다.
+        self.tw_aval_preview = QTreeWidget()
+        self.tw_aval_preview.setHeaderLabels(["Object", "Current", "New", "Note"])
+        self.tw_aval_preview.setRootIsDecorated(False)
+        self.tw_aval_preview.setMinimumHeight(150)
+        self.tw_aval_preview.setToolTip(
+            "What Set Values will do. Grey rows are skipped (see Note).")
+        val_layout.addWidget(self.tw_aval_preview, 1)
+
+        btn_set = QPushButton("Set Values")
+        btn_set.setMinimumHeight(32)
+        btn_set.setToolTip(
+            "Set the selected attribute(s) on every listed object as previewed.\n"
+            "Keyed attributes get a key at the current frame. One undo step.")
+        btn_set.clicked.connect(self.on_aval_set)
+        val_layout.addWidget(btn_set)
+
+        layout.addWidget(val_box, 1)
+        return page
+
+    # ==============================================================
+    # Handlers : Attribute > Set Value
+    # ==============================================================
+
+    def _aval_selected_attrs(self):
+        """선택된(필터에 보이는) 어트리뷰트 이름, 목록 순서대로."""
+        return [self.lw_aval_attrs.item(i).text()
+                for i in range(self.lw_aval_attrs.count())
+                if self.lw_aval_attrs.item(i).isSelected()
+                and not self.lw_aval_attrs.item(i).isHidden()]
+
+    def _aval_current_info(self):
+        """첫 선택 어트리뷰트의 정보(첫 오브젝트 기준). 없으면 None."""
+        objects = self.tsl_aval_objs.get_all_items()
+        attrs = self._aval_selected_attrs()
+        if not objects or not attrs or not cmds.objExists(objects[0]):
+            return None
+        return aval_mgr.attr_info(objects[0], attrs[0])
+
+    def on_aval_list(self):
+        """모든 오브젝트가 공통으로 가진 어트리뷰트를 채운다. 고른 것은 이어받는다."""
+        objects = self.tsl_aval_objs.get_all_items()
+        if not objects:
+            self.log("[ERR] List Common Attributes : Objects list is empty")
+            return
+        cb_only = self.cb_aval_channel_box.isChecked()
+        try:
+            rows, missing = aval_mgr.list_common_attrs(objects, cb_only)
+        except Exception as e:
+            self.log("[ERR] List Common Attributes : {0}".format(e))
+            cmds.warning(str(e))
+            return
+
+        keep = set(self._aval_selected_attrs())
+        self.lw_aval_attrs.blockSignals(True)
+        self.lw_aval_attrs.clear()
+        for row in rows:
+            item = QListWidgetItem(row["name"])
+            item.setToolTip(row["kind"])
+            self.lw_aval_attrs.addItem(item)
+            item.setSelected(row["name"] in keep)
+        self.lw_aval_attrs.blockSignals(False)
+        shown, total = self.flt_aval.refresh()
+        self._aval_on_attr_changed()
+
+        for obj in missing:
+            self.log("[WARN] {0} : object not found in scene".format(obj))
+        msg = "[OK] List Common Attributes : {0} attr(s) shared by {1} object(s){2}".format(
+            total, len(objects) - len(missing),
+            ", channel box only" if cb_only else "")
+        if shown != total:
+            msg += " - filter '{0}' shows {1}".format(self.flt_aval.text().strip(), shown)
+        self.log(msg)
+
+    def _aval_on_attr_changed(self):
+        """첫 선택 어트리뷰트의 종류에 맞춰 입력칸(숫자 / 항목)을 바꾼다."""
+        info = self._aval_current_info()
+        attrs = self._aval_selected_attrs()
+        if info is None:
+            self.lbl_aval_info.setText("Attribute : -")
+            self._aval_update_preview()
+            return
+
+        kind = info["kind"]
+        text = "Attribute : {0}   ({1}".format(attrs[0], info["type"])
+        if info["min"] is not None or info["max"] is not None:
+            text += ", range {0} ~ {1}".format(
+                "-" if info["min"] is None else aval_mgr._fmt(info["min"], kind),
+                "-" if info["max"] is None else aval_mgr._fmt(info["max"], kind))
+        text += ")"
+        if len(attrs) > 1:
+            text += "   +{0} more".format(len(attrs) - 1)
+        self.lbl_aval_info.setText(text)
+
+        if kind in (aval_mgr.KIND_ENUM, aval_mgr.KIND_BOOL):
+            prev = self.cmb_aval_item.currentText()
+            self.cmb_aval_item.blockSignals(True)
+            self.cmb_aval_item.clear()
+            for name, value in info["items"]:
+                self.cmb_aval_item.addItem("{0}  ({1})".format(name, value), name)
+            idx = self.cmb_aval_item.findText(prev)
+            self.cmb_aval_item.setCurrentIndex(max(idx, 0))
+            self.cmb_aval_item.blockSignals(False)
+            self.stk_aval.setCurrentIndex(1)
+        else:
+            decimals = 0 if kind == aval_mgr.KIND_INT else 4
+            for sp in (self.sp_aval_start, self.sp_aval_step):
+                sp.blockSignals(True)
+                sp.setDecimals(decimals)
+                sp.blockSignals(False)
+            self.stk_aval.setCurrentIndex(0)
+        self.cb_aval_clamp.setEnabled(kind in (aval_mgr.KIND_FLOAT, aval_mgr.KIND_INT))
+        self._aval_update_preview()
+
+    def _aval_plan(self):
+        """현재 입력으로 (선택 어트리뷰트마다) 적용 계획을 만든다. (rows, kind)."""
+        objects = self.tsl_aval_objs.get_all_items()
+        attrs = self._aval_selected_attrs()
+        info = self._aval_current_info()
+        if info is None:
+            return [], None
+        kind = info["kind"]
+        repeat = self.sp_aval_repeat.value()
+        if kind in (aval_mgr.KIND_ENUM, aval_mgr.KIND_BOOL):
+            values = aval_mgr.build_enum_values(
+                len(objects), info["items"], max(self.cmb_aval_item.currentIndex(), 0),
+                self.sp_aval_item_step.value(), repeat)
+        else:
+            values = aval_mgr.build_values(
+                len(objects), self.sp_aval_start.value(),
+                self.sp_aval_step.value(), repeat)
+
+        rows = []
+        for attr in attrs:
+            rows.extend(aval_mgr.plan(objects, attr, kind, values,
+                                      clamp=self.cb_aval_clamp.isChecked()))
+        return rows, kind
+
+    def _aval_update_preview(self, *_args):
+        if not hasattr(self, "tw_aval_preview"):
+            return
+        self.tw_aval_preview.clear()
+        try:
+            rows, _kind = self._aval_plan()
+        except Exception as e:
+            self.log("[ERR] Set Value preview : {0}".format(e))
+            return
+        grey = QBrush(QColor("#808080"))
+        for row in rows:
+            item = QTreeWidgetItem([row["plug"], row["current"], row["shown"], row["note"]])
+            if row["status"] != "ok":
+                for col in range(4):
+                    item.setForeground(col, grey)
+            self.tw_aval_preview.addTopLevelItem(item)
+        for col in range(3):
+            self.tw_aval_preview.resizeColumnToContents(col)
+
+    def on_aval_get(self):
+        """첫 오브젝트의 현재 값을 시작값(또는 시작 항목)으로 읽어 온다."""
+        objects = self.tsl_aval_objs.get_all_items()
+        attrs = self._aval_selected_attrs()
+        info = self._aval_current_info()
+        if info is None:
+            self.log("[ERR] Get : list objects and select an attribute first")
+            return
+        value = cmds.getAttr("{0}.{1}".format(objects[0], attrs[0]))
+        if info["kind"] in (aval_mgr.KIND_ENUM, aval_mgr.KIND_BOOL):
+            values = [v for _n, v in info["items"]]
+            if int(value) in values:
+                self.cmb_aval_item.setCurrentIndex(values.index(int(value)))
+        else:
+            self.sp_aval_start.setValue(value)
+        self.log("[OK] Get : {0}.{1} = {2}".format(objects[0], attrs[0], value))
+
+    def on_aval_set(self):
+        """미리보기대로 값을 넣는다 (undo 한 번)."""
+        attrs = self._aval_selected_attrs()
+        if not self.tsl_aval_objs.get_all_items() or not attrs:
+            self.log("[ERR] Set Values : list objects and select an attribute first")
+            return
+        rows, kind = self._aval_plan()
+
+        def _do():
+            done, keyed, failed = aval_mgr.apply(rows)
+            for row in rows:
+                if row["status"] != "ok":
+                    self.log("[WARN] {0} : skipped - {1}".format(row["plug"], row["note"]))
+            for plug, reason in failed:
+                self.log("[WARN] {0} : {1}".format(plug, reason))
+            self.log("       {0} value(s) set ({1}){2}".format(
+                done, kind, ", {0} keyed".format(keyed) if keyed else ""))
+
+        self._run("Set Values : {0}".format(", ".join(attrs[:4])), _do)
+        self._aval_update_preview()
 
     # --------------------------------------------------------------
     # Attribute > Create   (프로파일에 적어 둔 정의로 새로 만들기)
@@ -1812,9 +2233,14 @@ class MainWindow(QWidget):
         self.lw_acr_attrs.setMinimumHeight(160)
         self.lw_acr_attrs.setToolTip(
             "Check the attributes to create.\n"
+            "Shift / Ctrl click to select several rows - clicking the check box of a\n"
+            "selected row (or Space) checks or unchecks every selected row.\n"
             "Select (highlight) a row and use Edit / Remove to change the profile.\n"
             "Double-click a row to edit it.")
         self.lw_acr_attrs.itemChanged.connect(self._acr_on_item_changed)
+        # v01.50 : 고른 행 한꺼번에 체크 (Edit 탭과 같은 Framework 공용 동작).
+        self.chk_acr_attrs = JUN_mod_checkList_qt.JUN_mod_checkList_qt_v01(
+            self.lw_acr_attrs)
         self.lw_acr_attrs.itemDoubleClicked.connect(
             lambda _item: self.on_acr_edit_attr())
         right.addWidget(self.lw_acr_attrs, 1)
@@ -2155,6 +2581,8 @@ class MainWindow(QWidget):
             "              {2}+ items are summarized instead of listed ('List All')\n"
             "              Cache Targets: remember world T/R/S with no nodes,\n"
             "                             then Swap + Match to put things back\n"
+            "              Keep Children in Place: only the follower moves,\n"
+            "                             everything under it stays (off by default)\n"
             "Constrain   : sub-tabs -\n"
             "              Constraint   : multi target -> follower (+ Matrix)\n"
             "              Skin Weight  : constrain by the selected vertices'\n"
@@ -2310,6 +2738,7 @@ class MainWindow(QWidget):
         rotate = self.cb_mt_rotate.isChecked()
         scale = self.cb_mt_scale.isChecked()
         parent = self.cb_mt_parent.isChecked()
+        keep_children = self.cb_mt_keep_children.isChecked()
         if not (translate or rotate or scale or parent):
             self.log("[WARN] Match : no channel selected "
                      "(Translation/Rotation/Scale/Parent all off)")
@@ -2325,12 +2754,13 @@ class MainWindow(QWidget):
                 translate=translate, rotate=rotate,
                 scale=scale, parent=parent,
                 cache=self.snapshots, notes=notes,
-                one_to_many=one_to_many)
+                one_to_many=one_to_many, keep_children=keep_children)
             self.log("       {0} matched, {1} skipped [{2}] ({3})".format(
                 matched, skipped,
                 "".join(c for c, on in (
                     ("T", translate), ("R", rotate),
-                    ("S", scale), ("P", parent)) if on),
+                    ("S", scale), ("P", parent),
+                    ("K", keep_children)) if on),
                 "1 <- n" if fan_out else "n <- n"))
             if cached:
                 self.log("       {0} cached target(s) - restored from memory, "

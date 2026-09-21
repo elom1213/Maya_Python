@@ -16,6 +16,7 @@
 #   [Target] 버텍스를 하나도 안 움직인다 — 바뀌는 것은 이름과 인덱스뿐이다
 #     - Naming       : 타겟 이름(weight 별칭)을 규칙으로 한꺼번에 바꿔 놓는다
 #                      (= FBX 의 BlendShapeChannel 이름 = 언리얼 모프 타겟 이름)
+#     - Delete       : 체크한 타겟들을 노드에서 지운다 (Shape Editor 의 Delete 와 같은 MEL, v02.03)
 #     - Target Order : 리스트에서 순서를 바꾼 대로 노드의 타겟 순서(weight 인덱스)를
 #                      실제로 갈아 끼운다
 #
@@ -34,6 +35,7 @@
 from Framework.qt.qt import *
 from Framework.qt import JUN_mod_tsl_qt
 from Framework.qt import JUN_mod_filter_qt
+from Framework.qt import JUN_mod_checkList_qt
 from Framework.qt.maya_window import maya_main_window
 
 print("QT version  :  " + str(QT_VERSION))
@@ -50,6 +52,7 @@ from tools.A00290_BSTool_V02.app.core import (EditBSManager, BaseShapeManager,
 from tools.A00290_BSTool_V02.app.core import blendshape_utils as bsu
 from tools.A00290_BSTool_V02.app.core import target_order_manager as tom
 from tools.A00290_BSTool_V02.app.core import naming_manager as nm
+from tools.A00290_BSTool_V02.app.core import delete_target_manager as dtm
 
 
 # Edit 토글이 켜졌을 때의 버튼 색(Maya Shape Editor 의 활성 Edit 버튼과 같은 의미).
@@ -245,6 +248,9 @@ class MainWindow(QWidget):
          "Naming - rename target aliases in bulk (these become the morph target "
          "names in Unreal)",
          "_build_naming_tab"),
+        ("Delete",
+         "Delete - remove the checked targets from the blendShape node",
+         "_build_delete_tab"),
         ("Target Order",
          "Target Order - change the real target order (weight index) of the node",
          "_build_target_order_tab"),
@@ -1033,7 +1039,7 @@ class MainWindow(QWidget):
         return tab
 
     # ==================================================
-    # Tab 2-2 : Edit BS > Naming
+    # Target > Naming
     # ==================================================
 
     def _build_naming_tab(self):
@@ -1395,6 +1401,227 @@ class MainWindow(QWidget):
         self._nm_refresh()
 
     # ==================================================
+    # Target > Delete (v02.03)
+    # ==================================================
+
+    def _build_delete_tab(self):
+        """blendShape 노드를 지정 -> 타겟 리스트업 -> 체크한 타겟들을 노드에서 지운다."""
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+
+        # ---- blendShape 노드 지정 (Naming 과 같은 줄)
+        node_row = QHBoxLayout()
+        lbl = QLabel("BlendShape Node")
+        lbl.setMinimumWidth(110)
+        node_row.addWidget(lbl)
+        self.le_dt_node = QLineEdit()
+        self.le_dt_node.setPlaceholderText(
+            "Pick a blendShape node or a mesh, then <- Set")
+        node_row.addWidget(self.le_dt_node)
+        btn_set = QPushButton("<- Set")
+        btn_set.setToolTip(
+            "Set the blendShape from the current selection (node or mesh)\n"
+            "and list its targets right away.")
+        btn_set.clicked.connect(self.on_dt_set_node)
+        node_row.addWidget(btn_set)
+        layout.addLayout(node_row)
+
+        btn_list = QPushButton("List Targets")
+        btn_list.setToolTip("Read the targets from the node again.")
+        btn_list.clicked.connect(lambda *_a: self.on_dt_list_targets())
+        layout.addWidget(btn_list)
+
+        # ---- 타겟 목록 (체크박스)
+        header = QHBoxLayout()
+        lbl_t = QLabel("Targets")
+        f = lbl_t.font()
+        f.setBold(True)
+        lbl_t.setFont(f)
+        header.addWidget(lbl_t)
+        header.addStretch(1)
+        self.lbl_dt_number = QLabel("Number: 0")
+        header.addWidget(self.lbl_dt_number)
+        layout.addLayout(header)
+
+        self.lw_dt_targets = QListWidget()
+        self.lw_dt_targets.setMinimumHeight(260)
+        self.lw_dt_targets.setToolTip(
+            "Check the targets to delete.\n"
+            "Shift / Ctrl click to select several rows - clicking the check box of a\n"
+            "selected row (or Space) checks or unchecks every selected row.\n"
+            "Locked targets are greyed out - Maya refuses to delete them.")
+        self.lw_dt_targets.itemChanged.connect(lambda *_a: self._dt_refresh())
+        self.chk_dt_targets = JUN_mod_checkList_qt.JUN_mod_checkList_qt_v01(
+            self.lw_dt_targets)
+        layout.addWidget(self.lw_dt_targets, 1)
+
+        self.flt_dt_targets = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
+            self.lw_dt_targets,
+            placeholder="Type any part of a target name (e.g. Inner)",
+            number_label=self.lbl_dt_number)
+        self.flt_dt_targets.filtered.connect(lambda *_a: self._dt_refresh())
+        layout.addWidget(self.flt_dt_targets)
+
+        check_row = QHBoxLayout()
+        btn_all = QPushButton("Check All")
+        btn_all.setToolTip("Check every visible target.")
+        btn_all.clicked.connect(lambda: self._dt_check_visible(True))
+        check_row.addWidget(btn_all)
+        btn_none = QPushButton("Uncheck All")
+        btn_none.setToolTip("Uncheck every visible target.")
+        btn_none.clicked.connect(lambda: self._dt_check_visible(False))
+        check_row.addWidget(btn_none)
+        layout.addLayout(check_row)
+
+        self.lbl_dt_state = QLabel("No blendShape set.")
+        self.lbl_dt_state.setWordWrap(True)
+        layout.addWidget(self.lbl_dt_state)
+
+        info = QLabel(
+            "Deletes the target from the node - its weight, its shape data (in-betweens "
+            "too) and its name - the same way Maya's Shape Editor Delete does.  A target "
+            "mesh still connected to it stays in the scene.  The other targets keep their "
+            "index; use Target Order to close the gaps.")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+
+        self.btn_dt_delete = QPushButton("DELETE CHECKED TARGETS")
+        self.btn_dt_delete.setMinimumHeight(36)
+        self.btn_dt_delete.setEnabled(False)
+        self.btn_dt_delete.setToolTip(
+            "Delete the checked (and visible) targets from the node.\n"
+            "One Ctrl+Z brings them all back.")
+        self.btn_dt_delete.clicked.connect(self.on_dt_delete)
+        layout.addWidget(self.btn_dt_delete)
+
+        return tab
+
+    # ---------------- Delete : 상태/헬퍼
+
+    def _dt_node(self):
+        return self.le_dt_node.text().strip()
+
+    def _dt_scope(self):
+        """(지울 이름들 - 목록 순서, 필터에 가려진 체크 수).
+
+        **보이는 것만 작업 대상**이다 - 필터에 가려진 체크 행은 지우지 않는다(보지 못한
+        것을 지우면 안 된다). Naming 의 선택 규칙과 같다.
+        """
+        chosen, hidden = [], 0
+        for i in range(self.lw_dt_targets.count()):
+            item = self.lw_dt_targets.item(i)
+            if item.checkState() != Qt.Checked or not (item.flags() & Qt.ItemIsEnabled):
+                continue
+            if item.isHidden():
+                hidden += 1
+                continue
+            chosen.append(item.text())
+        return chosen, hidden
+
+    def _dt_check_visible(self, state):
+        self.lw_dt_targets.blockSignals(True)
+        for i in range(self.lw_dt_targets.count()):
+            item = self.lw_dt_targets.item(i)
+            if item.isHidden() or not (item.flags() & Qt.ItemIsEnabled):
+                continue
+            item.setCheckState(Qt.Checked if state else Qt.Unchecked)
+        self.lw_dt_targets.blockSignals(False)
+        self._dt_refresh()
+
+    def _dt_refresh(self):
+        if not bsu.is_blendshape(self._dt_node()):
+            self.lbl_dt_state.setText("No blendShape set.")
+            self.btn_dt_delete.setEnabled(False)
+            return
+        chosen, hidden = self._dt_scope()
+        text = "{0} of {1} target(s) checked for deletion.".format(
+            len(chosen), self.lw_dt_targets.count())
+        if hidden:
+            text += "  [{0} checked target(s) are hidden by the filter and left alone.]".format(
+                hidden)
+        self.lbl_dt_state.setText(text)
+        self.btn_dt_delete.setEnabled(bool(chosen))
+
+    # ---------------- Delete : 핸들러
+
+    def on_dt_set_node(self):
+        found = bsu.find_blendshapes_from_selection()
+        if not found:
+            self.log("[Warning] Select a blendShape node or a mesh driven by one.")
+            return
+        self.le_dt_node.setText(found[0])
+        if len(found) > 1:
+            self.log("[Info] {0} blendShapes found; using '{1}'.".format(
+                len(found), found[0]))
+        self.on_dt_list_targets()
+
+    def on_dt_list_targets(self):
+        """노드에서 타겟을 다시 읽어 체크 목록을 채운다(체크는 전부 풀린다)."""
+        node = self._dt_node()
+        self.lw_dt_targets.blockSignals(True)
+        self.lw_dt_targets.clear()
+        if not bsu.is_blendshape(node):
+            self.lw_dt_targets.blockSignals(False)
+            self.flt_dt_targets.refresh()
+            self._dt_refresh()
+            self.log("[Warning] '{0}' is not a valid blendShape node.".format(node))
+            return
+
+        targets = dtm.list_targets(node)
+        for index, name in targets:
+            item = QListWidgetItem(name)
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Unchecked)
+            if dtm.is_locked(node, index):
+                # 마야는 lock 된 weight 의 타겟을 지우지 않는다 - 체크도 못 하게 회색으로 둔다.
+                item.setFlags(item.flags() & ~Qt.ItemIsEnabled)
+                item.setToolTip("weight[{0}] is locked - unlock it to delete.".format(index))
+            self.lw_dt_targets.addItem(item)
+        self.lw_dt_targets.blockSignals(False)
+        self.flt_dt_targets.refresh()
+        self._dt_refresh()
+        self.log("[Delete] '{0}' : {1} target(s) listed.".format(node, len(targets)))
+
+    def on_dt_delete(self):
+        node = self._dt_node()
+        names, _hidden = self._dt_scope()
+        if not bsu.is_blendshape(node) or not names:
+            self.log("[Delete] Nothing to delete.")
+            return
+
+        shown = "\n".join(names[:20]) + ("\n..." if len(names) > 20 else "")
+        answer = QMessageBox.question(
+            self, "Delete Targets",
+            "Delete {0} target(s) from '{1}'?\n\n{2}\n\nOne Ctrl+Z brings them back.".format(
+                len(names), node, shown),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer != QMessageBox.Yes:
+            return
+        self._dt_delete(node, names)
+
+    def _dt_delete(self, node, names):
+        """확인 대화상자 뒤의 실제 삭제 (검증 스크립트가 대화상자 없이 부른다)."""
+        try:
+            with undo_chunk():
+                report = dtm.delete_targets(node, names)
+        except Exception as e:
+            self.log("[Error] Delete : {0}".format(e))
+            cmds.warning(str(e))
+            self.on_dt_list_targets()
+            return
+
+        self.log("[OK] '{0}' : {1} target(s) deleted.".format(node, len(report["deleted"])))
+        for name in report["deleted"]:
+            self.log("       {0}".format(name))
+        for name in report["locked"]:
+            self.log("[Warning] '{0}' is locked - not deleted.".format(name))
+        for name in report["missing"]:
+            self.log("[Warning] '{0}' is no longer on the node - skipped.".format(name))
+
+        # 노드에서 다시 읽는다 - 화면과 씬이 같은지 눈으로 확인된다.
+        self.on_dt_list_targets()
+
+    # ==================================================
     # Tab 3 : Base Shape
     # ==================================================
 
@@ -1643,8 +1870,14 @@ class MainWindow(QWidget):
         self.lw_mix_src.setMinimumHeight(200)
         self.lw_mix_src.setToolTip(
             "Check the targets to mix, then give each one an amount below.\n"
-            "The checked amounts are what the other targets get deformed by.")
+            "The checked amounts are what the other targets get deformed by.\n"
+            "Shift / Ctrl click to select several rows - clicking the check box of a\n"
+            "selected row (or Space) checks or unchecks every selected row.")
         self.lw_mix_src.itemChanged.connect(self._on_mix_src_item_changed)
+        # v02.02 : 고른 행 한꺼번에 체크 (Framework 공용 동작). 한 번에 여러 행이 바뀌면
+        # itemChanged 는 누른 행 하나로만 오므로, 행마다 라벨(배율)은 checksChanged 에서 고친다.
+        self.chk_mix_src = JUN_mod_checkList_qt.JUN_mod_checkList_qt_v01(self.lw_mix_src)
+        self.chk_mix_src.checksChanged.connect(self._on_mix_src_checks_changed)
         layout.addWidget(self.lw_mix_src, 1)
 
         self.flt_mix_src = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
@@ -1714,8 +1947,12 @@ class MainWindow(QWidget):
         self.lw_mix_dest.setMinimumHeight(200)
         self.lw_mix_dest.setToolTip(
             "Check every target that should be deformed by the source mix.\n"
-            "Rows checked as a source are greyed out here - a source is never modified.")
+            "Rows checked as a source are greyed out here - a source is never modified.\n"
+            "Shift / Ctrl click to select several rows - clicking the check box of a\n"
+            "selected row (or Space) checks or unchecks every selected row.")
         self.lw_mix_dest.itemChanged.connect(self._on_mix_dest_item_changed)
+        # 회색(소스로 쓰인) 행은 공용 동작이 건너뛴다 - 고른 범위 안에 있어도 체크되지 않는다.
+        self.chk_mix_dest = JUN_mod_checkList_qt.JUN_mod_checkList_qt_v01(self.lw_mix_dest)
         layout.addWidget(self.lw_mix_dest, 1)
 
         self.flt_mix_dest = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
@@ -2220,6 +2457,18 @@ class MainWindow(QWidget):
             self._mix_updating = False
         self._mix_sync_dest_enabled()
         self._mix_refresh_counts()
+
+    def _on_mix_src_checks_changed(self, items):
+        """여러 소스 행이 한 번에 바뀌었을 때 행마다 라벨(배율 표시)을 다시 쓴다.
+
+        목록 전체를 보는 일(대상 회색 동기화 · 개수)은 뒤이어 오는 itemChanged 한 번이 한다.
+        """
+        self._mix_updating = True
+        try:
+            for item in items:
+                item.setText(self._mix_src_label(item))
+        finally:
+            self._mix_updating = False
 
     def _on_mix_dest_item_changed(self, _item):
         if self._mix_updating:
