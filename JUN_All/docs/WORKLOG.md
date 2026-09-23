@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-09-21
+updated: 2026-09-23
 ---
 
 # 작업 일지 (WORKLOG)
@@ -29,7 +29,239 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-09-21 (오늘)
+## 2026-09-23 (오늘)
+
+> [!summary] **README 최근 작업 표에 9월 하순(09-18 ~ 09-23) 5행** + 툴 목록 설명 갱신(A00330 Insert · A00380 MeshDoctor/By Weight · A00275 Smooth · A00050 V02) · **portfolio EN/KR** 동기 갱신(A00380 MeshDoctor·By Weight · A00330 Insert · Framework 로그 색 규칙 · 남의 PC 에서 열리는 릴리즈, 기간 끝 09-23)
+
+> [!summary] A00330 **Quick Rename > Insert — 리스트 이름의 n 번째 자리에 글자 넣기 + 미리보기** (v01.08->01.09)
+- 요청: TSL 에 담은 오브젝트 이름의 n 번째 위치에 입력한 텍스트를 삽입. n 은 음수·양수 정수, 음수는 이름 끝부터. 바꾸기 전 미리보기, Apply 를 눌러야 적용.
+- Quick Rename 을 하위 탭 **Selection**(기존 버튼) / **Insert**(신규)로 나눴다. Insert = 왼쪽 TSL + 오른쪽 Preview 표(Current / New name / Status) + Text · Position · Apply.
+- 추가 요청: `New name` 에서 **삽입된 글자만 초록색**. `QTreeWidgetItem` 은 한 칸 한 색이라 리치 텍스트 `QLabel` 을 `setItemWidget` 으로 얹었다(칸 글자는 비움 · 이름은 `UserRole`). 코어가 행마다 `insert_span` 을 준다(네임스페이스 길이 포함).
+- Position: `0` 맨 앞 · `3` 앞 3 글자 뒤 · `-1` 맨 끝 · `-4` 뒤 3 글자 앞. 이름 밖이면 끝/앞에 붙이고 Status 에 적는다. DAG 경로 · 네임스페이스는 세지 않고 보존.
+- 상태는 Set Rename 과 같은 규칙(`OK` / `name taken` 만 적용, invalid · locked · referenced · default 는 건너뜀). 깊은 노드부터 바꿔 부모·자식을 같이 담아도 경로가 안 틀어진다.
+- 코어 `app/core/insert_ops.py`. 검증(mayapy 2024) 39항목(초록 구간 · 칸 폭 포함): 위치 규칙 · 미리보기가 씬 불변 · 네임스페이스 · 부모+자식 · DG 노드 · undo 한 번 · 상태 7종 · UI(미리보기 → Apply → 리스트 갱신).
+
+> [!summary] A00110_V02 **Timing > Move: `Offset` 기본값 1** (v02.17->02.18)
+- 요청: Offset 의 기본값을 1 로. 창을 열면 칸에 `1` 이 들어 있다(자리표시도 `5`->`1`). 비우면 예전처럼 `Enter Offset.` 경고.
+
+> [!summary] A00170 **AttachCrv > Default 의 `Maintain offset` 도 translate/rotate 를 구동** — 채널박스로 어태치가 보인다 (v01.25->01.26)
+- 요청: `Maintain offset` 을 켜고 `Attach to Closest Point` 를 누르면 오브젝트의 **translate·rotate 값이 변하면서** 어태치되게. 지금은 `multMatrix.matrixSum` 이 `offsetParentMatrix` 로 바로 들어가 **채널박스만 봐서는 어태치된 것인지 알 수 없다**.
+- ★ **오프셋을 "어디에 넣느냐" 만 바꿨다.** 상수 오프셋 행렬을 `multMatrix` 의 **맨 앞 칸**(`matrixIn[0]`)에 끼우고, 그 뒤는 Maintain offset 이 꺼졌을 때와 **똑같은 네트워크**(`커브 프레임 × parentInverseMatrix → decomposeMatrix → translate/rotate`)를 쓴다. 두 모드가 한 코드 경로가 됐다.
+- 상수는 `local0 × parentMatrix0 × frame0⁻¹` — 빌드 순간 decompose 결과가 **지금 채널 값과 정확히 같아진다**(실측 소수점 4자리 일치). 그래서 오브젝트는 **제자리에 그대로** 있고, 커브를 움직이면 그때부터 채널 값이 따라 변한다.
+- ★ **오프셋을 만들 땐 `parentMatrix`, 네트워크에는 `parentInverseMatrix`** — 둘은 짝이다(`parentMatrix` 는 자기 `offsetParentMatrix` 를 포함한다, [[parentmatrix-includes-offsetparentmatrix]]). OPM 을 구동하느라 **부모의 `worldInverseMatrix`** 를 직결해야 했던 이유가 사라졌다 — 이제 자기 OPM 을 되먹을 일이 없다.
+- `local0` 는 **translate/rotate 만으로** 만든다(스케일 1, shear 0). decompose 가 이 행렬을 받으면 출력이 지금 채널 값 그대로다. `scale` 은 구동하지 않아 빌드 전 값이 남는다.
+- ★ `decomposeMatrix.inputRotateOrder` 에 오브젝트의 `rotateOrder` 를 연결했다 — **dcm 기본값은 XYZ 고정**이라 회전 순서가 다른 오브젝트(실측 `xzy`)는 값이 어긋난다. Maintain offset 이 꺼진 기존 모드도 같이 고쳐졌다.
+- 사전 검사도 바꿨다: 전에는 `offsetParentMatrix` 가 물려 있는지 봤는데, 이제 구동할 **`translate`(Orient 면 `rotate`)가 이미 연결·잠금됐는지**를 **노드를 만들기 전에** 본다 — 이미 어태치된 것을 다시 붙여 옛 네트워크를 고아로 만들지 않고, 실패한 오브젝트에 반쯤 만든 노드도 남지 않는다.
+- 검증: mayapy 2024 **코어 24항목** + 오프스크린 Qt **UI 13항목** 통과 — 채널 연결/OPM 비어 있음 · 월드 위치·회전과 채널 값이 빌드 전과 소수점 4자리 일치(부모에 이동·회전·스케일, 회전 순서 `xzy` 포함) · 커브를 옮기면 채널 값이 변하고 두 오브젝트 간 거리 유지(강체) · 재어태치 거부 · Maintain offset OFF 는 여전히 커브로 스냅(`nearestPointOnCurve` 와 비교) · NURBS surface · Orient OFF 는 `rotate` 를 안 건드림 · UI 툴팁·빌드 클릭·undo 한 스텝. **마야 GUI 실기 확인은 사용자 몫**. #A00170
+
+> [!summary] A00145 **창 기본 높이 900 -> 980 — Match 탭을 스크롤 없이** (v01.54->01.55)
+- 요청: Match 탭의 모든 UI 가 스크롤 없이 보이도록 세로를 늘린다.
+- mayapy 오프스크린 + `teal_dark` 테마로 재면 창 900 에서 Match 스크롤 뷰포트 653 < 내용 692 → 필요 높이 **939**. 여유를 둬 **980**.
+
+> [!summary] A00110_V02 **Timing > Move: Start / End 를 비우면 그래프 에디터에서 고른 키만 이동** (v02.16->02.17)
+- 요청: 구간(Start/End) 으로 키를 옮기다 보면 **구간 밖으로 나간 키는 Earlier/Later 를 눌러도 더 안 움직인다**. Start/End 없이 그래프 에디터에서 고른 키만 Offset 만큼 옮기고 싶다.
+- **Start / End 가 둘 다 비었을 때만** 새 모드로 간다 — 구간 방식은 그대로다. 키 선택이 이동을 따라가므로 반복 클릭해도 계속 밀린다.
+- 선택 안 된 이웃 키는 **넘어갈 수 있게** `option="over"` 로 옮긴다(기본 `move` 는 이웃 키에서 멈춰 Offset 이 지켜지지 않는다).
+- ★ **`over` 는 도착 프레임에 키가 있어도 거부하지 않는다** — 키를 `19.9999f` 처럼 바로 앞에 밀어 넣는다(mayapy 로 확인). 그래서 **옮기기 전에 겹침을 검사**해 그 커브는 통째로 건너뛰고 `[WARN]` 로 커브 이름을 알린다.
+- 검증(mayapy 2024): 여러 커브 선택 키 +3 두 번 연속 이동, 이웃 키 넘기, 겹침 커브만 건너뜀, Ctrl+Z 한 번으로 전부 복원, 선택 키 없음 경고.
+
+---
+
+## 2026-09-22
+
+> [!summary] Framework/TSL **`(Null)` 자리표시를 빨간 글씨로** — A00145 Pair 포함 모든 툴 (A00145 v01.53->01.54)
+- 요청: A00145 `Pair` 탭의 TSL 에 `(Null)` 이 보이면 **빨강**으로. 다른 툴의 TSL 도 `(Null)` 이 보이면 같게.
+- **공용 TSL 위젯에 넣었다** — `set_items` · `append_unique` 등 채우는 모든 경로에서 자동으로 칠한다. 그래서 A00145 `Pair` 뿐 아니라 TSL 을 쓰는 **75곳 전부**가 같은 색을 받는다(대표 세 툴로 확인).
+- 색은 오늘 만든 공용 [[framework-log-level-colors]] 의 **실패 색과 같은 빨강**을 쓴다 — 저장소의 빨강이 한 곳에서 정해지고 **밝은 테마에서도 읽힌다**(테마에 따라 값이 바뀐다).
+- ★ **A00145 `Connect > Match` 리스트는 TSL 을 거치지 않는다** — `dst_list.addItems(...)` 로 직접 채운다. 그래서 위젯의 자동 칠이 닿지 않아, 같은 규칙을 **모듈 함수** `mark_null_items()` 로 빼고 그쪽에서 부르게 했다. (그 리스트는 원래 **회색**이었다 — 요청대로 빨강으로 통일.)
+- 자리표시 텍스트는 `NULL_ITEM_TEXTS`(기본 `("(Null)",)`)이고 인스턴스마다 `null_texts` 로 바꿀 수 있다 — 다른 표식을 쓰는 툴이 생겨도 색 규칙은 하나다.
+- 표식을 **왜 남기는지**를 위젯 주석과 문서에 적었다: 순서로 짝을 맺는 기능에서 빈 자리를 지우면 뒤가 한 칸씩 밀려 **엉뚱한 것끼리 이어지고, 연결은 성공하므로 에러도 안 난다**. 남은 표식이 눈에 띄어야 하는 이유다.
+- 검증: mayapy 2024 + 오프스크린 Qt **29항목 통과** — 색(어두운/밝은 테마) · set_items/append_unique/요약 모드 해제 · 다시 채우면 지워짐 · 툴별 표식 교체 · 직접 채운 QListWidget · A00145 Pair 실제 매칭 결과 · Connect > Match(툴팁 유지) · 대표 세 툴(A00275 · A00440 · A00380). #A00145 #Framework
+
+> [!summary] A00440 **Create 에 "전부를 담은 세트 하나" 모드 + Edit 에 Objects 리스트·Add 연산** (v01.04->01.05)
+- 요청 둘: ① Create 탭에 **N 개를 담은 세트 하나**를 만드는 방식 추가(지금은 N 개 -> N 세트). ② **오브젝트를 원하는 세트의 원소로 넣는** 기능 — Edit 탭에 있으면 안내, 없으면 `Sets` 우측에 `Objects` TSL 을 만들고 `Set Operation` 에 버튼을 추가. **세트가 하나면 전부 그 하나에**, 여럿이면 1:1.
+- 먼저 확인: **Edit 탭에 그런 기능은 없었다**(∪ ∩ ∖ 와 Split 뿐이고 모두 *새 세트를 만드는* 연산이다). 그래서 요청대로 만들었다.
+- Create : `Mode` 라디오(`One set per object` 기본 = 원래 동작 / `One set for all`) + `Set Name` 칸(한 세트 모드에서만 켜짐). 이름은 per-object 와 **같은 규칙으로 다듬는다** — 경로·네임스페이스를 떼지 않으면 마야가 **그 네임스페이스 안에** 세트를 만든다(이 툴이 v01.01 에서 이미 겪은 함정).
+- Edit : `Sets` 오른쪽에 `Objects` TSL. `Set Operations` 안에 **`Sets x Objects`** 라는 작은 제목을 두고 그 아래 `Add Objects to Sets` — 앞으로 이 자리에 연산이 더 붙는다고 코드 주석에도 적었다.
+- 짝 규칙은 core 한 곳(`pair_objects_with_sets`)에 뒀다 — 세트가 하나면 전부 그 하나에, 여럿이면 행 순서 1:1, 개수가 다르면 적은 쪽만큼(로그에 몇 개인지). 이번 세션의 A00275 Transfer 1:1 과 같은 규칙이라 사용자가 두 툴에서 같은 것을 기대할 수 있다.
+- 이미 멤버인 오브젝트는 마야가 알아서 무시하므로 **"몇 개가 이미 있었다" 를 세어 로그에 적는다** — 안 그러면 눌렀는데 아무 일도 안 일어난 것처럼 보인다.
+- 검증: mayapy 2024 + 오프스크린 Qt **51항목 통과** — 한 세트 생성(기본 이름 · 타이핑 이름 · 네임스페이스 제거 · 이름 충돌 경고 · undo) · per-object 회귀 · 짝 규칙 5가지 · Add(단일/1:1/중복/기존 멤버 유지/컴포넌트 세트) · 방어 4종 · UI(모드 전환 · 이름 칸 활성 · 실제 클릭 · **Objects 가 Sets 오른쪽** · Union 에 Objects 가 섞이지 않는지). 마야 GUI 실기 확인은 사용자 몫. #A00440
+
+> [!summary] A00060_V03 **From Curve 에 `By Count`** — POCI parameter 0~1 등분 자리에 조인트 (v03.11->03.12)
+- 요청: `Create > From Curve` 에 **2 이상의 정수**를 넣는 UI 를 만들고, 그 수만큼 `Curve` TSL 의 커브마다 조인트 체인 생성. **3 이면 POCI 입력이 0 · 0.5 · 1.0 일 때와 같은 자리**. 기본은 체인이고, 체크박스를 끄면 자리마다 **따로** 조인트.
+- ★ **"POCI 와 같은 자리" 를 추측하지 않고 실측으로 맞췄다.** `pointOnCurveInfo`(`turnOnPercentage=1`) 노드 · `cmds.pointOnCurve(shape, pr=f, turnOnPercentage=True)` · `MFnNurbsCurve.getPointAtParam(kWorld)` 세 가지가 **같은 월드 좌표**를 주는지 먼저 확인했다 — 부모에 이동·회전·스케일이 걸린 커브, degree 1/3, 주기 커브 모두 일치. 그래서 명령 쪽을 쓰고, 검증 테스트는 **실제 POCI 노드를 만들어 좌표를 비교**한다.
+- ★ **파라미터 등분 ≠ 길이 등분.** CV 간격이 불규칙한 커브에서는 간격이 불규칙해지는데, 그것이 요청(POCI 와 같은 자리)의 뜻이다. 문서에 못 박고, 길이로 고르게 놓는 기능은 A00400 Joints 탭이라고 가리켰다. 테스트에도 "불규칙 커브에서 간격이 서로 다르다" 를 한 항목으로 넣었다.
+- 닫힌(주기) 커브는 parameter 0 과 1 이 같은 점이라 **마지막 조인트가 첫 조인트에 겹친다**. 자리를 임의로 비켜 놓으면 규칙이 깨지므로 **겹쳐 두고 로그로 알린다**.
+- 체인은 이 툴의 기존 생성 기능과 같은 관례(`joint -e -zso -oj xyz -sao yup`, 마지막은 `oj none`). 체크박스를 끄면 각 조인트 전에 선택을 비워 **루트**로 만든다(조준 없음 — 조준할 자식이 없다).
+- 기존 `Joints to Crv`(CV/EP 기준)는 손대지 않았다. 새 칸은 같은 탭 아래 `By Count` 그룹으로 추가.
+- 검증: mayapy 2024 + 오프스크린 Qt **46항목 통과** — 비율 계산(3->0/0.5/1.0, 1 이하 거부) · **POCI 좌표 일치**(기본/부모 변형/degree 1) · 파라미터 등분 확인 · 체인 부모·orient · 분리 모드 · 여러 커브 · 커브 아닌 항목 · 닫힌 커브 · undo 한 스텝 · UI(스핀박스 최소 2, 기본 3, 체크박스 기본 켬, 실제 클릭 두 모드, 빈 리스트 경고, 기존 버튼 회귀). **마야 GUI 실기 확인은 사용자 몫**. #A00060
+
+> [!summary] A00275 **Transfer 에 `Target mode`(1:1 타겟 리스트) + 진행률 팝업** (v01.31->01.32)
+- 요청: `Weights > Transfer` 의 기존 기능은 그대로 두고 **새 모드**를 추가 — 그 모드에서는 `Source Meshes` 우측에 `Target Meshes` TSL 이 생기고, 버튼을 누르면 **소스[i] -> 타겟[i]** 로 전이. 개수가 다르면 **적은 쪽만큼**. (이어서) 버튼을 누르면 **게이지 팝업**으로 진행도 표시.
+- 기존 동작은 **기본값 그대로**(`Scene selection`) 두고 라디오로 모드를 바꾼다. 1:1 모드에서만 타겟 TSL 이 보이고, 버튼 글자와 힌트도 함께 바뀐다(무엇이 대상인지 화면에서 읽히게).
+- ★ **메시가 아닌 항목은 짝을 맺기 *전에* 걸러야 한다.** 리스트에 지워진 노드가 섞여 있으면 그 자리 뒤가 한 칸씩 밀려 **엉뚱한 메시에 전이**된다 — A00400 Replace 에서 겪은 것과 같은 함정([[wip-a00400-controls-tab]] 의 짝 순서 규칙). `pair_meshes()` 가 걸러낸 뒤 짝을 맺고, 걸러낸 사실을 로그에 적는다.
+- 1:1 모드는 **전이 경로를 새로 만들지 않는다** — 짝마다 기존 `_transfer_one_native()` 를 소스 하나 · 버텍스 선택 없음으로 부른다. 그래서 결과가 기존 모드로 한 메시씩 전이한 것과 같다.
+- 짝은 **메시 전체**가 대상이다(씬 선택을 보지 않는다). 부분 전이·소프트 falloff 는 `Scene selection` 쪽 일이라 1:1 모드에서는 soft 체크를 끈다 — 값이 살아 있는데 계산에서 빠지면 안 된다.
+- Kangaroo 엔진도 같은 모드로 돈다: `transferSkinCluster(_pSelection=<타겟 이름>)`. kangaroo 가 문자열을 patch 로 바꿔 주므로(`_translateInput` -> `patch.patchFromName`) **씬 선택을 건드리지 않고** 짝마다 부를 수 있다.
+- 진행률은 공용 팝업 `JUN_mod_progress_qt_v01`. core 는 `progress(done, total, message)` 콜백만 알고(UI 비의존), **메시/짝 하나가 끝날 때마다** 보고한다 — `copySkinWeights` 가 메시 안쪽 진행을 주지 않으므로 그보다 잘게 표시할 방법이 없다. 콜백에서 예외가 나도 전이는 멈추지 않는다.
+- 팝업은 `finally` 에서 닫고, 뚫고 올라온 예외는 `[Error]` 로그로 남긴다 — 테스트에서 일부러 터뜨려 보니 **모달 팝업이 뜬 채 트레이스백만** 나왔다(사용자에겐 멈춘 것으로 보인다).
+- UI 검증 함정: `isVisibleTo(window)` 는 그 탭이 **현재 탭이 아니면** False 다. setVisible 결과는 `isHidden()` 으로 보고, 실제로 보이는지는 창을 띄우고 하위 탭을 Transfer 로 바꿔 확인했다(소스 오른쪽에 있는지 x 좌표로도).
+- 검증: mayapy 2024 + 오프스크린 Qt **58항목 통과**. #A00275
+
+> [!summary] A00275 **Weights > Smooth 신규** — Kangaroo `SkinCluster > Smooth` 를 플러그인 없이 이식 (v01.30->01.31)
+- 요청: kangaroo 툴 `SkinCluster` 탭의 **Smooth 기능을 분석**하고, 그 기능을 **모두** A00275 의 `Weights` 하위 새 탭 `Smooth` 로 이식.
+- 분석: 원본은 `kangarooTabTools/weights.py::smoothSkinWeights()` + `kangarooTools/patch.py` 의 `getNeighborDataForSmoothing` · `getNeighbors` · `getBorderMask` · `smoothValues2d` · `_applyJointLocks` · `setSkinClusterWeights`. 식은 `new[v] = (w[v] + Σw[이웃]) / (1 + 이웃 수)` 를 iteration 만큼. UI 는 데코레이터(`uiSettings.addToUI`)가 **함수 시그니처에서 자동 생성**하고, `iJointLocks` · `iBorderEdges` 같은 것은 SkinCluster 탭 전체가 공유하는 칸이었다 — 그래서 "Smooth 의 옵션"을 알려면 시그니처와 탭 공유 목록을 함께 봐야 했다. kangaroo 는 [[kangaroo-plugin-external-readonly]] 대로 **한 줄도 고치지 않고 읽기만** 했다.
+- ★ **이웃은 선택 밖에 있어도 읽되 값은 안 바꾼다**(`bIncludeNeighborsNotInIds=True`). 이게 없으면 선택 덩어리 가장자리가 바깥과 어긋나 계단이 생긴다. 옮길 때 이 규칙을 그대로 지켰고 테스트로 고정했다.
+- ★ **`Loop Curve` 는 루프를 "따라" 가 아니라 루프를 "가로질러" 푼다.** 이름만 보고 반대로 구현·문서화했다가 테스트에서 걸렸다 — 원본은 커브가 집은 버텍스마다 **자기 번호를 라벨**로 주므로, 루프 위의 이웃은 라벨이 서로 달라 이웃 목록에서 **빠진다**. 남는 것은 루프를 벗어나는 쪽뿐이다. 입술 라인의 구석→가운데 결을 지키면서 라인을 넘는 쪽만 푸는 것이 목적인 옵션이다(5x5 격자로 확인).
+- ★ **`Rigid` 도 처음 이해가 틀렸다.** "강한 조인트를 더 살린다" 가 아니라 **이웃 몫을 제곱해 약한 몫을 더 깎는 것**이다(0~1 수는 지수를 올리면 작은 쪽이 비율상 더 깎인다). 그래서 몫이 전부 같은 자리에서는 정규화로 되돌아와 **값이 그대로**다 — 내 첫 테스트가 그 자리에서 "Rigid 가 더 강해야 한다" 고 단정해 실패했다. 약한 인플루언스가 번져 드는 것이 줄어드는 것으로 다시 확인했다.
+- ★ **쓰기는 구간 `setAttr`** — `MFnSkinCluster.setWeights` 는 undo 기록에 안 남는다([[wip-a00275-layer-tab]] 에서 겪은 것과 같다). 스무딩은 "눌러 보고 Ctrl+Z" 를 반복하는 기능이라 undo 없이는 못 쓴다. 바뀌는 버텍스만 쓴다(읽기는 API bulk).
+- 세 마스크(Blend · 소프트 셀렉션 · 경계)는 **비율의 곱 하나**로 합쳤다 — 원본이 같은 lerp 를 세 번 하는데 셋 다 "원래 값 쪽으로" 의 lerp 라 값이 같다(테스트로 고정).
+- numpy 가 있으면 numpy(원본도 numpy), 없으면 **같은 식의 순수 파이썬 경로**. 두 경로 결과 일치를 4가지 설정에서 고정했다. 14,641 버텍스 x 3 인플루언스 x 4 iteration = **0.4초**.
+- **옮기지 않은 것**(사용자 요청은 "모두" 였으므로 분명히 남긴다): `bBarycentricWeighted` — 원본 주석이 **실험 중**이라 적어 둔 경로(자기 몫 0.5 를 박아 두고 이웃 4개를 면으로 본다) · `xDistanceMeshes` · `sSphereMasks` · `xClosestToCurve` — **SkinCluster 탭 전체가 쓰는 마스크**들로 Smooth 만의 것이 아니고 kangaroo 의 `kt_findClosestPoints` 명령·세팅 노드를 필요로 한다 · `iCheckMissingInfluences` — 인플루언스를 새로 더할 때의 규칙이라 스무딩과 무관. 필요하면 다음에 따로 옮긴다.
+- UI 에서 한 가지 걸린 버그: **슬라이더가 스핀박스 값을 되먹어** Iterations 40 을 넣으면 20 으로 되돌아갔다(슬라이더 범위가 20). 동기화 플래그로 끊었다.
+- 검증: mayapy 2024 **코어 53항목 + UI 38항목 통과** — 손 계산과 일치하는 평균, Blend/소프트/경계 마스크, lock 4모드, Rigid 식, undo 한 번에 전부 복원, numpy=파이썬, Loop Curve 라벨 동작, 메시 2개 동시, 방어, 실제 클릭 한 번 = 스무딩 + undo. **마야 GUI 실기 확인은 사용자 몫**이다. #A00275 #kangaroo
+
+> [!summary] Framework **로그 표식 색 규칙** — `[WARN]` 노랑 · `[OK]` 초록, 공용 로그창이 47툴에서 함께
+- 요청: `A00480_FileTool` 로그창에서 `[WARN]` 은 노랑, `[OK]` 은 초록으로. **모든 툴에서 반복해서 쓸 규칙으로 만드는 게 좋다면 그렇게 구성**할 것.
+- 규칙으로 뺐다. 근거는 세어 보니 나왔다 — 표식은 이미 저장소 관례다(`.py` 55개 파일에 `[WARN]` 233 · `[OK]` 151 · `[ERROR]` 22 · `[INFO]` 20 · `[FAIL]` 11 · `[SKIP]` 7). 반면 **색을 칠하는 툴은 셋뿐이고 셋이 서로 다른 값**을 썼다(A00300 `#ffd166` · A00410/A00430 `#ffb454`). 툴마다 칠하면 같은 `[WARN]` 이 툴마다 다른 노랑이 되고 새 툴은 잊는다.
+- 새 파일 **`Framework/core/log_levels.py`** 가 표식->색 대응을 갖고(Qt·maya 비의존), 공용 로그창 `JUN_mod_log_qt_v01` 이 그것으로 칠한다. **툴 코드는 한 줄도 안 바뀐다** — A00480 도 `self._log("[WARN] ...")` 그대로 색이 붙는다. 47툴이 함께 받는다. 끄려면 `colorize_levels=False`.
+- ★ **한 색으로는 안 된다 — 테마에 밝은 것도 있다.** `*_light.qss` 는 배경이 `#eef…` 라서 어두운 배경용 노랑(`#ffcc33`)이 거의 안 보인다. 그래서 색을 **(어두운 배경용, 밝은 배경용) 한 쌍**으로 갖는다.
+- ★ **qss 는 `QPalette` 를 바꾸지 않는다** — "위젯 배경색을 읽어 밝기를 재자" 는 처음 생각이 통하지 않았다(테마를 입혀도 팔레트는 기본값). 그래서 `ThemeManager` 가 **마지막으로 불러온 테마 이름을 기억**하게 하고(`current_theme()` · `is_dark_theme()`), 판정은 이름의 `_light` 하나로 한다.
+- ★ **색깔 줄 다음 평문 줄이 그 색을 물려받는다** — `QTextEdit` 커서가 글자 포맷을 이어 쓰기 때문이다. 그냥 두면 **첫 `[WARN]` 이후 모든 줄이 노랗게** 찍힌다. 평문을 넣기 전과 색깔 줄을 넣은 뒤에 `QTextCharFormat()` 을 다시 걸어 비운다. 테스트로 고정했다.
+- 두 경로 모두에서 칠한다 — 툴 절반은 `appendPlainText`, 절반은 `append` 로 평문을 넣는다. 다만 `append` 에 `<` 가 들어 있으면 **툴이 손으로 쓴 HTML** 로 보고 통과시킨다(A00300 · A00410 · A00430 의 색이 그대로 이긴다). 그 세 툴을 공용 표로 옮기는 것은 하지 않았다 — 요청 범위가 아니고, 지금도 서로 부딪치지 않는다.
+- 들여쓰기가 살아야 한다 — 색깔 줄은 HTML 이라 QTextDocument 가 앞 공백을 하나로 줄인다. `white-space: pre-wrap` 을 span 에 줘서 `  - [OK] ...` 가 평문 줄과 어긋나지 않게 했다. `Copy`/`toPlainText()` 는 **평문 그대로**다.
+- 등록되지 않은 대괄호는 지나친다 — `[Set_v001]` · `[1/3]`(정규식이 글자만 받는다). 대소문자는 안 가린다(A00480 이 쓰는 `[Info]` 도 파랑).
+- 검증: mayapy 2024 오프스크린 **65항목 통과** — 규칙·위젯 36(각 색 · 색 물려받지 않음 · `<node>` 가 글자로 · Copy 평문 · append 경로 · 툴 HTML 통과 · 끄기 · 밝은 테마 · Expand 창) · A00480 실기 10(테마 slate_dark · 툴이 실제로 내는 메시지) · 대표 툴 19(A00470 · A00440 · A00110_V02 · A00380 · A00400 + 손색칠 3툴 회귀). 마야 GUI 에서 눈으로 보는 확인은 사용자 몫. #Framework #A00480
+
+> [!summary] A00400 **Create > Controls 의 `Thickness` 칸 삭제** — 선 굵기는 Shape Edit 하나로 (v01.23->01.24)
+- 요청: `Controls` 탭의 `Thickness` UI 를 없애라 — 같은 기능이 이미 `Display > Shape Edit` 에 있다.
+- 지운 것: 탭의 스핀박스 한 줄과, `control_manager.create_controls()` / `_make_curve()` 의 `thickness` 인자. 이 인자를 넘기는 곳은 이 탭뿐이라 core 까지 함께 걷었다 — 남겨 두면 **아무도 1.0 이외를 넘기지 않는 죽은 분기**가 된다.
+- 공용 함수 `Framework.core.control_shapes.build(thickness=...)` 는 **그대로 둔다**(다른 툴도 쓰는 공용이고, 기본값 1.0 이면 `lineWidth` 를 아예 건드리지 않는다). 새 컨트롤은 마야 기본 `-1`(전역 설정) 로 그려진다.
+- v01.21 에 옛 `Line Width` 탭이 `Shape Edit` 안으로 들어가면서 굵기는 **커브 목록으로 언제든** 바꿀 수 있게 됐다. 만들 때 한 번 정하는 칸이 같은 어트리뷰트를 두고 따로 있을 이유가 없어진 상태였다. 탭 안내문에 어디서 바꾸는지 적었다.
+- 검증: mayapy 2024 오프스크린 **14항목 통과** — 스핀박스/라벨/`QDoubleSpinBox` 부재 · 두 함수 시그니처 · 셰이프 목록 34 · Origin/Parent 생성과 이름 규칙 · 새 커브의 `lineWidth` 가 `-1` · 색이 셰이프에 · `Shape Edit` 쪽 `Line Width` 그룹과 `curve_manager.set_line_width()` 회귀 · 창 전체 빌드. 마야 GUI 확인은 사용자 몫. #A00400
+
+> [!summary] A00400 **Display > Replace 에 `Resolve Pair from Selection`** — 반대쪽 대상을 자동으로 (v01.22->01.23)
+- 요청: A00110_animTool_V02 의 `Resolve Pairs from Selection` 과 같은 버튼을 Replace 탭에도. 규칙은 **교체본에 대응되는 오브젝트가 씬에 있으면 좌측 `Shapes to replace` 에 리스트업**.
+- 토큰 규칙은 **Framework 공용 파일 하나**(`Framework/rules/mirror_tokens.json`, `MirrorTokenStore`)를 쓴다. A00110 은 자기 `_find_opposite` 로 substring 치환을 하지만, Framework 쪽은 **경계 매칭**이라 `sample_lip_l_ctl` 의 `_lip` 을 잘못 집지 않는다 — 새로 쓰는 쪽은 공용을 쓴다.
+- ★ **왼쪽만 채우면 안 된다.** 짝은 **리스트 순서**로 맺어지므로(`replace_shapes`), 짝을 못 찾은 교체본이 오른쪽에 남아 있으면 **뒤가 한 칸씩 밀려 엉뚱한 셰이프가 적용**된다. 그래서 짝이 맺어진 것만 남기고 **양쪽 리스트를 함께** 다시 쓴다. 빠진 것은 개수와 이름을 로그에.
+- 대상은 **씬 선택이 있으면 그것, 없으면 이미 담긴 `Replacement` 리스트** (버튼 이름의 "from Selection" 과 이미 담아 둔 경우를 둘 다 살린다).
+- 건너뛰는 것은 전부 사유를 로그에 — 토큰 없음(센터) · 반대쪽이 씬에 없음 · 같은 이름이 **커브가 아님**(조인트 등, 커브 셰이프를 가진 트랜스폼만 본다) · 자기 자신으로 미러됨 · 동명 커브가 여럿(첫 번째를 쓰고 알린다).
+- TSL 에는 전체 경로가 아니라 **마야가 주는 고유한 최소 이름**을 넣는다(`cmds.ls(node)[0]`) — 경로를 그대로 넣으면 목록이 읽기 어렵고, 짧은 이름만 쓰면 동명 노드에서 엉뚱한 것이 잡힌다.
+- 검증: mayapy 오프스크린 **16항목 통과** — 정상 짝 · 경계 매칭(`sample_lip_l` -> `sample_lip_r`) · 반대쪽 없는 것 제외 · 토큰 없는 센터 제외 · 커브 아닌 동명 노드 제외 · 좌우 개수 일치 · 선택 없을 때 리스트 사용 · 둘 다 비었을 때 경고 · 짝지은 결과로 `Replace Shapes` 가 도는지. 마야 GUI 확인은 아직. #A00400
+
+> [!summary] A00400 **Replace — 레퍼런스 대상은 셰이프 대신 CV 를 맞춘다** (v01.21->01.22)
+- 요청: `Display > Replace` 에서 `Shapes to replace` 의 커브가 **레퍼런스**면 셰이프 노드를 지울 수 없어 에러가 났다. 그럴 때는 `crv_to_replace.cv[i]` 를 `crv_replacement.cv[i]` 에 맞춰 달라 — `Mirror Shapes` 를 켜면 교체본을 **월드 기준 scaleX = -1** 한 자리로, 꺼도 CV 매칭은 하도록.
+- 대상마다 레퍼런스인지 보고 갈린다(화면에 켤 것 없음). 레퍼런스면 셰이프는 그대로 두고 CV 만 옮기고, 아니면 기존 셰이프 교체 그대로. **섞인 리스트도 한 번에** 돌고 어느 쪽으로 처리했는지 로그에 적는다. 셰이프/CV 개수가 다르면 **그 대상은 한 점도 쓰지 않고** 사유와 함께 건너뛴다.
+- ★ **`cmds.curve -replace` 는 레퍼런스 커브에서 그 세션에만 먹는다** — 레퍼런스 edit 로 기록되지 않아 **저장했다 다시 열면 원래 모양**이다. 처음엔 `Shape Edit` 탭과 같은 이 방법을 쓰려다 mayapy 로 걸렀다. `setAttr .controlPoints[i]` 는 저장은 되지만 **히스토리가 살아 있는 커브에서 델타(트윅)** 로 들어가 값이 두 배가 된다. 셋 중 `cmds.xform(cv, objectSpace=True, translation=...)` 만 절대 위치 · 저장 · undo 를 다 만족한다.
+- ★ **주기(닫힌) 커브는 컴포넌트 `cv[i]` 가 spans 개까지만 유효하다.** MFn 은 `spans + degree` 개로 세는데(뒤 degree 개는 앞의 복사본) 그 인덱스로 `xform` 을 쓰면 **조용히 마지막 CV 로 클램프돼** 엉뚱한 CV 가 망가진다(원 11개에 cv[8..10] → cv[7]). 앞의 spans 개만 쓰면 이음매는 마야가 따라온다.
+- ★ **`cvPositions()` 가 준 `MPoint` 를 `MFnNurbsCurve` 밖으로 들고 나오면 안 된다.** 값이 원래 자리로 되돌아가 **CV 가 한 점도 안 움직이는데 로그는 성공**이라고 찍혔다 — 씬을 저장했다 다시 연 다음에만 재현돼 한참 찾았다. 읽는 즉시 plain tuple 로 복사한다(`MPlug.asMObject` 와 같은 수명 함정).
+- 검증: mayapy 2024 **24항목 통과** — 미러 CV 위치(이음매 포함) · 셰이프 생존 · 트랜스폼 불변 · 저장/재오픈 후 유지 · undo 한 스텝 · 오브젝트 공간 복사 · 히스토리 커브 · 개수 불일치 시 무작업 · 열린/닫힌 혼합 차단 · 섞인 리스트 · 방어 4종 · 로컬 경로 회귀. #A00400
+
+> [!summary] A00380 **창 가로를 A00400_CurveTool 과 같게** (v01.14->01.16, 한 번 틀리고 고침)
+- 요청: A00380_MeshTool 의 가로를 A00400_CurveTool 과 같게.
+- ★ **오프스크린에서 잰 최소 폭을 그대로 박았다가 "너무 넓다" 는 말을 들었다(v01.15).** mayapy 오프스크린으로 재면 A00400 의 최소 폭이 **1176** 으로 나와 그 값을 썼는데, **마야에서는 훨씬 좁게 열린다** — 오프스크린 플랫폼의 기본 폰트가 마야 UI 폰트보다 넓어 글자 기반 최소 폭이 전부 부풀려지기 때문이다. 테마(qss)를 입혀 재도 이 차이는 남는다.
+- ★ **[[offscreen-size-needs-theme]] 메모에 이미 같은 사고(A00290_V02 "가로가 너무 길다")가 적혀 있었는데 반복했다.** 메모를 한 단계 더 날카롭게 고쳤다 — "테마를 입히고 재라" 에 더해 **"테마를 입혀도 오프스크린 px > 마야 px, 잰 최소 폭을 창 크기로 박지 말 것"**.
+- 고침(v01.16): 가로는 **A00400 의 `resize()` 값(360)을 그대로 요청**한다. 실제 폭은 두 툴 모두 자기 레이아웃 최소까지만 벌어지므로 **같은 규칙으로 열린다**. 세로 860 은 그대로.
+- 같은 조건(테마 yellow_dark, 둘 다 같은 오프스크린)에서 A00380 최소 폭(748)이 A00400(1176)보다 작으므로 **A00380 이 A00400 보다 넓어질 일은 없다**.
+- 재는 도중 A00400 이 다른 세션의 편집 중간 상태라 import 가 깨져(`write_cv_points` 미정의), **HEAD 판을 임시 루트로 꺼내** 같은 조건에서 쟀다(그쪽 작업 파일은 건드리지 않았다).
+- 검증: 요청 폭이 두 툴 같은지 · 직전(1176)보다 좁아졌는지 · A00400 보다 넓지 않은지 · 세 탭이 잘리지 않는지 · MeshDoctor 진단 회귀 — 오프스크린 8항목 통과. **마야에서 실제로 보이는 폭 확인은 사용자 몫**이다. #A00380
+
+> [!summary] A00370 **런처 버튼을 현행 툴로 정리** — 옛 툴 가리키던 5개 (v01.06->01.07)
+- 요청: 예전 툴이 버튼으로 등록돼 있으면 삭제하고, 현행 툴을 쓸 수 있게 버튼을 갱신.
+- ★ **"더 새 폴더가 있다" 가 곧 "옛 툴" 은 아니다.** 번호 접두사로 묶어 보면 후속 폴더가 있는 버튼이 넷이었지만, 그것만으로는 판단할 수 없어 **각 툴의 문서·메모가 무엇을 현행으로 적는지**로 갈랐다 — A00110 메모 "이후 작업은 V02 에서 한다" · A00050 메모 "V01 은 그대로 둔다"(V02 가 PySide 이식판) · docs/README 가 `A00060_jointTool_V02` 를 "탭 재분류 전 · 보존" 으로 표기 · A00290 V02 가 탭 재분류판. 넷 다 옛 폴더의 마지막 실질 변경이 **Framework 일괄 작업(09-17)** 이고, 새 폴더만 09-18/09-21 에 기능이 들어갔다.
+- 정리: `meshDoctor`(A00300) **삭제** — 어제 A00380 의 MeshDoctor 탭으로 이식했고 같은 프로파일에 MeshTool 버튼이 이미 있다. `uvTool`·`BSTool`·`AnimTool`·`jointTool_V02` 는 현행 버전 폴더로 **교체**. 버튼 이름에도 버전을 붙여(`uvTool_V02`) 어느 쪽이 열리는지 화면에서 보이게 했다.
+- ★ **이 종류의 썩음은 에러를 내지 않는다** — 옛 폴더를 지우지 않는 저장소라 링크가 안 깨지고, 사용자만 조용히 옛 툴을 쓰게 된다. 그래서 문서에 "툴에 새 버전을 만들면 런처 버튼도 함께 옮긴다" 를 경고로 박았다.
+- ※ 작업 중 내 편집 스크립트가 `Mesh.json` 을 항목마다 디스크에서 새로 읽어 **마지막 수정만 남는** 버그가 있었다. 검증에서 잡혀(옛 경로 2개가 그대로) 파일당 한 번만 읽도록 고쳐 다시 적용했다.
+- 검증: 런처 자신의 `tool_launcher.launch()` 로 **버튼 14개를 전부 실행** — 실패 0, 옛 툴을 가리키는 버튼 0(mayapy 오프스크린). 프로파일은 git 추적 대상이라 이 정리가 모든 PC 의 기본값이 된다. #A00370
+- 그 뒤 `RIG` 프로파일에서 **skinMigrate 버튼이 빠졌다**(런처 UI 에서 편집된 것으로 보인다). 프로파일은 git 추적 대상이라 그대로 따라가고, 문서의 기본 프로파일 표도 맞췄다.
+
+> [!summary] A00380 **MeshDoctor 탭** — A00300_meshDoctor 를 통째로 이식 + 아이콘 새로 그림 (v01.13->01.14)
+- 요청: `A00300_meshDoctor` 를 `A00380_MeshTool` 의 새 **MeshDoctor** 탭으로 모두 이식하고, 아이콘도 "메시를 수정·편집·진단하는 툴" 로 느껴지게. (작업 중 추가 요청: **MeshDoctor 를 첫 번째 탭으로**)
+- 진단 로직 `mesh_scan.py` · `mesh_fix.py` · `report.py` 3개를 **한 줄도 고치지 않고** 옮겼다 — 바꾼 것은 패키지 경로 2곳과 리포트 머리말뿐. 외부 참조가 `Framework.core.maya_shape` 와 자기 패키지밖에 없어 이식이 깨끗했다.
+- ★ **이식이 충실한지 결과로 확인했다** — 같은 씬(정상 구 · 큐브 · 떠돌이 정점 메시 · 평면 · 병합으로 흐트러뜨린 실린더)에서 옛 `MeshScanner` 와 새 `MeshScanner` 의 `scan_nodes()` 결과를 JSON 으로 덤프해 비교, **완전히 동일**.
+- 탭에서 바꾼 것 넷: ① 대상 리스트를 손수 만든 `QListWidget` 대신 **공용 TSL 위젯**으로(이 툴이 이미 쓰고 있다 · UUID 보관) ② 상세 리포트를 **탭 안 리포트 뷰**로 분리(공용 로그창은 높이 110 의 한 줄짜리 상태 표시줄이라 수십 줄 리포트를 담으면 둘 다 못 읽는다) ③ 진단 직후 **가장 심한 메시를 자동으로 펼친다** ④ 표의 행을 누르면 **씬에서도 그 메시가 선택**된다.
+- 탭 순서는 **MeshDoctor → Peak → Match**. 작업 순서가 그렇다 — 무엇이 잘못됐는지 보고 나서 고친다. 탭 인덱스에 기대는 코드가 없는 것을 확인하고 옮겼다.
+- ★ **창 크기**: 테마를 입히고 재니 최소가 **748 x 805** 였다. 폭을 끄는 것은 MeshDoctor(457)가 아니라 **Match 탭(722)** 이다 — 예전 값 `380 x 520` 은 진작부터 최소보다 작아 Qt 가 늘려 주던 값이었다. 실측값 `760 x 860` 으로 적었다.
+- 아이콘: 요소 셋으로 제한했다 — **누운 와이어프레임 격자**(대상) · **버텍스를 노말 방향으로 끌어올리는 화살표**(Peak/Match = 편집) · **오른쪽 아래 십자 배지**(MeshDoctor = 진단). 32px 로 구워 실제 크기에서 읽히는지 확인했다. PNG 는 `dev/build_icons.py` 와 같은 Qt 방식으로 이 아이콘만 다시 구웠다(전 툴 png 를 건드리지 않으려고).
+- 검증: mayapy 오프스크린 **20항목 통과**(탭 순서 · 요약 표 · 행 클릭 상세+씬 선택 · 자동 펼침 · 리포트가 A00380 의 `0020_out/` 에 · TSL 리스트 우선 · 창 크기 · 탭 전환). 스캐너 동일성 비교 통과.
+- ※ 마야 GUI 실기 확인(셸프 드롭 → 진단 → Fixes 버튼)은 아직. 옛 `A00300_meshDoctor` 는 관례대로 **지우지 않고 남겼다**(문서 머리에 이사 안내). #A00380 #A00300
+
+> [!summary] **남의 PC 에서 설치·드롭이 깨지던 것 세 가지** — 셸프 구분선 · userSetup 이름 · git 출력 인코딩
+- 다른 PC 에서 두 증상이 보고됐고, 파고들다 **세 번째(설치가 조용히 무효가 되는 것)** 를 같이 찾았다. 계획서: [`plans/release_install_dragdrop_fix_plan.md`](plans/release_install_dragdrop_fix_plan.md).
+- **B. 드롭 설치가 `Object 'separator21' not found` 로 죽는다** — 중복 버튼 제거 루프가 `childArray` 가 준 **모든 자식**에 `shelfButton` 질의를 했다. 셸프에는 버튼만 있는 게 아니라 **구분선(separator)** 도 있다. ★ **구분선을 안 쓰는 셸프에서는 영영 재현되지 않는다** — "내 마야에서 되니까" 가 통하지 않는 종류다. 드롭 파일 **55개 전부**가 같은 코드였고 방어는 0개. `try` / `except RuntimeError: continue` 로 일괄 수정.
+- **C. ★ 설치가 조용히 무효가 된다** — `setup_app_dir.py` 가 덮어쓰기를 피하려고 `userSetup_001.py`, `_002.py` … 로 번호를 붙여 왔는데 **마야는 `userSetup.py` 라는 이름만 실행한다.** 즉 **두 번째 설치부터 경로 등록이 전혀 안 되면서** "Install Complete" 라고 말했다. 보고 로그의 `userSetup_004.py` 가 그 증거고, **이 PC 에도 `userSetup_001.py` 가 죽은 채로 있었다.** → 표식 블록(`# >>> JUN TOOLS >>>`)만 갈아 끼우는 방식으로 바꿨다. 사용자가 쓴 내용은 보존 · 몇 번을 돌려도 같은 결과 · 저장소를 옮기면 경로 갱신.
+- **A. `install.bat` 의 `UnicodeDecodeError`** — `subprocess.run(..., text=True)` 가 **로케일(cp949)** 로 디코딩하는데 git 은 **UTF-8** 로 낸다. 어제 올린 한글 커밋 제목(릴리즈 저장소의 첫 한글 제목)에서 터졌다. ★ 예외가 **리더 스레드**에서 나므로 `run()` 은 조용히 `stdout=None` 을 돌려주고 "Update Complete" 까지 갔다 — **진짜 실패해도 똑같이 조용했다**. ★ 읽기만 고치면 안 된다 — 콘솔도 cp949 라 `print` 에서 `UnicodeEncodeError('—')` 가 또 난다(내 테스트 스크립트가 같은 함정에 걸려서 알았다). 읽기 `encoding="utf-8"` + `sys.stdout.reconfigure()` 둘 다. 종료 코드도 보고 `install.bat` 이 실패 시 멈추게 했다.
+- ★ **고친 `update.py` 는 다음 업데이트부터 듣는다** — `install.bat` 은 클론 안의 **옛** `update.py` 로 돈다. 임시 클론 실험에서 `reset --hard` 가 미커밋 새 파일을 되돌려 옛 코드가 실행되는 것으로 직접 확인했다. → 앞으로 **릴리즈 저장소 커밋 제목은 ASCII** 로 쓴다.
+- 검증: 드롭 파일은 `maya.cmds` 대역으로 구분선 섞인 셸프를 흉내 내 **55/55 통과**(옛 파일로 같은 테스트를 돌려 실제로 실패하는 것까지 확인) · `setup_app_dir.py` 는 임시 폴더 5가지 경우 **17항목 통과** · `update.py` 는 한글 제목 클론에서 증상 재현 후 통과 + 원격이 죽었을 때 exit 1.
+- ※ 드롭의 **최종 확인은 마야 GUI 가 필요**하다(`shelfLayout` 은 GUI 전용). 구분선을 넣은 셸프에 실제로 드롭해 보는 것은 아직 안 했다.
+- 계획에 없던 것 하나를 더했다 — **`install.bat` 이 `update.py` 의 종료 코드를 보게** 했다. 그러지 않으면 새로 넣은 "실패하면 exit 1" 이 아무 효과가 없다(배치가 그대로 등록 단계로 넘어간다).
+- 릴리즈 반영: 툴 11개를 다시 빌드해 드롭 파일 10개가 교체됐다(그 외 파일은 어제 릴리즈와 같아 변화 없음). 릴리즈본 드롭 파일 **10/10** 이 같은 대역 테스트를 통과하고, 클린 경로 import **11/11** · Qt 툴 6개 `run()` 도 그대로 통과한다.
+- 마지막으로 **새로 클론한 PC 를 흉내 내** `update.py` 를 돌려 통과(exit 0) — 새로 받는 쪽은 처음부터 정상이다.
+- 커밋 4개 (저장소가 둘이라 나뉜다) — `Maya_Python` `8ac6e25`(드롭 55개 + 문서 · 계획서 · 메모) / `Maya_Tool_Release` `80f3730`(userSetup) · `cfd3ca1`(update + install.bat) · `637425e`(툴 10개 재빌드). **릴리즈 저장소 제목은 전부 ASCII 로 썼다.**
+- 남은 것 : ① 마야 GUI 에서 구분선 있는 셸프에 드롭해 보기 ② `setup_app_dir.py` 가 `C:/Users/<사용자>/Documents/maya/scripts` 를 하드코딩한다 — Documents 가 OneDrive 로 리디렉션된 PC 에서는 **C 와 같은 종류의 조용한 실패**가 난다(`os.path.expanduser("~")` 기준으로 잡으면 된다). 이번 범위 밖이라 두었다.
+- 규약은 [`Release_Layout.md`](Release_Layout.md) §5(드롭 파일) · §6(설치 스크립트)에 적었다. #dragDrop #release
+
+---
+
+## 2026-09-21
+
+> [!summary] A00470 **Profile 콤보의 기본값을 `Set_v001`** 로 (v01.08->01.09)
+- 요청: Profile 의 `Set_v001` 이 기본 규칙으로 보이게.
+- 콤보는 **폴더를 이름순으로** 보여주므로 `Basic_v001` 이 먼저 와서 툴을 켜면 늘 그것이 골라져 있었다. 실제로 많이 쓰는 것은 의상 세트 쪽인데 매번 콤보를 한 번 더 눌러야 했다.
+- ★ **목록 순서를 건드리지 않았다** — 순서를 바꿔 첫 번째로 만드는 방법도 있지만, 그러면 프로파일이 늘 때마다 "이름순인 줄 알았는데 아닌" 목록이 된다. 대신 **기본값을 따로 이름으로 정했다**: `profiles.DEFAULT_PROFILE = "Set_v001"` + `default_profile(names)`. 그 이름의 JSON 이 없으면 목록의 첫 번째로 떨어지고, 폴더가 비면 빈 문자열.
+- `reload_profiles()` 는 **사용자가 고른 것을 먼저 지킨다** — 고른 게 목록에 있으면 그대로 두고, 없을 때(= 처음 열렸을 때 · 그 JSON 이 사라졌을 때)만 기본값을 고른다. `Reload` 버튼이 선택을 되돌려 버리지 않는다.
+- mayapy 2024 오프스크린 8항목 통과: 목록은 여전히 이름순 · 첫 선택이 `Set_v001` · 패턴 라벨과 `current_profile()` 이 그것을 따름 · `Basic_v001` 을 고른 뒤 Reload 해도 유지 · 기본값 폴백 셋. 마야 GUI 에서는 아직 안 눌러 봄. #A00470
+
+> [!summary] **릴리즈본이 다른 PC 에서 열리지 않던 문제** — 진입 파일 61개가 배치를 스스로 구분 (전 툴)
+- 증상: `Maya_Tool_Release` 를 클론한 PC 에서 A00470 셸프 버튼을 누르면 `ModuleNotFoundError: ... launch.py line 24: No module named 'config'`.
+- 원인: 진입 파일이 `../..` **한 곳만** `sys.path` 에 올리고 곧바로 `import config` 를 했다. dev 트리에선 `../..` 가 `JUN_All` 이라 `config.py` 가 있지만, **릴리즈본에선 저장소 루트라 아무것도 없다**. `release_builder` 는 툴 + `Framework` + docs 만 싣고 `config.py` 와 `dev/` 는 제외한다.
+- ★ **실패 지점이 둘이었다** — `config` 를 넘겼어도 다음 줄 `from Framework...` 에서 또 막힌다. 릴리즈본의 `Framework` 는 저장소 루트가 아니라 **툴 폴더 안**에 동봉되기 때문이다.
+- ★ **한 툴의 버그가 아니었다.** 진입 파일을 복사해 쓴 탓에 같은 함정이 전부에 있었다 — 클린 경로 스윕에서 릴리즈된 11개 중 **8개**가 열리지 않았다(`A00030` `A00040` `A00050` `A00110` `A00170` `A00180` `A00190` `A00290`). 그래서 A00470 만 고치지 않고 **진입 파일 61개**(Qt `launch.py` 49 + standalone `launch.py` 5 + maya.cmds `launcher.py` 7 — `A00200_CSV_tool` 은 Framework 의존이 없어 제외)에 같은 형태를 넣었다.
+- 수정: 경로를 단정하지 말고 **있는 것을 보고 정한다.** `TOOL_ROOT/Framework` 가 있으면 릴리즈본 → `TOOL_ROOT`(Framework 용) + `ROOT`(`tools.*` 용) 를 함께 올리고 `DEV_MODE=False` 로 고정하며 **`import config` 를 아예 하지 않는다**(흔한 이름이라 다른 툴의 `config.py` 를 집는다). 없으면 dev 트리 → 예전 경로 그대로.
+- ★ **maya.cmds 툴은 순서가 문제였다** — 본체 모듈이 `from Framework...` 를 모듈 수준에서 하는데 `launcher.py` 는 `run()` **안에서야** `sys.path` 를 건드렸다. `from . import <본체>` 보다 앞으로 옮겼다. 본체의 최상위 `import config` 4개는 `from . import config` 로(자기 폴더 설정을 집게).
+- 곁가지로 고친 것: Qt 템플릿 `A00004_base_QT` 의 `from JUN_All.tools...` 절대 import(릴리즈본엔 `JUN_All` 패키지가 없다) · A00130/140/150/160 독스트링의 같은 예시.
+- 검증(mayapy 2024, dev 트리를 `sys.path` 에서 걷어내고 `sys.modules` 를 비운 상태): 전 툴을 임시 폴더로 릴리즈해 import 스윕 **62/62 통과**(고치기 전 A00004 포함 실패). 예전에 깨지던 Qt 툴 6개는 `run(True)` 까지 돌려 **창이 뜨고 `Framework` 가 동봉본에서 온 것**까지 확인. dev 트리 12툴도 리로드 타고 그대로 뜬다(회귀 없음).
+- ※ maya.cmds 툴의 `build__()` 는 헤드리스로 확인할 수 없다 — import 사슬(= 깨지던 지점)까지만 확인했다. 실제 마야 GUI 확인은 아직.
+- 배치 규약 · 검증 방법은 [`Release_Layout.md`](Release_Layout.md) 한 곳에 적었다(진입 파일 61개의 주석이 이 문서를 가리킨다). #A00470 #Framework
+
+> [!summary] A00380 **Match > Default** — 좌(Source) / 우(Targets) 리스트에 **Sort 버튼** (v01.12->01.13)
+- 요청: Default 의 좌우 TSL 에 sort 버튼 추가.
+- 공용 TSL 이 이미 갖고 있는 기능이라 `show_sort=True` 두 줄이면 끝이다 — **왜 여기서 쓸모 있는지**를 코드 주석과 문서에 적었다: 짝은 **리스트 순서**로 맺어지므로 `head_01 / head_02 …` 처럼 좌우 이름이 같은 순서로 흐르면 **양쪽 Sort 한 번으로 짝이 맞는다**(Up/Down 반복이 사라진다).
+- Sort 버튼에 툴팁을 달았다(무엇을 기준으로 정렬하는지 · 짝이 리스트 순서라는 것). 우측 TSL 툴팁의 "use Up / Down" 도 "use Sort or Up / Down" 으로.
+- ★ 정렬은 공용 위젯의 `_set_records(sorted(...))` 라 **UUID 가 유지**되고, 리스트 모델 신호가 울려 `update_match_pairs()` 가 돌면서 **미리보기 세션이 버려진다** — 옛 짝으로 Apply 되는 사고가 안 난다(리스트를 바꿀 때와 같은 경로).
+- 오프스크린 Qt 10항목 통과: 버튼·툴팁 · 좌우 이름순 정렬 · 세션 폐기 · 정렬 뒤 리네임해도 UUID 로 노드 추적 · 짝 미리보기가 k 번째끼리 · 정렬한 짝으로 Apply 가 실제로 돈다(5.0 이동). 마야 GUI 에서는 아직 안 눌러 봄. #A00380
+
+> [!summary] **release_builder_QT** — 목록 **검색(Filter)** · 공용 로그창 · 아이콘 (v01.01->01.02)
+- 요청 셋: ① 툴 목록에 filter 검색 ② 툴 아이콘 ③ 공용 로그창 위젯 사용.
+- **Filter**: 공용 `JUN_mod_filter_qt_v01` 을 붙였다(부분 일치 · 대소문자 무시 · 공백 단어 AND · `Number: 보이는수 / 전체수`). 툴이 **66개**라 눈으로 찾는 게 일이었다.
+- ★ **체크와 필터가 따로 논다** — Qt 는 숨긴 항목의 체크를 유지한다. 그래서 `Select All` / `Clear` 는 **보이는 것에만** 걸고(필터를 쓰는 이유가 그것), 릴리즈 때는 **가려진 채 체크된 개수를 로그로 알린 뒤 함께 내보낸다**(체크는 명시적 의사표시라 없던 일로 만들지 않되 모르고 나가지도 않게 — A00145 Attribute 탭과 같은 판단). `Refresh` 는 필터 글자를 지킨 채 다시 먹인다.
+- **로그창**을 공용 `JUN_mod_log_qt_v01` 로(Expand / Shrink / Clear / Copy). 릴리즈 로그가 길어 Expand 가 실익. ★ 공용 위젯의 `append()` 는 **HTML 을 해석**하므로 경로와 `=` 구분선이 있는 이 로그는 `appendPlainText` 로 쓴다.
+- **아이콘** 신규 — svg / png(32) / **다중 크기 ico**(16~256). 열린 상자 + 위로 나가는 화살표. 각 크기를 **SVG 에서 직접 렌더**하고 **가장 큰 프레임을 base** 로 저장(한 장 축소는 `availableSizes` 가 한 크기만 본다). ★ 터미널 실행이라 **`QApplication` 앞에서 AppUserModelID** 를 걸어야 작업 표시줄이 파이썬 아이콘을 안 쓴다 → 새 `app/config/app_meta.py`.
+- 오프스크린 Qt **30항목** 통과. 새 문서 `docs/release_builder_QT.md`. 실제 릴리즈 복사는 돌려 보지 않았다(목적지 경로가 외장 드라이브). #dev
+
+> [!summary] A00050 **uvTool V02** — 바꿀 **UV 세트 이름을 화면에서 입력** (v02.00->02.01)
+- 요청: `Rename uv set` 을 누를 때 **어떤 이름으로 바꿀지 입력할 수 있는 UI**.
+- `Tool` 상자 맨 위에 `UV set name` 칸(기본 `map1`) + 기본값 되돌리는 `map1` 버튼. 창 위의 규칙 문장도 입력에 따라 같이 바뀐다.
+- ★ **칸 하나가 두 버튼을 함께 정한다** — `Rename` 이 붙일 이름이자 `Catch` 가 규칙으로 삼는 이름. 둘을 따로 두면 "잡아서 고쳤는데 여전히 위반" 이 되어 버린다. 그래서 코어도 `find_offenders(wanted=)` · `rename_first_uv_set(new_name=)` 로 받게 했다(기본값은 `map1` 그대로).
+- ★ 실측: **마야가 거절하는 이름은 빈 것뿐**(`Invalid new uv set name specified`)이고 공백·`-`·`.`·`:`·`|`·숫자 시작은 **그대로 받는다.** 그래서 막지 않고 **앞뒤 공백만** 떼어 칸에도 반영하고 그 사실을 로그에 적는다. 빈 이름이면 두 버튼 모두 실행 전에 거절.
+- mayapy 2024 헤드리스 **57항목**(기존 42 + 이름 칸 15) 통과. 창 최소 533x772. 마야 GUI 에서는 아직 안 눌러 봄. #A00050
+
+> [!summary] A00470 **Name Check** — `Rename to Suggested` 버튼 + 리포트 순서·색·Detailed 정리 (v01.06->01.07)
+- 요청 셋: ① 제안 받은 이름으로 실제로 바꾸는 버튼 ② 리포트에서 `suggested name` 을 이름 바로 아래로, 이름은 빨강 · 제안은 초록 ③ `invalid tokens` · `missing tokens` 는 `Detailed` 일 때만.
+- **새 버튼 `Rename to Suggested`** (새 코어 `app/core/name_rename.py` — `plan()` 은 씬을 안 건드리고 `apply()` 가 바꾼다, undo 한 스텝). 진단을 안 했으면 스스로 진단하고, 바꾼 뒤 표와 리포트를 새 이름으로 다시 채운다.
+- ★ **제안에 자리표시가 남으면 바꾸지 않는다** — `MT_MANU_CH_Set002_Top` 은 캐릭터 토큰이 통째로 빠져 제안이 `MT_MANU_CH_{character}_Set002_Top` 이다. 그대로 쓰면 중괄호가 박힌 이름이 씬에 남는다. 무엇을 채워야 하는지 로그로 알린다.
+- 가드: 이름 충돌(마야는 조용히 `name1` 로 바꾼다) · **기본 머티리얼** · 참조 · 잠김. ★ **기본 노드는 `ls -readOnly` 로 안 잡힌다**(실측) — `ls -defaultNodes` 로 본다. ★ **네임스페이스는 새 이름에 다시 붙인다** — 짧은 이름으로 바꾸면 노드가 NS 밖으로 빠진다. 바꾼 뒤 되읽어 확인.
+- 리포트는 이제 **줄마다 (글, 종류)** 로 만들고 두 렌더러가 그 목록 하나를 읽는다 — 로그창은 색 HTML(공용 로그 위젯의 `append()` 가 HTML 을 해석한다), **클립보드는 그냥 글**. 색은 표의 Status 열과 같은 값(빨강 `#e2786e` · 초록 `#78c88c`).
+- 기본 리포트는 **이름 + 제안 이름 두 줄**로 줄었다. 토큰 목록 둘은 `Detailed` 아래로.
+- 검증: 코어 15항목(순서 · 색 · 게이팅 · plan) + 마야 오프스크린 16항목(실제 rename · undo/redo · 표 갱신 · 중괄호 이름이 씬에 안 생김 · 로그 색) + 가드 10항목(충돌 · 기본 노드 · 네임스페이스 유지 · 참조 · undo 한 스텝). 마야 GUI 에서는 아직 안 눌러 봄. #A00470
+
+> [!summary] A00050 **uvTool V02** — maya.cmds UI 를 PySide 로 이식 + **무슨 일이 일어났는지 말하는 로그** (신규 v02.00)
+- 요청: `A00050_uvTool` 을 PySide 로 만들어 `A00050_uvTool_V02` 로 이주. `Catch Object` 는 **어떤 오브젝트가 규칙에 안 맞는지 로그로** 찍고 그 메시를 **선택**, `Rename uv set` 은 **이름이 어떻게 바뀌었는지 로그로**.
+- 새 툴 `tools/A00050_uvTool_V02` (아키텍처 B) — `app/core/uv_set_manager.py`(UI 비의존) + `app/ui/main_window.py`(TSL · 버튼 2개 · 공용 로그 · Pin · 메뉴) + `launch.py` + 드롭 설치 파일 + 아이콘. V01 은 그대로 둔다.
+- 규칙을 **글로 못박았다**: 메시는 `map1` 하나. 위반은 `multiple`(2개 이상) · `wrong_name`(이름 다름) · `no_uv`(없음) 세 가지이고 **사유 문구를 메시마다** 적는다. V01 은 2개 이상만 찾고 리스트에 담기만 했다.
+- ★ **V01 이 조용히 삼키던 실패를 말하게 했다.** `['map1','uvSet1']` 메시는 마야가 `Cannot rename uv set to an existing uv set name.` 로 거절하는데 V01 은 `except: pass` 라 **아무 일도 안 났는데 성공처럼** 보였다. 이제 미리 판정해 `blocked` / `extra`(첫 세트는 map1 인데 다른 세트가 남음 — **기본 UV 세트는 못 지운다**) 로 사유를 적는다.
+- ★ 실측 둘: `polyUVSet` 은 **오브젝트를 인자로 받는다** → V01 의 `cmds.select` 왕복을 없애 **씬 선택을 안 건드린다**. `ls(type="mesh")` 는 **Orig(중간) 셰이프까지** 줘서 디포머 붙은 메시가 두 번 걸렸다 → `noIntermediate=True`.
+- mayapy 2024 헤드리스 **42항목** 통과(코어 + 오프스크린 Qt). 창 최소 533x736. 마야 GUI 에서는 아직 안 눌러 봄. #A00050
 
 > [!summary] A00400 **Display > Shape Edit** — `Line Width` 탭을 `Transform` 탭 안으로 합치고 이름을 바꿨다 (v01.20->01.21)
 - 요청: Line Width 탭 기능을 Transform 탭으로 옮기고 Line Width 탭은 없앤다. Transform 탭 이름은 `Shape Edit` 이 좋으면 그대로, 아니면 더 나은 이름으로.

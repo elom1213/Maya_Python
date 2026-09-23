@@ -38,5 +38,19 @@
 #                           셰이프 노드다(CV 도 lineWidth 도) — 트랜스폼 채널은 불변.
 #                           커브 목록(TSL)을 한 번만 만들면 모양도 굵기도 손본다
 
-VERSION = "01.21"
-LAST_UPDATE = "2026-09-21"
+# 01.22  Display > Replace  - 대상이 **레퍼런스**면 셰이프 노드를 지울 수 없다. 그럴 때는
+#                           셰이프를 바꾸는 대신 **CV 를 하나씩 대응 CV 에 맞춘다**
+#                           (`crv_to_replace.cv[i]` <- `crv_replacement.cv[i]`).
+#                           Mirror 를 켜면 대응 CV 의 **월드 위치를 X 만 뒤집은** 자리로
+
+# 01.23  Display > Replace 에 **Resolve Pair from Selection** 버튼. 교체본의 반대쪽 이름을
+#                           공용 미러 토큰 규칙으로 만들어, 그 커브가 씬에 있으면
+#                           좌측 `Shapes to replace` 에 짝지어 채운다. 짝은 리스트 순서로
+#                           맺어지므로 **양쪽을 짝지어진 것만으로 함께** 다시 채운다
+
+# 01.24  Create > Controls  - `Thickness` 칸 삭제. 선 굵기(`nurbsCurve.lineWidth`)는
+#                           `Display > Shape Edit` 이 담당한다(v01.21 에 합쳐진 옛
+#                           `Line Width` 탭). 같은 기능이 두 곳에 있던 것을 한 곳으로
+
+VERSION = "01.24"
+LAST_UPDATE = "2026-09-22"
