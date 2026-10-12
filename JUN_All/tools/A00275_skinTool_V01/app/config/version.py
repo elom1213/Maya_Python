@@ -11,5 +11,19 @@
 #                           TRANSFER 버튼은 두 모드 모두 **진행률 팝업**을 띄운다
 #                           (JUN_mod_progress_qt_v01, 메시/짝 하나마다 게이지)
 
-VERSION = "01.32"
-LAST_UPDATE = "2026-09-22"
+# 01.33  Bind > Bind Pose  - `Update blendShape targets` (기본 켬, Keep current shape 전용).
+#                           스킨 **앞** blendShape 의 타겟도 새 바인드 포즈에 맞게 돌린다 -
+#                           조인트를 회전 · 스케일해도 타겟을 켠 모양이 유지된다. 저장된 타겟
+#                           (in-between 포함)은 노드 값을, 라이브 타겟은 타겟 메시를 고친다.
+#                           중립(envelope 0)에서 재므로 갱신할 때 weight 가 켜져 있어도 된다
+
+# 01.34  Bind > Bind Pose  - UPDATE BIND POSE 가 진행률 팝업을 띄운다 (공용 JUN_mod_progress_qt_v01).
+#                           skinCluster 마다 읽기 · 스킨 측정 · 행렬 · 굽기 · 노멀 · 타겟 · bindPose
+#                           단계가 보이고, 스킨 측정과 타겟 갱신은 그 안에서도 게이지가 오른다
+
+# 01.35  Select > By Weight - Bound Joints 리스트 아래에 조인트 이름 필터 (공용 JUN_mod_filter_qt).
+#                           Number 가 `보이는 수 / 전체 수`. Check All / Uncheck All 은 보이는 행만.
+#                           가려진 조인트의 체크는 유지되고 Select Vertices 에도 들어간다
+
+VERSION = "01.35"
+LAST_UPDATE = "2026-09-29"

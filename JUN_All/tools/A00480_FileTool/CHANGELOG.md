@@ -1,5 +1,47 @@
 # Changelog — A00480_FileTool
 
+## v01.09 (2026-10-02)
+- **Export > Naming: new token rule `Enum`** - pick one of a fixed list of values instead of typing
+  (`Values...` edits the token name and the list). It is the same rule as A00330 Token's Enum.
+  - The shared token rules are now one set, `COMMON_RULES` (Custom / Enum / Numbering) in
+    `Framework/core/token_naming.py`; this tool adds Set's Name on top. New token tools get Enum by default.
+  - Enum values are checked like the rest of a file name (no `\ / : * ? " < > |`).
+
+## v01.08 (2026-10-01)
+- **Export > Naming: editing a token no longer saves it to the profile.** A new **Save** button on the
+  Profile row saves the tokens shown now as that profile's default; nothing else does.
+  - Before, every edit was written to the profile right away, so after closing and reopening the tool
+    the last edit came back as the profile's default, with no notice.
+  - Save is enabled only while there are unsaved edits (edit a token back and it turns off again).
+  - Unsaved edits are dropped when you switch profile (`[WARN]` in the log) or close the tool.
+  - `New` still copies the tokens shown now into the new profile; the profile you came from is not touched.
+  - The change is in the shared widget `Framework/qt/MOD_tokenName_qt_v01.py`, so A00330 Token gets it too.
+
+## v01.07 (2026-09-29)
+- **Fixed a second, broken log box under the window** (a ghost of the log on Windows 10 / Maya 2023,
+  a white strip on Windows 11 / Maya 2024).
+  - Cause: the window opened at its full content height (about 1070px + title bar), taller than a
+    1080 screen's work area. Windows cut the window at the screen edge and Qt never painted the part
+    below, so the log was drawn a second time (or left white) there.
+  - The tabs now sit in a scroll area. `fit_to_content()` still opens the window at the old size when it fits,
+    otherwise at the monitor's work-area height (taskbar excluded) and moves it up if its bottom is off screen.
+    The lists shrink first; a vertical scrollbar appears only below the tabs' minimum height
+    (the window is widened by the bar then, so nothing is cut sideways).
+  - The log and the footer always stay on screen.
+
+## v01.06 (2026-09-28)
+- **Naming works like A00330_NamingTool Rename > Token.** The six fixed boxes are replaced by the
+  shared token widget (`Framework/qt/MOD_tokenName_qt_v01`):
+  - each token picks a rule - `Custom` (the text), `Numbering` (the set's place in the list, Start +
+    Pad 0, one per name) or `Set's Name` (the set's name, no namespace);
+  - `Add Token` inserts to the right of the picked token, `Delete Token` removes it;
+  - **Profiles** - `New` / `Rename` / `Delete`, saved as JSON in the tool's `data/` folder (not in git).
+    Editing a token saves it to the current profile.
+- The default profile `Default` keeps the old six texts: `SK_MANU_CH_Name_Basic_Version`.
+- `Set Name` checks the tokens first (no file-name characters like `: * ?`, at most one Numbering)
+  and sits at the right of the preview line.
+- The window is taller (offscreen slate_dark 960 x 853 -> 868 x 970): a Numbering token needs four rows.
+
 ## v01.05 (2026-09-18)
 - **The hidden meshes are selected in the scene.** After `Check` - and after an `Export` that
   a rule stopped - the meshes Check Hide Mesh found are selected (their transforms, hidden

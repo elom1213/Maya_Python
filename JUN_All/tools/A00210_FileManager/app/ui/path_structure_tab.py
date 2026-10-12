@@ -10,6 +10,11 @@
 # v01.29 : 파일도 함께 캡처/재생성. 두 지점에 체크박스(둘 다 기본 켬) —
 #          저장 쪽 "Include files"(캡처가 파일 목록도 기록) / 재생성 쪽 "Create files"
 #          (기록된 파일을 0 바이트 빈 파일로 생성, 이름 끝에 "__" 표식).
+# v01.32 : 'Recreate To' 를 Project Root(File Manager 탭)와 완전히 분리. 구조를 선택/새로고침해도
+#          칸을 <Project Root>/<base_rel> 로 덮어쓰거나 지우지 않는다 - Recreate 는 오직 이 칸의
+#          경로에 생성한다. 값은 프로파일에 따로 저장돼 다음 실행에 복원된다.
+# v01.33 : Capture 도 Project Root 와 무관하다 - Base Folder 가 어느 경로든 캡처한다
+#          (예전엔 Project Root 가 비었거나 Base Folder 가 그 밖이면 막았다).
 
 import os
 import time
@@ -44,7 +49,6 @@ from Framework.qt.qt import (
 )
 
 from ..core import path_structure as ps_mod
-from ..core.store import OutsideProjectRootError
 
 
 class PathStructureTab(QWidget):
@@ -210,15 +214,15 @@ class PathStructureTab(QWidget):
         layout.addLayout(btn_row)
 
         # Recreate 목적지: 체크된 폴더가 이 폴더 '바로 안'에 생성된다.
-        # 구조를 선택하면 <Project Root>/<base_rel> 로 자동 채워지고, 다른 곳으로 바꿀 수 있다.
+        # Project Root / File Manager 탭과 무관하다 - 구조를 골라도 이 칸은 바뀌지 않는다(v01.32).
         recreate_row = QHBoxLayout()
         recreate_row.addWidget(QLabel("Recreate To"))
         self.ipf_recreate_to = QLineEdit()
         self.ipf_recreate_to.setPlaceholderText("Destination base folder for Recreate")
         self.ipf_recreate_to.setToolTip(
             "Destination base folder. Checked folders are created directly inside it.\n"
-            "Auto-filled to <Project Root>/<base_rel> when a structure is selected; "
-            "edit or Browse to redirect anywhere.")
+            "Independent of the Project Root (File Manager tab) - selecting a structure "
+            "never changes this field.")
         btn_recreate_browse = QPushButton("Browse...")
         btn_recreate_browse.clicked.connect(lambda: self._browse_dir(self.ipf_recreate_to))
         recreate_row.addWidget(self.ipf_recreate_to)
@@ -287,6 +291,14 @@ class PathStructureTab(QWidget):
         return super().eventFilter(obj, event)
 
     # ============================================================ helpers
+
+    def recreate_to(self):
+        """'Recreate To' 칸 값. MainWindow 가 프로파일에 저장할 때 읽는다."""
+        return self.ipf_recreate_to.text().strip()
+
+    def set_recreate_to(self, path):
+        """프로파일에서 복원한 'Recreate To' 값을 칸에 넣는다."""
+        self.ipf_recreate_to.setText(path or "")
 
     def _browse_dir(self, line_edit):
         start = line_edit.text().strip() or os.path.expanduser("~")
@@ -378,9 +390,7 @@ class PathStructureTab(QWidget):
         if not base or not os.path.isdir(base):
             QMessageBox.warning(self, "Path Structure", "Select a valid Base Folder.")
             return
-        if not self._get_project_root():
-            QMessageBox.warning(self, "Path Structure", "Set Project Root first (File Manager tab).")
-            return
+        # Project Root 와 무관하다(v01.33) - 루트가 비었거나 Base Folder 가 그 밖이어도 캡처한다.
 
         # base 가 바뀐 채 Scan 을 안 눌렀을 수 있으니 목록을 최신화한다.
         self._scan_if_changed()
@@ -393,15 +403,10 @@ class PathStructureTab(QWidget):
                 "No folders checked. Check the folders to record (or 'All').")
             return
 
-        store = self._get_store()
-        try:
-            structure = ps_mod.capture(
-                base, store, self.spn_capture_depth.value(),
-                include_top=include_top,
-                include_files=self.chk_include_files.isChecked())
-        except OutsideProjectRootError:
-            QMessageBox.warning(self, "Path Structure", "Base folder is outside the project root.")
-            return
+        structure = ps_mod.capture(
+            base, self._get_store(), self.spn_capture_depth.value(),
+            include_top=include_top,
+            include_files=self.chk_include_files.isChecked())
 
         self._pending = structure
 
@@ -494,28 +499,31 @@ class PathStructureTab(QWidget):
     # -------------------------------------------------------- preview (tree)
 
     def _saved_base_abs(self, structure):
-        """저장된 구조의 로컬 base 절대경로(project_root/base_rel). 파일 표시/스캔용."""
+        """저장된 구조의 로컬 base 절대경로. 파일 표시/스캔용.
+
+        Project Root 안에서 캡처한 구조는 project_root/base_rel (PC 마다 루트가 달라도 맞는다).
+        루트 밖에서 캡처한 구조(v01.33~)는 기록된 base_path 그대로 - 다른 PC 엔 없을 수 있고,
+        없으면 트리는 기록된 폴더 · 파일만 보여준다.
+        """
         project_root = self._get_project_root()
-        if not project_root or not structure.base_rel:
-            return ""
-        return os.path.join(
-            os.path.abspath(project_root), *structure.base_rel.split("/"))
+        if project_root and structure.base_rel:
+            return os.path.join(
+                os.path.abspath(project_root), *structure.base_rel.split("/"))
+        return os.path.normpath(structure.base_path) if structure.base_path else ""
 
     def _clear_preview(self):
         self._cur_structure = None
         self._cur_base_abs = ""
         self._excluded = set()
         self.tree_preview.clear()
-        self.ipf_recreate_to.clear()
 
     def _show_preview(self, structure, base_abs=""):
         """새 구조를 Preview 대상으로 삼는다(제외 목록 초기화 후 트리 렌더)."""
         self._cur_structure = structure
         self._cur_base_abs = base_abs or ""
         self._excluded = set()
-        # Recreate 목적지를 이 구조의 기본 경로(<Project Root>/<base_rel>, 또는 캡처 소스)로
-        # 자동 채운다. 사용자가 그대로 두면 기존 동작과 동일, 바꾸면 그 폴더에 생성된다.
-        self.ipf_recreate_to.setText(self._cur_base_abs)
+        # 'Recreate To' 는 건드리지 않는다(v01.32). 예전에는 여기서 <Project Root>/<base_rel> 로
+        # 덮어써서, 경로를 적어 둬도 구조 선택/새로고침 한 번에 Project Root 쪽에 생성됐다.
         self._fill_preview_tree(self.tree_preview)
 
     def _view_depth(self):
@@ -568,6 +576,14 @@ class PathStructureTab(QWidget):
                 item.setForeground(0, self._brush_unrecorded)
                 item.setToolTip(0, "On disk in the base folder - not part of this "
                                    "structure, so Recreate does not create it.")
+
+        if not node["rel"]:
+            # 루트 "." (v01.34) - 베이스 폴더 이름(A)을 보이면 재생성 때 A 가 새로 생긴다고 읽힌다.
+            source = ps_mod.base_label(self._cur_structure) if self._cur_structure else ""
+            tip = "'.' = the Recreate To folder itself - the items below are created inside it."
+            if source:
+                tip += "\nCaptured from: " + source
+            item.setToolTip(0, tip)
 
         for child in node["children"]:
             item.addChild(self._make_preview_item(child))
@@ -670,7 +686,7 @@ class PathStructureTab(QWidget):
             return
 
         dlg = QDialog(self)
-        dlg.setWindowTitle(f"Path Structure — {self._cur_structure.base_rel}")
+        dlg.setWindowTitle(f"Path Structure — {self._cur_structure.name or '(not saved)'}")
         dlg.resize(700, 600)
 
         v = QVBoxLayout(dlg)

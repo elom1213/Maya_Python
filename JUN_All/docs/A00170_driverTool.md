@@ -21,7 +21,9 @@
      조인트를 center(+) 또는 front(-) 조인트로 수렴시키고, 바인드된 곡선이 반지름 R 구 표면에
      놓이도록 `scaleX/Y` 를 구동한다.
 3. **AttachCrv** — 커브에 오브젝트를 라이브 어태치한다. **하위 탭 2개**로 나뉜다(v01.14).
-   - **Default** — 아래 두 모드(기존 기능 그대로).
+   - **Default** — **Mode 콤보**(v01.31~)로 세 동작 — Attach Objects to Closest Point /
+     Distribute New Drivers Evenly / **Create Followers at Live Closest Point**(오브젝트마다 새
+     팔로워를 만들어, 오브젝트가 움직여도 그에 가장 가까운 표면 지점을 따라가게).
    - **Edge Loop** — 엣지 루프 → 커브 → 버텍스 자리 널 → 어태치(+조인트)를 **버튼 하나로**. (§4.3.1)
 
    (`ref/ref_01.mel` 의 `attachDriverOnCurve` 이식)
@@ -43,7 +45,7 @@
      배치·어태치한다. 파라미터는 ref 의 `makeParameterValueList` 그대로 구한다 — **Distribute across
      full range** ON 이면 `division=count-1`(양 끝 정확히 포함, 열린 커브용), OFF 면 `division=count`
      (마지막이 끝 직전에서 멈춤, 주기/닫힌 커브 seam 중복 방지). 어태치 네트워크는 Closest 모드와 동일하다.
-4. **Seal** (v01.16~) — 커브에 어태치된 위/아래 입술 리그를 **끝에서 중앙으로 다무는**(지퍼)
+4. **Seal** (v01.16~) — 커브(v01.27~ **NURBS 서피스**도)에 어태치된 위/아래 입술 리그 — v01.29~ **Free 모드**로 어태치 없는 트랜스폼도 — 를 **끝에서 중앙으로 다무는**(지퍼)
    셋업을 만든다. `sealR` / `sealL` 이 독립이라 양 끝에서 동시에 닫을 수 있다. (§4.3.2)
 5. **Stretch** — Default Distance 어트리뷰트 값(`a`)을 driver 로, Stretch 오브젝트 어트리뷰트를
    driven 으로 구동하는 네트워크를 만든다. **모든 함수 모드는 rest(driver=`a`)에서 driven = 원래 값**
@@ -144,6 +146,15 @@ A00170_driverTool/
 
 #### Default
 
+**Mode 콤보**(v01.31~)로 세 동작 중 하나를 고른다. 그 모드가 쓰는 위젯만 보이고 나머지는 숨는다.
+Orient / Aim Axis / norCrv / set 옵션은 세 모드가 **공유**한다.
+
+| Mode | 뜻 | 쓰는 것 |
+|------|----|---------|
+| **Attach Objects to Closest Point** | Objects 의 **기존** 오브젝트를 빌드 시점에 가장 가까운 지점에 어태치(파라미터는 상수, 커브/서피스가 변형되면 따라감). 아래 1~4 | Objects · Maintain offset · `Attach to Closest Point` |
+| **Distribute New Drivers Evenly** | **새** 드라이버 N 개를 균일 간격으로(ref 원래 동작). [아래](#distribute-새-드라이버-균일-배치) | Count · Driver Type · Surface Axis · full range · `Distribute Drivers on Curve` |
+| **Create Followers at Live Closest Point** | Objects 의 오브젝트마다 **새 팔로워**를 만들고, 그 팔로워가 **오브젝트의 현재 위치에 가장 가까운 표면 지점**을 라이브로 따라간다(오브젝트를 옮기면 표면 위를 미끄러진다). [아래](#followers-at-live-closest-point-오브젝트를-따라-표면-위를-미끄러지는-팔로워-v0131) | Objects · Follower Type · Name Suffix · `Create Closest-Point Followers` |
+
 1. 커브 **또는 NURBS surface** 를 선택하고 **Get** → **Attachment Curve / Surface** 설정
    (transform 이든 shape 든 된다. 둘 다 아니면 로그로 경고하고 빌드하지 않는다).
 2. **Objects** 리스트에 커브에 붙일 오브젝트들을 추가(`Select`/`Add`).
@@ -171,8 +182,18 @@ A00170_driverTool/
        (v01.25 까지는 `offsetParentMatrix` 를 구동해 채널박스에 아무 변화가 없었다.)
      - `decomposeMatrix.inputRotateOrder` 에 오브젝트의 `rotateOrder` 를 연결한다(v01.26~) —
        회전 순서가 XYZ 가 아닌 오브젝트도 제 값이 나온다.
-     - `scale` 은 구동하지 않는다(빌드 전 값 그대로). 조인트의 `jointOrient` 는 회전에 상수로
-       얹히므로, 회전을 그대로 들고 가려면 널/로케이터에 붙이는 편이 안전하다.
+     - `scale` 은 구동하지 않는다(빌드 전 값 그대로).
+     - **조인트도 로케이터와 똑같이 돈다**(v01.30~). 조인트 로컬 회전은 `R × JO`(rotate × jointOrient)
+       라, v01.29 까지는 프레임 회전을 `rotate` 에 그대로 넣어 **JO 가 프레임 뒤에 다시 얹혔다** —
+       같은 자리에 붙인 로케이터와 조인트가 서피스를 변형하면 서로 다르게 돌았다(JO 가 0 이면 같다).
+       이제 `rotate = rot(프레임 × parentInverse) × JO⁻¹` 로 넣어 조인트의 **월드 회전이 같은 자리의
+       로케이터와 정확히 같다**. translate 는 기존 decomposeMatrix 그대로, rotate 만
+       `<obj>_atc_rotMMX(× JO⁻¹) → <obj>_atc_rotDCM` 한 쌍에서 뽑는다(JO⁻¹ 를 오른쪽에 곱하면
+       translate 가 JO 로 돌아가므로 나눈다). JO⁻¹ 는 `inverseMatrix`(matrixNodes 플러그인) 대신
+       **각을 음수로 하고 회전 순서를 뒤집은(zyx) composeMatrix**(`<obj>_atc_joNeg/joInv`) — 플러그인
+       없이 되고 **나중에 `jointOrient` 를 고쳐도 따라간다**. Maintain offset 의 `local0` 도 조인트면
+       `R0 × JO` 로 만들어 빌드 순간 제자리에 남는다. Default(Closest) · 커브/서피스 · `±X` · Maintain
+       ON/OFF · rotateOrder · 회전한 부모에서 mayapy 로 로케이터와 월드 행렬이 같음을 확인했다.
      - 오프셋을 들고 가는 프레임은 **직교 정규**로 다시 짠다 — X=커브 접선, 업 시드=norCrv 접선(norCrv
        OFF 면 월드 +Y). ref 프레임(Y=norCrv 접선, Z=norCrv **노멀**)은 X 와 직교가 아니라 커브가 휘면
        shear 가 오브젝트로 새고, **직선 norCrv 의 노멀은 커브를 평행 이동만 해도 부호가 뒤집힌다**
@@ -196,8 +217,10 @@ A00170_driverTool/
 
 #### Distribute (새 드라이버 균일 배치)
 
-위 옵션(Orient / Aim Axis / norCrv / set)을 그대로 공유하며, **Objects 리스트는 필요 없다**
-(드라이버를 새로 만든다). **Distribute new drivers uniformly** 그룹에서:
+Mode 를 **Distribute New Drivers Evenly** 로. 위 옵션(Orient / Aim Axis / norCrv / set)을 그대로
+공유하며, **Objects 리스트는 필요 없다**(드라이버를 새로 만든다). **Distribute new drivers uniformly**
+그룹에서(v01.33~ Count / Driver Type / Surface Axis 가 라벨 정렬된 한 열에 한 줄씩, 그룹은 제 높이만 쓰고
+남는 세로 공간은 그룹 아래 빈 칸으로 — Objects 리스트가 숨어도 그룹이 늘어나지 않는다):
 
 - **Count**: 만들 드라이버 개수(양의 정수).
 - **Driver Type**: `Locator`(spaceLocator) 또는 `Null`(빈 그룹).
@@ -214,6 +237,43 @@ A00170_driverTool/
 > 어태치는 오브젝트의 `translate`(옵션 `rotate`)에 노드를 **연결**한다(Maintain offset 이어도
 > 같다, v01.26~). Closest 모드에서 이미 연결/잠금된 채널이 있으면 해당 오브젝트만
 > 실패 처리(로그 경고)하고 나머지는 계속한다.
+
+#### Followers at Live Closest Point — 오브젝트를 따라 표면 위를 미끄러지는 팔로워 (v01.31)
+
+Mode 를 **Create Followers at Live Closest Point** 로. Attachment 칸의 서피스(커브도 된다)를 `sfc`,
+Objects 의 오브젝트를 `obj_i` 라 하면, 오브젝트마다 **새 팔로워 `obj_i_attach`** 를 만들어
+**`obj_i` 에 가장 가까운 `sfc` 표면 위 지점**의 위치(Orient 면 회전까지)에 둔다. 다른 두 모드와
+다른 점은 **파라미터가 상수가 아니라 연결**이라는 것 — `obj_i` 가 움직이면 팔로워가 새 최근접 지점으로
+표면 위를 미끄러진다. `obj_i` 자신은 **건드리지 않는다**(연결도 값도).
+
+```
+obj_i.worldMatrix[0] ─▶ decomposeMatrix(<fol>_atc_objDCM).outputTranslate
+                       ─▶ closestPointOnSurface(<fol>_atc_CPOS).inPosition   ◀─ sfc.worldSpace[0]
+                             .parameterU / .parameterV
+                       ─▶ pointOnSurfaceInfo(<fol>_atc_POSI).parameterU / V  ◀─ sfc.worldSpace[0]
+                       ─▶ fourByFourMatrix ─▶ multMatrix(× fol.parentInverseMatrix) ─▶ decomposeMatrix
+                       ─▶ fol.translate (+ fol.rotate, Orient)
+```
+
+- **Follower Type** `Locator` / `Null`, **Name Suffix**(기본 `_attach`) — 이름은 `<오브젝트 짧은 이름>` +
+  접미사(경로 · 네임스페이스는 뗀다, 겹치면 마야가 번호를 붙인다). 팔로워는 월드 아래에 생긴다 —
+  다른 부모 밑으로 옮겨도 `parentInverseMatrix` 가 들어 있어 자리는 그대로다.
+- **커브**를 넣으면 같은 구조로 `nearestPointOnCurve.parameter → pointOnCurveInfo.parameter`.
+  norCrv 옵션도 그대로(커브 전용).
+- Orient / Aim Axis 는 다른 모드와 같다(서피스: X = tangentU, Y = normal). 조인트를 Objects 에 담아도
+  팔로워는 새 로케이터/널이라 JO 문제가 없다(오브젝트는 **위치만** 읽는다 — `worldMatrix` 의 translate).
+- 세트 옵션을 켜면 POSI(커브는 POCI)가 `<surface>_atcPOSI_SET` 에 담긴다(다른 모드와 같은 이름 규칙).
+- 오브젝트가 트랜스폼이 아니거나 씬에 없으면 건너뛰고 사유를 로그에 적는다. 한 오브젝트가 실패하면
+  그 오브젝트의 팔로워 · 최근접 노드만 치우고 나머지는 계속한다. 전체가 **undo 한 스텝**.
+- **쓰임새** — 메시 위를 미끄러지는 컨트롤의 보조 드라이버(예: 입술 컨트롤을 움직이면 그 자리의 피부
+  위에 붙는 널), 두 번째 리그 레이어의 "표면 투영" 등. Maintain offset 은 없다(팔로워가 새 노드라
+  지킬 자리가 없다).
+
+**검증** (mayapy 2024 + 오프스크린 PySide2, **48 항목 통과**) — 로케이터 3 + 네임스페이스 조인트 1 → 팔로워 4 가
+각자 `closestPointOnSurface` 로 따로 구한 지점과 일치 · X 축 = tangentU · 오브젝트 연결 없음 · 오브젝트를
+세 번 옮겨도 / 부모를 돌려도 / 서피스 CV 를 밀어도 / 팔로워를 다른 부모에 넣어도 최근접 지점 유지 · Null
+타입 + 접미사 + Orient off · `-X` · 커브 + norCrv + POCI 세트 · 커브 아닌 대상은 에러 · undo 한 덩어리로 전부
+사라짐 · 기존 두 모드 회귀 · Mode 콤보 3개와 모드별 위젯 가시성 · 핸들러로 Null 팔로워 생성. 마야 GUI 확인은 아직.
 
 #### 4.3.1 Edge Loop — 루프에서 드라이버 셋업 한 번에 (v01.14~)
 
@@ -273,7 +333,7 @@ A00170_driverTool/
 
 ### 4.3.2 Seal — 입술을 끝에서 중앙으로 다물기 (v01.16~)
 
-커브에 어태치된 위/아래 입술 리그를 **지퍼처럼** 다문다. `sealR`(한쪽 끝 → 반대쪽) 과
+커브(또는 NURBS 서피스, v01.27~)에 어태치된 위/아래 입술 리그를 **지퍼처럼** 다문다. `sealR`(한쪽 끝 → 반대쪽) 과
 `sealL`(그 반대) 이 **독립**이라, 둘을 함께 올리면 **양 끝에서 중앙으로** 닫힌다.
 설계 배경과 검증은 [계획서](plans/A00170_Seal_plan.md) 참고.
 
@@ -282,10 +342,13 @@ A00170_driverTool/
 > **빌드할 때의 씬 포즈가 곧 "다물린 모양"이다**(v01.20~). 입술을 다문(중립) 포즈에서 Build 할 것.
 > 나중에 다시 잡고 싶으면 리빌드하지 말고 **Update Rest Pose**.
 
+0. **Mode**(v01.29~) — `Attached (curve / surface)`(기본, 아래 1번처럼 어태치 리그) /
+   `Free (any transform)`(어태치 없는 널 · 조인트 · 로케이터를 **담은 그대로** 다문다, [아래](#free-모드--어태치-없는-트랜스폼-다물기-v0129) 참고).
 1. `AttachCrv > Edge Loop` 로 만든 위/아래 입술 리그를 `Upper` / `Lower` 리스트에 담는다.
    **무엇을 담아도 된다**(v01.17~) — 널, 컨트롤러(`_ctl`)나 `_tgt`, 조인트, `<prefix>_null_grp`
    **그룹 통째로**, 심지어 **어태치 커브 하나만** 담아도 그 커브에 붙은 널을 전부 찾아낸다.
-   (`pointOnCurveInfo` 까지 거슬러 올라갈 수 있으면 인정한다.)
+   (`pointOnCurveInfo` — v01.27~ **`pointOnSurfaceInfo`** 도 — 까지 거슬러 올라갈 수 있으면 인정한다.
+   서피스 셰이프/트랜스폼 하나만 담아도 거기 붙은 널을 전부 찾는다.)
    **커브가 입술당 하나든, 입술을 한 바퀴 감는 닫힌 커브 하나든 똑같이 동작한다**(v01.19~, 아래 참고).
 2. `Controller` 에 어트리뷰트를 올릴 컨트롤을 지정(**Get**).
 3. `Reference` (v01.20~, **선택**) — 다물린 모양을 저장할 **기준 공간**. 보통 **머리 조인트**.
@@ -295,6 +358,8 @@ A00170_driverTool/
 4. **Corner Axis**(기본 World X)와 **sealR starts at**(Min / Max 끝)으로 지퍼 방향을 정하고
    **Preview Pairing** 으로 짝을 확인한다(씬은 건드리지 않는다). 각 줄에 `u`(입술 위 위치)와
    `gap`(짝의 벌어진 정도)이 함께 나온다.
+   **줄을 더블클릭하면 그 짝의 위/아래 노드 두 개가 씬에서 선택된다**(v01.28~). 노드는 UUID 로 기억하므로
+   Preview 뒤에 이름을 바꾸거나 같은 이름이 있어도 그 노드가 잡힌다. 지워졌으면 로그로 알리고 남은 것만 고른다.
 5. **Restore the closed-pose rotation**(기본 켜짐, v01.20~) — 다물릴 때 회전을 **다물린 모양의
    회전**으로 되돌릴지.
 6. **Build Seal**.
@@ -396,8 +461,74 @@ A00170_driverTool/
 
 - **입 끝(코너) 조인트는 기본으로 제외**한다(양 입술이 공유하고 늘 닫혀 있어, 흔들면 지저분해진다).
 - 같은 Prefix 로 다시 Build 하면 **먼저 제거하고 새로 만든다**(중복 삽입 없음). 전체가 undo 한 스텝.
-- **Remove Seal** 은 노드를 지우고 커브 연결을 복원하지만 **컨트롤러 어트리뷰트는 남긴다**(키가 있을 수 있다).
+- **Remove Seal** 은 노드를 지우고 커브/서피스 어태치 연결을 복원하지만 **컨트롤러 어트리뷰트는 남긴다**(키가 있을 수 있다).
 - 살이 눌리는 볼륨 변화는 코렉티브 블렌드셰이프(`A00280` / `A00290`) 영역이다.
+
+#### Free 모드 — 어태치 없는 트랜스폼 다물기 (v01.29)
+
+Attached 모드는 드라이버가 `pointOnCurveInfo` / `pointOnSurfaceInfo` 까지 거슬러 올라가야 해서, 손으로 놓은 널이나
+컨스트레인트로 따라가는 조인트처럼 **어태치가 없는 오브젝트**를 담으면
+`[WARN] Upper/Lower need curve- or surface-attached drivers (found 0 / 0).` 으로 멈춘다(이 동작은 그대로다 —
+로그에 Free 모드로 바꾸라는 안내만 한 줄 붙는다). **Mode** 를 `Free (any transform)` 로 바꾸면 담은 트랜스폼을
+**그대로** 다문다. 지퍼 계산(rest 저장 · 만남점 이동 · 가중치 · `pairBlend`)은 Attached 와 완전히 같고,
+어태치가 공급하던 세 가지만 다른 데서 얻는다:
+
+| 어태치가 주던 것 | Free 모드 |
+|---|---|
+| 입술 위 진행도 `u` | **Corner Axis 방향 위치**를 Upper + Lower **합집합의 양 끝**으로 0~1. 위치는 **Reference 공간**에서 잰다(비우면 월드) — 머리가 기울어진 포즈에서 빌드해도 위/아래가 어긋나지 않는다. |
+| 다물리기 전 라이브 위치 | translate 에 들어오는 연결(컨스트레인트 · 키 · 다른 노드망)을 그대로 쓴다. 컨스트레인트와 키는 **축별** 연결이라 축별로 받는다. |
+| `pairBlend` 를 끼울 연결 | 연결이 **전혀 없는** 노드는 자기 자신을 읽으면 사이클이라, 빌드 시점 translate 를 **`sealBase`** 어트리뷰트로 노드에 심고 그걸 소스로 쓴다. 다물리기 전 자리를 옮기려면 `sealBase` 를 고친다. **회전도 같다(v01.32)** — 연결 없는 rotate 는 **`sealBaseRotate`** 를 심어 받는다. |
+
+- **담은 노드가 곧 드라이버다.** Attached 의 "그룹을 담으면 자손 널", "커브를 담으면 그 널들" 확장은 Free 에서는 하지 않는다
+  (근거인 어태치가 없다). 조인트를 담으면 조인트에 직접 끼운다 — `jointOrient` 가 있어도 rest 회전을 `R = local × JO⁻¹` 로
+  구하므로 회전이 틀어지지 않는다(JO (15, −25, 40) 조인트로 확인).
+- **Skip the corner joints** 의 뜻: Free 의 `u` 는 담은 것의 양 끝이 정확히 0 / 1 이다. 입꼬리를 **양쪽 리스트에 다** 담으면
+  지금처럼 코너로 빠지고, 한쪽에만 담았거나 아예 안 담았으면 끝 노드 두 개가 코너로 건너뛰어진다 — 끝까지 다물려면 끈다.
+- **Pair by** 의 첫 항목은 Free 에서 `Axis position (u)` 로 이름이 바뀐다(커브 파라미터가 아니라 축 위치 차이).
+- **회전도 다물린 포즈로 돌아간다 (v01.32).** v01.31 까지는 rotate 에 연결이 있는 드라이버만 회전을 섞어서,
+  Free 모드의 정적 오브젝트는 **회전을 바꾼 뒤 다물면 바뀐 회전이 그대로 남았다**(translate 만 rest 로 돌아갔다).
+  이제 `Restore the closed-pose rotation` 이 켜져 있으면 Free 모드의 **모든** 드라이버가 회전을 섞는다 — 연결 없는
+  rotate 는 translate 의 `sealBase` 와 같은 방식으로 **`sealBaseRotate`**(doubleAngle3, 빌드 시점 회전) 를 심어
+  `pairBlend.inRotate1` 로 받고, `inRotate2` 는 rest 회전(기준 공간에 저장, 조인트는 JO 를 벗긴 값)이다. 다물면
+  회전이 **빌드 포즈로**, 열면 `sealBaseRotate` 값으로. **다물리기 전 회전을 바꾸려면 `sealBaseRotate` 를 고친다**
+  (rotate 채널은 pairBlend 가 구동하므로 직접 돌릴 수 없다 — translate 와 같은 규칙). 로그에 `sealBaseRotate` 를
+  심은 노드가 적힌다. Attached 모드는 그대로다(연결 없는 rotate 는 이미 rest 회전이라 건드리지 않는다).
+  검증(mayapy 28항목): 정적 로케이터 10개 — 빌드 시 무변화 · `sealBaseRotate` 를 고친 뒤 다물면 rest 회전, 열면 바뀐
+  회전 · 절반 가중치는 둘 사이 · 머리를 돌려도 로컬 rest 유지 · Update Rest Pose 가 바뀐 회전을 새 rest 로 · Remove 가
+  값을 rotate 에 되쓰고 attr 삭제 · JO 조인트는 채널·월드 회전 모두 rest · translate 는 컨스트레인트 + rotate 정적 혼합 ·
+  `Restore` 끄면 rotate 자유 · Attached 회귀(정적 rotate 안 섞음). 마야 GUI 확인은 아직.
+- **Remove Seal** 은 어태치 연결 · 컨스트레인트 · 키를 축별로 되돌리고, `sealBase` / `sealBaseRotate` 는 값을
+  translate / rotate 에 되쓴 뒤 지운다. **Update Rest Pose** 는 두 모드 공통.
+- 검증(mayapy): 정적 널 / JO 있는 컨스트레인트 조인트 / X 에만 키 걸린 널 세 입력 + Attached 회귀(HEAD 와 월드 행렬 동일) 52항목,
+  UI 오프스크린 19항목.
+
+#### NURBS 서피스에 어태치된 리그 (v01.27)
+
+`AttachCrv` 의 Attachment 에 서피스를 주면 널이 `pointOnSurfaceInfo` 로 붙는다. v01.26 까지 Seal 은
+`pointOnCurveInfo` 만 찾아서 이런 리그는 `[WARN] Upper/Lower need curve-attached drivers (found 0 / 0).`
+으로 멈췄다. 이제 **Preview Pairing · Build Seal · Update Rest Pose · Remove Seal** 모두 같은 방식으로 된다.
+
+- **입술 위 위치 u** — 서피스는 파라미터가 U / V 둘이다. 그 입술(리스트 하나)의 널들이 **더 넓게 퍼진
+  방향**의 파라미터를 0~1 로 정규화해 쓴다. 입술 줄이 서피스의 U 방향이든 V 방향이든 된다.
+- **서피스 하나를 위/아래가 함께 써도 된다.**
+  - 위/아래가 **다른 줄**(반대쪽 파라미터가 다름, 예: 넓은 서피스 위 윗입술 줄 / 아랫입술 줄)이면 각자 트랙이다.
+  - **같은 줄**을 나눠 쓰면(입을 한 바퀴 감는 띠 서피스) 닫힌 커브와 똑같이 각 입술 구간을 0~1 로 다시 편다.
+- 로그의 `One shared ... curve / surface` 가 그 경우다.
+
+**함께 고친 것 (커브 리그에도 해당)**
+
+- **조인트를 담으면 Build 가 실패하던 것** — v01.26 까지는 조인트를 담으면 드라이버를 조인트 자신으로 잡았다
+  (히스토리가 컨스트레인트 → 널 → 어태치로 이어져서). 그래서 Preview 는 되는데 Build 는
+  `translate is not driven by a curve network` 로 멈췄다(조인트 translate 는 컨스트레인트가 축별로 구동한다).
+  이제 translate 를 **직접** 구동하는 어태치 네트워크만 인정하고(DAG 에서 멈춘다), 조인트는 컨스트레인트
+  타깃인 **널에서 다문다** — 설계 원칙("조인트를 건드리지 않고 널 단계에서") 그대로.
+- **Maintain offset 어태치에서 빌드하자마자 튀던 것** — 만남점을 어태치 행렬(커브/서피스 위 점)로 쟀는데,
+  Maintain offset 어태치는 널이 그 점에서 떨어져 있다. 이제 널이 **실제로 받는** translate × `parentMatrix`
+  로 잰다 — 빌드 순간 rest 와 정확히 같다.
+- 검증(mayapy 2024): 서피스 리그 Maintain offset 켬/끔 각각 — 7/7 인식 · 짝 · 빌드 직후 안 움직임 ·
+  sealR/L 1 에서 rest 간격 유지 · `sealMerge 1` 한 점 · 회전 = rest · 지퍼 방향 · Update Rest Pose ·
+  Remove(연결 28개 복원) · undo. V 방향 입술 · 한 서피스 두 줄 · 닫힌 띠 서피스 공유 · 입력 종류.
+  **커브 리그는 이전 코드와 결과가 소수점까지 같다**(널 입력, 열림/반/닫힘/합침 4 상태). UI 버튼 4개.
 
 #### 회전 (v01.18 도입 → v01.20 에서 방식 교체)
 

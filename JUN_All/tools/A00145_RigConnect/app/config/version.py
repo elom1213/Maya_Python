@@ -25,11 +25,42 @@
 #        or any of Point / Orient / Scale together. Types driving the same channels
 #        uncheck each other; Point On Poly stays alone.
 
+# 01.56  Attribute > Set Value : "Include Non-Common" checkbox - also list the attributes
+#        only some objects have. Every row shows [k/n] (k of the n objects have it, the
+#        same mark as Constrain > Target Edit's Targets list). Objects without the
+#        attribute are skipped by Set Values; type / range / Get come from the first
+#        object that has it. The button is now "List Attributes".
 # 01.55  Default window height 900 -> 980 so the whole Match tab fits without a
 #        scroll bar.
 # 01.54  (Null) placeholder rows are drawn in RED in every list (the shared
 #        TSL paints them; Connect > Match calls the same helper). It used to
 #        be grey in one list only, and plain text in the Pair tab.
 
-VERSION = "01.55"
-LAST_UPDATE = "2026-09-23"
+# 01.57  Constrain : the Constraint and Skin Weight sub tabs are merged into one
+#        "Constraint" sub tab with a Mode row (Default / Skin Weight). Both screens and
+#        their Options are unchanged.
+#        Constrain > Transfer gets a Mode row too : Default (the old Transfer - move)
+#        and Copy (new) - read each constraint on the left (any type) and set the same
+#        constraint on every object on the right, the original stays. Copied : type,
+#        targets, driven axes (skip), weights, aim / up / world up, interpType, rest
+#        values, pointOnPoly U / V; offsets are re-made (Maintain Offset on) or copied
+#        as values (off). Mapping All -> Each Object / Row to Row.
+
+# 01.58  Connect > Transfer Connection (new sub tab) : move the connections of the Source
+#        objects' attributes to a Destination that has the same attribute names, upstream
+#        (node -> Source) and / or downstream (Source -> node). Source attributes are
+#        listed with their connection counts (Channel Box Only / Connected Only), the
+#        nodes connected to the checked attributes are listed with check boxes, and
+#        Transfer moves only checked attributes x checked nodes. Attributes the
+#        Destination lacks turn red and are skipped; a Destination attribute already
+#        driven by something else is skipped too. One undo step.
+
+# 01.59  Connect > Connect : "Connect 52 Facial Target" button is gone. Fixed attribute sets
+#        are now RULES - json files in app/rules/connect/ (one file = one rule, name /
+#        description / attributes / pairs). The Connect by Rule row (combo + Reload +
+#        Connect by Rule) lists them; the first rule is "Apple ARKit 52 Facial Target",
+#        wired exactly like the old button (objects row by row, same-name attributes,
+#        missing ones skipped). New rules = drop a json in the folder, no code change.
+
+VERSION = "01.59"
+LAST_UPDATE = "2026-10-12"

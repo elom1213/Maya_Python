@@ -79,6 +79,25 @@ translate/rotate 만으로 만든 행렬(스케일 1)이라 빌드 순간 decomp
 (노드 만들기 전). `scale` 은 구동하지 않는다. norCrv maintain 경로의 직교 정규 프레임은 그대로
 (shear·부호 뒤집힘 때문). 검증 headless 코어 24 + 오프스크린 UI 13.
 
+**UPDATE 2026-10-12 (v01.30)**: Orient 로 붙인 **조인트가 로케이터와 다르게 돌았다**(JO ≠ 0). 조인트 로컬 회전은
+`R × JO` 라 `dcm.outputRotate` 를 rotate 에 그대로 넣으면 JO 가 프레임 **뒤에** 다시 얹힌다(JO = 0 이면 같아 안 보임).
+고침: 조인트면 `rotate = rot(M) × JO⁻¹` — translate 는 기존 dcm, rotate 만 `_atc_rotMMX(× JO⁻¹) → _atc_rotDCM`
+(JO⁻¹ 를 오른쪽에 곱하면 translate 가 돌아가므로 dcm 을 나눈다). JO⁻¹ 는 seal v01.29 처럼 **각 음수 + zyx composeMatrix**
+(`_atc_joNeg/joInv`, 라이브). `_local_matrix_from_channels` 도 조인트면 `R0 × JO` (Maintain 빌드 순간 제자리).
+rotateAxis 는 여전히 무시(로케이터도 같다). mayapy 85 항목 — 같은 자리 로케이터/조인트 월드 행렬 동일, 수정 전엔 30 실패.
+
+**UPDATE 2026-10-12 (v01.31)**: Default 탭에 **Mode 콤보** — `Attach Objects to Closest Point` / `Distribute New Drivers
+Evenly` / `Create Followers at Live Closest Point`(`ATTACH_MODES`). 모드별 위젯만 보임(`_atc_sync_mode`), Orient/Aim/norCrv/set 공유.
+새 모드 `build_attach_followers`: 오브젝트마다 새 Locator/Null `<obj>_attach` 를 만들고 `obj.worldMatrix -> decomposeMatrix ->
+closestPointOnSurface.inPosition`, `parameterU/V -> POSI.parameterU/V` 로 **파라미터 자체를 연결**해 오브젝트가 움직이면 표면 위를
+미끄러진다(커브는 nearestPointOnCurve). `_attach_one(param_plugs=)` 확장 하나로 기존 네트워크 재사용. 오브젝트는 안 건드림.
+Maintain offset 없음(새 노드). mayapy+오프스크린 48 항목.
+
+**UPDATE 2026-10-12 (v01.33)**: Distribute 모드에서 그룹이 키만 커지던 것 — Objects(stretch 1)가 숨으면 남는 공간이
+QGroupBox 로 간다. Distribute/Follower 그룹 세로 policy `Maximum` + root 끝 trailing stretch 를 `_atc_sync_mode` 가
+Objects 보이면 0 / 숨으면 1 로 토글. 그룹 안은 라벨 정렬 QGridLayout(위젯 폭 110). **패턴**: 모드로 stretch 위젯을
+숨기는 화면은 trailing stretch 토글이 필요하다.
+
 **남은 일**: Maya 실기 검증 + 푸시(기본 푸시처: [[push-target-dnable-dev]]). 검증/푸시 끝나면 이 메모 삭제.
 규약: [[ui-text-english-only]], [[prefer-pyside-for-new-tools]], [[push-includes-tool-guide-docs]],
 [[worklog-maintenance]], [[maya-2023-compat]].

@@ -24,8 +24,9 @@ from tools.A00170_driverTool.app.core import (
     MayaScene,
     run_build_slerp, run_build_wave,
     run_build_spherical, run_build_nodes,
-    run_attach_to_closest, run_attach_uniform, AIM_AXES, DRIVER_TYPES,
-    SURFACE_AXES, attach_target_kind,
+    run_attach_to_closest, run_attach_uniform, run_attach_followers,
+    AIM_AXES, DRIVER_TYPES, SURFACE_AXES, attach_target_kind,
+    ATTACH_MODES, MODE_CLOSEST, MODE_DISTRIBUTE, MODE_FOLLOWER, FOLLOWER_SUFFIX,
     run_build_loop_drivers, loop_parse_edges, loop_parse_vertices, loop_alive,
     group_loop_edges, CURVE_DEGREES, LOOP_DEFAULT_PREFIX, LOOP_CONTROL_SCALE,
     run_build_seal, run_remove_seal, run_seal_recapture_rest,
@@ -33,6 +34,7 @@ from tools.A00170_driverTool.app.core import (
     seal_collect_drivers, seal_orient_u, seal_prepare_sides,
     seal_pair_drivers, seal_set_name, SEAL_AXES, SEAL_DEFAULT_PREFIX,
     SEAL_METRIC_PARAM, SEAL_METRIC_DISTANCE, seal_pair_cost,
+    SEAL_MODE_ATTACHED, SEAL_MODE_FREE,
     run_build_stretch, FUNCTIONS, SIGMOID_FUNCTIONS, INFINITY_TYPES, DEFAULT_INFINITY,
     DEFAULT_BASE, DEFAULT_THRESHOLD_MIN, DEFAULT_THRESHOLD_MAX,
 )
@@ -645,8 +647,9 @@ class MainWindow(QWidget):
     def _build_attach_tab(self):
         """AttachCrv 는 하위 탭 2개다.
 
-        - Default   : 기존 기능 그대로(커브를 지정해 오브젝트를 최근접 지점에 어태치 /
-                      균일 분배). 아래 `_build_attach_default_page`.
+        - Default   : Mode 콤보로 세 동작 중 하나(v01.31) — 오브젝트를 최근접 지점에 어태치 /
+                      새 드라이버 균일 분배 / 오브젝트마다 라이브 최근접 팔로워 생성.
+                      아래 `_build_attach_default_page`.
         - Edge Loop : 엣지 루프 -> 커브 -> 버텍스 자리 널 -> 어태치(+조인트)를 한 번에.
         """
         tabs = QTabWidget()
@@ -661,10 +664,17 @@ class MainWindow(QWidget):
         return tabs
 
     def _build_attach_default_page(self):
-        """TSL 에 나열된 오브젝트들을 커브에서 '가장 가까운 지점'에 라이브 어태치한다.
+        """Default 페이지 — `Mode` 콤보(v01.31)로 세 동작 중 하나를 고른다.
 
-        ref 는 커브에 일정 간격으로 새 로케이터를 어태치했지만, 여기서는 기존
-        오브젝트들을 각자 최근접 파라미터 지점에 붙인다(커브 변형을 따라감).
+        - Attach Objects to Closest Point   : TSL 의 기존 오브젝트를 빌드 시점 최근접 지점에
+                                              어태치(파라미터 상수). Maintain offset 은 여기만.
+        - Distribute New Drivers Evenly     : 새 드라이버 N 개를 균일 간격으로(ref 원래 동작).
+        - Create Followers at Live Closest Point : TSL 의 오브젝트마다 새 팔로워를 만들고,
+                                              오브젝트가 움직여도 그에 가장 가까운 표면 지점을
+                                              따라가게 한다(closestPointOnSurface 가 파라미터를
+                                              라이브로 공급).
+        Orient / Aim Axis / norCrv / set 옵션은 세 모드가 공유한다. 모드마다 쓰는 위젯만
+        보이게 `_atc_sync_mode` 가 가린다.
         """
         tab = QWidget()
         root = QVBoxLayout(tab)
@@ -684,12 +694,32 @@ class MainWindow(QWidget):
         row.addWidget(self.atc_btn_get_curve)
         root.addLayout(row)
 
-        # Objects (커브에 붙일 기존 오브젝트들)
+        # Mode (v01.31) : 세 동작 중 하나. 아래 위젯들은 모드에 따라 보이고 숨는다.
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Mode"))
+        self.atc_cb_mode = QComboBox()
+        self.atc_cb_mode.addItems(list(ATTACH_MODES))
+        self.atc_cb_mode.setToolTip(
+            "Attach Objects to Closest Point: drive each listed object onto the "
+            "point of the curve / surface closest to it at build time (the "
+            "parameter is fixed; the object follows the curve / surface as it "
+            "deforms).\n"
+            "Distribute New Drivers Evenly: create Count new Locator / Null drivers "
+            "spread evenly along the curve (or along the chosen Surface Axis).\n"
+            "Create Followers at Live Closest Point: for each listed object create "
+            "a new follower that keeps sliding to the surface point closest to the "
+            "object - move the object and the follower tracks it "
+            "(closestPointOnSurface -> pointOnSurfaceInfo, parameters live).")
+        row.addWidget(self.atc_cb_mode, stretch=1)
+        root.addLayout(row)
+
+        # Objects (커브에 붙일 기존 오브젝트들 / Follower 모드에서는 팔로워를 만들 기준 오브젝트들)
         group = QGroupBox("Objects (attach to closest point)")
         group_layout = QVBoxLayout(group)
         self.atc_objs_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(title="Objects")
         group_layout.addWidget(self.atc_objs_tsl)
         root.addWidget(group, stretch=1)
+        self.atc_objs_group = group
 
         # Options : Orient to tangent + Aim Axis
         row = QHBoxLayout()
@@ -760,7 +790,7 @@ class MainWindow(QWidget):
             "channel box shows at a glance that the object is attached.\n"
             "Off: snap translate (and rotate, with Orient) onto the closest "
             "point of the curve.\n"
-            "Applies to Attach to Closest Point only.")
+            "Attach Objects to Closest Point mode only.")
         root.addWidget(self.atc_cb_maintain_offset)
 
         # Build : Attach the listed objects to their closest point.
@@ -776,33 +806,39 @@ class MainWindow(QWidget):
         # Distribute : create N new drivers uniformly along the curve
         # (ref attachDriverOnCurve original behaviour). Shares the orient / Aim
         # Axis / norCrv / set options above.
+        # v01.33 : 그룹은 자기 sizeHint 높이만 쓴다(세로로 늘어나지 않는다). Objects 그룹이 숨는
+        # Distribute 모드에서 남는 세로 공간은 아래 trailing stretch 가 받는다(`_atc_sync_mode`).
         dist_group = QGroupBox("Distribute new drivers uniformly")
+        dist_group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         dist_layout = QVBoxLayout(dist_group)
 
-        dist_row = QHBoxLayout()
-        dist_row.addWidget(QLabel("Count"))
+        # 라벨은 오른쪽 정렬된 한 열, 값 위젯은 그 옆 한 열 — 세 줄이 같은 폭으로 정렬된다.
+        dist_grid = QGridLayout()
+        dist_grid.setHorizontalSpacing(8)
+        dist_grid.setColumnStretch(2, 1)
         self.atc_sb_count = QSpinBox()
         self.atc_sb_count.setRange(1, 1000)
         self.atc_sb_count.setValue(5)
-        self.atc_sb_count.setFixedWidth(70)
         self.atc_sb_count.setToolTip(
             "How many new drivers to create and spread evenly along the curve.")
-        dist_row.addWidget(self.atc_sb_count)
-        dist_row.addWidget(QLabel("Driver Type"))
         self.atc_cb_drvtype = QComboBox()
         self.atc_cb_drvtype.addItems(["Locator", "Null"])
         self.atc_cb_drvtype.setToolTip(
             "Locator: spaceLocator drivers (visible). Null: empty groups.")
-        dist_row.addWidget(self.atc_cb_drvtype)
-        dist_row.addWidget(QLabel("Surface Axis"))
         self.atc_cb_surface_axis = QComboBox()
         self.atc_cb_surface_axis.addItems(list(SURFACE_AXES))
         self.atc_cb_surface_axis.setToolTip(
             "Surfaces only: spread the drivers evenly along U or V. The other "
             "direction stays at the middle of its parameter range.")
-        dist_row.addWidget(self.atc_cb_surface_axis)
-        dist_row.addStretch(1)
-        dist_layout.addLayout(dist_row)
+        for row, (text, widget) in enumerate((("Count", self.atc_sb_count),
+                                              ("Driver Type", self.atc_cb_drvtype),
+                                              ("Surface Axis", self.atc_cb_surface_axis))):
+            label = QLabel(text)
+            label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            widget.setFixedWidth(110)
+            dist_grid.addWidget(label, row, 0)
+            dist_grid.addWidget(widget, row, 1)
+        dist_layout.addLayout(dist_grid)
 
         self.atc_cb_fullrange = QCheckBox("Distribute across full range (open curve)")
         self.atc_cb_fullrange.setChecked(True)
@@ -822,17 +858,90 @@ class MainWindow(QWidget):
             "matrix network, live as the curve deforms).")
         dist_layout.addWidget(self.atc_btn_distribute)
         root.addWidget(dist_group)
+        self.atc_dist_group = dist_group
+
+        # Follower (v01.31) : 오브젝트마다 새 팔로워를 만들어 라이브 최근접 지점을 따라가게.
+        fol_group = QGroupBox("Followers at the live closest point")
+        fol_group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        fol_layout = QVBoxLayout(fol_group)
+
+        fol_grid = QGridLayout()
+        fol_grid.setHorizontalSpacing(8)
+        fol_grid.setColumnStretch(2, 1)
+        self.atc_cb_follower_type = QComboBox()
+        self.atc_cb_follower_type.addItems(["Locator", "Null"])
+        self.atc_cb_follower_type.setToolTip(
+            "Locator: spaceLocator followers (visible). Null: empty groups.")
+        self.atc_le_follower_suffix = QLineEdit(FOLLOWER_SUFFIX)
+        self.atc_le_follower_suffix.setToolTip(
+            "Each follower is named '<object>' + this suffix "
+            "(namespace and path of the object are dropped).")
+        for row, (text, widget) in enumerate((("Follower Type", self.atc_cb_follower_type),
+                                              ("Name Suffix", self.atc_le_follower_suffix))):
+            label = QLabel(text)
+            label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            widget.setFixedWidth(110)
+            fol_grid.addWidget(label, row, 0)
+            fol_grid.addWidget(widget, row, 1)
+        fol_layout.addLayout(fol_grid)
+
+        self.atc_btn_followers = QPushButton("Create Closest-Point Followers")
+        self.atc_btn_followers.setMinimumHeight(34)
+        self.atc_btn_followers.setToolTip(
+            "For each listed object: create a follower and connect\n"
+            "  object.worldMatrix -> decomposeMatrix -> closestPointOnSurface.inPosition\n"
+            "  closestPointOnSurface.parameterU / V -> pointOnSurfaceInfo.parameterU / V\n"
+            "  pointOnSurfaceInfo -> matrix network -> follower.translate (+ rotate with Orient).\n"
+            "The follower sits on the surface point closest to the object and keeps "
+            "tracking it as the object (or the surface) moves. The listed object "
+            "itself is not changed. A NURBS curve works the same way "
+            "(nearestPointOnCurve -> pointOnCurveInfo).")
+        fol_layout.addWidget(self.atc_btn_followers)
+        root.addWidget(fol_group)
+        self.atc_follower_group = fol_group
+
+        # Objects 그룹이 숨는 모드(Distribute)에서 남는 세로 공간을 받는 빈 칸.
+        # Objects 가 보이는 모드에서는 stretch 0 으로 내려 Objects 리스트가 공간을 다 쓴다.
+        root.addStretch(0)
+        self.atc_root_layout = root
 
         # Signals
         self.atc_btn_get_curve.clicked.connect(self.on_atc_get_curve)
         self.atc_btn_build.clicked.connect(self.on_atc_build)
         self.atc_btn_distribute.clicked.connect(self.on_atc_distribute)
+        self.atc_btn_followers.clicked.connect(self.on_atc_followers)
         self.atc_cb_orient.toggled.connect(self._atc_sync_orient_enabled)
         self.atc_cb_norcrv.toggled.connect(self._atc_sync_orient_enabled)
         self.atc_le_curve.textChanged.connect(self._atc_sync_orient_enabled)
+        self.atc_cb_mode.currentIndexChanged.connect(self._atc_sync_mode)
         self._atc_sync_orient_enabled()
+        self._atc_sync_mode()
 
         return tab
+
+    def _atc_sync_mode(self, *args):
+        """Mode 콤보에 맞춰 그 모드가 쓰는 위젯만 보인다(v01.31).
+
+        Objects 리스트는 Closest / Follower 모드에서, Maintain offset 과 Attach 버튼은 Closest
+        에서만, Distribute 그룹은 Distribute 에서만, Follower 그룹은 Follower 에서만.
+        Orient / Aim / norCrv / set 은 늘 보인다.
+        """
+        mode = self.atc_cb_mode.currentText()
+        closest = mode == MODE_CLOSEST
+        distribute = mode == MODE_DISTRIBUTE
+        follower = mode == MODE_FOLLOWER
+
+        self.atc_objs_group.setVisible(closest or follower)
+        self.atc_objs_group.setTitle(
+            "Objects (attach to closest point)" if closest
+            else "Objects (one follower is created per object)")
+        self.atc_cb_maintain_offset.setVisible(closest)
+        self.atc_btn_build.setVisible(closest)
+        self.atc_dist_group.setVisible(distribute)
+        self.atc_follower_group.setVisible(follower)
+        # 남는 세로 공간 : Objects 가 보이면 Objects 리스트가, 숨으면(Distribute) 맨 아래 빈 칸이 받는다.
+        layout = self.atc_root_layout
+        layout.setStretch(layout.count() - 1, 0 if (closest or follower) else 1)
 
     def _atc_sync_orient_enabled(self, *args):
         """Orient/norCrv 토글과 대상 종류(커브/서피스)에 따라 종속 위젯 활성 상태를 동기화한다.
@@ -1324,6 +1433,59 @@ class MainWindow(QWidget):
         if set_node:
             self._log("Point info nodes grouped into set: {0}".format(set_node))
 
+    def on_atc_followers(self):
+        """Follower 모드(v01.31) : 오브젝트마다 새 팔로워를 만들어 라이브 최근접 지점에 어태치."""
+        self._log("--- Create Closest-Point Followers ---")
+        curve = self.atc_le_curve.text().strip()
+        objects = self.atc_objs_tsl.get_all_items()
+
+        kind = self._atc_check_target(curve)
+        if kind is None:
+            return
+        if not objects:
+            self._log("[WARN] Objects list is empty. Add objects first.")
+            return
+
+        driver_type = self.atc_cb_follower_type.currentText().lower()
+        suffix = self.atc_le_follower_suffix.text().strip() or FOLLOWER_SUFFIX
+        orient = self.atc_cb_orient.isChecked()
+        aim_axis = self.atc_cb_aim.currentText()
+        use_norcrv = self.atc_cb_norcrv.isChecked()
+        norcrv_len = self.atc_dsb_norcrv_len.value()
+        create_set = self.atc_cb_make_set.isChecked()
+
+        with undo_chunk():
+            try:
+                created, failed, set_node, norcrv = run_attach_followers(
+                    curve, objects, driver_type=driver_type, suffix=suffix,
+                    orient=orient, aim_axis=aim_axis,
+                    use_normal_curve=use_norcrv,
+                    normal_curve_length=norcrv_len,
+                    create_set=create_set)
+            except Exception as exc:
+                self._log("[ERROR] Create followers failed: {0}".format(exc))
+                return
+
+        surface = kind == "surface"
+        self._log(
+            "Created {n} {t} follower(s) on {k} '{c}' | orient: {o}{axis}{nc} | "
+            "each follower tracks the point closest to its object (live)".format(
+                n=len(created), t=driver_type, k=kind, c=curve,
+                o="on" if orient else "off",
+                axis=" ({0})".format(aim_axis) if orient else "",
+                nc=" | norCrv" if (orient and use_norcrv and not surface) else ""))
+        if norcrv:
+            self._log(
+                "Normal curve created: {0} "
+                "(rotate/reshape it to control up & twist)".format(norcrv))
+        for obj, follower, param in created:
+            self._log("  {0} -> {1} @ {2}".format(obj, follower,
+                                                  self._atc_param_text(param)))
+        for obj, reason in failed:
+            self._log("[WARN] Skipped {0}: {1}".format(obj, reason))
+        if set_node:
+            self._log("Point info nodes grouped into set: {0}".format(set_node))
+
     # ================================================================
     # Tab : Stretch  (ref/ref_01_StretchTool.mel Stretch 기능 이식 + 리팩토링)
     # ================================================================
@@ -1618,22 +1780,49 @@ class MainWindow(QWidget):
         desc = QLabel(
             "Close the lips from a corner toward the centre (lip zip).\n"
             "sealR and sealL are independent, so both corners can zip in at once.\n"
-            "List the curve-attached nulls (or their joints) of each lip line.\n"
+            "Attached mode: list the curve- or surface-attached nulls (or their joints) "
+            "of each lip line.\n"
+            "Free mode: list any transforms (nulls, joints, locators) - no attach needed.\n"
             "Build with the lips in their closed (neutral) pose - that pose IS "
             "the shape they seal to.")
         desc.setAlignment(Qt.AlignCenter)
         root.addWidget(desc)
+
+        # ---- 모드 (v01.29) : 어태치 리그 / 아무 트랜스폼
+        mode_row = QHBoxLayout()
+        mode_row.addWidget(QLabel("Mode"))
+        self.seal_cmb_mode = QComboBox()
+        self.seal_cmb_mode.addItems(["Attached (curve / surface)", "Free (any transform)"])
+        self.seal_cmb_mode.setToolTip(
+            "Attached (default): the drivers must trace back to a pointOnCurveInfo /\n"
+            "pointOnSurfaceInfo (AttachCrv rigs). u comes from the curve parameter,\n"
+            "and anything on the lip line can be listed (nulls, _ctl / _tgt, joints,\n"
+            "the null group, the curve itself).\n"
+            "Free: the listed transforms ARE the drivers - no attach needed. u is the\n"
+            "position along the Corner Axis, measured in the Reference space (world\n"
+            "when Reference is empty) between the outermost listed nodes of both lists,\n"
+            "so the outermost nodes get u = 0 / 1 (list the mouth corners in both\n"
+            "lists, or turn 'Skip the corner joints' off to seal them too).\n"
+            "Drivers with an incoming connection (constraint, keys, any network) keep it;\n"
+            "a node with no connection gets 'sealBase' / 'sealBaseRotate' attributes holding\n"
+            "its un-sealed translate / rotation - edit those to move or rotate it while the\n"
+            "lips are open. Remove Seal puts everything back.")
+        self.seal_cmb_mode.currentIndexChanged.connect(self.on_seal_mode_changed)
+        mode_row.addWidget(self.seal_cmb_mode, 1)
+        root.addLayout(mode_row)
 
         list_row = QHBoxLayout()
         self.seal_up_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
             title="Upper", select_label="Select", list_min_height=120)
         self.seal_lo_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
             title="Lower", select_label="Select", list_min_height=120)
-        hint = ("Anything on the lip line works: the nulls, their controllers "
-                "(_ctl / _tgt), the joints, the whole null group, or even "
+        hint = ("Attached mode - anything on the lip line works: the nulls, their "
+                "controllers (_ctl / _tgt), the joints, the whole null group, or even "
                 "just the attach curve.\n"
                 "One curve per lip or a single closed curve wrapping both - "
-                "either way, just split its nulls into Upper and Lower.")
+                "either way, just split its nulls into Upper and Lower.\n"
+                "Free mode - the listed transforms themselves are sealed, in the order "
+                "of their position along the Corner Axis.")
         self.seal_up_tsl.setToolTip(hint)
         self.seal_lo_tsl.setToolTip(hint)
         list_row.addWidget(self.seal_up_tsl)
@@ -1727,7 +1916,8 @@ class MainWindow(QWidget):
             "How 'closest' is measured when matching an upper driver with a "
             "lower one.\n"
             "Curve parameter (default): same progress along the lip - works "
-            "even if the two\nlines have different joint counts or lengths.\n"
+            "even if the two\nlines have different joint counts or lengths. "
+            "In Free mode this is the position\nalong the Corner Axis (u).\n"
             "World distance: straight distance between the drivers - use it "
             "when the two\nlines are spaced very differently.\n"
             "Either way the positions do NOT have to match exactly; the "
@@ -1765,6 +1955,9 @@ class MainWindow(QWidget):
 
         self.seal_pair_view = QListWidget()
         self.seal_pair_view.setMinimumHeight(90)
+        # 줄을 더블클릭하면 그 짝(위/아래 두 노드)을 씬에서 선택한다 (v01.28).
+        self.seal_pair_view.setToolTip("Double-click a pair to select both nodes in the scene.")
+        self.seal_pair_view.itemDoubleClicked.connect(self.on_seal_pair_double_clicked)
         pair_lay.addWidget(self.seal_pair_view)
         root.addWidget(pair_box)
 
@@ -1774,9 +1967,11 @@ class MainWindow(QWidget):
         self.seal_cb_rotate.setToolTip(
             "On (default): a sealed driver ends up with exactly the orientation it had when\n"
             "the seal was built - closing the lips never twists a null into a new direction.\n"
-            "Only applies where the curve drives rotation too (Edge Loop built with Orient);\n"
-            "drivers without a rotation connection already keep their rotation and are skipped.\n"
-            "Off: rotation is left to the curve while the lips close.")
+            "Attached mode: only where the curve drives rotation too (Edge Loop built with\n"
+            "Orient); drivers without a rotation connection already keep their rotation.\n"
+            "Free mode: every driver - a rotate with no connection gets a 'sealBaseRotate'\n"
+            "attribute (its open rotation), so sealing always returns to the closed-pose rotation.\n"
+            "Off: rotation is left to its input while the lips close.")
         root.addWidget(self.seal_cb_rotate)
 
         value_row = QHBoxLayout()
@@ -1862,6 +2057,21 @@ class MainWindow(QWidget):
         return (SEAL_METRIC_DISTANCE if self.seal_cmb_metric.currentIndex() == 1
                 else SEAL_METRIC_PARAM)
 
+    def _seal_mode(self):
+        return (SEAL_MODE_FREE if self.seal_cmb_mode.currentIndex() == 1
+                else SEAL_MODE_ATTACHED)
+
+    def on_seal_mode_changed(self, index):
+        """모드에 따라 짝짓기 척도의 첫 항목 이름을 맞춘다(뜻이 다르다)."""
+        free = index == 1
+        self.seal_cmb_metric.setItemText(
+            0, "Axis position (u)" if free else "Curve parameter")
+        self.seal_pair_view.clear()
+        self._log("Seal mode: {0}".format(
+            "Free - the listed transforms are sealed as they are (u = position "
+            "along the Corner Axis)." if free else
+            "Attached - drivers are found through their curve / surface attach."))
+
     def _seal_tolerance(self):
         value = self.seal_dsb_tol.value()
         return value if value > 0.0 else None
@@ -1897,8 +2107,11 @@ class MainWindow(QWidget):
 
         axis = self._seal_axis()
         start_min = self.seal_rb_min.isChecked()
+        mode = self._seal_mode()
+        free = mode == SEAL_MODE_FREE
         # Build 과 같은 준비 과정을 거친다(닫힌 커브 재정규화 포함).
-        up, lo, info = seal_prepare_sides(upper, lower, axis, start_min)
+        up, lo, info = seal_prepare_sides(upper, lower, axis, start_min, mode,
+                                          self._seal_reference())
         if not up or not lo:
             if info["dropped"]:
                 self._log("[WARN] Upper and Lower resolve to the same {0} "
@@ -1906,15 +2119,26 @@ class MainWindow(QWidget):
                 self._log("       One curve around both lips? Then list each "
                           "lip's nulls separately, not the whole curve in both.")
                 return
-            self._log("[WARN] Upper/Lower need curve-attached drivers "
+            if free:
+                self._log("[WARN] Upper/Lower need at least one transform each "
+                          "(found {0} / {1}).".format(len(up), len(lo)))
+                return
+            self._log("[WARN] Upper/Lower need curve- or surface-attached drivers "
                       "(found {0} / {1}).".format(len(up), len(lo)))
             self._log("       List the nulls, their _ctl / _tgt, the joints, "
-                      "the null group, or the attach curve - anything that "
-                      "traces back to a pointOnCurveInfo.")
+                      "the null group, or the attach curve / surface - anything "
+                      "that traces back to a pointOnCurveInfo or pointOnSurfaceInfo.")
+            self._log("       Not attached to anything? Switch Mode to "
+                      "'Free (any transform)'.")
             return
 
+        if free:
+            self._log("Free mode: u = position along {0} {1} between the outermost "
+                      "listed nodes of both lists.".format(
+                          "world" if info["u_space"] == "world"
+                          else "'" + info["u_space"] + "'", axis.upper()))
         if info["shared_curve"]:
-            self._log("One shared {0} curve - each lip re-spanned to its own "
+            self._log("One shared {0} curve / surface - each lip re-spanned to its own "
                       "0-1 arc.".format("closed" if info["closed"] else "open"))
         flipped = info["flipped"]
         metric = self._seal_metric()
@@ -1924,11 +2148,15 @@ class MainWindow(QWidget):
         skipped = list(info["dropped"]) + skipped
 
         for u_entry, l_entry, u in pairs:
-            self.seal_pair_view.addItem(
+            item = QListWidgetItem(
                 "{0}   <->   {1}      u = {2:.3f}   gap = {3:.3f}".format(
                     u_entry["node"].split("|")[-1],
                     l_entry["node"].split("|")[-1], u,
                     seal_pair_cost(u_entry, l_entry, metric)))
+            # 더블클릭 선택용 - 이름 대신 UUID (같은 이름 · 이후 rename 에도 안전).
+            item.setData(Qt.UserRole, [
+                (cmds.ls(e["node"], uuid=True) or [None])[0] for e in (u_entry, l_entry)])
+            self.seal_pair_view.addItem(item)
         self._log("Pairing: {0} pair(s), {1} skipped.{2}".format(
             len(pairs), len(skipped),
             "  (u flipped to match the axis)" if any(flipped) else ""))
@@ -1936,6 +2164,22 @@ class MainWindow(QWidget):
             self._log("  skip {0} ({1})".format(node.split("|")[-1], why))
         for warning in seal_rest_space_warnings(up + lo, self._seal_reference()):
             self._log("[WARN] " + warning)
+
+    def on_seal_pair_double_clicked(self, item):
+        """Preview 줄 더블클릭 -> 그 짝의 위/아래 노드 두 개를 씬에서 선택."""
+        uuids = item.data(Qt.UserRole) or []
+        nodes = []
+        for uuid in uuids:
+            found = cmds.ls(uuid, long=True) if uuid else []
+            if found:
+                nodes.append(found[0])
+        if not nodes:
+            self._log("[WARN] This pair is no longer in the scene - run Preview Pairing again.")
+            return
+        cmds.select(nodes, replace=True)
+        self._log("Selected: {0}".format(", ".join(n.split("|")[-1] for n in nodes)))
+        if len(nodes) < len(uuids):
+            self._log("[WARN] One node of this pair is gone - selected what is left.")
 
     def on_seal_build(self):
         self._log("--- Build Seal ---")
@@ -1963,15 +2207,39 @@ class MainWindow(QWidget):
                     tolerance=self._seal_tolerance(),
                     blend_rotation=self.seal_cb_rotate.isChecked(),
                     reference=reference,
-                    merge=self.seal_dsb_merge.value())
+                    merge=self.seal_dsb_merge.value(),
+                    mode=self._seal_mode())
             except Exception as exc:
                 self._log("[ERROR] Build Seal failed: {0}".format(exc))
+                if self._seal_mode() == SEAL_MODE_ATTACHED:
+                    self._log("       Drivers not attached to a curve / surface? "
+                              "Switch Mode to 'Free (any transform)'.")
                 return
 
-        self._log("Sealed {0} pair(s) | nodes: {1} | set: {2}".format(
-            len(report["pairs"]), len(report["nodes"]), report["set"]))
+        self._log("Sealed {0} pair(s) | nodes: {1} | set: {2} | mode: {3}".format(
+            len(report["pairs"]), len(report["nodes"]), report["set"],
+            "Free" if report["mode"] == SEAL_MODE_FREE else "Attached"))
+        if report["mode"] == SEAL_MODE_FREE:
+            self._log("u = position along {0} {1} between the outermost listed "
+                      "nodes of both lists.".format(
+                          "world" if report["u_space"] == "world"
+                          else "'" + report["u_space"] + "'",
+                          self._seal_axis().upper()))
+        if report["static_based"]:
+            self._log("{0} node(s) had no incoming translate connection - each got "
+                      "a 'sealBase' attribute holding its un-sealed translate "
+                      "(edit that to move it; Remove Seal writes it back): {1}".format(
+                          len(report["static_based"]),
+                          ", ".join(report["static_based"])))
+        if report.get("static_rotated"):
+            self._log("{0} node(s) had no incoming rotate connection - each got a "
+                      "'sealBaseRotate' attribute holding its un-sealed rotation "
+                      "(edit that to rotate it; sealing returns to the closed-pose "
+                      "rotation; Remove Seal writes it back): {1}".format(
+                          len(report["static_rotated"]),
+                          ", ".join(report["static_rotated"])))
         if report["shared_curve"]:
-            self._log("Upper and Lower share one {0} curve - each lip was "
+            self._log("Upper and Lower share one {0} curve / surface - each lip was "
                       "re-spanned to its own 0-1 arc.".format(
                           "closed" if report["closed"] else "open"))
         self._log("Closed pose captured from the current scene pose, in {0} "
@@ -2013,7 +2281,8 @@ class MainWindow(QWidget):
             self._log("[WARN] Nothing to remove for prefix '{0}' "
                       "({1}).".format(prefix, seal_set_name(prefix)))
             return
-        self._log("Removed {0} node(s); {1} curve connection(s) restored. "
+        self._log("Removed {0} node(s); {1} translate / rotate input(s) restored "
+                  "(attach connections, constraints, keys or sealBase values). "
                   "Controller attributes kept.".format(deleted, restored))
 
     def on_seal_recapture(self):
@@ -2055,7 +2324,9 @@ class MainWindow(QWidget):
             "  on a sphere of radius R.\n"
             "\n"
             "[AttachCrv] (ported from ref attachDriverOnCurve)\n"
-            "- Attach to Closest Point: drives each listed object onto its closest\n"
+            "- Default tab Mode combo (v01.31): Attach Objects to Closest Point /\n"
+            "  Distribute New Drivers Evenly / Create Followers at Live Closest Point.\n"
+            "- Attach Objects to Closest Point: drives each listed object onto its closest\n"
             "  parameter on the curve via a pointOnCurveInfo -> matrix network\n"
             "  (parent-safe, live as the curve deforms). Optional orient to tangent.\n"
             "  Maintain offset (default on): objects stay where they are instead of\n"
@@ -2065,9 +2336,14 @@ class MainWindow(QWidget):
             "  field instead. Objects pin to the closest (u, v) via pointOnSurfaceInfo\n"
             "  (X = tangent U, Y = normal, Z = X cross Y). Distribute spreads along the\n"
             "  chosen Surface Axis at the middle of the other direction.\n"
-            "- Distribute Drivers on Curve (ref original): create N new Locator/Null\n"
+            "- Distribute New Drivers Evenly (ref original): create N new Locator/Null\n"
             "  drivers spread evenly from the curve start to its end (Count, full /\n"
             "  open-ended range), attached with the same matrix network.\n"
+            "- Create Followers at Live Closest Point: one new Locator/Null per listed\n"
+            "  object, pinned to the surface point closest to that object. The object's\n"
+            "  worldMatrix feeds a closestPointOnSurface whose parameter U/V drive the\n"
+            "  pointOnSurfaceInfo, so moving the object slides the follower on the\n"
+            "  surface (curves: nearestPointOnCurve -> pointOnCurveInfo).\n"
             "- Create Normal Curve (norCrv, default, ref-faithful): adds one straight\n"
             "  norCrv under the curve; rotate/reshape it to control up & twist. Off:\n"
             "  self-contained world-up frame.\n"
@@ -2087,13 +2363,18 @@ class MainWindow(QWidget):
             "    Default Distance object and wired to the network, so you can tune the\n"
             "    sigmoid live in the scene.\n"
             "\n"
-            "[Seal] (lip zip on a curve-attached lip rig)\n"
+            "[Seal] (lip zip on a curve- or NURBS-surface-attached lip rig)\n"
             "- Build Seal: sealR / sealL close each lip from a corner toward the\n"
             "  centre, independently. The pose the lips are in at build time is the\n"
             "  shape they seal to, stored in the Reference (head) space - so a sealed\n"
             "  driver keeps its closed-pose rotation and the two lips keep their\n"
             "  closed-pose gap instead of collapsing onto one point.\n"
             "  sealMerge 1 brings back the old 'exactly the same point' behaviour.\n"
+            "- Mode: Attached (drivers found through their curve / surface attach) or\n"
+            "  Free (any transforms - nulls, joints, locators; u = position along the\n"
+            "  Corner Axis in the Reference space; nodes without an input get\n"
+            "  'sealBase' / 'sealBaseRotate' attributes so sealing returns translate AND\n"
+            "  rotation to the closed pose; constraint / keyed inputs are kept per axis).\n"
             "- Update Rest Pose: re-take the closed shape from the current pose.\n"
             "\n"
             "Each build is one undo step. All UI text is English.\n"

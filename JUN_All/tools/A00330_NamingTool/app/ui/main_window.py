@@ -28,16 +28,47 @@ from Framework.qt import JUN_mod_tsl_qt
 from Framework.qt import JUN_mod_filter_qt
 from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
 from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
+from Framework.qt.MOD_devMode_qt_v01 import JUN_mod_devMode_qt_v01
 from Framework.core import log_levels
 from Framework.themes.theme_manager import ThemeManager
 
 from tools.A00330_NamingTool.app.config.version import VERSION, LAST_UPDATE
+from tools.A00330_NamingTool.app.config import dev_mode
 from tools.A00330_NamingTool.app import core
 from tools.A00330_NamingTool.app.ui.token_tab import TokenTab
 
 
 # 리로드/재실행 시 기존 창을 찾아 닫기 위한 고유 objectName
 WINDOW_OBJECT_NAME = "JUN_A00330_NamingTool_window"
+
+# Quick Rename > Insert 의 Position 슬라이더 (v01.24) - A00110_animTool_V02 Timing > Stagger 의
+# `Offset per Item` 과 같은 모양: [이름] [슬라이더] [숫자 칸]. 테마 qss 가 슬라이더 홈을 안 그려
+# 바탕에 묻히므로 직접 그린다.
+# v01.25 : 색은 이 툴의 테마 **brown_dark** (Framework/styles/brown_dark.qss) 에 맞춘다 -
+#          홈 = 입력칸(#38352f + 테두리 #ad9276), 손잡이 = 버튼(#9c8266, hover #ad9276, 누름 #856e55).
+#          (v01.24 는 A00110 의 파란 색을 그대로 썼다.) 테마를 바꾸면 이 값도 맞출 것.
+INS_POSITION_SLIDER_STYLE = (
+    "QSlider:horizontal { min-height: 20px; }"
+    "QSlider::groove:horizontal {"
+    " height: 6px; margin: 0 4px;"
+    " background: #38352f; border: 1px solid #ad9276; border-radius: 3px; }"
+    "QSlider::sub-page:horizontal, QSlider::add-page:horizontal {"
+    " background: #38352f; border: 1px solid #ad9276; border-radius: 3px; }"
+    "QSlider::handle:horizontal {"
+    " width: 12px; margin: -6px 0;"
+    " background: #9c8266; border: 1px solid #ad9276; border-radius: 3px; }"
+    "QSlider::handle:horizontal:hover { background: #ad9276; }"
+    "QSlider::handle:horizontal:pressed { background: #856e55; }"
+    "QSlider::groove:horizontal:disabled,"
+    " QSlider::sub-page:horizontal:disabled,"
+    " QSlider::add-page:horizontal:disabled {"
+    " background: #2f2f2f; border: 1px solid #454545; }"
+    "QSlider::handle:horizontal:disabled {"
+    " background: #5a5a5a; border: 1px solid #454545; }"
+)
+
+#: 리스트가 비었을 때 슬라이더가 담당할 이름 길이
+INS_POSITION_DEFAULT_LENGTH = 20
 
 
 class MainWindow(QWidget):
@@ -84,6 +115,14 @@ class MainWindow(QWidget):
             "Set Rename - search and replace inside set names.")
         main_layout.addWidget(self.tabs, stretch=1)
 
+        # v01.17 : 배포 화면에서는 Rename > Token 탭만 쓴다. Dev Mode 토글(개발자 모드에서만)에도 따른다.
+        self.token_tab.token_widget.rulesEditableChanged.connect(self.apply_release_tabs)
+        self.apply_release_tabs(self.token_tab.token_widget.rules_editable())
+
+        # v01.26 : 개발 / 배포 화면 전환은 메뉴 바의 `Dev Mode` 메뉴 (개발자 모드에서만 만든다)
+        # v01.27 : 그 메뉴는 공용 위젯 JUN_mod_devMode_qt_v01 (A00120 도 같은 메뉴를 쓴다)
+        self._build_dev_mode_menu()
+
         # 로그창
         log_group = QGroupBox("Log")
         log_layout = QVBoxLayout(log_group)
@@ -94,6 +133,62 @@ class MainWindow(QWidget):
         footer = QLabel("Copyright (c) Park Ji Hun. All rights reserved.")
         footer.setAlignment(Qt.AlignCenter)
         main_layout.addWidget(footer)
+
+    # ================================================================
+    # 배포 화면 - Rename > Token 탭만 (v01.17, v01.19 숨김)
+    # ================================================================
+
+    def _build_dev_mode_menu(self):
+        """메뉴 바 Help **오른쪽**의 `Dev Mode` 메뉴 - Developer / Release (shared tool) 중 하나 (v01.26).
+
+        v01.27 : 메뉴는 공용 위젯 `JUN_mod_devMode_qt_v01` 이다. 개발자 모드(dev_mode.is_dev_mode)에서만
+        메뉴를 만들고 배포본에는 메뉴 자체가 없다 - 판정도 위젯이 같은 규칙(Framework.core.dev_mode)으로 한다.
+        이 툴에서 "화면" 은 Token 위젯의 rules_editable 이므로, 메뉴 <-> 위젯을 양방향으로 맞춘다.
+        """
+        widget = self.token_tab.token_widget
+        self.dev_mode = JUN_mod_devMode_qt_v01(
+            self.menu_bar, tool_file=__file__, developer=widget.rules_editable(),
+            developer_tooltip=(
+                "Developer view - every tab, Values..., Add / Delete Token, Save / New / Rename / Delete."),
+            release_tooltip=(
+                "The view people get in the shared tool - Rename > Token only, fixed rules."))
+        self.dev_mode_menu = self.dev_mode.menu
+        # 메뉴 -> 위젯
+        self.dev_mode.modeChanged.connect(widget.set_rules_editable)
+        # 위젯 -> 메뉴 (다른 길로 바뀌어도 - 코드 · 위젯 - 메뉴 체크를 맞춘다)
+        widget.rulesEditableChanged.connect(self._sync_dev_mode_menu)
+        self._sync_dev_mode_menu(widget.rules_editable())
+
+    def _sync_dev_mode_menu(self, editable):
+        self.dev_mode.set_developer(editable)
+
+    def apply_release_tabs(self, editable):
+        """editable=False (배포본 · Dev Mode 꺼짐) 면 Rename > Token 말고 다른 탭을 **숨긴다**.
+
+        v01.17 은 회색으로 잠갔다 - 사용자 요청(v01.19): 탭이 있다는 것 자체가 보이지 않게.
+        숨길 때는 Token 탭으로 옮긴다(다른 탭이 열려 있었으면 그 화면에 갇힌다).
+
+        `QTabWidget.setTabVisible` 은 Qt 5.15+ (Maya 2022+) 에만 있다. 없으면 탭을 빼고(removeTab)
+        다시 끼운다(insertTab) - 그래서 처음 부를 때 페이지 · 제목 · 툴팁 · 자리를 기억해 둔다.
+        """
+        if not hasattr(self, "_release_tabs"):
+            # (탭 위젯, 페이지, 제목, 툴팁, 원래 자리) - Copy Name · Quick Rename · Set Rename
+            self._release_tabs = [
+                (tw, tw.widget(i), tw.tabText(i), tw.tabToolTip(i), i)
+                for tw, i in ((self.tabs, 1), (self.tabs, 2), (self.rename_tabs, 1))]
+        if not editable:
+            self.tabs.setCurrentIndex(0)
+            self.rename_tabs.setCurrentIndex(0)
+        for tab_widget, page, title, tip, index in self._release_tabs:
+            current = tab_widget.indexOf(page)
+            if hasattr(tab_widget, "setTabVisible"):
+                tab_widget.setTabVisible(current, editable)
+                tab_widget.setTabEnabled(current, editable)
+            elif editable and current < 0:
+                tab_widget.insertTab(index, page, title)
+                tab_widget.setTabToolTip(index, tip)
+            elif not editable and current >= 0:
+                tab_widget.removeTab(current)
 
     # ================================================================
     # Tab : Rename  (v01.07) - 하위 탭 Token / Set Rename
@@ -437,18 +532,39 @@ class MainWindow(QWidget):
         self.ins_le_text.textChanged.connect(self._ins_update_preview)
         form.addWidget(self.ins_le_text, 0, 1, 1, 2)
 
+        # Position = 슬라이더 + 숫자 칸 (v01.24, A00110 `Offset per Item` 과 같은 모양).
+        # 둘은 같은 값을 가리킨다. 슬라이더는 리스트에서 가장 긴 이름의 자리(-(n+1) .. n)만 담당하고,
+        # 그 밖의 값(이름 밖 - 끝 / 앞에 붙는다)은 숫자 칸으로 넣는다.
         form.addWidget(QLabel("Position"), 1, 0)
+        self.ins_sld_position = QSlider(Qt.Horizontal)
+        self.ins_sld_position.setTickPosition(QSlider.TicksBelow)
+        self.ins_sld_position.setSingleStep(1)
+        self.ins_sld_position.setPageStep(1)
+        self.ins_sld_position.setMinimumWidth(140)
+        self.ins_sld_position.setStyleSheet(INS_POSITION_SLIDER_STYLE)
+        self.ins_sld_position.setToolTip(
+            "Drag to move where the text goes - the preview follows.\n"
+            "Right half: counted from the front (0 = front).\n"
+            "Left half: counted from the end (-1 = end).\n"
+            "The range follows the longest listed name.")
+        form.addWidget(self.ins_sld_position, 1, 1)
+
         self.ins_sb_position = QSpinBox()
         self.ins_sb_position.setRange(-999, 999)
         self.ins_sb_position.setValue(0)
+        self.ins_sb_position.setFixedWidth(78)
         self.ins_sb_position.setToolTip(position_tip)
-        self.ins_sb_position.valueChanged.connect(self._ins_update_preview)
-        form.addWidget(self.ins_sb_position, 1, 1)
+        self.ins_sb_position.valueChanged.connect(self._ins_on_position_spin)
+        form.addWidget(self.ins_sb_position, 1, 2)
+
         self.ins_lbl_position = QLabel("")
         self.ins_lbl_position.setToolTip(position_tip)
-        form.addWidget(self.ins_lbl_position, 1, 2)
-        form.setColumnStretch(2, 1)
+        form.addWidget(self.ins_lbl_position, 2, 1, 1, 2)
+        form.setColumnStretch(1, 1)
         root.addLayout(form)
+
+        self._ins_set_slider_range(INS_POSITION_DEFAULT_LENGTH)
+        self.ins_sld_position.valueChanged.connect(self._ins_on_position_slider)
 
         self.ins_btn_apply = QPushButton("Apply")
         self.ins_btn_apply.setMinimumHeight(32)
@@ -478,6 +594,37 @@ class MainWindow(QWidget):
             self.ins_le_text.text(),
             self.ins_sb_position.value())
 
+    # ---- Position 슬라이더 <-> 숫자 칸 (v01.24) ----
+
+    def _ins_set_slider_range(self, length):
+        """슬라이더가 길이 length 인 이름의 모든 자리를 담당하게 한다: -(length+1) .. length.
+
+        양수 = 앞에서 센 자리(0 = 맨 앞, length = 맨 끝), 음수 = 끝에서 센 자리(-1 = 맨 끝,
+        -(length+1) = 맨 앞) - 숫자 칸 규칙 그대로다. 눈금은 왼쪽 끝과 0 (0 = 맨 앞을 눈으로 찾게).
+        """
+        length = max(1, int(length))
+        sld = self.ins_sld_position
+        sld.blockSignals(True)
+        sld.setRange(-(length + 1), length)
+        sld.setTickInterval(length + 1)
+        sld.setValue(max(sld.minimum(), min(sld.maximum(), self.ins_sb_position.value())))
+        sld.blockSignals(False)
+
+    def _ins_on_position_slider(self, value):
+        # 슬라이더 -> 숫자 칸. 숫자 칸의 valueChanged 가 미리보기를 다시 그린다.
+        if self.ins_sb_position.value() != value:
+            self.ins_sb_position.setValue(value)
+
+    def _ins_on_position_spin(self, value):
+        # 숫자 칸 -> 슬라이더(범위 밖 값이면 끝에 붙여 둔다) -> 미리보기
+        sld = self.ins_sld_position
+        clamped = max(sld.minimum(), min(sld.maximum(), value))
+        if sld.value() != clamped:
+            sld.blockSignals(True)
+            sld.setValue(clamped)
+            sld.blockSignals(False)
+        self._ins_update_preview()
+
     def _ins_update_preview(self, *args):
         """미리보기 표를 다시 채운다. 씬은 건드리지 않는다."""
         if not hasattr(self, "ins_btn_apply"):
@@ -487,6 +634,9 @@ class MainWindow(QWidget):
         self.ins_lbl_position.setText(self._ins_position_hint(position))
 
         rows = self._ins_rows()
+        # 슬라이더 범위 = 리스트에서 가장 긴 이름 (v01.24). 리스트가 비면 기본 길이.
+        longest = max((len(r["leaf"]) for r in rows), default=0)
+        self._ins_set_slider_range(longest or INS_POSITION_DEFAULT_LENGTH)
         dark = ThemeManager.is_dark_theme()
         colors = {
             core.insert_ops.ST_OK: log_levels.color("OK", dark),

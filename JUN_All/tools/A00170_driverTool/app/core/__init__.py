@@ -9,7 +9,9 @@ from .spherical_drive import run_build as run_build_spherical, run_build_nodes
 from .attach_curve import (
     build_attach_to_closest as run_attach_to_closest,
     build_attach_uniform as run_attach_uniform,
+    build_attach_followers as run_attach_followers,
     AIM_AXES, DRIVER_TYPES, SURFACE_AXES, attach_target_kind,
+    ATTACH_MODES, MODE_CLOSEST, MODE_DISTRIBUTE, MODE_FOLLOWER, FOLLOWER_SUFFIX,
 )
 from .loop_rig import (
     build_loop_drivers as run_build_loop_drivers,
@@ -33,6 +35,7 @@ from .seal_rig import (
     AXES as SEAL_AXES, DEFAULT_PREFIX as SEAL_DEFAULT_PREFIX,
     METRICS as SEAL_METRICS, METRIC_PARAM as SEAL_METRIC_PARAM,
     METRIC_DISTANCE as SEAL_METRIC_DISTANCE, pair_cost as seal_pair_cost,
+    MODES as SEAL_MODES, MODE_ATTACHED as SEAL_MODE_ATTACHED, MODE_FREE as SEAL_MODE_FREE,
 )
 from .stretch import (
     build_stretch as run_build_stretch,
@@ -45,8 +48,9 @@ __all__ = [
     "MayaScene",
     "run_build_slerp", "run_build_wave",
     "run_build_spherical", "run_build_nodes",
-    "run_attach_to_closest", "run_attach_uniform", "AIM_AXES", "DRIVER_TYPES",
-    "SURFACE_AXES", "attach_target_kind",
+    "run_attach_to_closest", "run_attach_uniform", "run_attach_followers",
+    "AIM_AXES", "DRIVER_TYPES", "SURFACE_AXES", "attach_target_kind",
+    "ATTACH_MODES", "MODE_CLOSEST", "MODE_DISTRIBUTE", "MODE_FOLLOWER", "FOLLOWER_SUFFIX",
     "run_build_loop_drivers", "loop_parse_edges", "loop_parse_vertices",
     "loop_alive", "group_loop_edges", "CURVE_DEGREES", "LOOP_DEFAULT_PREFIX",
     "run_build_seal", "run_remove_seal", "run_seal_recapture_rest",
@@ -55,6 +59,7 @@ __all__ = [
     "seal_orient_u", "seal_prepare_sides", "seal_pair_drivers", "seal_set_name",
     "SEAL_AXES", "SEAL_DEFAULT_PREFIX", "SEAL_METRICS",
     "SEAL_METRIC_PARAM", "SEAL_METRIC_DISTANCE", "seal_pair_cost",
+    "SEAL_MODES", "SEAL_MODE_ATTACHED", "SEAL_MODE_FREE",
     "LOOP_CONTROL_SCALE",
     "run_build_stretch",
     "FUNCTIONS", "FUNC_POS", "FUNC_NEG", "FUNC_SIGMOID", "FUNC_SIGMOID_REV",

@@ -982,6 +982,23 @@ class MainWindow(QWidget):
             "there are none. Turn it off if this step is slow on a very heavy mesh.")
         mode_layout.addWidget(self.cb_bp_normals)
 
+        # v01.33 - 스킨 앞 blendShape 타겟도 새 바인드 포즈에 맞게 돌린다.
+        self.cb_bp_targets = QCheckBox("Update blendShape targets")
+        self.cb_bp_targets.setChecked(True)
+        self.cb_bp_targets.setToolTip(
+            "For blendShapes that come BEFORE the skinCluster: rotate / scale each target\n"
+            "the way the skin now moves that part of the mesh, so a target turned on after\n"
+            "the update looks the same as it did in this pose before the update.\n"
+            "Without it, targets keep their old direction and look wrong wherever a joint\n"
+            "was rotated or scaled (moving a joint alone is fine either way).\n"
+            "\n"
+            "Stored targets (target meshes deleted) are rewritten in the blendShape node,\n"
+            "including in-betweens. Targets still connected to a mesh: that TARGET MESH is\n"
+            "edited. The update is measured at neutral, so the current weights do not matter.\n"
+            "Only with 'Keep current shape'.")
+        mode_layout.addWidget(self.cb_bp_targets)
+        self.rb_bp_keep.toggled.connect(self.cb_bp_targets.setEnabled)
+
         layout.addWidget(mode_grp)
 
         # ---- 실행 ----
@@ -1046,17 +1063,35 @@ class MainWindow(QWidget):
 
         keep = self.rb_bp_keep.isChecked()
 
-        count, messages = bp_mgr.update_bind_pose(
-            self.bp_targets,
-            keep_shape=keep,
-            rebuild_dag_pose=self.cb_bp_rebuild.isChecked(),
-            keep_normals=self.cb_bp_normals.isChecked())
+        # 진행률 팝업 (v01.34, 공용 JUN_mod_progress_qt_v01) - skinCluster 마다 단계가 보인다.
+        dlg = JUN_mod_progress_qt_v01(
+            self, title="Skin Tool - Update Bind Pose",
+            message="Updating the bind pose...",
+            phases=[("Updating bind pose", 100)])
+        dlg.start()
+        dlg.begin_phase()
+        count, messages = 0, []
+        try:
+            count, messages = bp_mgr.update_bind_pose(
+                self.bp_targets,
+                keep_shape=keep,
+                rebuild_dag_pose=self.cb_bp_rebuild.isChecked(),
+                keep_normals=self.cb_bp_normals.isChecked(),
+                update_targets=self.cb_bp_targets.isChecked(),
+                progress=dlg.callback())
+        except Exception as exc:                            # noqa: BLE001
+            # 코어는 실패를 메시지로 돌려주지만, 뚫고 올라온 것이 있으면 로그로 남긴다 -
+            # 모달 팝업이 뜬 채로 트레이스백만 나오면 사용자는 창이 멈춘 것으로 본다.
+            messages = ["[Error] {0}".format(exc)]
+        finally:
+            elapsed = dlg.elapsed()
+            dlg.finish()
 
         for m in messages:
             self.log(m)
 
         self.log(f"[Done] {count} skinCluster(s) updated "
-                 f"({'shape kept' if keep else 'snapped to rest'}).")
+                 f"({'shape kept' if keep else 'snapped to rest'}) in {elapsed:.1f}s.")
 
     # --------------------------------------------------
     # Edit > Move Joints (Edit 토글 - 메시를 건드리지 않고 조인트 이동)

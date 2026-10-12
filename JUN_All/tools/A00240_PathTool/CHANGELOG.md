@@ -2,6 +2,104 @@
 
 All notable changes to this tool are documented here.
 
+## [01.21] - 2026-10-12
+### Added
+- **Tree tab: junction-aware Reveal.** Right-clicking a junction (or any path that goes *through*
+  a junction) now offers **Reveal in File Explorer (Junction)** - the path as shown in the tree - and
+  **Reveal in File Explorer (Origin)** - the real folder the junction points to. Plain paths keep the
+  single *Reveal in File Explorer*. Double-click still opens the path as shown (same as *Junction*).
+  Lives in the shared `Framework/qt/path_context.py` (`origin_of`, `build_path_menu`), so the Expand
+  window and the other tools using that helper get it too.
+
+## [01.20] - 2026-10-12
+### Changed
+- **Tree tab moved to the shared Framework** as `JUN_mod_fileTree_qt_v01`
+  (`Framework/qt/MOD_fileTree_qt_v01.py`, with `Framework/core/tree_scanner.py` and
+  `Framework/core/prefetcher.py`). A00480_FileTool's new Maya tab uses the same tree to pick Maya files.
+  Nothing changes in this tool: `app/ui/tree_tab.py`, `app/core/tree_scanner.py` and `app/core/prefetcher.py`
+  only re-export the shared code (like `path_opener.py` already did).
+
+## [01.19] - 2026-10-12
+### Added
+- **Junction tab** - `cmd /c mklink /J` from the UI, with **Create** and **Remove** sub-tabs.
+  - **Create**: a *Sources* list (original folders) and a *Create In* list (folders to create the
+    junctions in). Fill them with **Add...**, **Paste** (paths on the clipboard, one per line) or by
+    **dragging folders from File Explorer**. **n -> 1** puts a junction for every source inside the
+    first *Create In* folder; **n -> n** pairs the rows by order. The junction is named after the
+    source folder; in n -> n, *Target row is the junction path* lets each row name the junction
+    itself (like mklink's `<Link>`). A preview table shows every row with a reason when it cannot be
+    made (source is a file, target folder missing, already exists, would loop inside its own
+    source...). **Create Junctions** makes the `ready` rows and lists them in the Remove tab.
+  - **Remove**: a *Junction | Target* table. Add rows the same ways, or **Scan** a folder (optionally
+    recursive) for junctions. **Remove Junctions** deletes **only the links** - the original folders
+    and their contents are never touched. A row that is not a junction is shown in red and skipped,
+    and a confirmation says how many will be removed.
+- **Tree tab: junctions are drawn in light red** (folder icon and name) with the target path in the
+  tooltip. The non-Adaptive walk no longer follows a junction that points at its own ancestor
+  (a loop), so Depth `All` finishes.
+
+## [01.18] - 2026-10-12
+### Added
+- **Tree tab: Omit** - skip the first N levels under the root and show them as one `...` row.
+  With `A/B/C/D/E` and Omit `2` the tree shows `A / ... / D / E`; with `3` it shows
+  `A / ... / E`. Check **Omit** (on the Refresh row) and set the number (2 or more).
+  Useful when a project always starts with the same fixed folders.
+- The `...` row is one row even when the root has several branches - everything at the
+  first shown level is gathered under it, and each item's tooltip shows where it came from
+  (`B/C/D`). Branches and files that end inside the skipped levels are not shown.
+- With Adaptive on, the skipped levels are read right away (they cannot be opened), and the
+  folders under `...` are read ahead as usual. Refresh, Filter, Show files and File Types
+  work on the omitted tree; `...` itself cannot be opened or copied.
+
+## [01.17] - 2026-10-02
+### Added
+- **Tree tab: read ahead in the background** (Adaptive). Folders that are on screen but not
+  read yet are read one level in the background, so opening them is instant. Only one level
+  ahead - opening a folder starts reading its own subfolders. Up to 2000 subfolders per folder
+  are read ahead; the rest are read when opened.
+- **Empty folders lose their arrow before you open them** - including folders whose files are
+  all hidden by *Show files* / *File Types*.
+- Folders read ahead are also searched by **Filter**.
+
+## [01.16] - 2026-10-02
+### Added
+- **Tree tab: Adaptive** (on by default). Build reads only the first level under the path, and a
+  folder is read the first time you open it - one level at a time. A big or deep folder now shows
+  right away instead of waiting for everything down to Depth. **Shift + open** still reads
+  everything below that folder. Depth is used only when Adaptive is off.
+- Folders not read yet show an open arrow; it disappears if the folder turns out empty.
+  Extensions found while opening folders are added to **File Types** (checked).
+- **Tree tab: double-click a path to open it in File Explorer** (same as *Reveal in File Explorer*:
+  a folder opens, a file is selected in its folder). Double-click no longer opens/closes the
+  folder in the tree - use the arrow or the Left/Right keys.
+### Changed
+- With Adaptive on, **Filter** searches only folders read so far, and **Refresh** re-reads only
+  folders already read.
+- Refresh now also adds newly found extensions to File Types.
+
+## [01.15] - 2026-10-02
+### Added
+- **Button colors** (same feature as A00340_SelectionTool). Right-click a path button ->
+  **Set Color...** opens a color palette (its *Pick Screen Color* is an eyedropper); **Reset Color**
+  goes back to the theme color.
+- **Color Select** in the new `Color` group: turn it on, click buttons in any category to check them
+  (blue border), then **Apply...** paints them all with one color or **Clear** removes their color.
+  While it is on, clicking a button does not open its path.
+- The text color switches to black or white for readability. Colors are saved per button in the
+  profile JSON and move with the button to another category or profile.
+
+## [01.14] - 2026-10-01
+### Added
+- **Change Profile - move a category to another profile.** Left-click a category (its header or
+  the empty space between its buttons) and a small menu shows **Change Profile**; it is also in the
+  right-click menu. Pick one of the other profiles and the category moves there with every path
+  button in it. Clicking a path button still just opens its path.
+- If the target profile already has a category with the same name, the buttons are added to the
+  end of that category. If any button name is already taken there, nothing moves and the
+  clashing names are listed.
+- The target profile is saved first, then the current one - if saving fails half way, the buttons
+  end up in both profiles rather than in neither.
+
 ## [01.13] - 2026-09-18
 ### Changed
 - **Shrink is now as tall as A00220_BackupTool's shrink: 350 x 155** (was 350 x 78 - too small).

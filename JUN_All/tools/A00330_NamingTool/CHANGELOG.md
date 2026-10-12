@@ -1,5 +1,146 @@
 # Changelog — A00330_NamingTool
 
+## v01.27 (2026-10-12)
+**[Change] `Dev Mode` 메뉴를 공용 위젯으로.**
+
+- 메뉴 바 Help 오른쪽의 `Dev Mode` (Developer / Release (shared tool)) 는 이제 `Framework/qt/MOD_devMode_qt_v01.py`
+  (`JUN_mod_devMode_qt_v01`) 다. A00120_FKIK 도 같은 메뉴를 쓴다. 보이는 모양 · 동작은 v01.26 과 같다.
+- 개발자 모드 판정(`app/config/dev_mode.py`)은 `Framework/core/dev_mode.py` 의 공용 규칙을 부르는 얇은 껍데기가 됐다
+  (규칙 자체는 같다 - 툴 폴더 안에 Framework 가 동봉돼 있으면 배포본, 아니면 `JUN_All/config.py` 의 `DEV_MODE`).
+- 메뉴 <-> Token 위젯(`rules_editable`)은 양방향으로 맞춘다 - 어느 쪽에서 바뀌어도 다른 쪽이 따라간다.
+
+## v01.26 (2026-10-02)
+**[Change] 개발 / 배포 화면 전환을 메뉴 바의 `Dev Mode` 메뉴로.**
+
+- 창 맨 위 메뉴 바 `Help` **오른쪽**에 `Dev Mode` 메뉴 - `Developer` / `Release (shared tool)` 중 하나(체크 표시).
+- Tokens 줄 오른쪽의 `Dev Mode` 토글 버튼은 없앴다. 개발자 모드에서만 메뉴가 있고 배포본에는 없다.
+- 코드에서 모드가 바뀌어도 메뉴 체크가 따라간다(`rulesEditableChanged`).
+
+## v01.25 (2026-10-02)
+**[Change] Insert 탭 Position 슬라이더 색을 이 툴의 테마(brown_dark)로.** 홈 = 입력칸(#38352f, 테두리 #ad9276),
+손잡이 = 버튼(#9c8266, hover #ad9276, 누름 #856e55). v01.24 는 A00110 의 파란 색이었다.
+
+## v01.24 (2026-10-02)
+**[Add] Quick Rename > Insert - Position 슬라이더.**
+
+- Position 줄 = [슬라이더] [숫자 칸] — A00110_animTool_V02 Timing > Stagger 의 `Offset per Item` 과 같은 모양 · 스타일.
+  슬라이더를 끄는 동안 Preview 가 따라와 글자가 들어갈 자리를 보며 고른다.
+- 범위는 리스트에서 가장 긴 이름에 맞춘다(n 글자 -> `-(n+1)` ~ `n`, 빈 리스트 20). 이름 밖 자리는 숫자 칸으로.
+- 자리 설명(`end` 등)은 Position 줄 아래로. 창 최소 크기는 그대로(820 x 916).
+
+## v01.23 (2026-10-02)
+**[Add] 프로파일 `Custom` - 배포본에서도 칸을 더하고 뺄 수 있는 특수 프로파일.**
+
+- `Custom` 을 고르면 배포 화면에서도 `Add Token` / `Delete Token` 과 칸 머리(`Token N`, 칸 고르기)가 보인다.
+  칸 규칙은 Custom / Numbering. Save / New / Rename / Delete 는 여전히 없어 프로파일 파일은 바뀌지 않는다.
+- 특수 모드는 프로파일 json 의 `"free_tokens": true` 로 켠다(`TokenProfileStore.profile_flag`). `save_profile` 이 이 키를 지킨다.
+- `data/token_profiles/Custom.json` = Custom `Name` + Numbering(Start 1, Pad 0 2).
+- 팀 문서 5-4 `Custom` 프로파일 안내 추가(규칙 밖의 이름에만).
+
+## v01.22 (2026-10-02)
+**[Change] 배포 화면 - 칸 머리 `Token 1` ~ `Token N` 없음.** Add / Delete Token 의 기준 칸을 고르는 버튼이라 배포 화면에서는
+할 일이 없다. 칸 줄이 머리만큼 낮아지고(183 -> 145px, brown_dark) 입력칸은 여전히 같은 줄 · 같은 높이. Dev Mode 토글에도 따른다.
+
+## v01.21 (2026-10-02)
+**[Change] 배포 화면 - Profile 줄의 `Rename` / `Delete` 도 없음.** 정해진 프로파일을 지우거나 이름을 바꾸지 못한다.
+배포본의 Profile 줄은 프로파일 콤보만 남는다. Dev Mode 토글에도 따른다. A00480 은 그대로.
+
+## v01.20 (2026-10-02)
+**[Change] 배포 화면 - Profile 줄의 `Save` / `New` 없음.** 공유받은 사람이 고친 칸을 프로파일로 남겨 규칙을 바꾸지 못한다.
+칸에서 고른 값은 이번 Rename 에만 쓰이고 프로파일 json 은 그대로. Dev Mode 토글에도 따른다. A00480 은 그대로(기본 = 개발 화면).
+
+## v01.19 (2026-10-02)
+**[Change] 배포 화면 - Token 말고 다른 탭은 아예 보이지 않는다** (v01.17 은 회색으로 잠갔다 - 탭이 있다는 게 보였다).
+- `setTabVisible`(Qt 5.15+, Maya 2022+), 없으면 removeTab / insertTab 으로 원래 자리 · 툴팁 그대로 되돌린다. Dev Mode 토글도 같다.
+
+**[Change] Token 탭 `Hierarchy` 기본값 꺼짐** — 리스트에 담은 오브젝트만 바뀐다. 자손까지 바꾸려면 켠다.
+
+## v01.18 (2026-10-02)
+**[Add] Token 탭 - `Hierarchy` 체크 (Rename 왼쪽).**
+
+- 켜짐(기본, 예전 동작): 리스트 오브젝트와 그 transform 자손까지 rename. 꺼짐: 리스트 오브젝트만, 자손은 그대로.
+- Preview 표도 체크를 따라간다. `core.build_hierarchy_groups` · `rename_tokens` · `preview_tokens` 에 `hierarchy` 인자(기본 True).
+- 팀 문서 5-2: 지오메트리 아래에 다른 오브젝트가 붙어 있으면 Hierarchy 를 끈다.
+
+## v01.17 (2026-10-02)
+**[Change] 배포 화면 - Add / Delete Token 없음, Rename > Token 탭만 쓸 수 있다. 개발자 모드에 `Dev Mode` 토글.**
+
+- 배포본(또는 Dev Mode 꺼짐): `Add Token` / `Delete Token` 숨김. Set Rename · Copy Name · Quick Rename 탭은 회색으로 잠기고
+  툴팁에 `Not available in the shared tool - use Rename > Token.` 잠글 때 Rename > Token 으로 옮긴다.
+- 개발자 모드에서만 Tokens 줄 오른쪽에 **`Dev Mode`** 토글 — 끄면 배포 화면, 켜면 개발 화면. 지금 칸 · 저장 안 한 변경은 그대로.
+- 공용 위젯: `mode_toggle` 인자 · `set_rules_editable()` · 신호 `rulesEditableChanged(bool)`. A00480 은 기본값이라 그대로.
+- 팀 문서: 그룹 이름은 Quick Rename 대신 **마야에서 직접**(배포본에서 Quick Rename 이 잠기므로), 공유 툴은 Token 탭만.
+
+## v01.16 (2026-10-02)
+**[Change] Token 탭 Preview 표 - 세 칸의 색을 다르게.** Current = 파랑, New name = 보라, Status = 회색(머리글 포함).
+
+- 반투명 배경이라 테마 바탕 · 줄 바꿈 색 위에 얹힌다. 어두운 테마는 alpha 70, 밝은 테마는 50(같은 값이면 어두운 바탕에서 거의 안 보였다).
+- Status 글자색(OK 초록 · name taken 노랑 · 오류 빨강)과 겹치지 않는 색 계열.
+- 머리글은 테마 qss 가 배경을 덮어써서(brown_dark) 테마가 그린 위에 색을 덧칠하는 `TintedHeader` 로.
+
+## v01.15 (2026-10-02)
+**[Add] Token 탭 - Preview 표 (Quick Rename > Insert 와 같은 모양).**
+
+- Objects 리스트 오른쪽에 `Current` / `New name` / `Status` 표. Rename 이 바꿀 노드 전부(오브젝트 + transform 자손)를
+  **계층 그대로** 보여 준다. 리스트 · 토큰 칸이 바뀌면 다시 계산한다(씬은 그대로, 150ms 모아서).
+- Status: `OK` · `name taken`(이름을 차례로 바꾸는 과정을 흉내 내서 판정) · `no change` · `token error` · `invalid name` ·
+  `locked` · `referenced` · `default node` · `gone`. 색은 Insert 탭과 같다.
+- 계산 `core.preview_tokens` = `rename_tokens` 와 같은 순서 · 같은 이름 (Maya 2024 에서 미리보기와 실제 결과 대조).
+
+**[Fix] Token 탭 Rename**
+- 잠긴 · 레퍼런스 노드에서 `RuntimeError` 로 **그 자리에서 멈추던** 것 → 그 노드만 건너뛰고 `[Warning]` 로그.
+- Rename 뒤 Objects 리스트를 새 이름으로 갱신(Insert 탭과 같다). 대상은 표시 이름이 아니라 UUID 로 찾은 지금 경로.
+
+## v01.14 (2026-10-02)
+**[Change] 배포본에서는 정해진 규칙(Enum 칸)을 바꿀 수 없다 — `Values...` 는 개발자 모드에서만.**
+
+- 개발자 모드(`JUN_All/config.py` 의 `DEV_MODE = True`)일 때만 Enum 칸에 `Values...` 가 있다.
+- 배포본(툴 폴더에 Framework 동봉 = 릴리즈 저장소) 또는 `DEV_MODE = False` 이면:
+  `Values...` 없음 · Enum 칸 규칙 콤보 잠김 · Enum 칸 `Delete Token` 막음(`[WARN]`) · 다른 칸 규칙 콤보에서 Enum 제외.
+  값 고르기 · Custom · Numbering · Add Token · Save 는 그대로.
+- 판정 `app/config/dev_mode.py`(launch.py 와 같은 규칙). 공용 위젯에 `rules_editable` 인자(기본 True — A00480 은 그대로).
+- 팀 문서 `docs/A00330_NamingRule_Set.md` 5장: 규칙 칸은 바꿀 수 없다 · 규칙 변경은 툴 관리자가 업데이트로.
+
+## v01.13 (2026-10-02)
+**[Fix] Token 탭 - 칸마다 입력칸 높이 · 위치가 달랐던 것 (`ref/ref_02.png`).**
+
+- 높이: Enum 값 콤보가 다른 입력칸보다 낮았다(80px 칸에 글자를 넣으려고 padding 을 줄였기 때문). 이제 글자 칸 · Enum 값 ·
+  Start · Pad 0 · Set's Name 이 **같은 높이** — 테마를 입힌 QLineEdit / QSpinBox 중 큰 높이로 맞추고, 테마가 바뀌면 다시 맞춘다.
+- 위치: Enum(`character`) · Numbering(`Start`) 칸은 입력칸 위에 이름 줄이 있고 Custom 은 없어서, Custom 입력칸이 한 줄 위에 붙었다.
+  이제 모든 칸에 이름 줄이 있다(Custom = `Text`, Set's Name = `Set`).
+- 실측(brown_dark · green_light · dark): 6칸의 입력칸 y · 높이가 모두 같다. 공용 위젯 수정 — A00480 Export > Naming 의 칸 줄 높이는 전후 같다(163px).
+
+## v01.12 (2026-10-02)
+**[Add] Token 탭 - `Enum` 규칙: 정해진 값 중 하나를 콤보로 고른다(타이핑하지 않는다).**
+
+- 칸 규칙 콤보에 `Enum` 추가 (Custom / Enum / Numbering). 칸에는 칸 이름(role) · 값 콤보 · `Values...` 버튼.
+  `Values...` 로 칸 이름과 값 목록(쉼표로 구분)을 고친다 — 다른 칸처럼 `Save` 를 눌러야 프로파일에 남는다.
+- json : `{"rule": "enum", "role": "character", "values": ["CHN", ...], "value": "SIN"}` — `values` · `role` 은
+  A00470_MaterialTool 이름 규칙 json 과 같은 키. 목록에 없는 값은 첫 값으로 읽고, 값 목록이 비면 실행하지 않는다(`[WARN]`).
+  값에도 마야 이름 글자 검사(영문 · 숫자 · `_`)를 한다.
+- 프로파일 **`Dnable_Set_v001`** : 캐릭터 `CHN DHA LUN SIN TBM` · 좌우 `n l r` · 파츠 `Top Pants Shoes Accessory` ·
+  오브젝트종류 `geo grp` 를 Enum 으로 (세트 이름 칸은 Custom, 넘버링은 그대로).
+- 팀 공유용 이름 규칙 문서 **`docs/A00330_NamingRule_Set.md`** 신규.
+- 공용 위젯 수정(`Framework/core/token_naming.py`, `Framework/qt/MOD_tokenName_qt_v01.py`). Enum 은 `MAYA_NODE_RULES` 에만 넣어
+  A00480_FileTool Export > Naming 의 규칙 목록은 그대로다.
+
+## v01.11 (2026-10-01)
+**[Change] Token 탭 - 칸을 고쳐도 프로파일에 저장하지 않는다. Profile 줄의 `Save` 를 눌러야 저장된다.**
+
+- 예전엔 칸을 고칠 때마다 바로 저장돼서, 다시 열면 고친 칸이 그 프로파일의 기본으로 나왔다(알림 없이).
+- `Save` 는 저장 안 한 변경이 있을 때만 켜진다(고쳤다 되돌리면 다시 꺼진다).
+- 저장 안 한 칸은 프로파일을 바꾸면(`[WARN]` 로그) 또는 툴을 닫으면 버려진다. `New` 는 지금 칸을 새 프로파일에 복사.
+- 공용 위젯 `Framework/qt/MOD_tokenName_qt_v01.py` 수정이라 A00480_FileTool Export > Naming(v01.08)과 같다.
+
+## v01.10 (2026-09-28)
+**[Refactor] Token 탭 화면 · 규칙 · 프로파일 저장을 Framework 공용으로.**
+
+- 화면: `Framework/qt/MOD_tokenName_qt_v01.py` (`JUN_mod_tokenName_qt_v01`) — A00480_FileTool Export > Naming 과 같은 위젯.
+- 규칙 · 저장: `Framework/core/token_naming.py` (`TokenRuleSet` · `TokenProfileStore`). 이 툴은 `MAYA_NODE_RULES`(Custom / Numbering).
+- `core/token_ops.py` · `core/token_profile_prefs.py` 는 예전 함수 이름을 그대로 노출하는 얇은 층으로 남았다.
+- **보이는 것 · 동작 · 프로파일 파일은 그대로** — 옛 token_ops 와 검사 · 미리보기 · 이름 계획 결과가 같고(9가지 토큰 조합),
+  기존 `data/token_profiles` 가 그대로 읽힌다. 창 최소 크기도 전후 같다(820 x 916, 오프스크린 brown_dark).
+
 ## v01.08 (2026-09-17)
 **[UI] Token 칸 폭을 2/3 로 — 120 → 80px.**
 

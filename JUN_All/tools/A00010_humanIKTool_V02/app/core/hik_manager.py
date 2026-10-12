@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-08-25
+# last Update date : 2026-10-02
 # A00010_humanIKTool_V02 - HumanIK 캐릭터라이제이션 핵심 로직 (maya.cmds / mel, UI 비의존)
 #
 # 레거시 A00010_humanIKTool(maya.cmds UI)의 JUN_get_HIK_node / JUN_assign_joints 를
@@ -10,8 +10,15 @@
 #   - 실패해도 무조건 "succeeded" 출력하던 문제 -> 성공/실패 카운트로 정확히 보고
 #   - cmds.ls(fl=True) 전체 노드 순회 -> cmds.ls(type="HIKCharacterNode") 직접 조회
 #
-# v02.01 : 좌 -> 우 Mirror Assign 추가 (mirror_joints). 슬롯 테이블은 hik_nodes.py,
+# v02.01 : 좌 -> 우 Mirror Assign 추가 (mirror_joints -> v02.06 mirror_definition). 슬롯 테이블은 hik_nodes.py,
 #          반대쪽 노드를 고르는 규칙은 mirror_resolver.py 에 있다.
+#
+# v02.04 : Neck 1 to head / Neck 2 to head -> **Neck to head** 하나. 조인트 n 개 중 앞 n-1 개 = 목 체인
+#          (Neck, Neck1, Neck2 ... 슬롯 순서), 마지막 1 개 = Head. 목 슬롯은 HumanIK 에 10 개(Neck ~ Neck9).
+#          Mirror : same_root - HIK 에 할당된 조인트의 최상위 조인트 아래에서만 반대쪽을 찾는다.
+#
+# v02.05 : Assign Joints 직후 HumanIK 창 Definition 탭이 갱신되지 않던 것 - refresh_hik_ui() 가
+#          탭 전환과 같은 경로(hikUpdateCharacterControlsUI)를 즉시 + evalDeferred 로 부른다.
 #
 # CopyKeyManager(A00110) 와 동일한 스타일: 정적 메서드 + undoInfo 청크 + (count, msg) 반환.
 
@@ -21,7 +28,8 @@ import maya.mel as mel
 from Framework.core.maya_undo import undo_chunk
 
 from tools.A00010_humanIKTool_V02.app.core.hik_nodes import HIKNodes
-from tools.A00010_humanIKTool_V02.app.core.mirror_resolver import MirrorResolver, MODE_AUTO
+from tools.A00010_humanIKTool_V02.app.core.mirror_resolver import (
+    MirrorResolver, MODE_AUTO, SEARCH_ROOTS, SEARCH_SCENE, NODE_TYPE_SOURCE, top_node)
 
 
 class HIKManager:
@@ -35,15 +43,21 @@ class HIKManager:
     # 리스트 순서가 곧 조인트 매칭 순서이므로 순서를 바꾸지 말 것.
     BONE_CHAINS = {
         "Spine":                    [1, 8, 23, 24, 25, 26, 27, 28],
+        "Neck to head":             [20, 32, 33, 34, 35, 36, 37, 38, 39, 40, 15],
+        # 목 체인 + 머리. 실제 할당 슬롯은 조인트 수로 정한다 - chain_slots() (v02.04).
+        # 여기 값은 목 슬롯 전부 + Head (Mirror 의 Selected Chain 범위용).
         "Shoulder to hand : Left":  [18, 9, 10, 11],
         "Fingers : Left":           [50, 51, 52, 54, 55, 56, 58, 59, 60, 62, 63, 64, 66, 67, 68],
+        "Leg : Left":               [2, 3, 4, 16],
         "Shoulder to hand : Right": [19, 12, 13, 14],
         "Fingers : Right":          [74, 75, 76, 78, 79, 80, 82, 83, 84, 86, 87, 88, 90, 91, 92],
-        "Neck 1 to head":           [20, 15],
-        "Neck 2 to head":           [20, 32, 15],
-        "Leg : Left":               [2, 3, 4, 16],
         "Leg : Right":              [5, 6, 7, 17],
     }
+
+    # Neck to head (v02.04) : 목 슬롯은 Neck(20) 다음 Neck1 ~ Neck9(32 ~ 40) - 최대 10 개, 머리는 Head(15).
+    NECK_TO_HEAD = "Neck to head"
+    NECK_SLOTS = [20, 32, 33, 34, 35, 36, 37, 38, 39, 40]
+    HEAD_SLOT = 15
 
     # Mirror 대상 범위. 값은 슬롯 ID 목록이고 None 이면 "방향이 있는 슬롯 전부".
     SCOPE_ALL = "All Sided Slots"
@@ -61,6 +75,27 @@ class HIKManager:
     def chain_labels():
         """UI 라디오/콤보가 그대로 쓰는 본 체인 라벨 목록(정의 순서 유지)."""
         return list(HIKManager.BONE_CHAINS.keys())
+
+    @staticmethod
+    def chain_slots(chain_label, joint_count):
+        """조인트 joint_count 개를 할당할 슬롯 ID 목록. 못 하면 (None, 이유).
+
+        고정 체인은 BONE_CHAINS 그대로. **Neck to head** 는 조인트 수로 정한다 (v02.04):
+          [jnt_01 ... jnt_(n-1)] = 목 체인 -> NECK_SLOTS 앞에서부터 n-1 개 (Neck, Neck1, Neck2 ...)
+          jnt_n                  = 머리   -> HEAD_SLOT
+        반환 : (slot_ids, "") / (None, 이유)
+        """
+        if chain_label != HIKManager.NECK_TO_HEAD:
+            return HIKManager.BONE_CHAINS.get(chain_label), ""
+        neck_count = joint_count - 1
+        if neck_count < 0:
+            return None, "no joints"
+        if neck_count > len(HIKManager.NECK_SLOTS):
+            return None, ("{0} neck joints - HumanIK has only {1} neck slots (Neck ~ Neck9). "
+                          "List at most {2} joints (necks + head).".format(
+                              neck_count, len(HIKManager.NECK_SLOTS),
+                              len(HIKManager.NECK_SLOTS) + 1))
+        return HIKManager.NECK_SLOTS[:neck_count] + [HIKManager.HEAD_SLOT], ""
 
     @staticmethod
     def get_hik_nodes():
@@ -100,9 +135,19 @@ class HIKManager:
         assigned = HIKNodes.assigned_node(hik_node, slot_id)
         if not assigned:
             return False, "slot stayed empty after setCharacterObject"
-        if assigned.split("|")[-1].split(":")[-1] != joint.split("|")[-1].split(":")[-1]:
+        # v02.04 : 같은 이름의 조인트가 여럿일 수 있으니 이름이 아니라 **풀 패스**로 비교한다.
+        if not HIKManager._same_node(assigned, joint):
             return False, "slot holds '{0}'".format(assigned)
         return True, ""
+
+    @staticmethod
+    def _same_node(a, b):
+        """두 이름(짧은 이름 · 부분 경로 · 풀 패스)이 같은 노드인가. 하나라도 못 찾으면 이름으로 비교."""
+        pa = cmds.ls(a, long=True) or []
+        pb = cmds.ls(b, long=True) or []
+        if len(pa) == 1 and len(pb) == 1:
+            return pa[0] == pb[0]
+        return a.split("|")[-1].split(":")[-1] == b.split("|")[-1].split(":")[-1]
 
     @staticmethod
     def assign_joints(joints, hik_node, chain_label):
@@ -127,7 +172,9 @@ class HIKManager:
             return (0, "[Warning] '{0}' has a Control Rig ('{1}'). HumanIK refuses definition "
                        "edits while a rig exists - delete it first.".format(hik_node, rig))
 
-        slot_ids = HIKManager.BONE_CHAINS[chain_label]
+        slot_ids, why = HIKManager.chain_slots(chain_label, len(joints))
+        if slot_ids is None:
+            return (0, "[Warning] [{0}] {1}".format(chain_label, why))
 
         # 매칭 가능한 쌍 수(짧은 쪽 기준). 레거시 zip 은 여기서 조용히 잘렸으므로 경고로 노출.
         pair_count = min(len(joints), len(slot_ids))
@@ -145,6 +192,9 @@ class HIKManager:
                 else:
                     failed += 1
                     print("[HIK assign] FAILED {0} -> slot {1}: {2}".format(jnt, slot_id, why))
+
+        # v02.05 : 열려 있는 HumanIK 창(Definition 탭)에 바로 보이게
+        HIKManager.refresh_hik_ui()
 
         msg = "[{0}] {1} joint(s) assigned to '{2}'.".format(chain_label, done, hik_node)
         if failed:
@@ -173,10 +223,33 @@ class HIKManager:
         return None
 
     @staticmethod
-    def mirror_joints(hik_node, direction=DIRECTION_L2R, scope=SCOPE_ALL, chain_label=None,
-                      mode=MODE_AUTO, axis="X", tolerance=1.0,
-                      overwrite=False, dry_run=False):
-        """이미 할당된 한쪽 슬롯을 근거로 반대쪽 슬롯을 자동 할당한다.
+    def hik_roots(hik_node, assigned=None):
+        """HIK 에 할당된 노드들의 **최상위**(풀 패스, 정렬). 할당된 게 없으면 [].
+
+        조인트는 최상위 조인트(Reference 또는 Hips 위로 이어진 맨 위, 그 위 그룹에서 멈춤),
+        컨트롤러 같은 조인트 아닌 노드는 그 DAG 계층의 맨 위 트랜스폼 (v02.06). 정의가 여러 계층에
+        걸쳐 있으면 그 계층마다 하나씩 - Mirror in same root 는 그 아래를 모두 본다.
+        """
+        assigned = assigned if assigned is not None else HIKNodes.definition(hik_node)
+        roots = set()
+        for node in assigned.values():
+            top = top_node(node)
+            if top:
+                roots.add(top)
+        return sorted(roots)
+
+    # 옛 이름 (v02.04~05) - 호출부 호환.
+    hik_root_joints = hik_roots
+
+    @staticmethod
+    def mirror_definition(hik_node, direction=DIRECTION_L2R, scope=SCOPE_ALL, chain_label=None,
+                          mode=MODE_AUTO, axis="X", tolerance=1.0,
+                          overwrite=False, dry_run=False, same_root=True):
+        """이미 할당된 한쪽 슬롯을 근거로 반대쪽 슬롯을 자동 할당한다 (캐릭터 정의).
+
+        v02.06 : 슬롯에 든 것이 조인트든 컨트롤러든 상관없다. 반대쪽은 **소스와 같은 노드 타입**
+        에서 찾고(조인트 -> 조인트, transform -> 조인트 아닌 transform), 이름 토큰은 공용
+        `Framework/rules/mirror_tokens.json` 규칙을 따른다. 옛 이름 mirror_joints 는 별칭으로 남긴다.
 
         hik_node   : 대상 HIKCharacterNode.
         direction  : DIRECTION_L2R / DIRECTION_R2L.
@@ -184,6 +257,10 @@ class HIKManager:
         mode       : mirror_resolver 의 MODE_NAME / MODE_POSITION / MODE_AUTO.
         overwrite  : 반대쪽 슬롯에 이미 뭔가 있을 때 덮어쓸지.
         dry_run    : True 면 아무것도 바꾸지 않고 계획만 돌려준다(Preview).
+        same_root  : True(Mirror in same root) 면 HIK 에 할당된 노드의 최상위(조인트는 최상위 조인트,
+                     컨트롤러는 그 계층의 맨 위) **아래에서만** 반대쪽을 찾는다 - 같은 이름의 노드가
+                     씬에 더 있어도 이 캐릭터 것만 (v02.04). False 면 씬에서 소스와 같은 타입의 노드
+                     전부에서 찾고, 같은 이름이 여럿이면 실패로 보고한다.
 
         반환 : (records, message)
           record = {slot, slot_name, src, dst_slot, dst_slot_name, dst, status, reason}
@@ -205,8 +282,11 @@ class HIKManager:
         allowed = HIKManager.scope_slots(scope, chain_label)
 
         assigned = HIKNodes.definition(hik_node)
+        roots = HIKManager.hik_roots(hik_node, assigned) if same_root else []
         resolver = MirrorResolver(mode=mode, to_side=to_side, axis=axis,
-                                  tolerance=tolerance, node_type="joint")
+                                  tolerance=tolerance, node_type=NODE_TYPE_SOURCE,
+                                  search=SEARCH_ROOTS if same_root else SEARCH_SCENE,
+                                  roots=roots)
 
         records = []
         for slot_id in sorted(assigned):
@@ -227,6 +307,7 @@ class HIKManager:
                 "dst_slot": dst_slot,
                 "dst_slot_name": HIKNodes.name(dst_slot),
                 "dst": None,
+                "dst_path": None,
                 "status": "fail",
                 "reason": "",
             }
@@ -241,16 +322,19 @@ class HIKManager:
                 continue
 
             short = found.split("|")[-1]
-            rec["dst"] = short
+            rec["dst"] = short          # 표시용
+            # v02.04 : 할당은 **풀 패스**로 - 짧은 이름은 같은 이름의 조인트가 씬에 여럿이면
+            # setCharacterObject 가 "No object matches name" 으로 실패한다(실측).
+            rec["dst_path"] = found
 
-            if short == src.split("|")[-1]:
+            if HIKManager._same_node(found, src):
                 rec["status"] = "fail"
                 rec["reason"] = "resolved to the source itself"
                 records.append(rec)
                 continue
 
             if existing:
-                if existing.split("|")[-1] == short:
+                if HIKManager._same_node(existing, found):
                     rec["status"] = "skip"
                     rec["reason"] = "already assigned"
                     records.append(rec)
@@ -271,7 +355,8 @@ class HIKManager:
             if todo:
                 with undo_chunk():
                     for r in todo:
-                        ok, why = HIKManager._set_slot(r["dst"], hik_node, r["dst_slot"])
+                        ok, why = HIKManager._set_slot(r.get("dst_path") or r["dst"],
+                                                       hik_node, r["dst_slot"])
                         if ok:
                             r["status"] = "ok"
                         else:
@@ -279,7 +364,16 @@ class HIKManager:
                             r["reason"] = why
                 HIKManager.refresh_hik_ui()
 
-        return (records, HIKManager.summarize(records, hik_node, dry_run))
+        msg = HIKManager.summarize(records, hik_node, dry_run)
+        if same_root:
+            msg += " Searched under: {0}.".format(
+                ", ".join(r.split("|")[-1] for r in roots) if roots else "(no HIK root)")
+        else:
+            msg += " Searched: every node of the source's type in the scene."
+        return (records, msg)
+
+    # 옛 이름 (v02.01~05) - 호출부 호환. 슬롯에 조인트만 있던 때의 이름이다.
+    mirror_joints = mirror_definition
 
     @staticmethod
     def summarize(records, hik_node, dry_run=False):
@@ -300,9 +394,17 @@ class HIKManager:
     def refresh_hik_ui():
         """HumanIK Character Controls 창이 떠 있으면 정의 표시를 갱신한다.
 
-        창이 없을 때 호출하면 MEL 이 에러를 내므로 catchQuiet 으로 감싼다.
+        v02.05 : hikUpdateDefinitionUI 만으로는 Definition 탭이 안 바뀌었다(탭을 Controls 로 갔다가
+        돌아와야 보임). 탭 전환이 타는 경로는 hikUpdateCharacterControlsUI(false) 다 -
+        현재 캐릭터를 씬에서 다시 읽고(hikUpdateCurrentCharacterFromScene) 보이는 탭을 다시 그린다.
+        그걸 즉시 한 번, setCharacterObject 가 남긴 콜백이 끝난 뒤(evalDeferred) 한 번 더 부른다.
+        창이 없으면 그 proc 이 스스로 return 한다. HIK 스크립트가 아직 안 읽혔으면 exists 로 건너뛴다.
         """
-        try:
-            mel.eval('catchQuiet( `hikUpdateDefinitionUI` );')
-        except Exception:
-            pass
+        for proc, call in (("hikUpdateCharacterControlsUI", "hikUpdateCharacterControlsUI(false);"),
+                           ("hikUpdateCharacterControlsUIEvalDeferred",
+                            "hikUpdateCharacterControlsUIEvalDeferred();")):
+            try:
+                if mel.eval('exists "{0}"'.format(proc)):
+                    mel.eval(call)
+            except Exception:
+                pass

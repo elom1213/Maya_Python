@@ -10,7 +10,7 @@
 #   Match
 #   Constrain : Constraint / Skin Weight / Group Create / Transfer / Target Edit /
 #               Update
-#   Connect   : Connect / List Connected / Pair
+#   Connect   : Connect / List Connected / Pair / Transfer Connection
 #   Attribute : Edit / Create / Set Value
 #
 # 로직은 app/core 에 위임하고 이 모듈은 위젯 구성/시그널 연결/로그 출력만 담당한다.
@@ -37,9 +37,12 @@ from tools.A00145_RigConnect.app.core import matrix_constraint_manager as mtx_mg
 from tools.A00145_RigConnect.app.core import connect_manager as cnt_mgr
 from tools.A00145_RigConnect.app.core import attribute_manager as att_mgr
 from tools.A00145_RigConnect.app.core import stream_manager as stm_mgr
+from tools.A00145_RigConnect.app.core import connection_transfer_manager as cxm_mgr
+from tools.A00145_RigConnect.app.core import connect_rules as crule_mgr
 from tools.A00145_RigConnect.app.core import skin_constraint_manager as skn_mgr
 from tools.A00145_RigConnect.app.core import group_create_manager as grp_mgr
 from tools.A00145_RigConnect.app.core import constraint_transfer_manager as cxfer_mgr
+from tools.A00145_RigConnect.app.core import constraint_copy_manager as ccopy_mgr
 from tools.A00145_RigConnect.app.core import constraint_target_manager as ctgt_mgr
 from tools.A00145_RigConnect.app.core import constraint_update_manager as cupd_mgr
 from tools.A00145_RigConnect.app.core import attr_match
@@ -572,15 +575,17 @@ class MainWindow(QWidget):
     # Constrain 하위 탭: (탭 라벨, 툴팁 = 전체 이름/설명, 빌더 메서드 이름).
     # 라벨을 짧게 두는 이유는 탭 바가 창 폭(기본 560)을 넘기지 않게 하기 위해서다.
     # 전체 이름은 툴팁에 싣는다.
+    # v01.57 : Constraint 와 Skin Weight 를 한 탭(모드 Default / Skin Weight)으로 합쳤다.
+    #          Transfer 는 모드 Default(옮기기) / Copy(복사) 둘.
     CONSTRAIN_PAGES = (
-        ("Constraint", "Multi target -> follower constraints (+ Matrix Constraint)",
-         "_build_constraint_page"),
-        ("Skin Weight", "Skin Weight to Constraint - constrain by the skin weights "
-         "of the selected vertices", "_build_skin_constraint_page"),
+        ("Constraint", "Mode Default: multi target -> follower constraints (+ Matrix "
+         "Constraint)\nMode Skin Weight: constrain by the skin weights of the selected "
+         "vertices", "_build_constraint_mode_page"),
         ("Group Create", "Insert zero-out offset nodes above / below each object",
          "_build_group_create_page"),
-        ("Transfer", "Constraint Transfer - move an existing constraint onto "
-         "another object", "_build_constraint_transfer_page"),
+        ("Transfer", "Mode Default: Constraint Transfer - move an existing constraint "
+         "onto another object\nMode Copy: copy a constraint's settings onto other "
+         "objects (the original stays)", "_build_transfer_mode_page"),
         ("Target Edit", "Replace / add / remove the targets (drivers) of existing "
          "constraints", "_build_target_edit_page"),
         ("Update", "Update Offset - re-bake the maintain offset of existing "
@@ -612,6 +617,60 @@ class MainWindow(QWidget):
             tabs.setTabToolTip(index, tip)
 
         return tabs
+
+    def _build_mode_page(self, modes):
+        """Mode 라디오 줄 + 모드별 화면 스택 (v01.57).
+
+        modes : (라벨, 툴팁, 빌더 메서드 이름) 목록 - 첫 모드가 기본.
+        하위 탭 하나에 기능이 둘 이상일 때 쓴다. 각 모드 화면(= 예전 하위 탭 페이지)은 그대로 만든다.
+        반환: (페이지, QButtonGroup, QStackedWidget)
+        """
+        page = QWidget()
+        layout = QVBoxLayout(page)
+
+        box = QGroupBox("Mode")
+        row = QHBoxLayout(box)
+        group = QButtonGroup(self)
+        stack = QStackedWidget()
+        for index, (label, tip, builder) in enumerate(modes):
+            rb = QRadioButton(label)
+            rb.setToolTip(tip)
+            group.addButton(rb, index)
+            row.addWidget(rb)
+            rb.toggled.connect(
+                lambda checked, i=index: checked and stack.setCurrentIndex(i))
+
+            inner = getattr(self, builder)()
+            # 바깥 페이지가 이미 여백을 갖는다 - 안쪽 여백은 뺀다.
+            inner.layout().setContentsMargins(0, 0, 0, 0)
+            stack.addWidget(inner)
+        row.addStretch(1)
+        group.button(0).setChecked(True)
+
+        layout.addWidget(box)
+        layout.addWidget(stack)
+        return page, group, stack
+
+    def _build_constraint_mode_page(self):
+        """Constraint 하위 탭 = 모드 Default(기존 Constraint) / Skin Weight(기존 Skin Weight 탭)."""
+        page, self.rb_con_mode, self.stack_con_mode = self._build_mode_page((
+            ("Default", "Multi target -> follower constraints (+ Matrix Constraint)",
+             "_build_constraint_page"),
+            ("Skin Weight", "Skin Weight to Constraint - constrain the followers by the "
+             "skin weights of the selected vertices", "_build_skin_constraint_page"),
+        ))
+        return page
+
+    def _build_transfer_mode_page(self):
+        """Transfer 하위 탭 = 모드 Default(기존 Transfer, 옮기기) / Copy(복사, v01.57)."""
+        page, self.rb_cxfer_mode, self.stack_cxfer_mode = self._build_mode_page((
+            ("Default", "Transfer - delete each constraint and re-create it on the "
+             "right-side object", "_build_constraint_transfer_page"),
+            ("Copy", "Copy - read each constraint's settings and set the same constraint "
+             "on every right-side object.\nThe original constraint is not touched.",
+             "_build_constraint_copy_page"),
+        ))
+        return page
 
     def _scrolled(self, widget):
         """위젯을 스크롤 영역에 담아 돌려준다 (창이 작아도 겹치지 않도록)."""
@@ -942,6 +1001,76 @@ class MainWindow(QWidget):
 
         return page
 
+    def _build_constraint_copy_page(self):
+        """Transfer > Copy 모드 (v01.57) - constraint 의 성질을 읽어 다른 오브젝트에 똑같이 건다.
+
+        왼쪽 = constraint(종류 무관, constraint 가 걸린 트랜스폼이면 걸린 것 전부),
+        오른쪽 = 새로 constraint 를 받을 오브젝트. 원본은 그대로 둔다.
+        """
+        page = QWidget()
+        layout = QVBoxLayout(page)
+
+        self.tsl_ccopy_cons = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Constraints", select_label="Select",
+            list_min_height=180, log_callback=self.log)
+        self.tsl_ccopy_cons.setToolTip(
+            "Constraints to copy - any type. An object that carries constraints\n"
+            "stands for all of its constraints.")
+        self.tsl_ccopy_objs = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Objects", select_label="Select",
+            list_min_height=180, log_callback=self.log)
+        self.tsl_ccopy_objs.setToolTip("Objects that receive the copied constraints.")
+
+        list_row = QHBoxLayout()
+        list_row.addWidget(self.tsl_ccopy_cons)
+        list_row.addWidget(self.tsl_ccopy_objs)
+        layout.addLayout(list_row)
+
+        opt_box = QGroupBox("Options")
+        opt_layout = QVBoxLayout(opt_box)
+
+        self.cb_ccopy_maintain = QCheckBox("Maintain Offset")
+        self.cb_ccopy_maintain.setChecked(True)
+        self.cb_ccopy_maintain.setToolTip(
+            "On : the offset is taken from where each object is now - nothing jumps.\n"
+            "Off: the original constraint's offset values are copied as they are -\n"
+            "     the object takes the same relation to the targets (it may move).")
+        opt_layout.addWidget(self.cb_ccopy_maintain)
+
+        map_row = QHBoxLayout()
+        map_row.addWidget(QLabel("Mapping"))
+        self.rb_ccopy_map = QButtonGroup(self)
+        rb_each = QRadioButton("All -> Each Object")
+        rb_each.setToolTip(
+            "Every constraint on the left is copied onto every object on the right\n"
+            "(e.g. a point + orient pair goes onto each object together).")
+        rb_each.setProperty("map_key", ccopy_mgr.MAP_EACH)
+        rb_pair = QRadioButton("Row to Row (1:1)")
+        rb_pair.setToolTip("Row i on the left is copied onto row i on the right only.")
+        rb_pair.setProperty("map_key", ccopy_mgr.MAP_PAIR)
+        rb_each.setChecked(True)
+        self.rb_ccopy_map.addButton(rb_each, 0)
+        self.rb_ccopy_map.addButton(rb_pair, 1)
+        map_row.addWidget(rb_each)
+        map_row.addWidget(rb_pair)
+        map_row.addStretch(1)
+        opt_layout.addLayout(map_row)
+
+        layout.addWidget(opt_box)
+
+        btn = QPushButton("Copy Constraint")
+        btn.setMinimumHeight(32)
+        btn.setToolTip(
+            "Read each constraint on the left - type, targets, driven axes, weights,\n"
+            "aim / up vectors, interpolation, rest values (and the offsets when\n"
+            "Maintain Offset is off) - and set the same constraint on the objects\n"
+            "on the right. The original constraint stays.\n"
+            "An object that already has a constraint of the same type is skipped.")
+        btn.clicked.connect(self.on_copy_constraint)
+        layout.addWidget(btn)
+
+        return page
+
     def _build_target_edit_page(self):
         """Target Edit UI (Constrain 하위 탭) - 타깃 교체 / 추가 / 삭제.
 
@@ -1161,13 +1290,16 @@ class MainWindow(QWidget):
     # Connect 하위 탭: (탭 라벨, 툴팁 = 설명, 빌더 메서드 이름).
     CONNECT_PAGES = (
         ("Connect", "Connect attributes from the source objects to the "
-         "destination objects (+ Match from Source, 52 facial)",
+         "destination objects (+ Match from Source, Connect by Rule)",
          "_build_connect_page"),
         ("List Connected", "Explore the nodes up / down stream of the listed "
          "objects, by node type", "_build_list_connected_page"),
         ("Pair", "Pair Driver <-> Driven by name or by proximity, then "
          "constrain the pairs (was 'Connect Closest')",
          "_build_connect_closest_page"),
+        ("Transfer Connection", "Move the connections of the source objects' "
+         "attributes to another object that has the same attributes "
+         "(upstream and downstream)", "_build_transfer_connection_page"),
     )
 
     def _build_connect_tab(self):
@@ -1209,11 +1341,31 @@ class MainWindow(QWidget):
 
         layout.addLayout(dir_row)
 
-        btn_facial = QPushButton("Connect 52 Facial Target")
-        btn_facial.setToolTip(
-            "Connect the 52 ARKit facial attributes by name, Source -> Destination.")
-        btn_facial.clicked.connect(self.on_connect_52_facial)
-        layout.addWidget(btn_facial)
+        # v01.59 : 정해진 어트리뷰트 묶음은 규칙 json (app/rules/connect/*.json) 으로 관리한다.
+        # 예전 'Connect 52 Facial Target' 버튼은 'Apple ARKit 52 Facial Target' 규칙이 됐다.
+        rule_box = QGroupBox("Connect by Rule")
+        rule_row = QHBoxLayout(rule_box)
+        rule_row.addWidget(QLabel("Rule"))
+        self.cmb_connect_rule = QComboBox()
+        self.cmb_connect_rule.setToolTip(
+            "A rule is a json file in app/rules/connect/ - a fixed set of attribute\n"
+            "names to connect Source -> Destination by name (objects paired row by row).\n"
+            "Add a json file and press Reload to see it here.")
+        self.cmb_connect_rule.currentIndexChanged.connect(self._on_connect_rule_changed)
+        rule_row.addWidget(self.cmb_connect_rule, 1)
+        btn_rule_reload = QPushButton("Reload")
+        btn_rule_reload.setToolTip("Read the rule folder again (app/rules/connect/).")
+        btn_rule_reload.clicked.connect(self._load_connect_rules)
+        rule_row.addWidget(btn_rule_reload)
+        btn_rule = QPushButton("Connect by Rule")
+        btn_rule.setToolTip(
+            "Connect every attribute of the chosen rule, Source -> Destination,\n"
+            "object pairs row by row. Attributes missing on either side are skipped.")
+        btn_rule.clicked.connect(self.on_connect_by_rule)
+        rule_row.addWidget(btn_rule)
+        layout.addWidget(rule_box)
+        self._connect_rules = []
+        self._load_connect_rules()
 
         layout.addStretch(1)
         return page
@@ -1865,17 +2017,20 @@ class MainWindow(QWidget):
             title="Objects (order = step order)", select_label="Select",
             list_min_height=170, log_callback=self.log)
         left.addWidget(self.tsl_aval_objs)
-        btn_list = QPushButton("List Common Attributes")
+        btn_list = QPushButton("List Attributes")
         btn_list.setToolTip(
             "List the attributes EVERY object in the list has, that take a\n"
-            "number or an enum item (float / int / bool / enum).")
+            "number or an enum item (float / int / bool / enum).\n"
+            "With 'Include Non-Common' on, attributes only some objects have are listed too.\n"
+            "[k/n] = k of the n listed objects have the attribute.")
         btn_list.clicked.connect(self.on_aval_list)
         left.addWidget(btn_list)
         src_layout.addLayout(left, 1)
 
         right = QVBoxLayout()
         head = QHBoxLayout()
-        head.addWidget(QLabel("Common Attributes"))
+        self.lbl_aval_attrs_title = QLabel("Common Attributes")
+        head.addWidget(self.lbl_aval_attrs_title)
         head.addStretch(1)
         self.lbl_aval_number = QLabel("Number: 0")
         head.addWidget(self.lbl_aval_number)
@@ -1898,7 +2053,21 @@ class MainWindow(QWidget):
             "Off : every number / enum attribute of the nodes.")
         self.cb_aval_channel_box.toggled.connect(
             lambda _c: self.lw_aval_attrs.count() and self.on_aval_list())
-        right.addWidget(self.cb_aval_channel_box)
+        # 겹치지 않는 어트리뷰트도 (v01.56). 체크박스 둘은 한 줄에 - 세로 공간을 아낀다.
+        self.cb_aval_partial = QCheckBox("Include Non-Common")
+        self.cb_aval_partial.setChecked(False)
+        self.cb_aval_partial.setToolTip(
+            "Off : only the attributes EVERY object has.\n"
+            "On  : also the attributes only some objects have.\n"
+            "[k/n] after a name = k of the n objects have it; objects without it\n"
+            "are skipped by Set Values (shown in the preview).")
+        self.cb_aval_partial.toggled.connect(
+            lambda _c: self.lw_aval_attrs.count() and self.on_aval_list())
+        cb_row = QHBoxLayout()
+        cb_row.addWidget(self.cb_aval_channel_box)
+        cb_row.addWidget(self.cb_aval_partial)
+        cb_row.addStretch(1)
+        right.addLayout(cb_row)
 
         self.flt_aval = JUN_mod_filter_qt.JUN_mod_filter_qt_v01(
             self.lw_aval_attrs, placeholder="Type any part of an attribute name",
@@ -2012,31 +2181,55 @@ class MainWindow(QWidget):
     # ==============================================================
 
     def _aval_selected_attrs(self):
-        """선택된(필터에 보이는) 어트리뷰트 이름, 목록 순서대로."""
-        return [self.lw_aval_attrs.item(i).text()
+        """선택된(필터에 보이는) 어트리뷰트 이름, 목록 순서대로.
+
+        행 글자에는 `[k/n]` 이 붙으므로 이름은 UserRole 에서 읽는다.
+        """
+        return [self.lw_aval_attrs.item(i).data(Qt.UserRole)
                 for i in range(self.lw_aval_attrs.count())
                 if self.lw_aval_attrs.item(i).isSelected()
                 and not self.lw_aval_attrs.item(i).isHidden()]
 
+    def _aval_owner(self, objects, attr):
+        """리스트에서 그 어트리뷰트를 가진 첫 오브젝트. 없으면 None.
+
+        Include Non-Common 이면 첫 오브젝트에 없는 어트리뷰트도 고를 수 있어서,
+        종류·범위·Get 은 **그것을 가진** 첫 오브젝트에서 읽는다.
+        """
+        for obj in objects:
+            if cmds.objExists(obj) and aval_mgr.attr_info(obj, attr) is not None:
+                return obj
+        return None
+
     def _aval_current_info(self):
-        """첫 선택 어트리뷰트의 정보(첫 오브젝트 기준). 없으면 None."""
+        """첫 선택 어트리뷰트의 정보(그것을 가진 첫 오브젝트 기준). 없으면 None."""
         objects = self.tsl_aval_objs.get_all_items()
         attrs = self._aval_selected_attrs()
-        if not objects or not attrs or not cmds.objExists(objects[0]):
+        if not objects or not attrs:
             return None
-        return aval_mgr.attr_info(objects[0], attrs[0])
+        owner = self._aval_owner(objects, attrs[0])
+        if owner is None:
+            return None
+        return aval_mgr.attr_info(owner, attrs[0])
 
     def on_aval_list(self):
-        """모든 오브젝트가 공통으로 가진 어트리뷰트를 채운다. 고른 것은 이어받는다."""
+        """오브젝트들의 어트리뷰트를 채운다. 고른 것은 이어받는다.
+
+        기본은 모두가 가진 것만, Include Non-Common 이면 일부만 가진 것도.
+        행마다 `[k/n]` = n 개 오브젝트 중 k 개가 가졌다(Target Edit 의 Targets 와 같은 표기).
+        """
         objects = self.tsl_aval_objs.get_all_items()
         if not objects:
-            self.log("[ERR] List Common Attributes : Objects list is empty")
+            self.log("[ERR] List Attributes : Objects list is empty")
             return
         cb_only = self.cb_aval_channel_box.isChecked()
+        partial = self.cb_aval_partial.isChecked()
+        self.lbl_aval_attrs_title.setText("Attributes" if partial else "Common Attributes")
         try:
-            rows, missing = aval_mgr.list_common_attrs(objects, cb_only)
+            rows, missing = aval_mgr.list_common_attrs(
+                objects, cb_only, include_partial=partial)
         except Exception as e:
-            self.log("[ERR] List Common Attributes : {0}".format(e))
+            self.log("[ERR] List Attributes : {0}".format(e))
             cmds.warning(str(e))
             return
 
@@ -2044,8 +2237,16 @@ class MainWindow(QWidget):
         self.lw_aval_attrs.blockSignals(True)
         self.lw_aval_attrs.clear()
         for row in rows:
-            item = QListWidgetItem(row["name"])
-            item.setToolTip(row["kind"])
+            item = QListWidgetItem("{0}   [{1}/{2}]".format(
+                row["name"], row["count"], row["total"]))
+            item.setData(Qt.UserRole, row["name"])
+            tip = "{0}\nOn {1} of {2} object(s)".format(
+                row["kind"], row["count"], row["total"])
+            if row["count"] < row["total"]:
+                lacking = [o for o in objects
+                           if o not in row["owners"] and o not in missing]
+                tip += "\nMissing on (skipped by Set Values):\n  " + "\n  ".join(lacking)
+            item.setToolTip(tip)
             self.lw_aval_attrs.addItem(item)
             item.setSelected(row["name"] in keep)
         self.lw_aval_attrs.blockSignals(False)
@@ -2054,9 +2255,16 @@ class MainWindow(QWidget):
 
         for obj in missing:
             self.log("[WARN] {0} : object not found in scene".format(obj))
-        msg = "[OK] List Common Attributes : {0} attr(s) shared by {1} object(s){2}".format(
-            total, len(objects) - len(missing),
-            ", channel box only" if cb_only else "")
+        present = len(objects) - len(missing)
+        if partial:
+            common = sum(1 for r in rows if r["count"] == r["total"])
+            msg = ("[OK] List Attributes : {0} attr(s) on {1} object(s) - {2} common, "
+                   "{3} on some only{4}").format(
+                total, present, common, total - common,
+                ", channel box only" if cb_only else "")
+        else:
+            msg = "[OK] List Attributes : {0} attr(s) shared by {1} object(s){2}".format(
+                total, present, ", channel box only" if cb_only else "")
         if shown != total:
             msg += " - filter '{0}' shows {1}".format(self.flt_aval.text().strip(), shown)
         self.log(msg)
@@ -2152,14 +2360,16 @@ class MainWindow(QWidget):
         if info is None:
             self.log("[ERR] Get : list objects and select an attribute first")
             return
-        value = cmds.getAttr("{0}.{1}".format(objects[0], attrs[0]))
+        # 그 어트리뷰트를 가진 첫 오브젝트에서 읽는다 (Include Non-Common 이면 [0] 에 없을 수 있다)
+        owner = self._aval_owner(objects, attrs[0])
+        value = cmds.getAttr("{0}.{1}".format(owner, attrs[0]))
         if info["kind"] in (aval_mgr.KIND_ENUM, aval_mgr.KIND_BOOL):
             values = [v for _n, v in info["items"]]
             if int(value) in values:
                 self.cmb_aval_item.setCurrentIndex(values.index(int(value)))
         else:
             self.sp_aval_start.setValue(value)
-        self.log("[OK] Get : {0}.{1} = {2}".format(objects[0], attrs[0], value))
+        self.log("[OK] Get : {0}.{1} = {2}".format(owner, attrs[0], value))
 
     def on_aval_set(self):
         """미리보기대로 값을 넣는다 (undo 한 번)."""
@@ -2383,6 +2593,183 @@ class MainWindow(QWidget):
         return tab
 
     # --------------------------------------------------------------
+    # Connect > Transfer Connection  (v01.58 연결 전이)
+    # --------------------------------------------------------------
+
+    def _build_transfer_connection_page(self):
+        """연결 전이 — Source 의 어트리뷰트에 걸린 연결을 같은 이름의 어트리뷰트를 가진
+        Destination 으로 옮긴다 (upstream / downstream 모두).
+
+        화면은 위에서 아래로 작업 순서다:
+          1. Source Objects  ->  List Attributes  ->  어트리뷰트 체크
+          2. Direction(Upstream / Downstream)  ->  List Nodes  ->  노드 체크
+          3. Destination Objects  ->  Transfer Connection
+
+        요청과 다르게 둔 것 (중복을 줄이려고):
+          - "A·B 공통 어트리뷰트" 목록을 따로 두지 않는다. Destination 을 담는 순간 위 어트리뷰트
+            목록에서 **Destination 에 없는 행이 빨갛게** 되고, 전이는 체크한 행 중 Destination 에
+            있는 것만 한다. 같은 어트리뷰트 집합을 두 목록에 두 번 체크할 일이 없어진다.
+          - List UpStream / List DownStream 두 버튼 대신 **Direction 체크박스 둘 + List Nodes 하나**.
+            두 방향을 한 목록에 담아 한 번의 Transfer 로 양쪽을 옮긴다(버튼 둘이면 목록이 한 방향씩만
+            남아 두 번 해야 한다).
+        """
+        page = QWidget()
+        layout = QVBoxLayout(page)
+
+        # ---------- 1. Source + Attributes ----------
+        top = QHBoxLayout()
+
+        self.tsl_xfer_src = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Source Objects", select_label="Select",
+            list_min_height=150, log_callback=self.log)
+        self.tsl_xfer_src.setToolTip(
+            "The objects whose connections you want to move away (A).\n"
+            "Several objects : their attributes are listed as a union.")
+        top.addWidget(self.tsl_xfer_src)
+
+        right = QVBoxLayout()
+        head = QHBoxLayout()
+        head.addWidget(QLabel("Attributes"))
+        head.addStretch(1)
+        self.lbl_xfer_attr_number = QLabel("Number: 0")
+        head.addWidget(self.lbl_xfer_attr_number)
+        right.addLayout(head)
+
+        self.lw_xfer_attrs = QListWidget()
+        self.lw_xfer_attrs.setMinimumHeight(150)
+        self.lw_xfer_attrs.setToolTip(
+            "Check the attributes whose connections you want to move.\n"
+            "[in n  out m] = n incoming (node -> Source) / m outgoing (Source -> node).\n"
+            "Shift / Ctrl click to select several rows - the check box of a selected\n"
+            "row (or Space) checks / unchecks every selected row.\n"
+            "RED = the Destination objects do not have this attribute (it is skipped).")
+        self.chk_xfer_attrs = JUN_mod_checkList_qt.JUN_mod_checkList_qt_v01(
+            self.lw_xfer_attrs)
+        right.addWidget(self.lw_xfer_attrs, 1)
+
+        opt_row = QHBoxLayout()
+        self.cb_xfer_channel_box = QCheckBox("Channel Box Only")
+        self.cb_xfer_channel_box.setChecked(True)
+        self.cb_xfer_channel_box.setToolTip(
+            "List only the attributes shown in the Channel Box (keyable + channel box,\n"
+            "not hidden). Blend shape targets are kept.\n"
+            "Uncheck to list every attribute, including connected multi elements.")
+        opt_row.addWidget(self.cb_xfer_channel_box)
+        self.cb_xfer_connected = QCheckBox("Connected Only")
+        self.cb_xfer_connected.setChecked(True)
+        self.cb_xfer_connected.setToolTip(
+            "List only the attributes that have at least one connection.\n"
+            "Unconnected attributes have nothing to transfer.")
+        opt_row.addWidget(self.cb_xfer_connected)
+        opt_row.addStretch(1)
+        right.addLayout(opt_row)
+
+        btn_row = QHBoxLayout()
+        btn_list = QPushButton("List Attributes")
+        btn_list.setToolTip("List the attributes of the Source Objects.")
+        btn_list.clicked.connect(self.on_xfer_list_attrs)
+        btn_row.addWidget(btn_list)
+        btn_all = QPushButton("Check All")
+        btn_all.clicked.connect(lambda: self._xfer_set_all(self.lw_xfer_attrs, True))
+        btn_row.addWidget(btn_all)
+        btn_none = QPushButton("Clear Checks")
+        btn_none.clicked.connect(lambda: self._xfer_set_all(self.lw_xfer_attrs, False))
+        btn_row.addWidget(btn_none)
+        right.addLayout(btn_row)
+
+        # 이미 목록이 있으면 토글 즉시 다시 채운다 (Connect 탭과 같은 동작).
+        for cb in (self.cb_xfer_channel_box, self.cb_xfer_connected):
+            cb.toggled.connect(
+                lambda _checked: self.lw_xfer_attrs.count() and self.on_xfer_list_attrs())
+
+        top.addLayout(right)
+        layout.addLayout(top)
+
+        # ---------- 2. Connected Nodes ----------
+        box = QGroupBox("Connected Nodes")
+        box_layout = QVBoxLayout(box)
+
+        dir_row = QHBoxLayout()
+        dir_row.addWidget(QLabel("Direction"))
+        self.cb_xfer_up = QCheckBox("Upstream")
+        self.cb_xfer_up.setChecked(True)
+        self.cb_xfer_up.setToolTip(
+            "Nodes that DRIVE the checked attributes (node -> Source).\n"
+            "Transfer re-wires them to drive the Destination instead.")
+        dir_row.addWidget(self.cb_xfer_up)
+        self.cb_xfer_down = QCheckBox("Downstream")
+        self.cb_xfer_down.setChecked(True)
+        self.cb_xfer_down.setToolTip(
+            "Nodes DRIVEN by the checked attributes (Source -> node).\n"
+            "Transfer re-wires them to be driven by the Destination instead.")
+        dir_row.addWidget(self.cb_xfer_down)
+        dir_row.addStretch(1)
+        self.lbl_xfer_node_number = QLabel("Number: 0")
+        dir_row.addWidget(self.lbl_xfer_node_number)
+        box_layout.addLayout(dir_row)
+
+        self.lw_xfer_nodes = QListWidget()
+        self.lw_xfer_nodes.setMinimumHeight(130)
+        self.lw_xfer_nodes.setToolTip(
+            "Check the nodes whose connections to the Source should move.\n"
+            "drives: X  = the node drives Source.X (upstream)\n"
+            "driven by: Y = Source.Y drives the node (downstream)\n"
+            "Clicking a row selects the node in the scene.")
+        self.chk_xfer_nodes = JUN_mod_checkList_qt.JUN_mod_checkList_qt_v01(
+            self.lw_xfer_nodes)
+        self.lw_xfer_nodes.itemSelectionChanged.connect(self.on_xfer_nodes_selection_changed)
+        box_layout.addWidget(self.lw_xfer_nodes)
+
+        node_btn_row = QHBoxLayout()
+        btn_nodes = QPushButton("List Nodes")
+        btn_nodes.setToolTip(
+            "List the nodes connected to the CHECKED attributes,\n"
+            "in the directions ticked above.")
+        btn_nodes.clicked.connect(self.on_xfer_list_nodes)
+        node_btn_row.addWidget(btn_nodes)
+        btn_nall = QPushButton("Check All")
+        btn_nall.clicked.connect(lambda: self._xfer_set_all(self.lw_xfer_nodes, True))
+        node_btn_row.addWidget(btn_nall)
+        btn_nnone = QPushButton("Clear Checks")
+        btn_nnone.clicked.connect(lambda: self._xfer_set_all(self.lw_xfer_nodes, False))
+        node_btn_row.addWidget(btn_nnone)
+        box_layout.addLayout(node_btn_row)
+
+        layout.addWidget(box)
+
+        # ---------- 3. Destination + Transfer ----------
+        self.tsl_xfer_dst = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Destination Objects", select_label="Select",
+            list_min_height=90, log_callback=self.log)
+        self.tsl_xfer_dst.setToolTip(
+            "The objects that take over the connections (B). They must have the\n"
+            "same attribute names as the Source.\n"
+            "One destination : every Source goes to it.\n"
+            "Several : paired with the Source rows in order (same count).")
+        layout.addWidget(self.tsl_xfer_dst)
+
+        # Destination 이 바뀌면 위 어트리뷰트 목록에 "없는 행" 을 빨갛게 표시한다.
+        model = self.tsl_xfer_dst.list_widget.model()
+        for signal in (model.rowsInserted, model.rowsRemoved, model.modelReset):
+            signal.connect(lambda *_a: self._xfer_mark_destination_later())
+        self._xfer_mark_pending = False
+        self._xfer_rows = []
+
+        btn_transfer = QPushButton("Transfer Connection")
+        btn_transfer.setMinimumHeight(36)
+        btn_transfer.setToolTip(
+            "Move the connections between the CHECKED attributes and the CHECKED nodes\n"
+            "from the Source to the Destination, in the ticked directions.\n"
+            "Attributes the Destination lacks are skipped. A Destination attribute that\n"
+            "is already driven by something else is skipped too (the Source keeps it).\n"
+            "One undo step.")
+        btn_transfer.clicked.connect(self.on_xfer_transfer)
+        layout.addWidget(btn_transfer)
+
+        layout.addStretch(1)
+        return page
+
+    # --------------------------------------------------------------
     # Connect > Pair  (A00140 ConnectClosest 이식 + 이름 매칭)
     # --------------------------------------------------------------
 
@@ -2595,7 +2982,8 @@ class MainWindow(QWidget):
             "Connect     : sub-tabs -\n"
             "              Connect      : connect attributes BOTH ways\n"
             "                             (Source -> Destination and back),\n"
-            "                             3 broadcast patterns + 52 facial\n"
+            "                             3 broadcast patterns + Connect by\n"
+            "                             Rule (json, e.g. ARKit 52 facial)\n"
             "                             + Match from Source (find look-alike\n"
             "                             destination attributes, in order)\n"
             "              List Conn.   : explore up/down stream nodes by type\n"
@@ -2965,6 +3353,27 @@ class MainWindow(QWidget):
             self.log("       {0} constraint(s) transferred".format(len(created)))
 
         self._run("Constraint Transfer", _do)
+
+    def on_copy_constraint(self):
+        cons = self.tsl_ccopy_cons.get_all_items()
+        objs = self.tsl_ccopy_objs.get_all_items()
+        maintain = self.cb_ccopy_maintain.isChecked()
+        button = self.rb_ccopy_map.checkedButton()
+        mapping = button.property("map_key") if button else ccopy_mgr.MAP_EACH
+
+        def _do():
+            created, warns, lines = ccopy_mgr.copy_constraints(
+                cons, objs, maintain_offset=maintain, mapping=mapping)
+            for line in lines:
+                self.log("       " + line)
+            for w in warns:
+                self.log("[WARN] {0}".format(w))
+            self.log("       {0} constraint(s) copied ({1})".format(
+                len(created), "maintain offset" if maintain else "offset values copied"))
+            if created:
+                cmds.select(created, replace=True)
+
+        self._run("Copy Constraint", _do)
 
     # ==============================================================
     # Handlers : Target Replace
@@ -3754,17 +4163,59 @@ class MainWindow(QWidget):
             self.log("[WARN] could not connect {0} -> {1} : {2}".format(
                 src_plug, dst_plug, reason))
 
-    def on_connect_52_facial(self):
+    # --- Connect by Rule (v01.59) ---
+
+    def _load_connect_rules(self):
+        """app/rules/connect/*.json 을 읽어 콤보를 채운다. 고르던 규칙은 이름으로 유지."""
+        keep = self.cmb_connect_rule.currentText()
+        rules, errors = crule_mgr.load_rules()
+        self._connect_rules = rules
+
+        self.cmb_connect_rule.blockSignals(True)
+        self.cmb_connect_rule.clear()
+        for rule in rules:
+            self.cmb_connect_rule.addItem(rule.name)
+        index = self.cmb_connect_rule.findText(keep) if keep else -1
+        self.cmb_connect_rule.setCurrentIndex(index if index >= 0 else 0)
+        self.cmb_connect_rule.blockSignals(False)
+        self._on_connect_rule_changed()
+
+        for file_name, message in errors:
+            self.log("[WARN] Connect rule '{0}' not loaded : {1}".format(file_name, message))
+        if not rules:
+            self.log("[WARN] No connect rule found in {0}".format(crule_mgr.RULES_DIR))
+
+    def _current_connect_rule(self):
+        index = self.cmb_connect_rule.currentIndex()
+        if 0 <= index < len(self._connect_rules):
+            return self._connect_rules[index]
+        return None
+
+    def _on_connect_rule_changed(self, *_args):
+        """콤보 툴팁에 고른 규칙의 설명과 어트리뷰트 수를 보여준다."""
+        rule = self._current_connect_rule()
+        if rule is None:
+            return
+        self.cmb_connect_rule.setToolTip(
+            "{0}\n{1} attribute pair(s)\n{2}\n\n{3}".format(
+                rule.name, len(rule.pairs), rule.path, rule.description or "(no description)"))
+
+    def on_connect_by_rule(self):
+        rule = self._current_connect_rule()
+        if rule is None:
+            self.log("[ERR] Connect by Rule : no rule selected")
+            return
         src = self._connect_widgets["src"]
         dst = self._connect_widgets["dst"]
         src_objs = src["tsl"].get_all_items()
         dst_objs = dst["tsl"].get_all_items()
 
         def _do():
-            connected, skipped = cnt_mgr.connect_52_facial(src_objs, dst_objs)
-            self.log("       {0} connected, {1} skipped".format(connected, skipped))
+            connected, skipped, pairs = crule_mgr.connect_by_rule(src_objs, dst_objs, rule)
+            self.log("       {0} object pair(s) : {1} connected, {2} skipped".format(
+                pairs, connected, skipped))
 
-        self._run("Connect 52 Facial Target", _do)
+        self._run("Connect by Rule '{0}'".format(rule.name), _do)
 
     # ==============================================================
     # Handlers : List Connected
@@ -3816,6 +4267,244 @@ class MainWindow(QWidget):
                 cmds.select(clear=True)
         except Exception as e:
             cmds.warning(str(e))
+
+    # ==============================================================
+    # Handlers : Transfer Connection (v01.58)
+    # ==============================================================
+
+    # 행이 품은 값 : UserRole = 어트리뷰트 / 노드 이름, UserRole+1 = 기본 툴팁(표시 전).
+    _XFER_NAME_ROLE = Qt.UserRole
+    _XFER_TIP_ROLE = Qt.UserRole + 1
+
+    @staticmethod
+    def _xfer_set_all(list_widget, checked):
+        """Check All (보이는 행만) / Clear Checks (전부)."""
+        state = Qt.Checked if checked else Qt.Unchecked
+        for i in range(list_widget.count()):
+            item = list_widget.item(i)
+            if checked and item.isHidden():
+                continue
+            item.setCheckState(state)
+
+    def _xfer_checked(self, list_widget):
+        """체크된 행의 이름(UserRole)."""
+        names = []
+        for i in range(list_widget.count()):
+            item = list_widget.item(i)
+            if item.checkState() == Qt.Checked:
+                names.append(item.data(self._XFER_NAME_ROLE))
+        return names
+
+    def _xfer_add_row(self, list_widget, name, text, tip, checked=False):
+        item = QListWidgetItem(text)
+        item.setData(self._XFER_NAME_ROLE, name)
+        item.setData(self._XFER_TIP_ROLE, tip)
+        item.setToolTip(tip)
+        item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+        item.setCheckState(Qt.Checked if checked else Qt.Unchecked)
+        list_widget.addItem(item)
+        return item
+
+    def on_xfer_list_attrs(self):
+        """Source 오브젝트들의 어트리뷰트를 연결 개수와 함께 나열한다. 체크는 이름으로 유지."""
+        objects = self.tsl_xfer_src.get_all_items()
+        if not objects:
+            self.log("[ERR] List Attributes : Source Objects list is empty")
+            return
+
+        keep = set(self._xfer_checked(self.lw_xfer_attrs))
+        channel_box = self.cb_xfer_channel_box.isChecked()
+        connected = self.cb_xfer_connected.isChecked()
+        try:
+            rows, missing = cxm_mgr.list_rows(
+                objects, channel_box_only=channel_box, connected_only=connected)
+        except Exception as e:
+            self.log("[ERR] List Attributes : {0}".format(e))
+            cmds.warning(str(e))
+            return
+        self._xfer_rows = rows
+
+        total_objs = len(objects) - len(missing)
+        self.lw_xfer_attrs.blockSignals(True)
+        self.lw_xfer_attrs.clear()
+        for row in rows:
+            n_in = sum(len(p) for p in row["in"].values())
+            n_out = sum(len(p) for p in row["out"].values())
+            text = row["name"]
+            if n_in or n_out:
+                text += "   [in {0}  out {1}]".format(n_in, n_out)
+            if total_objs > 1:
+                text += "   [{0}/{1}]".format(len(row["owners"]), total_objs)
+
+            lines = []
+            for obj, plugs in row["in"].items():
+                lines.extend("{0}  ->  {1}.{2}".format(p, obj, row["name"]) for p in plugs)
+            for obj, plugs in row["out"].items():
+                lines.extend("{0}.{1}  ->  {2}".format(obj, row["name"], p) for p in plugs)
+            if not lines:
+                lines.append("no connection")
+            if total_objs > 1:
+                lines.append("")
+                lines.append("on {0} of {1} object(s): {2}".format(
+                    len(row["owners"]), total_objs, ", ".join(row["owners"][:12])))
+            self._xfer_add_row(self.lw_xfer_attrs, row["name"], text, "\n".join(lines),
+                               checked=row["name"] in keep)
+        self.lw_xfer_attrs.blockSignals(False)
+        self.lbl_xfer_attr_number.setText("Number: {0}".format(len(rows)))
+
+        for obj in missing:
+            self.log("[WARN] {0} : object not found in scene".format(obj))
+        self.log("[OK] List Attributes : {0} attr(s) on {1} object(s){2}{3}".format(
+            len(rows), total_objs,
+            ", channel box" if channel_box else "",
+            ", connected" if connected else ""))
+
+        self._xfer_mark_destination()
+
+    def on_xfer_list_nodes(self):
+        """체크한 어트리뷰트에 연결된 노드를 나열한다 (방향은 체크박스). 체크는 이름으로 유지."""
+        attrs = self._xfer_checked(self.lw_xfer_attrs)
+        if not attrs:
+            self.log("[ERR] List Nodes : check one or more attributes first")
+            return
+        upstream = self.cb_xfer_up.isChecked()
+        downstream = self.cb_xfer_down.isChecked()
+        if not (upstream or downstream):
+            self.log("[ERR] List Nodes : tick Upstream and / or Downstream")
+            return
+
+        keep = set(self._xfer_checked(self.lw_xfer_nodes))
+        nodes = cxm_mgr.list_nodes(self._xfer_rows, attrs, upstream, downstream)
+
+        self.lw_xfer_nodes.blockSignals(True)
+        self.lw_xfer_nodes.clear()
+        for entry in nodes:
+            parts = []
+            drives = []
+            for _obj, attr, _plug in entry["in"]:
+                if attr not in drives:
+                    drives.append(attr)
+            driven = []
+            for _obj, attr, _plug in entry["out"]:
+                if attr not in driven:
+                    driven.append(attr)
+            if drives:
+                parts.append("drives: " + ", ".join(drives))
+            if driven:
+                parts.append("driven by: " + ", ".join(driven))
+            text = "{0}    {1}".format(entry["node"], "    ".join(parts))
+
+            lines = ["{0}  ->  {1}.{2}".format(plug, obj, attr)
+                     for obj, attr, plug in entry["in"]]
+            lines += ["{0}.{1}  ->  {2}".format(obj, attr, plug)
+                      for obj, attr, plug in entry["out"]]
+            self._xfer_add_row(self.lw_xfer_nodes, entry["node"], text, "\n".join(lines),
+                               checked=entry["node"] in keep)
+        self.lw_xfer_nodes.blockSignals(False)
+        self.lbl_xfer_node_number.setText("Number: {0}".format(len(nodes)))
+
+        self.log("[OK] List Nodes : {0} node(s) on {1} attribute(s) ({2})".format(
+            len(nodes), len(attrs),
+            " + ".join(d for d, on in (("upstream", upstream), ("downstream", downstream)) if on)))
+
+    def on_xfer_nodes_selection_changed(self):
+        """노드 행을 누르면 씬에서도 고른다 (List Connected 와 같다)."""
+        names = [it.data(self._XFER_NAME_ROLE) for it in self.lw_xfer_nodes.selectedItems()]
+        try:
+            if names:
+                cmds.select(names)
+            else:
+                cmds.select(clear=True)
+        except Exception as e:
+            cmds.warning(str(e))
+
+    def _xfer_mark_destination_later(self):
+        """Destination 목록이 바뀔 때 (행마다 신호가 오므로) 한 번만 다시 칠한다."""
+        if self._xfer_mark_pending:
+            return
+        self._xfer_mark_pending = True
+        QTimer.singleShot(0, self._xfer_mark_destination)
+
+    def _xfer_mark_destination(self):
+        """어트리뷰트 행 중 Destination 에 없는 것을 빨갛게 표시한다 (없으면 기본색)."""
+        self._xfer_mark_pending = False
+        if not hasattr(self, "lw_xfer_attrs"):
+            return
+        dests = [d for d in self.tsl_xfer_dst.get_all_items() if cmds.objExists(d)]
+        names = [self.lw_xfer_attrs.item(i).data(self._XFER_NAME_ROLE)
+                 for i in range(self.lw_xfer_attrs.count())]
+        missing = cxm_mgr.missing_on(dests, names) if dests else {}
+
+        for i in range(self.lw_xfer_attrs.count()):
+            item = self.lw_xfer_attrs.item(i)
+            name = item.data(self._XFER_NAME_ROLE)
+            tip = item.data(self._XFER_TIP_ROLE) or ""
+            lacking = missing.get(name)
+            if lacking:
+                item.setForeground(QBrush(QColor("#e05050")))
+                item.setToolTip(tip + "\n\nNOT on destination: " + ", ".join(lacking)
+                                + "\n(skipped by Transfer)")
+            else:
+                item.setData(Qt.ForegroundRole, None)
+                item.setToolTip(tip)
+
+    def on_xfer_transfer(self):
+        """체크한 어트리뷰트 x 체크한 노드의 연결을 Source 에서 Destination 으로 옮긴다."""
+        self.log("--- Transfer Connection ---")
+        sources = self.tsl_xfer_src.get_all_items()
+        dests = self.tsl_xfer_dst.get_all_items()
+        attrs = self._xfer_checked(self.lw_xfer_attrs)
+        nodes = self._xfer_checked(self.lw_xfer_nodes)
+        upstream = self.cb_xfer_up.isChecked()
+        downstream = self.cb_xfer_down.isChecked()
+
+        if not sources:
+            self.log("[ERR] Transfer : Source Objects list is empty")
+            return
+        if not dests:
+            self.log("[ERR] Transfer : Destination Objects list is empty")
+            return
+        if not attrs:
+            self.log("[ERR] Transfer : check one or more attributes")
+            return
+        if not nodes:
+            self.log("[ERR] Transfer : check one or more nodes (List Nodes first)")
+            return
+        if not (upstream or downstream):
+            self.log("[ERR] Transfer : tick Upstream and / or Downstream")
+            return
+        try:
+            pairs = cxm_mgr.pair_objects(sources, dests)
+        except ValueError as e:
+            self.log("[ERR] Transfer : {0}".format(e))
+            return
+
+        try:
+            with undo_chunk():
+                report = cxm_mgr.transfer(pairs, attrs, nodes, upstream, downstream)
+        except Exception as e:
+            self.log("[ERR] Transfer : {0}".format(e))
+            cmds.warning(str(e))
+            return
+
+        for direction, other, src_plug, dst_plug in report["moved"]:
+            if direction == "upstream":
+                self.log("[OK] {0} -> {1}   ==>   {0} -> {2}".format(other, src_plug, dst_plug))
+            else:
+                self.log("[OK] {0} -> {1}   ==>   {2} -> {1}".format(src_plug, other, dst_plug))
+        for src_plug, reason in report["skipped"]:
+            self.log("[WARN] skipped {0} : {1}".format(src_plug, reason))
+        for src_plug, other, error in report["failed"]:
+            self.log("[ERR] {0} <-> {1} : {2}".format(src_plug, other, error))
+
+        self.log("Transfer Connection : {0} moved, {1} skipped, {2} failed ({3} pair(s))".format(
+            len(report["moved"]), len(report["skipped"]), len(report["failed"]), len(pairs)))
+
+        # 옮긴 뒤 Source 의 연결이 달라졌으니 두 목록을 다시 읽는다 (체크는 이름으로 유지).
+        if report["moved"]:
+            self.on_xfer_list_attrs()
+            if self.lw_xfer_nodes.count():
+                self.on_xfer_list_nodes()
 
     # ==============================================================
     # Handlers : Pair (Get Closest / Match by Name / Connect)

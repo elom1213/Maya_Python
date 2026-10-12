@@ -1,6 +1,6 @@
 ---
 name: wip-a00170-lip-seal
-description: A00170 Seal 탭 — 입술 지퍼(끝에서 중앙으로 다물기). 다물리는 목표는 빌드 시점 포즈(rest)를 머리 공간에 저장한 것, sealMerge 로 예전 "한 점 일치" 동작 (v01.21)
+description: A00170 Seal 탭 — 입술 지퍼(끝에서 중앙으로 다물기). 다물리는 목표는 빌드 시점 포즈(rest)를 머리 공간에 저장한 것, sealMerge 로 예전 "한 점 일치" 동작 (v01.21) · v01.29 Free 모드(어태치 없는 트랜스폼)
 metadata:
   node_type: memory
   type: project
@@ -69,6 +69,40 @@ AttachCrv > Edge Loop 로 만든 위/아래 입술 리그를 **지퍼처럼** �
 - Update Rest Pose 는 **전부 읽은 뒤에 쓴다** — 하나 쓰면 그 널이 바로 움직인다([[setkeyframe-insert-needs-existing-curve]] 와 같은 결).
   rest 노드↔널은 `message` 표식(`sealRestNull`/`sealRestRef`, 세트엔 `sealController`)으로 되찾는다.
 
+**v01.27 (2026-09-28) — NURBS 서피스 어태치(`pointOnSurfaceInfo`) 지원.** 사용자 보고: 서피스에 붙은 조인트를 넣으면 `found 0 / 0`.
+- 서피스 u = 그 리스트 널들이 **더 넓게 퍼진 방향**(U/V) 정규화, 반대쪽 = `row`. 트랙 키 `셰이프@U|V`.
+  같은 서피스라도 row 평균 차 > 0.05 면 공유 아님(윗줄/아랫줄), 같은 줄이면 닫힌 커브처럼 재정규화(formU/V).
+- ★ **`poci_of` 는 translate 소스에서 `listHistory(pruneDagObjects=True)`** — 예전 `listHistory(node)` 는 조인트도
+  컨스트레인트→널→어태치로 이어져 조인트 자신을 드라이버로 잡았고, 조인트 translate 는 **축별** 연결이라
+  Build 가 `not driven by a curve network` 로 **실패**했다(HEAD 로 재현, 커브도 마찬가지). 이제 조인트는 널에서 다문다.
+  pairBlend 가 이미 끼워져 있으면 `inTranslate1` 너머를 본다(리빌드 때 prepare 가 remove 보다 먼저라서).
+- ★ **만남점 = 널 translate 소스 × `parentMatrix`**(`pointMatrixMult`). 어태치 fbf 로 재면 **Maintain offset 어태치**에서
+  빌드 즉시 튄다(널이 fbf 점에서 떨어져 있다). 커브 리그 결과는 HEAD 와 소수점까지 동일.
+
+**v01.28**: Preview Pairing 줄 더블클릭 = 그 짝 두 노드 선택(UUID 를 `Qt.UserRole` 에).
+오프스크린 QTest 로 실제 더블클릭을 흉내 내려면 `QT_QPA_PLATFORM=offscreen` + **`mouseClick` 먼저, 그 뒤 `mouseDClick`** — 더블클릭만 보내면 안 잡혔다.
+
 검증: 코어 26 + UI 26 + 짝짓기 21 + 회전 15 + 닫힌 커브 30 + **v01.20~21 81항목**
 (rest 캡처·회전 보존·간격 유지·sealMerge·bias·머리 회전+이동 불변·반대 방향 커브 재현·
 Update Rest Pose·기준 공간 경고 9·UI 22)([[mayapy-headless-verify]]).
+
+**v01.29 (2026-10-12) — `Mode` 콤보: Attached(= v01.28 동작, HEAD 와 월드 행렬 동일 회귀) / Free(어태치 없는 트랜스폼).**
+사용자 요청: "지금 기능은 그대로 간직하고 다른 모드를 만들어서" 어태치 안 된 오브젝트도 Seal 되게.
+- 핵심 판단: 어태치는 ① u ② 다물리기 전 라이브 위치 ③ pairBlend 끼울 연결 **세 가지만 공급**한다. 지퍼 계산은 그대로.
+- Free u = Corner Axis 위치를 **Reference 공간**(비우면 월드)에서 Upper+Lower **합집합** 양 끝으로 0~1
+  (`prepare_sides(..., mode, reference)` → `upos`). 월드로 재면 머리가 (10,20,30) 기운 포즈에서 짝이 한 칸 밀렸다(실측).
+  양 끝이 정확히 0/1 이라 **Skip Corners 는 "양 끝 노드"** 를 건너뛴다 — 입꼬리를 양쪽에 다 담으면 코너로 빠짐.
+- 담은 노드가 곧 드라이버(`free_driver`) — 그룹/커브 확장 없음. 조인트 직접이면 rest 회전 `R = local × JO⁻¹`
+  (`_rest_local_rotate`, composeMatrix 음수각+zyx; `inverseMatrix` 는 플러그인 — [[compound-connect-leaves-child-connections]]).
+- 입력 연결은 `input_feed(node, attr, allow_static)` 로 셋 중 하나: compound / children(축별, 빈 축은 상수) /
+  static(**`sealBase`** double3 를 노드에 심고 소스로 — 자기 어트리뷰트→자기 translate 는 사이클 아님).
+  출력 컴파운드 연결 전 `_disconnect_children` 필수. Remove 는 `_restore_input` 이 축별/상수/sealBase 를 되돌리고 attr 삭제.
+- 리포트 `mode` · `u_space` · `static_based`. UI: 모드 바꾸면 Pair by 첫 항목이 `Axis position (u)`, Attached 0/0 경고에 Free 안내 한 줄.
+- 검증 mayapy 52(정적 널 · JO 컨스트레인트 조인트 · X 키 널 · 가드 · Attached HEAD 회귀) + UI 오프스크린 19. 마야 GUI 실기는 아직.
+
+**v01.32 (2026-10-12, 사용자 요청) — Free 모드 회전도 다물면 rest 로.**
+정적 오브젝트의 rotate 는 연결이 없어 `rotation_driven` 이 False → 회전 pairBlend 가 안 끼워져, 회전을 바꾼 뒤 다물면
+바뀐 회전이 남았다. `sealBaseRotate`(doubleAngle3 — double 자식은 unitConversion 이 끼어든다) 를 translate 의 `sealBase`
+와 같은 패턴으로 심고 `input_feed(..., allow_static)` 가 rotate 도 static 을 받는다. `rotation_sealable(null, free)` =
+Free 면 늘 True. 리포트 `static_rotated`. Remove 는 `_restore_input` 이 `(node.attr)` plug 를 돌려줘 둘 다 지운다.
+**열린 회전을 바꾸려면 `sealBaseRotate` 를 고친다**(rotate 채널은 pairBlend 가 구동). Attached 모드 불변. mayapy 28.

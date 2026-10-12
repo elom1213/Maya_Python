@@ -36,9 +36,14 @@ from Framework.qt.qt import (
     QMenu,
     QPixmap,
     QIcon,
+    QFrame,
+    QStyle,
+    QGuiApplication,
+    QTimer,
     Qt,
 )
 from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
+from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 
 from ..config.version import VERSION, LAST_UPDATE
 from ..config.app_meta import icon_path
@@ -51,6 +56,7 @@ from .file_table import FileTable
 from .region_capture import RegionCapture
 from .path_structure_tab import PathStructureTab
 from .lineage_tab import LineageTab
+from ..maya.ui.maya_tab import MayaTab
 
 
 THUMB_W = 320
@@ -232,6 +238,12 @@ class MainWindow(QWidget):
     def _build_ui(self):
         root = QVBoxLayout(self)
 
+        # 메뉴 바 (v01.32) - 공용 위젯이라 모든 툴과 같은 Help 공통 항목(Copy Tool Name 등)이
+        # 저절로 붙는다. setMenuBar 는 레이아웃 항목이 아니라서 아래 위젯 배치가 그대로다.
+        self.menu_bar = JUN_mod_menuBar_qt_v01(tool_file=__file__)
+        self.menu_bar.addMenu("Help")
+        root.setMenuBar(self.menu_bar)
+
         # 로그 위젯은 탭 밖(하단)에 두어 모든 탭에서 보이게 한다.
         # 새 탭이 self.log 를 캡처하므로 탭보다 먼저 생성한다.
         self.log_widget = JUN_mod_log_qt_v01(
@@ -262,8 +274,66 @@ class MainWindow(QWidget):
         )
         self.tabs.addTab(self.lineage_tab, "Lineage")
 
-        root.addWidget(self.tabs, stretch=1)
+        # Maya 탭 (v01.35) - 마야 파일 자체를 다룬다. 마야 일은 mayapy 하위 프로세스로.
+        self.maya_tab = MayaTab(log=self.log)
+        self.tabs.addTab(self.maya_tab, "Maya")
+
+        # v01.36 : 탭을 스크롤 칸에 담는다. QTabWidget 의 최소 크기는 **안 보이는 페이지까지 포함한** 모든
+        # 페이지 최소 크기의 최댓값이라(File Manager 탭의 세로, Lineage 탭의 가로), 창이 그 크기에 붙어
+        # 가장자리를 끌어도 줄지 않았고 화면보다 크면 늘지도 않았다. 스크롤 칸은 최소 크기가 작아 창을
+        # 자유롭게 줄일 수 있고, 내용보다 작아지면 스크롤바가 생긴다. 여는 크기는 fit_to_content 가
+        # 예전과 같은 값(탭 최소 크기, 화면 작업 영역까지)으로 맞춘다.
+        self.tabs_scroll = QScrollArea()
+        self.tabs_scroll.setWidgetResizable(True)
+        self.tabs_scroll.setFrameShape(QFrame.NoFrame)
+        self.tabs_scroll.setWidget(self.tabs)
+        root.addWidget(self.tabs_scroll, stretch=1)
         root.addWidget(self.log_widget)
+        self._fitted = False
+
+    # ============================================================== 창 크기
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._fitted:
+            self._fitted = True
+            # 테마가 자식에 입혀진(polish) 뒤에 재야 글자 크기가 맞는다 - 다음 이벤트 루프에서.
+            QTimer.singleShot(0, self.fit_to_content)
+
+    def fit_to_content(self):
+        """처음 열 때의 크기 = 탭을 스크롤 칸에 담기 전과 같은 크기(탭 최소 크기 + 로그 + 여백),
+        단 모니터 작업 영역을 넘지 않는다. 그 뒤로는 사용자가 가장자리를 끌어 자유롭게 바꾼다 (v01.36)."""
+        content = self.tabs.minimumSizeHint()
+        base = self.minimumSizeHint()
+        scroll_min = self.tabs_scroll.minimumSizeHint()
+        full_w = base.width() - scroll_min.width() + content.width()
+        full_h = base.height() - scroll_min.height() + content.height()
+
+        screen = self.screen() if hasattr(self, "screen") else None
+        if screen is None:
+            screen = QGuiApplication.screenAt(self.frameGeometry().center())
+        if screen is None:
+            screen = QGuiApplication.primaryScreen()
+        avail = screen.availableGeometry()
+        frame_w = self.frameGeometry().width() - self.geometry().width()
+        frame_h = self.frameGeometry().height() - self.geometry().height()
+        max_w = avail.width() - max(frame_w, 0)
+        max_h = avail.height() - max(frame_h, 0)
+
+        width, height = min(full_w, max_w), min(full_h, max_h)
+        # 내용보다 작게 열리면 스크롤바가 생긴다 - 그 폭만큼 넓혀 내용이 가로로 잘리지 않게(높이도 같은 이유).
+        bar = self.style().pixelMetric(QStyle.PM_ScrollBarExtent)
+        if height < full_h:
+            width = min(width + bar, max_w)
+        if width < full_w:
+            height = min(height + bar, max_h)
+        self.resize(width, height)
+
+        frame = self.frameGeometry()
+        x = min(max(frame.left(), avail.left()), max(avail.left(), avail.right() - frame.width() + 1))
+        y = min(max(frame.top(), avail.top()), max(avail.top(), avail.bottom() - frame.height() + 1))
+        if (x, y) != (frame.left(), frame.top()):
+            self.move(x, y)
 
     def _build_file_manager_tab(self):
         page = QWidget()
@@ -526,6 +596,9 @@ class MainWindow(QWidget):
         self.chk_recorded_only.setChecked(
             bool(self._prefs.get("show_recorded_only", False)))
 
+        # Path Structure 탭의 Recreate 목적지(Project Root 와 별개 값, v01.32).
+        self.path_structure_tab.set_recreate_to(self._prefs.get("recreate_to", ""))
+
         # Source Mode 별 경로를 슬롯에 채우고, 활성 모드 경로를 공유 입력 칸에 로드한다.
         self._path_values["git"] = self._prefs.get("store_dir", "")
         self._path_values["local"] = self._prefs.get("local_dir", "")
@@ -557,6 +630,7 @@ class MainWindow(QWidget):
             "author": self.ipf_author.text().strip(),
             "recursive": self.chk_recursive.isChecked(),
             "show_recorded_only": self.chk_recorded_only.isChecked(),
+            "recreate_to": self.path_structure_tab.recreate_to(),
         }
 
     def on_save_settings(self):

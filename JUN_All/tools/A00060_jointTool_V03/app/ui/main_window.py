@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-09-18
+# last Update date : 2026-10-12
 # A00060_jointTool_V03 - Qt UI
+#
+# v03.14 (2026-10-12) Create > From Object : `Match Rotation` 체크박스(기본 꺼짐, Separate 에서만 활성)
+#   - 켜면 분리 조인트가 오브젝트의 월드 회전을 jointOrient 로 받는다.
 #
 # A00060_jointTool_V02 의 **탭 재분류판**.
 # 기능은 하나도 빼거나 더하지 않고, 평평한 상위 탭 5개(그 안에 접이식 6섹션)를
@@ -72,6 +75,7 @@ IK_EDIT_OFF_TEXT = "EDIT IK CHAIN"
 
 # 폴 벡터 갱신 방법 라벨 -> core 상수
 _PV_MODES = [
+    ("Keep offset - fit the chain to the pole plane", ike_mgr.PV_MODE_KEEP),       # v03.13 기본
     ("Constraint offset (keep the target where it is)", ike_mgr.PV_MODE_OFFSET),
     ("Move the pole vector target", ike_mgr.PV_MODE_TARGET),
 ]
@@ -370,6 +374,22 @@ class MainWindow(QWidget):
                 rb.setChecked(True)
             self.rb_match_group.addButton(rb, i)
             match_row.addWidget(rb)
+
+        # v03.14 : Separate 일 때만 - 조인트의 회전을 오브젝트의 월드 회전과 맞춘다 (기본 꺼짐).
+        # 체인(Connect)은 조인트가 다음 조인트를 보도록 orient 되므로 여기서는 쓰지 않는다.
+        self.cb_match_rotation = QCheckBox("Match Rotation")
+        self.cb_match_rotation.setChecked(False)
+        self.cb_match_rotation.setEnabled(False)
+        self.cb_match_rotation.setToolTip(
+            "Separate only : each joint takes the WORLD rotation of its object\n"
+            "(stored in jointOrient, rotate stays 0). Vertices have no rotation and\n"
+            "are left as they are. Off : joints are created with zero orientation.\n"
+            "Connect ignores this - a chain is oriented along the chain.")
+        match_row.addWidget(self.cb_match_rotation)
+        match_row.addStretch(1)
+        self.rb_match_group.buttonToggled.connect(
+            lambda _btn, _on: self.cb_match_rotation.setEnabled(
+                self.rb_match_group.checkedId() == 1))
         layout.addLayout(match_row)
 
         self.cmb_fwd_axis = self._axis_combo(["+X", "+Y", "+Z"], "+X")
@@ -960,7 +980,12 @@ class MainWindow(QWidget):
         for label, _ in _PV_MODES:
             self.cmb_ike_pv.addItem(label)
         self.cmb_ike_pv.setToolTip(
-            "How to point the pole vector at the edited chain plane.\n\n"
+            "How the chain and the pole vector are made to agree.\n\n"
+            "Keep offset (default) : the pole vector is NOT touched - its constraint\n"
+            "  offset stays exactly as it is. The pole target decides the plane and the\n"
+            "  chain goes to it: every mid joint is projected onto the pole plane\n"
+            "  (mirrored to the pole side if it was on the far side), so the bone\n"
+            "  lengths change. The end joint stays where you put it.\n"
             "Constraint offset : the constraint and its target stay exactly where they\n"
             "  are and only the offset is updated - the same idea as the Update Offset\n"
             "  button on a parent constraint in Maya 2024.\n"
@@ -968,6 +993,22 @@ class MainWindow(QWidget):
             "  chain plane and the offset is left at zero. Cleaner for a rig that\n"
             "  should carry no baked offsets, but it moves an animator's control.")
         opt_layout.addLayout(self._labeled("Pole vector", self.cmb_ike_pv))
+        self.cmb_ike_pv.currentIndexChanged.connect(self._on_ike_pv_changed)
+
+        # v03.13 - Keep offset 모드에서만 뜻이 있다
+        self.chk_ike_reorient = QCheckBox("Re-orient joints to the new bones")
+        self.chk_ike_reorient.setChecked(True)
+        self.chk_ike_reorient.setToolTip(
+            "Keep offset mode only.\n\n"
+            "X aims at the next joint (a chain whose -X runs down the bone, like a\n"
+            "mirrored right arm, keeps -X). Of Y and Z, the axis that points more toward\n"
+            "world +Y is turned to the pole plane normal. When the bone is near vertical\n"
+            "neither points up, so the axis already closest to the normal is used.\n"
+            "A two-joint chain has no mid joint - its turn about the bone is taken from\n"
+            "the solver so nothing moves when IK comes back.\n"
+            "A joint rotated by a parent constraint gets that constraint's offsets\n"
+            "refitted instead.")
+        opt_layout.addWidget(self.chk_ike_reorient)
 
         self.cmb_ike_snap = QComboBox()
         for label, _ in _SNAP_MODES:
@@ -994,9 +1035,10 @@ class MainWindow(QWidget):
         self.btn_ike_edit.setMinimumHeight(44)
         self.btn_ike_edit.setToolTip(
             "ON  : IK is switched off for this handle so the chain joints move freely.\n"
-            "OFF : the handle is snapped to the new end of the chain and the pole vector\n"
-            "      is re-derived from the edited chain plane, so the chain keeps exactly\n"
-            "      the shape you just gave it. The pole vector constraint is kept.\n"
+            "OFF : the handle is snapped to the new end of the chain. With Keep offset\n"
+            "      the chain is fitted to the pole plane and the pole vector is left\n"
+            "      alone; with the other two the pole vector is re-derived from the\n"
+            "      edited chain. The pole vector constraint is kept either way.\n"
             "Each press is a single undo step.")
         self.btn_ike_edit.clicked.connect(self.on_ike_edit_clicked)
         layout.addWidget(self.btn_ike_edit)
@@ -1151,6 +1193,9 @@ class MainWindow(QWidget):
     def _ike_pv_mode(self):
         return _PV_MODES[self.cmb_ike_pv.currentIndex()][1]
 
+    def _on_ike_pv_changed(self, _index=None):
+        self.chk_ike_reorient.setEnabled(self._ike_pv_mode() == ike_mgr.PV_MODE_KEEP)
+
     def _ike_snap_mode(self):
         return _SNAP_MODES[self.cmb_ike_snap.currentIndex()][1]
 
@@ -1245,7 +1290,8 @@ class MainWindow(QWidget):
                     editing,
                     snap_mode=self._ike_snap_mode(),
                     pv_mode=self._ike_pv_mode(),
-                    set_preferred=self.chk_ike_preferred.isChecked())
+                    set_preferred=self.chk_ike_preferred.isChecked(),
+                    reorient=self.chk_ike_reorient.isChecked())
                 self._log_all(messages)
             else:
                 self._log_all(ike_mgr.begin_edit(self.ike_targets))
@@ -1271,7 +1317,8 @@ class MainWindow(QWidget):
                 self.ike_targets,
                 snap_mode=self._ike_snap_mode(),
                 pv_mode=self._ike_pv_mode(),
-                set_preferred=self.chk_ike_preferred.isChecked())
+                set_preferred=self.chk_ike_preferred.isChecked(),
+                reorient=self.chk_ike_reorient.isChecked())
             self._log_all(messages)
         except Exception as e:
             self.log("[ERR] {0}".format(e))
@@ -1367,8 +1414,10 @@ class MainWindow(QWidget):
         fwd = self.cmb_fwd_axis.currentIndex() + 1
         secd = self.cmb_secd_axis.currentIndex() + 1
         secd_ori = self.cmb_secd_ori.currentIndex() + 1
+        match_rotation = separate and self.cb_match_rotation.isChecked()
         self._run(label,
-                  lambda: obj_mgr.joints_to_objs(objs, separate, fwd, secd, secd_ori))
+                  lambda: obj_mgr.joints_to_objs(objs, separate, fwd, secd, secd_ori,
+                                                 match_rotation=match_rotation))
 
     def on_match_to_obj(self):
         self._match_to_objs("Match to Obj", self.tsl_create_obj.get_all_items())

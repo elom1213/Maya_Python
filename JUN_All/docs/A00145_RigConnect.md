@@ -4,7 +4,7 @@ MEL `ConnectionTool V04.02`(탭: Constrain / Connect / List Connected) · `Match
 `A00140_ConnectClosest`(최근접 1:1 constraint)를 하나로 합친 툴이다.
 **UI 는 PySide(Qt)**, 로직은 `maya.cmds`(일부 `maya.api.OpenMaya`) 로 작성되었다.
 
-- 버전: `v01.55` (`app/config/version.py`) — 창 기본 높이 900 → **980**(Match 탭이 스크롤 없이 다 보이게) · v01.54 는 리스트의 **`(Null)` 자리표시를 빨간 글씨로**(공용 TSL, 아래 메모) · v01.53 은 Match 에 **`Keep Children in Place`**(기본 OFF):
+- 버전: `v01.57` (`app/config/version.py`) — Constrain 의 **Constraint · Skin Weight 하위 탭을 하나로**(모드 `Default` / `Skin Weight`), Transfer 에 모드 **`Copy`** — constraint 의 성질을 읽어 다른 오브젝트에 똑같이 건다, 원본 유지(§Transfer) · v01.56 은 Attribute > Set Value 에 **`Include Non-Common`**: 일부 오브젝트만 가진 어트리뷰트도 나열, 행마다 **`[k/n]`**(§Set Value) · v01.55 는 창 기본 높이 900 → **980**(Match 탭이 스크롤 없이 다 보이게) · v01.54 는 리스트의 **`(Null)` 자리표시를 빨간 글씨로**(공용 TSL, 아래 메모) · v01.53 은 Match 에 **`Keep Children in Place`**(기본 OFF):
   팔로워만 움직이고 **그 아래 오브젝트는 있던 월드 자리에 그대로** 둔다. Mirror 탭의 같은 이름
   체크박스와 **같은 코어**(`app/core/keep_children.py`)를 쓴다 (§Match)
   · v01.52 는 Attribute 가 만든 어트리뷰트는 **반드시 채널 박스에
@@ -308,19 +308,22 @@ Targets                       Number: 4212
 끝나면 함께 버려지므로 씬이 바뀌어도 낡은 값이 남지 않는다.
 
 ### Constrain
-기능별 **하위 탭 6개**로 나뉜다(v01.22 에 5개, v01.36 에 `Update` 추가).
+기능별 **하위 탭 5개**로 나뉜다(v01.22 에 5개, v01.36 에 `Update` 추가, **v01.57 에 Constraint · Skin Weight 를 합침**).
 
 ```
 [ Match ][ Constrain ][ Connect ][ Attribute ]
-          └─ [ Constraint ][ Skin Weight ][ Group Create ][ Transfer ][ Target Edit ][ Update ]
+          └─ [ Constraint ][ Group Create ][ Transfer ][ Target Edit ][ Update ]
+               Mode: (•)Default ( )Skin Weight        Mode: (•)Default ( )Copy
 ```
 
 | 하위 탭 | 내용 |
 |---------|------|
-| **Constraint** | 타겟 → 팔로워 constraint (+ Matrix Constraint, v01.07) |
-| **Skin Weight** | Skin Weight to Constraint — 선택 버텍스의 스킨 웨이트로 구속 (+ Locators) |
+| **Constraint** | 모드 **`Default`** — 타겟 → 팔로워 constraint (+ Matrix Constraint, v01.07) · 모드 **`Skin Weight`** — Skin Weight to Constraint, 선택 버텍스의 스킨 웨이트로 구속 (+ Locators) |
 | **Group Create** | 오프셋(zero-out) 노드 삽입 (v01.12, 옵션 확장 v01.13) |
-| **Transfer** | Constraint Transfer — 기존 constraint 를 다른 오브젝트로 이관 (v01.14) |
+| **Transfer** | 모드 **`Default`** — Constraint Transfer, 기존 constraint 를 다른 오브젝트로 이관 (v01.14) · 모드 **`Copy`** — constraint 를 다른 오브젝트에 **복사**(원본 유지, v01.57) |
+
+> **모드 (v01.57)**: 하위 탭 맨 위 `Mode` 줄의 라디오로 화면을 바꾼다. 각 모드 화면은 예전 하위 탭 그대로이고
+> **Options 도 그대로**다 — 모드마다 리스트와 옵션을 따로 가지므로, 모드를 바꿔도 적어 둔 리스트가 지워지지 않는다.
 | **Target Edit** | 타깃(드라이버) **교체**(v01.20) / **추가 · 삭제**(v01.26) |
 | **Update** | 기존 constraint 의 **maintain offset 을 지금 포즈로 다시 굽기** (v01.36) |
 
@@ -339,7 +342,7 @@ Targets                       Number: 4212
 > 담았다. 기능이 5개로 늘면서 원하는 것을 보려면 접었다 폈다 해야 해서 하위 탭으로 바꿨다.
 > (Connect 탭의 Source/Destination 섹션은 여전히 접이식이다.)
 
-#### Constraint
+#### Constraint — 모드 Default
 타겟(드라이버) → 팔로워로 constraint 를 건다.
 
 - `Targets` / `Followers` 리스트에 오브젝트 추가(Select/Add/Del/Up/Down).
@@ -395,7 +398,7 @@ Targets                       Number: 4212
 - 원본 대비 수정: scale 채널이 translate 플래그로 잘못 게이팅되던 버그, `Maintain Offset` 이 무시되던
   버그를 고쳤다.
 
-#### Skin Weight — Skin Weight to Constraint
+#### Constraint — 모드 Skin Weight (Skin Weight to Constraint, v01.56 까지는 따로 하위 탭)
 선택한 버텍스의 **스킨 웨이트 비율**대로 영향 joint 들을 weight 로 follower 에 constraint 한다.
 (예: 버텍스 웨이트가 `hip:0.2 / spine_01:0.5 / spine_02:0.3` 이면 세 joint 를 그 비율의
 constraint weight 로 연결.)
@@ -458,7 +461,7 @@ Child       :  obj 와 그 자식들 사이에 삽입 (자식들이 아래로 �
   해석**해 조작한다(중복 이름이면 경고를 남기고 첫 매치 사용).
 - 존재하지 않거나(이름 못 찾음) 잠금/참조 등으로 재부모가 실패한 오브젝트는 건너뛰고 경고를 로그에 남긴다.
 
-#### Transfer — Constraint Transfer (v01.14)
+#### Transfer — 모드 Default : Constraint Transfer (v01.14)
 이미 걸려 있는 constraint 를 **다른 오브젝트에 걸리도록 옮긴다**. 원본 constraint 를 지우고, **세팅이
 같은** constraint 를 오른쪽(대상) 오브젝트에 새로 만든다.
 
@@ -481,6 +484,32 @@ after :  [targets] ─(parentConstraint, MO)→ objB     (원본 삭제, objB �
   여럿이어도** 안전하게 동작한다(중복 이름이면 경고 후 첫 매치 사용).
 - 어떤 종류의 constraint 든 동작한다(parent/point/orient/scale/aim/poleVector/geometry/pointOnPoly/
   normal/tangent). 읽기/재생성이 불가한 항목은 건너뛰고 경고를 남긴다.
+
+#### Transfer — 모드 Copy : Copy Constraint (v01.57)
+왼쪽 constraint 의 **성질을 읽어**, 오른쪽의 **각 오브젝트에 똑같은 constraint 를 새로 건다.**
+Default(Transfer)와 달리 **원본은 그대로** 둔다 — 복사 · 붙여넣기다.
+
+```
+before:  [drvA, drvB] ─(parentConstraint, skipRotate y, W 0.3/0.7)→ objA
+after :  [drvA, drvB] ─(parentConstraint, skipRotate y, W 0.3/0.7)→ objA   (원본 그대로)
+         [drvA, drvB] ─(parentConstraint, skipRotate y, W 0.3/0.7)→ objB, objC   (새로)
+```
+
+- 왼쪽 `Constraints`: **종류 무관** constraint 노드. constraint 가 걸린 **트랜스폼**을 넣으면 걸린 것 **전부**.
+  오른쪽 `Objects`: constraint 를 받을 오브젝트. `Copy Constraint` → 새로 만든 constraint 들이 선택된다.
+- **복사하는 성질**: 종류 · 타깃 목록(순서) · **구동 축**(원본이 x 만 구동하면 복사본도 x 만 — 원본 출력이 꽂힌
+  채널을 읽어 skip 으로) · 타깃별 **weight** · aim 계열(aim / normal / tangent)의 aim · up · worldUp 설정과
+  worldUpObject · `interpType` · rest 값 · pointOnPoly 의 **U / V** 값.
+- **Maintain Offset**(기본 ON): 오프셋은 **각 오브젝트의 지금 자리**로 새로 잡는다 → 오브젝트가 튀지 않는다.
+  **끄면 원본의 오프셋 값을 그대로** 넣는다(point · orient · aim · scale 의 `offset`, parent 의 타깃별
+  `targetOffsetTranslate/Rotate`) → 원본과 똑같은 관계로 붙어 오브젝트가 **원본 driven 과 같은 자리로 갈 수 있다**.
+- **Mapping**: `All -> Each Object`(기본) — 왼쪽 **전부**를 오른쪽 **하나하나**에(point + orient 조합을 통째로) ·
+  `Row to Row (1:1)` — 왼쪽 i 번째 줄 → 오른쪽 i 번째 오브젝트만(줄 수가 다르면 적은 쪽만큼 하고 경고).
+- **건너뛰는 것**(`[WARN]`): 원본의 driven 자신 · 원본의 타깃 중 하나(자기를 구동하게 됨) ·
+  **같은 종류의 constraint 가 이미 있는 오브젝트** — 마야는 새로 만들지 않고 그 constraint 에 타깃을 더해 버려서
+  원본 성질과 다른 결과가 된다.
+- 로그 한 줄에 무엇이 어디로 갔는지: `srcObj_parentConstraint1 -> objB : objB_parentConstraint1 [drvA, drvB] (skipRotate=y)`.
+- undo 한 번에 전부 되돌아간다. 로직: `app/core/constraint_copy_manager.py` (읽기 함수는 Transfer 매니저와 공유).
 
 #### Target Edit (v01.20 교체 · v01.26 추가/삭제)
 Constraint Transfer 가 **driven(구속당하는 쪽)** 을 옮긴다면, 이쪽은 **타깃(드라이버)** 을 다룬다.
@@ -687,18 +716,19 @@ Filter [ inner              ] [Clear]   [Select All]
 > (`List Attributes` 가 전체 재조회를 담당한다).
 
 ### Connect
-"연결" 작업을 묶은 상위 탭. **하위 탭 3개**로 나뉜다(v01.23).
+"연결" 작업을 묶은 상위 탭. **하위 탭 4개**로 나뉜다(v01.23 에 3개, v01.58 에 Transfer Connection).
 
 ```
 [ Match ][ Constrain ][ Connect ][ Attribute ]
-                       └─ [ Connect ][ List Connected ][ Pair ]
+                       └─ [ Connect ][ List Connected ][ Pair ][ Transfer Connection ]
 ```
 
 | 하위 탭 | 내용 |
 |---------|------|
-| **Connect** | 어트리뷰트 **양방향** 연결(Source ↔ Destination) (+ Match from Source / Match Same Name, 52 facial) |
+| **Connect** | 어트리뷰트 **양방향** 연결(Source ↔ Destination) (+ Match from Source / Match Same Name, Connect by Rule) |
 | **List Connected** | 오브젝트의 up/down stream 노드를 타입별로 탐색 |
 | **Pair** | Driver ↔ Driven 을 **거리** 또는 **이름**으로 1:1 짝짓고 constraint (A00140 이식 + v01.37 이름 매칭) |
+| **Transfer Connection** | Source 어트리뷰트의 연결을 **같은 이름의 어트리뷰트**를 가진 Destination 으로 옮김 (upstream / downstream, v01.58) |
 
 Constrain 탭과 같은 방식이다(§Constrain 참고) — 짧은 라벨 + 툴팁, `ElideRight`, **하위 탭별 스크롤**.
 
@@ -767,8 +797,23 @@ Constrain 탭과 같은 방식이다(§Constrain 참고) — 짧은 라벨 + 툴
 > **driver/driven** 인 이유: 이 함수는 양방향으로 쓰여서 역방향에서는 "src" 가 Destination 을
 > 가리켜 헷갈리기 때문.
 
-- `Connect 52 Facial Target`: 52 ARKit 페이셜 어트리뷰트를 같은 이름끼리 obj 쌍 1:1 로 일괄 연결(없는
-  attr 은 스킵). 이 버튼은 **Source → Destination 한 방향**이다.
+- `Connect by Rule` (v01.59, 예전 `Connect 52 Facial Target` 버튼 자리): 정해진 어트리뷰트 묶음을 **규칙 json**
+  으로 관리한다. `Rule` 콤보에서 고르고 `Connect by Rule` — 규칙의 어트리뷰트를 같은 이름끼리 obj 쌍 1:1(행 순서,
+  짧은 쪽 길이만큼) 로 일괄 연결하고 없는 attr 은 스킵한다. **Source → Destination 한 방향**이다.
+  - 규칙 파일은 `app/rules/connect/<rule>.json`, **파일 하나 = 규칙 하나**. 첫 규칙은 `apple_arkit_52_facial.json`
+    = `Apple ARKit 52 Facial Target` (예전 버튼과 같은 52개, 같은 동작).
+  - 새 규칙은 json 을 폴더에 더하고 `Reload` — 코드는 손대지 않는다. 콤보 툴팁에 설명 · 짝 수 · 파일 경로가 보인다.
+    깨진 파일은 `[WARN]` 으로 알리고 건너뛴다.
+
+    ```json
+    {
+      "name": "Apple ARKit 52 Facial Target",
+      "description": "...",
+      "attributes": ["browInnerUp", "browDownLeft", ...],   // 같은 이름끼리 Source.X -> Destination.X
+      "pairs": [["srcAttr", "dstAttr"]]                     // 이름이 다를 때 (선택, attributes 와 함께 가능)
+    }
+    ```
+  - 로직은 `app/core/connect_rules.py` — `load_rules()` / `find_rule(name)` / `connect_by_rule(src, dst, rule)`.
 
 ##### Match from Source — 이름이 비슷한 어트리뷰트 찾기 (v01.21)
 
@@ -1268,11 +1313,11 @@ SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
 ```
 ┌ Objects and the attributes they share ─────────────────────────────┐
 │ Objects (order = step order)  Common Attributes      Number: 12    │
-│ [ ctrl_01 ]                   visibility                           │
-│ [ ctrl_02 ]                   translateX                           │
-│ [ ctrl_03 ]                   mode        <- 선택                  │
-│ [Select][Add][Del][Up][Down]  ☑ Channel Box Only                   │
-│ [ List Common Attributes ]    [Filter ....]                        │
+│ [ ctrl_01 ]                   visibility   [3/3]                   │
+│ [ ctrl_02 ]                   translateX   [3/3]                   │
+│ [ ctrl_03 ]                   mode   [3/3]  <- 선택                │
+│ [Select][Add][Del][Up][Down]  ☑ Channel Box Only ☐ Include Non-Common │
+│ [ List Attributes ]           [Filter ....]                        │
 └────────────────────────────────────────────────────────────────────┘
 ┌ Value ─────────────────────────────────────────────────────────────┐
 │ Attribute : mode   (enum)                                          │
@@ -1287,10 +1332,19 @@ SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-**목록 — 공통으로 가진 것만**
-- `List Common Attributes`: `Objects` 의 **모든 오브젝트가 가진** 어트리뷰트(교집합)만 보여 준다.
-  `Edit` 탭은 합집합이지만, 여기서는 한 번에 모두에게 넣는 것이 목적이라 하나라도 없으면 뺀다.
+**목록 — 기본은 공통으로 가진 것만**
+- `List Attributes`(v01.56 전 이름 `List Common Attributes`): `Objects` 의 **모든 오브젝트가 가진**
+  어트리뷰트(교집합)만 보여 준다. 한 번에 모두에게 넣는 것이 목적이라 하나라도 없으면 뺀다.
   순서는 첫 오브젝트의 채널 순서.
+- **`Include Non-Common`**(v01.56, 기본 OFF): 켜면 **일부 오브젝트만 가진 어트리뷰트도** 나온다(합집합).
+  목록 제목이 `Attributes` 로 바뀌고, 첫 오브젝트의 것 뒤에 다른 오브젝트에만 있는 것이 리스트 순서대로 붙는다.
+  체크를 바꾸면 목록을 바로 다시 채운다.
+- **행마다 `[k/n]`** — `Objects` 의 n 개 중 **k 개가 그 어트리뷰트를 가졌다**(Constrain > Target Edit 의
+  Targets 목록과 같은 표기). 공통인 것은 `[n/n]`. 툴팁에 **없는 오브젝트 이름**이 나온다.
+  씬에 없는 오브젝트는 n 에서 빠진다.
+- 일부만 가진 어트리뷰트를 고르면: 종류 · 범위 · `Get` 은 **그것을 가진 첫 오브젝트**에서 읽고,
+  없는 오브젝트는 미리보기에 `no settable attribute` 로 회색 표시되어 `Set Values` 가 건너뛴다.
+  Step 은 여전히 **리스트 순서(없는 오브젝트 자리 포함)** 로 센다.
 - 값 하나로 넣을 수 있는 종류만 나온다 — **float · int · bool · enum**. 문자열 · 행렬 · compound
   부모(`translate` 등, 자식 `translateX` 는 나온다)는 빠진다.
 - **`Channel Box Only`**(기본 ON): 채널박스에 보이는 것만(`Connect` 탭과 같은 판정 — keyable +
@@ -1318,7 +1372,7 @@ SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
 - **`Clamp to range`**(기본 ON, float / int): 어트리뷰트의 min / max 밖이면 잘라서 넣는다(미리보기
   Note 에 `clamped to range`). 끄면 마야가 거부해 그 오브젝트는 실패로 남는다 — 마야는 범위를
   **자르지 않고 에러를 낸다**.
-- `Get`: 첫 오브젝트의 현재 값을 `Start`(enum 이면 `Item`)로 읽어 온다.
+- `Get`: 그 어트리뷰트를 가진 첫 오브젝트의 현재 값을 `Start`(enum 이면 `Item`)로 읽어 온다.
 
 **미리보기와 적용**
 - 입력을 바꿀 때마다 아래 표에 **오브젝트마다 현재 값 → 새 값**이 나온다. 건너뛸 것은 회색이고
@@ -1338,6 +1392,39 @@ SRC.stretch  (double, min 0 / max 1, default 0.5, keyable, 현재값 0.75)
 - `List UpStream` / `List DownStream`: 연결된 노드의 **타입 목록**을 `Types` 에 표시.
 - `Types` 에서 타입 선택 후 `Search`: 해당 타입의 **노드들**을 `Nodes` 에 표시.
 - `Nodes` 목록에서 항목을 선택하면 씬에서도 선택된다.
+
+#### Transfer Connection — 연결 전이 (v01.58)
+Source 의 어트리뷰트에 걸린 연결을 **같은 이름의 어트리뷰트를 가진** Destination 으로 옮긴다.
+A.attr_01 ↔ Tgt.attr_tgt_n 이 이어져 있을 때, 그 연결을 끊고 B.attr_01 ↔ Tgt.attr_tgt_n 으로 잇는다.
+방향은 둘 다 된다 — **upstream**(Tgt → A 를 Tgt → B 로) 과 **downstream**(A → Tgt 를 B → Tgt 로).
+
+화면은 위에서 아래로 작업 순서다.
+
+1. `Source Objects` 에 A 를 담고 `List Attributes`. 어트리뷰트마다 `[in n  out m]`(들어오는 / 나가는 연결 수)이
+   붙고, 체크박스로 고른다(Shift/Ctrl 다중 선택 + 고른 행 한꺼번에 체크, `Check All` / `Clear Checks`).
+   - `Channel Box Only`(기본 ON) — 채널 박스에 보이는 어트리뷰트만. 끄면 연결된 멀티 원소까지 전부.
+   - `Connected Only`(기본 ON) — 연결이 하나라도 있는 것만.
+   - 행 툴팁에 연결된 플러그가 그대로 적힌다 (`Tgt.attr_tgt_2  ->  A.attr_02`).
+2. `Connected Nodes` — `Direction` 의 `Upstream` / `Downstream` 을 고르고 `List Nodes`. **체크한 어트리뷰트**에
+   연결된 노드가 노드마다 한 행으로 선다 — `Tgt    drives: attr_02    driven by: attr_01`
+   (drives = 노드가 Source.attr 을 구동, driven by = Source.attr 이 노드를 구동). 행을 누르면 씬에서 선택된다.
+   여기서도 체크박스로 고른다.
+3. `Destination Objects` 에 B 를 담는다. 담는 순간 **위 어트리뷰트 목록에서 B 에 없는 행이 빨갛게** 되고
+   툴팁에 어느 오브젝트에 없는지 적힌다 — 그 행은 전이에서 건너뛴다. Destination 이 하나면 모든 Source 가 그
+   하나로, 개수가 같으면 행 순서대로 1:1, 그 밖에는 에러.
+4. `Transfer Connection` — **체크한 어트리뷰트 × 체크한 노드**의 연결만, 고른 방향으로 옮긴다. 한 번의 undo.
+   - 먼저 Destination 에 잇고 그다음 Source 를 끊는다 — 잇기에 실패하면 Source 는 그대로다.
+   - Destination 의 어트리뷰트가 **이미 다른 것에 구동**되고 있으면 건너뛴다(`[WARN]`, Source 유지).
+   - 옮긴 뒤 두 목록을 다시 읽는다(체크는 이름으로 유지). `Connected Only` 가 켜져 있으면 연결이 다 옮겨진
+     어트리뷰트는 목록에서 사라진다.
+
+> 요청과 다르게 둔 것 — "A·B 공통 어트리뷰트" 목록을 따로 두지 않고 어트리뷰트 목록의 빨강 표시로 대신했다
+> (같은 집합을 두 목록에 두 번 체크할 일이 없다). `List UpStream` / `List DownStream` 두 버튼 대신
+> Direction 체크박스 둘 + `List Nodes` 하나 — 두 방향을 한 목록에 담아 **한 번의 Transfer 로 양쪽을** 옮긴다.
+
+로직은 `app/core/connection_transfer_manager.py` — `list_rows` / `list_nodes` / `missing_on` / `pair_objects` /
+`transfer`. 플러그 이름은 `listConnections -connections -plugs -shapes` 로 읽는다(`-shapes` 가 없으면 쉐입이
+트랜스폼 이름으로 바뀐다). blendShape 타겟은 플러그에 별칭 이름으로 나오므로 Connect 탭의 타겟 이름과 그대로 맞는다.
 
 #### Pair — Driver ↔ Driven 짝짓기 (v01.37 이름 매칭, 예전 이름 `Connect Closest`)
 두 리스트를 **1:1 로 짝짓고** 그 짝을 constraint 로 연결한다. 짝을 세우는 방법이 둘이다 —
@@ -1793,6 +1880,7 @@ A00145_RigConnect/
 ├── __dragDrop_A00145.py            # 셸프 설치 (RigConnect)
 └── app/
     ├── config/version.py
+    ├── rules/connect/*.json        # Connect by Rule 규칙 (apple_arkit_52_facial.json ...)
     ├── core/                       # UI 비의존 maya.cmds 로직
     │   ├── match_manager.py        # Match (MEL Match Tool 포팅: 위치/회전 매칭·컨트롤 생성·버텍스 노말, 대량 매칭용 _Ctx 캐시, capture(), resolve_pairs())
     │   ├── keep_children.py        # Match · Mirror 공용 (부모를 옮겨도 직계 자식을 월드 자리에 붙잡아 둔다: 사전 읽기 -> 되돌리기, 잠긴/연결된 채널은 건너뛰고 보고)
@@ -1804,7 +1892,8 @@ A00145_RigConnect/
     │   ├── constraint_update_manager.py # Update (AE 의 Update 버튼 = <type>Constraint -e -mo 를 리스트 전체에, 타깃은 연결에서 역추적)
     │   ├── constraint_target_manager.py # Target Edit (타깃(드라이버) 교체 = target[i] 입력 연결만 rewire / 추가·삭제 = constraint 명령의 add·remove, offset 재계산, UUID 기반)
     │   ├── attr_match.py           # Match from Source (이름 유사 어트리뷰트 검색: 토큰 역색인 + IDF, maya 비의존 순수 파이썬)
-    │   ├── connect_manager.py      # Connect    (MEL 포팅: attr 나열/검색/연결, 52 facial)
+    │   ├── connect_manager.py      # Connect    (MEL 포팅: attr 나열/검색/연결)
+    │   ├── connect_rules.py        # Connect > Connect by Rule (app/rules/connect/*.json 규칙 로드 + 규칙대로 이름 연결, 예전 52 facial 버튼)
     │   ├── attribute_manager.py    # Attribute > Edit   (정의를 읽어 다른 오브젝트에 재생성 prefix/suffix + 여러 오브젝트 합집합 나열 list_attributes_multi)
     │   ├── attr_order_manager.py   # Attribute > Edit   (Up/Down = 채널 박스 나열 순서 변경. 마야엔 재정렬 명령이 없어 deleteAttr+undo 로 맨 뒤로 보내는 방식)
     │   ├── attr_profile_prefs.py   # Attribute > Create (프로파일 JSON 저장 + 스펙 정규화, maya 비의존)
@@ -1814,6 +1903,7 @@ A00145_RigConnect/
     │   ├── attr_value_manager.py   # Attribute > Set Value (공통 어트리뷰트 교집합 · Start/Step/Repeat 값 계산 · enum 은 이름으로 · 키 걸린 plug 는 키+setAttr)
     │   ├── blendshape_utils.py     # blendShape 타겟(weight 별칭) 조회 — Attribute / Connect 탭 공용
     │   ├── stream_manager.py       # List Connected (MEL 포팅: hyperShade up/down)
+    │   ├── connection_transfer_manager.py # Transfer Connection (어트리뷰트별 in/out 연결 조회, 체크한 노드와의 연결을 같은 이름 어트리뷰트의 다른 오브젝트로 전이, 목적지에 없는 어트리뷰트 판정)
     │   ├── maya_scene.py           # Pair (A00140 복사)
     │   ├── closest_connector.py    # Pair (A00140 복사 + 짝짓기 모드: 거리 / 리스트 자리)
     │   └── object_match.py         # Pair > Match by Name (이름으로 오브젝트 짝짓기 — attr_match 엔진 재사용, 비교는 말단 이름·반환은 전체 경로)
@@ -1824,7 +1914,7 @@ A00145_RigConnect/
     └── ui/
         ├── collapsible.py          # CollapsibleBox
         ├── attr_spec_dialog.py     # Attribute > Create 의 어트리뷰트 정의 편집 창
-        └── main_window.py          # QTabWidget 최상위 5탭(Constrain 6 / Connect 3 / Attribute 3 하위 탭) + 공유 로그 + Help>About
+        └── main_window.py          # QTabWidget 최상위 5탭(Constrain 6 / Connect 4 / Attribute 3 하위 탭) + 공유 로그 + Help>About
 ```
 
 - 모든 textScrollList 는 `Framework.qt.JUN_mod_tsl_qt_v01` 위젯으로 대체.

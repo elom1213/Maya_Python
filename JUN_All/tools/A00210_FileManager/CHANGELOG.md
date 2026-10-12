@@ -2,6 +2,71 @@
 
 All notable changes to this tool are documented here.
 
+## [01.36] - 2026-10-12
+### Fixed
+- **The window can be resized again by dragging its edges.** It opens at the same size as before, but that
+  size is no longer its minimum. Cause: a `QTabWidget`'s minimum size is the largest minimum of **all** its
+  pages, hidden ones included (the File Manager page sets the height, the Lineage page the width), so the
+  window sat on its minimum and could not shrink - and could not grow either when it was already as tall
+  as the screen. The tabs now sit in a scroll area; `fit_to_content()` opens the window at the old natural
+  size, capped to the monitor's work area, and a scrollbar appears only if you make it smaller than the content.
+
+## [01.35] - 2026-10-12
+### Added
+- **New `Maya` tab** for working on Maya scene files on disk, with a first sub-tab **`Reference`**.
+  - Pick Maya files in a folder tree (the shared tree from A00240 PathTool, now with **check boxes on file rows** -
+    select several rows with Shift / Ctrl and one click checks them all; File Types defaults to `.ma .mb .fbx`),
+    then `Add Checked` (or `Browse...`) puts them in the **Maya File** list.
+  - **`Get Reference`** lists the references the selected files use. Nested references (a reference's own references)
+    fold under their parent; the `Used by` column names the Maya files. Missing files are red and cannot be checked.
+  - **`Import Reference`** opens every scanned file, imports the **checked** references it uses (nested ones come
+    along, unloaded ones are loaded first), merges namespaces and **saves the file in place** in its original type.
+    A confirmation lists what will change; a progress popup follows the files; a file that fails is not saved.
+  - Options, on by default: **Remove All Namespace** (every namespace in the scene; those of references that stay
+    referenced are kept) and **Backup** (`<folder>/backup/<name>_REF_NN.<ext>` - the same `backup/` folder as
+    A00220_BackupTool, which uses `_BU`).
+  - Right-click `Reveal in File Explorer` / `Copy file path` and double-click on all three lists, like the tree tab.
+- **This app runs outside Maya, so Maya work runs in `mayapy`**: `.ma` files are read from their header right here;
+  anything that needs Maya (`.mb` files, importing) is handed to a small worker script started with `mayapy.exe`
+  in the background. The progress popup follows it; Cancel stops after the current file. The **mayapy** box
+  (Browse... / Detect) is saved with the profile; empty means the newest Maya under Program Files.
+- The Maya tab lives in its own package `app/maya/` (core + ui) so it can become a separate tool later. Shared pieces
+  went to the Framework: `MOD_fileTree_qt_v01`, `MOD_checkTree_qt_v01`, `path_context`.
+  (It was first built into A00480_FileTool the same day and moved here; A00480 is unchanged.)
+
+## [01.34] - 2026-10-01
+### Changed
+- **Path Structure: the Preview tree's top item is now `.` instead of the Base Folder's name.**
+  Capturing `A` (with `B/B_01`, `B/B_02`, `C` under it) used to show `A` at the top, which read as if
+  Recreate would make a new `A` folder. The saved items were always relative to the base, and
+  Recreate creates them directly inside `Recreate To`, so the top is now `.` = the Recreate To folder.
+  Its tooltip says so and shows the folder it was captured from.
+- The Expand window title shows the structure name (or `(not saved)`) instead of the base path.
+- What is saved and what Recreate creates are unchanged.
+
+## [01.33] - 2026-10-01
+### Changed
+- **Path Structure: Capture works from any folder.** It no longer needs a Project Root (File Manager tab)
+  and the Base Folder no longer has to be inside it - before, an empty root gave
+  "Set Project Root first" and a folder above or outside the root gave "Base folder is outside the project root".
+- A saved structure now also records the absolute path it was captured from (`base_path`).
+  `base_rel` (path under the Project Root) is still filled when the folder is inside the root, so
+  structures captured there keep working on other PCs as before; it is empty for folders outside the root.
+- Recreate is unchanged - it has used only the `Recreate To` field since v01.32, so structures captured
+  outside the root recreate the same way.
+- Older JSON files without `base_path` load as before.
+
+## [01.32] - 2026-09-28
+### Added
+- **Help menu bar** - the shared Framework menu bar (`JUN_mod_menuBar_qt_v01`), so the window gets
+  the same common `Help` items as every other tool (`Copy Tool Name`, ...).
+### Fixed
+- **Path Structure - Recreate always builds in `Recreate To`.** Selecting a structure (or any list
+  refresh, e.g. after a profile switch) used to overwrite the field with `<Project Root>/<base_rel>`,
+  so a typed destination was silently replaced and the structure landed under the Project Root.
+  The field is now independent of the File Manager tab: nothing auto-fills or clears it, and its
+  value is saved per profile (`recreate_to`) and restored on the next launch.
+
 ## [01.31] - 2026-09-18
 ### Added
 - **Shift / Ctrl multi-select + multi-check** on the two check lists - Lineage `Add Node from Scan...`

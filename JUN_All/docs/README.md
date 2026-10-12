@@ -29,7 +29,7 @@
 | `A00150_remapVal` | 리깅 | [A00150_remapVal](A00150_remapVal.md) |
 | `A00160_sphericalEye` | 리깅 / 페이셜 | [A00160_sphericalEye](A00160_sphericalEye.md) |
 | `A00180_abSymMesh` | 모델링 / 블렌드셰이프 | [A00180_abSymMesh](A00180_abSymMesh.md) |
-| `A00210_FileManager` | 파이프라인 / 파일·버전 기록 (standalone) | [A00210_FileManager](A00210_FileManager.md) |
+| `A00210_FileManager` | 파이프라인 / 파일·버전 기록 (standalone) · **Maya > Reference**(마야 파일들의 레퍼런스를 트리로 보고 체크한 것을 각 파일에 임포트해 제자리 저장, 마야 일은 mayapy 워커) | [A00210_FileManager](A00210_FileManager.md) |
 | `A00260_ConstraintConverter` | 리깅 / 언리얼 | [A00260_ConstraintConverter](A00260_ConstraintConverter.md) |
 | `A00270_skinMigrate` | 리깅 / 스킨 | [A00270_skinMigrate](A00270_skinMigrate.md) |
 | `A00280_correctiveFromCache` | 페이셜·리깅 / RBF 코렉티브 | [A00280_correctiveFromCache](A00280_correctiveFromCache.md) |
@@ -52,8 +52,12 @@
 |------|------|------|
 | `Framework/qt/MOD_tsl_qt_v01.py` | 공용 리스트(TSL) 위젯 — Select/Add/Del/Up/Down/Sort, **Order(선택 순서 유지)**, UUID 보관, **요약 모드(`list_limit`)** | [Framework_MOD_tsl_qt](Framework_MOD_tsl_qt.md) |
 | `Framework/qt/MOD_filter_qt_v01.py` | 공용 **검색/필터** 위젯 — 입력 즉시 일치 항목만 표시, "보이는 것이 작업 대상" 헬퍼 | [Framework_MOD_filter_qt](Framework_MOD_filter_qt.md) |
+| `Framework/qt/MOD_fileTree_qt_v01.py` + `Framework/core/tree_scanner.py` · `prefetcher.py` | 공용 **폴더 트리** 위젯 — A00240 Tree 탭을 그대로 승격(Adaptive · File Types · Omit · Refresh · Expand · Reveal/Copy · 정션). `checkable_files` 로 파일 행 체크박스(Shift 다중 체크, 경로로 기억), `default_types`. A00240 · A00210 Maya 탭이 쓴다 | [Framework_MOD_fileTree_qt](Framework_MOD_fileTree_qt.md) |
+| `Framework/qt/MOD_checkTree_qt_v01.py` | 체크박스 `QTreeWidget` 에 붙이는 **다중 선택 + 다중 체크** 동작 — checkList 의 트리 판. 체크박스 유무는 `CheckStateRole` 데이터로 가른다(QTreeWidgetItem 은 기본 플래그가 checkable) | [Framework_MOD_checkTree_qt](Framework_MOD_checkTree_qt.md) |
 | `Framework/qt/MOD_checkList_qt_v01.py` | 체크박스 `QListWidget` 에 붙이는 **다중 선택 + 다중 체크** 동작 — Shift/Ctrl 로 고른 행을 체크박스 한 번(또는 Space)으로 함께 켜고 끈다 | [Framework_MOD_checkList_qt](Framework_MOD_checkList_qt.md) |
+| `Framework/qt/MOD_tokenName_qt_v01.py` + `Framework/core/token_naming.py` | **토큰 이름 위젯** — Profile(json) + 토큰 칸(Custom / Numbering / Set's Name, Add · Delete Token, 가로 스크롤, 미리보기). 규칙 묶음 · 프로파일 저장은 core. A00330 Token · A00480 Naming 이 공유 | [Framework_MOD_tokenName_qt](Framework_MOD_tokenName_qt.md) |
 | `Framework/qt/MOD_expand_qt_v01.py` | 공용 **Expand(별도 창)** 패널 — 본문을 독립 창으로 빼고 되돌린다. **복제가 아니라 이동**이라 값이 어긋날 여지가 없다 | [Framework_MOD_expand_qt](Framework_MOD_expand_qt.md) |
+| `Framework/qt/MOD_devMode_qt_v01.py` + `Framework/core/dev_mode.py` | 메뉴 바 **`Dev Mode`** (Developer / Release (shared tool)) — 개발자가 배포 화면을 그대로 미리 본다. 개발자 모드 판정(릴리즈본 = 툴 안에 Framework 동봉 / dev = `config.py` 의 `DEV_MODE`)은 core. A00330 · A00120 이 쓴다 | [Framework_MOD_devMode_qt](Framework_MOD_devMode_qt.md) |
 | `Framework/qt/MOD_progress_qt_v01.py` | 공용 **진행률 팝업** — 오래 걸리는 작업의 0~100% 게이지 모달 창. 단계 가중치 자동 재정규화, core 는 `progress(done, total)` 콜백만 안다 | [Framework_MOD_progress_qt](Framework_MOD_progress_qt.md) |
 | `Framework/qt/MOD_falloffCurve_qt_v01.py` | 공용 **falloff 커브 편집기** — 캔버스 / +Interpolation·Presets 패널 / 비모달 팝업. 모델은 `Framework/core/falloff_curve.py`(Qt·maya 비의존) | [Framework_MOD_falloffCurve_qt](Framework_MOD_falloffCurve_qt.md) |
 | `Framework/core/maya_shape.py` | **트랜스폼 → 셰이프 확정** 헬퍼 — `extendToShape()` 가 엉뚱한 셰이프를 집는 함정을 막는다(`kInvalidParameter` 원인) | [Framework_maya_shape](Framework_maya_shape.md) |
@@ -67,7 +71,10 @@
 | 주제 | 내용 | 문서 |
 |------|------|------|
 | **릴리즈 배치** | dev 트리와 릴리즈본은 **폴더 모양이 다르다** — `Framework` 는 툴 안에 동봉되고 `config.py` · `dev/` 는 실리지 않는다. 진입 파일(`launch.py` · `launcher.py`)이 지켜야 할 규약과 "남의 PC" 검증법 | [Release_Layout](Release_Layout.md) |
-| **릴리즈 빌더** | 릴리즈본을 만드는 개발 툴(`JUN_All/dev/release_builder_QT`) | [release_builder_QT](release_builder_QT.md) |
+| **릴리즈 빌더** | 릴리즈본을 만드는 개발 툴(`JUN_All/dev/A00510_release_builder`, 옛 `release_builder_QT`, `__dragDrop_A00510.py` 로 셸프 설치) | [A00510_release_builder](A00510_release_builder.md) |
+| **아이콘 빌더** | `tools/*/icon/*.svg` 와 `dev/*/icon/*.svg` 를 32px png 로(옵션 .ico), 셸프 `Icons` 버튼 또는 mayapy (`dev/A00520_icon_builder`, 옛 `dev/build_icons.py`) | [A00520_icon_builder](A00520_icon_builder.md) |
+| **의존성 체크** | Qt 바인딩 · pymel · maya.cmds 가 이 인터프리터에서 import 되는지 표로 (`dev/A00530_dependency_check`, 옛 `dev/check_dependencies.py` 는 재노출) | [A00530_dependency_check](A00530_dependency_check.md) · [DEPENDENCIES](DEPENDENCIES.md) |
+| **리로더** | Framework / tools 모듈을 전부 다시 읽는 개발용 셸프 버튼(`JUN_All/dev/A00500_reloader`, `__dragDrop_A00500.py` 로 설치, `__dragDrop_A00500_pycache.py` 는 `__pycache__` 비우기). 각 툴 `launch.py` 의 `dev.reloader_v02` 는 이것의 재노출 | [A00500_reloader](A00500_reloader.md) |
 
 ---
 
