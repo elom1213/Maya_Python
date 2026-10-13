@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-02
+# last Update date : 2026-10-13
 # A00030_quickTool_V02 - Qt UI (in-Maya)
 #
 # 레거시 maya.cmds 툴 `A00030_quickTool`(V01.16) 을 PySide 로 재작성했다.
@@ -10,12 +10,15 @@
 #     스크립트 에디터를 안 열어도 결과가 보인다.
 #   - Pin(항상 위)은 레거시가 창을 Qt 위젯으로 감싸서 하던 것을, 이제 창이 Qt 라 바로 한다.
 #
-# 버튼 구성(레거시 그대로) — 섹션 6 / 버튼 10 (+ 신규 2):
+# 버튼 구성(레거시 그대로) — 섹션 6 / 버튼 10 (+ 신규 4):
 #   Update window : Selected · All Windows
 #   Print         : Print Selected · Copy Hierarchy  (v02.04~ 로그 + 클립보드)
+#   Select        : Select Shapes  (v02.05~ 신규 - 선택한 오브젝트의 셰이프를 대신 선택)
+#   Attribute     : Attribute Lock  (v02.06~ 신규 - 채널박스에서 고른 어트리뷰트 lock 토글)
 #   Import option : Import FBX normal
 #   Create        : Create texture file · Cluster Each
-#   File          : Copy Scene Folder · Open Scene Folder  (v02.03~ Open 신규)
+#   File          : Copy Scene Folder · Open Scene Folder  (v02.03~ Open 신규,
+#                   v02.07~ UI 에서 숨김 - HIDDEN_SECTIONS. 코어 · 핸들러는 그대로)
 #   Shelf         : Update Shelves  (v02.01~ 신규 - 레거시에 없던 것)
 #   Display       : Local Axis ON · Local Axis OFF
 #
@@ -67,6 +70,18 @@ class MainWindow(QWidget):
              "Log the parent/child tree of the selection and copy it to the clipboard.\n"
              "Objects already inside another printed tree are skipped."),
         )),
+        ("Select", (
+            ("Select Shapes", "on_select_shapes",
+             "Replace the selection with the shapes under it - nurbsCurve for curves,\n"
+             "mesh for meshes, locator for locators. Every shape of a transform is taken,\n"
+             "intermediate (Orig) shapes are skipped. Components select their shape."),
+        )),
+        ("Attribute", (
+            ("Attribute Lock", "on_attribute_lock",
+             "Toggle the lock of the attributes selected in the Channel Box,\n"
+             "on every selected object. All locked -> unlock them, otherwise -> lock them.\n"
+             "One undo step. A locked parent (translate) is unlocked too, siblings stay locked."),
+        )),
         ("Import option", (
             ("Import FBX normal", "on_import_fbx_normal",
              "Make FBX import use the normals stored in the file.\n"
@@ -101,6 +116,10 @@ class MainWindow(QWidget):
         )),
     )
 
+    # 표에는 남겨 두되 **창에 그리지 않는** 섹션 제목. 코어 함수와 핸들러는 그대로라
+    # 여기서 빼면 바로 다시 보인다. (v02.07~ `File` - A00480_FileTool 의 Path 탭과 겹친다)
+    HIDDEN_SECTIONS = ("File",)
+
     def __init__(self):
         super().__init__(maya_main_window())
 
@@ -108,7 +127,7 @@ class MainWindow(QWidget):
 
         self.setWindowTitle("Quick Tool v{0}".format(VERSION))
         self.setWindowFlags(Qt.Window)
-        self.resize(360, 620)
+        self.resize(360, 640)
 
         self.build_ui()
 
@@ -149,6 +168,8 @@ class MainWindow(QWidget):
         # 섹션들
         self.buttons = {}
         for title, specs in self.SECTIONS:
+            if title in self.HIDDEN_SECTIONS:
+                continue
             main_layout.addWidget(self._build_section(title, specs))
 
         main_layout.addStretch(1)
@@ -213,6 +234,14 @@ class MainWindow(QWidget):
 
         clipboard.setText(text)
         self._log("Copied to clipboard : {0} line(s).".format(len(text.splitlines())))
+
+    def on_select_shapes(self):
+        _shapes, logs = core.select_shapes()
+        self._log_all(logs)
+
+    def on_attribute_lock(self):
+        _locked, logs = core.toggle_attribute_lock()
+        self._log_all(logs)
 
     def on_import_fbx_normal(self):
         self._log_all(core.import_fbx_normal())
@@ -283,10 +312,12 @@ class MainWindow(QWidget):
             "  while playing.\n"
             "[Print] Print Selected / Copy Hierarchy - names and the parent tree\n"
             "  (Copy Hierarchy also puts the tree on the clipboard).\n"
+            "[Select] Select Shapes - select the shapes of the selected objects\n"
+            "  (curve -> nurbsCurve, mesh -> mesh, every shape of a transform).\n"
+            "[Attribute] Attribute Lock - toggle the lock of the Channel Box\n"
+            "  attributes on the selected objects (all locked -> unlock, else lock).\n"
             "[Import option] Import FBX normal - use the normals in the file.\n"
             "[Create] Create texture file / Cluster Each.\n"
-            "[File] Copy Scene Folder - the scene's folder to the clipboard.\n"
-            "  Open Scene Folder - open that folder in the file explorer.\n"
             "[Shelf] Update Shelves - write the shelves to disk now, so a Maya\n"
             "  started later sees them (Maya only saves them on exit).\n"
             "[Display] Local Axis ON / OFF - batch show or hide local axes.\n"

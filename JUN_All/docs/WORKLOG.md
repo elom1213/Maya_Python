@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-10-12
+updated: 2026-10-13
 ---
 
 # 작업 일지 (WORKLOG)
@@ -30,7 +30,130 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-10-12 (오늘)
+## 2026-10-13 (오늘)
+
+> [!summary] A00480_FileTool — **Import 탭을 하위 탭 CSV / FBX 로, CSV = A00200_CSV_tool(ARKit Facial Import) 이식** (v01.09->01.10) `#A00480_FileTool`
+- 요청: A00200 을 A00480 으로 전부 이식, UI 전부 영어, 블렌드셰이프뿐 아니라 ARKit 52 어트리뷰트를 가진 노드에도 키 임포트, Import 하위 탭 CSV · FBX.
+  **원본 A00200 은 보존**(다른 이식들과 같은 방침).
+- 코어 `core/csv_ops.py` — `node_targets(node)`(블렌드셰이프 = weight 별칭 · 그 밖 = 스칼라 어트리뷰트, 소문자 키) · `list_candidate_nodes()`
+  (`ls(type=blendShape)` + `ls("*.jawOpen", recursive=True)` 류 대표 5개로 ARKit 노드 탐색, 네임스페이스 포함) · `detect_best_node` · `import_facial`
+  (다운샘플 step · 씬 FPS · 키 · 타임라인 확장 · 오디오) · `resolve_audio`(같은 stem WAV, `_raw` 뗀 stem, 동영상에서 ffmpeg 추출) · `summary_lines`.
+  **키 · 타임라인 · 사운드를 한 undo 청크로** — `playbackOptions` 도 undo 항목이라 원본처럼 키만 묶으면 첫 undo 가 타임라인만 되돌린다(mayapy 실측).
+- UI `ui/import_csv_page.py`(`CsvImportPage`: CSV File · Node 콤보 `(n ARKit, 타입)` + Detect / Selected · Start Frame · FPS Recorded/Output · Audio ·
+  Import Animation) · `ui/import_tab.py` = `QTabWidget(CSV, FBX)`, FBX 는 예전 SECTIONS 표(`FbxImportPage`), `ImportTab.buttons` · 핸들러 이름 호환 유지.
+- 검증: mayapy 2024 47항목 — 52 이름 · 컨트롤/블렌드셰이프/네임스페이스 후보 · 헤더 매칭 · 60→30 다운샘플 값/프레임 · HeadYaw 같은 이름도 키 ·
+  씬 FPS · 타임라인 · undo 한 번 · 60→60 블렌드셰이프 · 오류 3종 · 오디오 stem/WAV · ImportTab 하위 탭 · Detect/Selected · 페이지 임포트/오류 로그 영어.
+  ffmpeg 추출 · 마야 GUI 는 미확인. standalone 은 `undoInfo(state=True)` 를 켜야 undo 검사가 된다.
+- 문서 `A00480_FileTool.md` §3-1 · 표 · 구조 · 기능 더하기, CHANGELOG v01.10, About.
+
+> [!summary] A00240_PathTool — **Junction > Create `Tree...`: Tree 탭과 같은 트리 팝업에서 폴더를 체크해 Sources / Create In 에 담기** (v01.22->01.23) `#A00240_PathTool` `#Framework`
+- 요청: Create 탭의 TSL 에 경로를 넣을 때 Tree 탭 UI 를 그대로 쓰는 팝업, 차이는 경로마다 체크박스.
+- Framework `JUN_mod_fileTree_qt_v01` 에 **`checkable_folders=True`** 추가 — 폴더 행(루트 포함)에 체크박스, 기억·신호·다중 체크는 `checkable_files` 와
+  같은 규칙, `...` 생략 행은 체크 없음. 기본값 꺼짐이라 A00240 Tree 탭 · A00210 · A00480 은 그대로.
+- A00240 `junction_tab._TreePickDialog` — 두 리스트가 팝업 하나를 공유(트리가 남는다), 처음 열 때 Tree 탭 경로로 시작, `Add Checked to <list>` 가 담고 체크를
+  비운 뒤 닫는다. 파일은 체크박스 없음 · 기본 감춤(정션은 폴더만). `_PathList(on_tree=...)` 로 `Tree...` 버튼.
+- 검증: 오프스크린 PySide6 — 두 버튼 · 시작 경로 · 폴더/루트 체크박스 · 파일 체크박스 없음 · 체크(공용 checkTree `set_checked`) → 라벨/버튼 → Add → TSL
+  → 체크 비움/닫힘 · 재사용 · Create In · 빈 Add 유지 · 중복 건너뜀 · Tree 탭 영향 없음. 테스트에서 모달 창은 `QTimer` 드라이버 + 워치독으로 돈다.
+- 문서 `A00240_PathTool.md` 11-1 · `Framework_MOD_fileTree_qt.md` 옵션 표 · CHANGELOG.
+
+> [!summary] A00145_RigConnect — **Connect by Rule `Manage...`: 규칙을 체크해 json 파일 삭제** (v01.60->01.61) `#A00145_RigConnect`
+- 요청: 규칙 중 일부를 골라 지우는 기능. `Rule` 콤보 옆 `Manage...` → 규칙 표(체크 | Name | Pairs | File, 툴팁에 설명·경로·짝) →
+  `Delete Checked` 가 이름을 나열해 한 번 묻고 파일을 지운다. 창을 닫으면 콤보 재로드.
+- 코어 `connect_rules.delete_rules(rules)` — **규칙 폴더 안의 .json 만** 지운다(밖의 경로 · 다른 확장자는 failed 로 돌려주고 안 건드림),
+  이미 없는 파일은 지운 것으로. 깨진 json 은 표 아래 빨간 줄로만 알리고 건드리지 않는다.
+- 검증: mayapy 2024 — delete_rules(선택 삭제 · txt/폴더 밖/빈 경로 거절 · 없는 파일) + 다이얼로그 오프스크린(표 · 체크 · 삭제 후 갱신 · 비면 버튼 비활성)
+  + MainWindow 콤보 재로드. 마야 GUI 확인 아직.
+
+> [!summary] A00145_RigConnect — **Connect > Transfer Connection `Save as Rule...`: 체크한 연결을 Connect by Rule 규칙 json 으로 저장** (v01.59->01.60) `#A00145_RigConnect`
+- 요청: Transfer Connection 탭의 Source Objects + Attributes · Connected Nodes 체크 관계만으로 규칙을 만들고 싶다 (더 좋은 방법이 있으면 제안).
+  이 방식을 그대로 채택하고 두 가지를 더했다 — **방향 선택**(규칙은 `Source.a -> Destination.b` 한 방향이라 downstream / upstream 중 하나) 과
+  **저장 전 미리보기 창**(이름 · 파일 · 설명 · 짝 체크).
+- 코어: `connection_transfer_manager.rule_pairs(rows, attrs, nodes, upstream, downstream)` — cmds 없이 list_rows 결과만 읽어
+  `(driver_attr, driven_attr)` 짝을 모은다(오브젝트가 여럿이면 같은 짝은 한 행 + 개수 + 플러그 목록). `connect_rules.save_rule` /
+  `rule_file_name` / `rule_path` — 같은 이름 짝은 `attributes`, 다른 이름은 `pairs`, 파일명은 이름 슬러그, 덮어쓰기는 플래그로만.
+- UI: `ui/rule_save_dialog.py` (`RuleSaveDialog`) — Direction 라디오(짝 없는 쪽은 비활성), 짝 표, 적용 안내 문구, 파일 이름은 이름을 따라가되
+  손대면 고정, 파일 존재 / 같은 이름 규칙은 확인·경고. 저장 뒤 Connect 페이지 `Rule` 콤보 재로드 + 새 규칙 선택.
+- 검증: mayapy 2024 — rows/nodes → rule_pairs(down · up · 노드 필터) → save_rule(attributes/pairs 분리 · 중복 · 덮어쓰기 거절 · ValueError) →
+  load_rules → connect_by_rule 로 다른 오브젝트에 재연결 확인, 다이얼로그 오프스크린(방향 전환 · 파일명 추종 · 체크 해제 · result). 마야 GUI 확인 아직.
+- 문서 `A00145_RigConnect.md` Connect by Rule 절 · Transfer Connection 5번 · 구조 갱신.
+
+> [!summary] A00240_PathTool — **Junction > Create: 끝 폴더 이름이 같은 소스들이 서로를 막던 문제 수정** (v01.21->01.22) `#A00240_PathTool`
+- 증상: n -> 1 로 서로 다른 소스를 여러 개 담았는데 두 번째부터 `same junction path as an earlier row`.
+- 원인: 정션 이름 = 소스의 **끝 폴더 이름**(`basename`)이라 `ProjA/Content` 와 `ProjB/Content` 가 같은 폴더 안에서
+  둘 다 `Content` 로 겹쳤다. 상태 문구는 맞았지만 하나만 만들어지는 결과가 문제.
+- 수정: `core/junction.unique_names()` — 같은 폴더에 만들 소스들 중 **겹치는 것만** 상위 폴더 이름을 앞에 붙여
+  `ProjA_Content` · `ProjB_Content`(그래도 같으면 한 단계 더, 다 써도 같으면 `_2`). 겹치지 않는 소스는 그대로.
+  같은 소스를 두 번 담으면 `same source as an earlier row` 로 거른다(이름 계산에서는 빼서 이름이 길어지지 않게).
+  n -> n 에서 두 행이 같은 Create In 폴더를 쓸 때도 같은 규칙. `Target row is the junction path` 는 그대로.
+- 검증: 임시 폴더에 plan 시나리오 6종 + 실제 `mklink /J` 왕복(만든 뒤 재계획 = already a junction, rmdir) +
+  오프스크린 PySide6 로 Create 탭 미리보기 표 확인(3 ready / 3 rows). 문서 11-1 · CHANGELOG · 툴팁 갱신.
+
+> [!summary] A00030 quickTool_V02 — **File 섹션(Copy Scene Folder · Open Scene Folder)을 UI 에서 숨김, 코드는 그대로** (v02.06->02.07)
+- 요청: File 관련 버튼 UI 를 없애되 내부 기능 코드는 남긴다.
+- `MainWindow.HIDDEN_SECTIONS = ("File",)` — `build_ui` 가 이 제목의 섹션을 건너뛴다. `SECTIONS` 표의 `File` 줄 ·
+  핸들러 `on_copy_scene_folder` / `on_open_scene_folder` · `quick_ops.scene_folder` / `open_scene_folder` 는 그대로(튜플에서 빼면 바로 복귀).
+  About 의 `[File]` 두 줄 삭제, 창 기본 높이 700→640. A00480_FileTool 의 Path 탭과 겹치는 기능이라 숨겼다.
+- 문서 `A00030_quickTool_V02.md` 안내 · 화면 · File 절 · 구조 · 검증 갱신.
+- 검증: mayapy 2024 오프스크린 6항목 — 그룹박스에 `File` 없음 · `buttons` 에 두 버튼 없음 · 보이는 섹션 8개 순서 · 표에 줄 남음 ·
+  핸들러 직접 호출 동작 · `HIDDEN_SECTIONS` 비우면 복귀. GUI 확인 아직.
+
+> [!summary] A00340 SelectionTool — **좌우 배치 취소 → 상하 복귀 · Controls 가 스크롤 없이 전부 보이게 · 로그는 창 맨 아래** (v01.08->01.09)
+- 요청: 어제의 좌우 배치 요청을 취소하고 원래(상하)대로. Controls 가 보일 땐 스크롤 없이 전체가 보이게. 로그창은 툴 맨 밑에.
+- UI 두 파일을 v01.07(`fa9f38b`) 로 되돌린 뒤 다시 작업: 로그 그룹을 Controls 에서 빼 `main_window` 의 스플리터 아래 `Log` 그룹으로
+  (고정 90px, Controls 를 접거나 숨겨도 보인다). `SelectionTab(log_callback)` 만 받는다. 창 360x620.
+- **위 칸 높이 맞춤** `_fit_controls_height`: 처음 보일 때(`showEvent`) Controls 내용의 최소 높이 + 프레임 + 가로 스크롤바 두께를
+  위 칸으로 잡아 스크롤 없이 전부 보인다. 접었다 펴면 그 높이로, 숨긴 채 열었다 보여도 맞춘다.
+- CHANGELOG v01.09 · 문서 8항 · About · 주석.
+- 검증: mayapy 2024 오프스크린 — 세로 스플리터, 위 칸 높이 ≥ 내용 높이 · 세로 스크롤바 없음, 로그가 스플리터 아래 ·
+  Show Controls 꺼도 로그 보임, 접기/펴기 복원, 숨긴 채 열었다 보일 때 맞춤, v01.07 테스트 19항목 통과. GUI 확인 아직.
+
+## 2026-10-12
+
+> [!summary] A00340 SelectionTool — **배치를 좌우로: Controls 왼쪽 | 버튼 모음 오른쪽** (v01.07->01.08)
+- 요청: Controls 가 위, 나머지가 아래인 구성을 Controls 왼쪽 · 나머지 오른쪽으로.
+- `QSplitter(Qt.Vertical)` → `Horizontal`, 기본 너비 `CONTROLS_WIDTH = 300` | 480, 창 360x620 → **760x600**.
+  한 줄짜리 Profile / Create / Color 는 좁은 칸에 안 맞아(오프스크린 최소 547px) **두 줄**(위젯 행 + 버튼 행)로.
+  폰트에 따라 버튼 폭이 달라 상수로 못 박으므로 **처음 보일 때(`showEvent`) 내용의 최소 너비를 재서** 왼쪽 칸을 그 이상으로
+  연다(세로 스크롤바 폭을 여유로 더함 - 세로 바가 뷰포트를 좁혀 가로 바를 부르던 것).
+  왼쪽 칸의 남는 높이는 Log 그룹이 받는다(`setFixedHeight(90)` → 최소 90 + stretch). 접기는 헤더 **너비**로 줄이고
+  펴면 직전 너비 복원(`_controls_expanded_w`). View > Show Controls 는 그대로(숨기면 오른쪽이 전체).
+- CHANGELOG v01.08 · 문서 8항 · About · 주석의 위/아래 표현을 왼쪽/오른쪽으로.
+- 검증: mayapy 2024 오프스크린 — 스플리터 가로, 왼쪽 x < 오른쪽 x · 두 pane 높이 같음, 접으면 왼쪽 너비가 헤더 폭 근처,
+  펴면 복원, Show Controls 끄면 오른쪽 너비 = 스플리터 전체, Log 가 왼쪽 칸 남는 높이를 받음. GUI 확인 아직.
+
+> [!summary] A00030 quickTool_V02 — **Attribute > Attribute Lock: 채널박스에서 고른 어트리뷰트를 선택 오브젝트 전부에 lock/unlock 토글** (v02.05->02.06)
+- 요청: 토글 버튼 하나로, 선택한 오브젝트들의 선택한 어트리뷰트를 lock · unlock.
+- `quick_ops.channel_box_plugs()` — 채널박스 네 구역(main · shape · history · output)의 선택 어트리뷰트 × 그 구역의
+  오브젝트 목록을 `node.attr` 플러그로. 없는 어트리뷰트는 건너뛰고 개수만. 채널박스가 없으면(헤드리스) 경고 한 줄.
+- `quick_ops.toggle_attribute_lock(plugs=None)` — 지금 상태를 보고 **전부 잠겨 있으면 풀고, 아니면 전부 잠근다**(섞여 있으면
+  안내 한 줄). `undo_chunk` 하나. 레퍼런스 노드 · 연결된 어트리뷰트도 잠긴다.
+- ★ mayapy 실측: **부모 복합(`translate`)이 잠겨 있으면 자식 `tx` 의 `setAttr -lock 0` 은 조용히 성공하지만 그대로 잠겨 있다.**
+  `_unlock_plug` 가 풀고 나서도 잠겨 있으면 부모를 풀고 요청에 없는 형제는 다시 잠근다(위로 반복). 메모 `maya-attr-lock-parent-compound`.
+- UI: `Attribute` 섹션을 `Select` 다음에(버튼 하나라 가로를 다 씀), About 한 줄, 창 기본 높이 660→700.
+- 문서 `A00030_quickTool_V02.md` 섹션 · 화면 · 검증 갱신.
+- 검증: mayapy 2024 오프스크린 27항목 — lock / unlock / mixed / undo 한 번 / 부모 잠금 자식 unlock / 연결 / 레퍼런스 / 없는 플러그 /
+  채널박스 없음 경고 / 섹션 순서 · 버튼 클릭 로그. **채널박스에서 실제로 읽는 경로와 GUI 는 아직.**
+
+> [!summary] A00340 SelectionTool — **View > Show Controls: Controls pane 을 통째로 숨기기** (v01.06->01.07)
+- 요청: Controls 를 접어도 차지하는 영역이 너무 크다. Help 옆 메뉴에서 토글하고, 안 보일 때는 영역이 아예 없어야 한다.
+- 원인: 접기는 `CollapsibleBox` 헤더 줄 + 위 pane 인 `QScrollArea` 의 최소 높이가 남는다(스플리터 `setCollapsible(0, False)`).
+- `View` 메뉴(공용 메뉴 바가 Help 왼쪽에 놓음) 에 체크형 `Show Controls`. 끄면 `SelectionTab.set_controls_visible(False)` 가
+  위 pane 을 `setVisible(False)` — 스플리터가 그 위젯과 핸들을 없는 것으로 쳐 버튼 모음이 창 전체를 쓴다. 켜면 직전 비율 복원.
+- 상태는 `prefs.set_setting("show_controls")` 로 `data/active.json` 에(다른 키 보존하도록 `set_active` 도 merge 로). 다음 실행 때
+  숨긴 채 열고 메뉴 체크를 실제 상태에 맞춘다(시그널 막고).
+- CHANGELOG · 문서 8항 · About 갱신.
+- 검증: mayapy 2024 오프스크린 — 메뉴 순서 View | Help, 끄면 pane 숨김 · 핸들 숨김 · 버튼 pane 높이 = 스플리터 전체,
+  켜면 비율 복원, active.json 에 키 저장 + `active` 보존, 새 창이 저장값대로 숨긴 채 열리고 체크도 꺼짐. GUI 확인 아직.
+
+> [!summary] A00030 quickTool_V02 — **Select > Select Shapes: 선택한 오브젝트 대신 그 셰이프를 선택** (v02.04->02.05)
+- 요청: 커브를 고르고 있으면 커브 셰이프를, 메시면 메시 셰이프를 선택하는 버튼.
+- `quick_ops.select_shapes()` — `ls -objectsOnly` 로 받은 선택마다 `listRelatives -s -ni` 로 셰이프를 모아 `select -r`.
+  타입을 가리지 않고(nurbsCurve · mesh · locator …) **한 트랜스폼의 셰이프 전부**, **Orig 는 제외**, 컴포넌트는 그 셰이프,
+  이미 셰이프면 그대로. 셰이프 없는 것(조인트 · 빈 그룹)은 빠지고 이름을 경고로. 로그는 타입별 개수 요약 한 줄.
+- UI: `Select` 섹션을 `Print` 다음에(버튼 하나라 가로를 다 씀), About 한 줄, 창 기본 높이 620→660.
+- 문서 `A00030_quickTool_V02.md` 섹션 · 화면 · 검증 갱신.
+- 검증: mayapy 2024 오프스크린 17항목 — 셰이프 둘인 컨트롤러 커브 2개 · 스킨 메시 Orig 제외 · 컴포넌트 · 섞인 선택의 경고 ·
+  undo 로 선택 복원 · 섹션 순서와 버튼 클릭 로그. 실제 마야 GUI 확인은 아직.
 
 > [!summary] dev 정리 — **낱개 스크립트 9개를 A 번호 툴로: A00520_icon_builder · A00530_dependency_check 신규, pycache 는 A00500 에, build_release 는 A00510 legacy, 메모는 _archive** 
 - 요청: dev 의 코드를 조사해 `AXXXXX_{툴이름}` 단위로 분류할 수 있는 것을 정리 → 제안대로 진행.

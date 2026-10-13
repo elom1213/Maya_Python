@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-07-02
+# last Update date : 2026-10-13
 # A00340_SelectionTool - "Buttons" tab (Qt, in-Maya)
 #
 # 사용자가 카테고리와 선택 버튼을 직접 만들고, 버튼을 누르면 그 버튼에 저장된
@@ -17,6 +17,15 @@
 #   - 색 지정       : 버튼 우클릭 'Set Color...'(팔레트+스포이드)로 개별 지정.
 #                     'Color Select' 모드를 켜면 카테고리를 넘나들며 여러 버튼을
 #                     체크해 'Apply Color...'로 한 번에 칠한다('Clear Color'로 해제).
+#   - 배치            : 상하 스플리터. 위 = Controls(Profile/Create/Color), 아래 = 버튼 모음.
+#                     로그창은 이 탭 밖, 창 맨 아래(main_window). v01.08 에서 좌우로 눕혔다가
+#                     v01.09 에서 되돌렸다.
+#   - 위 칸 높이      : 처음 보일 때 Controls 내용의 최소 높이를 재서 그만큼 연다 - 기본
+#                     상태에서 스크롤 없이 Controls 전체가 보인다(_fit_controls_height).
+#   - Controls 숨김  : main_window 의 View > Show Controls 가 set_controls_visible() 을
+#                     부른다. 접기(CollapsibleBox)는 헤더와 스크롤 영역의 최소 높이가
+#                     남지만, 숨김은 위 pane 자체를 숨겨 핸들까지 사라지고 버튼 모음이
+#                     창 전체를 쓴다. 상태는 prefs(active.json) 에 남아 다음에도 유지.
 
 from Framework.qt.qt import (
     QWidget,
@@ -34,6 +43,7 @@ from Framework.qt.qt import (
     QToolButton,
     QScrollArea,
     QSplitter,
+    QStyle,
     QInputDialog,
     QMessageBox,
     QColorDialog,
@@ -47,6 +57,12 @@ from ..core import maya_select
 
 
 TITLE = "Selection Tool"
+
+# active.json 에 저장하는 창 설정 키: Controls pane 표시 여부(View > Show Controls).
+SHOW_CONTROLS_KEY = "show_controls"
+
+# 위 Controls 칸의 높이 기본값(px). 실제로는 처음 보일 때 내용 높이로 다시 잡는다.
+CONTROLS_HEIGHT_FALLBACK = 230
 
 # 색이 지정되지 않은(=아직 한 번도 칠하지 않은) 버튼의 컬러 다이얼로그 시작값.
 DEFAULT_PICK_HEX = "#5a5a5a"
@@ -173,14 +189,11 @@ class AddSelectionDialog(QDialog):
 
 class SelectionTab(QWidget):
 
-    def __init__(self, log_callback=None, log_widget=None, parent=None):
+    def __init__(self, log_callback=None, parent=None):
         super().__init__(parent)
 
         # 로그/상태 보고용 콜백(없으면 무시). main_window 의 공용 로그로 흘려보낸다.
         self._log = log_callback or (lambda _msg: None)
-
-        # main_window 가 만든 로그 위젯. 있으면 상단 컨트롤의 접이식 'Log' 섹션에 담는다.
-        self._log_widget = log_widget
 
         # 활성 프로파일과 그 데이터를 읽는다(없으면 Default 자동 생성).
         self._profile = prefs_mod.get_active()
@@ -216,14 +229,20 @@ class SelectionTab(QWidget):
         splitter.setStretchFactor(1, 1)
         splitter.setCollapsible(0, False)
         splitter.setCollapsible(1, False)
-        splitter.setSizes([230, 430])
+        # 처음 보일 때 _fit_controls_height 가 위 칸을 내용 높이로 다시 잡는다.
+        splitter.setSizes([CONTROLS_HEIGHT_FALLBACK, 430])
 
         root.addWidget(splitter)
 
-    def _build_controls_pane(self):
-        """상단 pane: Profile/Create/Color/Log 를 '하나의' 접이식 박스로 묶는다.
+        # 지난번에 Controls 를 숨겨 두었으면 그대로 숨긴 채 연다(저장은 다시 하지 않는다).
+        if not prefs_mod.get_setting(SHOW_CONTROLS_KEY, True):
+            self._controls_pane.setVisible(False)
 
-        네 칸을 개별로 접는 대신 Controls 박스 헤더 하나로 전부 접었다 편다.
+    def _build_controls_pane(self):
+        """상단 pane: Profile/Create/Color 를 '하나의' 접이식 박스로 묶는다.
+
+        세 칸을 개별로 접는 대신 Controls 박스 헤더 하나로 전부 접었다 편다.
+        (로그창은 v01.09 부터 창 맨 아래 - Controls 를 숨겨도 로그는 보인다.)
         """
         inner = QVBoxLayout()
         inner.setContentsMargins(6, 2, 6, 6)
@@ -232,8 +251,6 @@ class SelectionTab(QWidget):
         inner.addWidget(self._build_profile_group())
         inner.addWidget(self._build_create_group())
         inner.addWidget(self._build_color_group())
-        if self._log_widget is not None:
-            inner.addWidget(self._build_log_group())
 
         self._controls_box = CollapsibleBox("Controls", inner)
         # 접으면 스플리터의 위 pane 도 헤더 높이로 줄여 버튼 영역에 공간을 넘긴다.
@@ -242,7 +259,71 @@ class SelectionTab(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(self._controls_box)
+        # View > Show Controls 가 통째로 숨기고 보이는 위 pane.
+        self._controls_pane = scroll
         return scroll
+
+    # ---------------------------------------------------- 위 칸 높이 맞춤
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # 처음 보일 때 한 번: 테마(폰트)가 입혀진 뒤라 그룹들의 실제 높이를 잴 수 있다.
+        if not getattr(self, "_fitted", False):
+            self._fitted = True
+            self._fit_controls_height()
+
+    def _fit_controls_height(self):
+        """위 칸을 Controls 내용의 최소 높이에 맞춰 **스크롤 없이 전부 보이게** 연다.
+
+        폰트·테마에 따라 높이가 달라 상수로 박을 수 없다. 가로 스크롤바가 생기면 그 두께가
+        뷰포트를 깎아 세로 스크롤바를 부르므로 그 두께(PM_ScrollBarExtent)를 여유로 더한다.
+        사용자가 핸들로 더 줄이는 것은 막지 않는다. 반환: 적용한 위 칸 높이.
+        """
+        pane = self._controls_pane
+        need = (self._controls_box.minimumSizeHint().height()
+                + 2 * pane.frameWidth()
+                + pane.style().pixelMetric(QStyle.PM_ScrollBarExtent) + 4)
+        self._controls_fit_h = need
+        if pane.isHidden() or not self._controls_box._header.isChecked():
+            return need
+        sizes = self._splitter.sizes()
+        total = sum(sizes) or (need + 430)
+        self._splitter.setSizes([need, max(40, total - need)])
+        return need
+
+    # ---------------------------------------------------- Controls 숨김/표시
+
+    def controls_visible(self):
+        """위 pane(Controls)이 보이는가. main_window 의 View 메뉴 체크 상태와 맞춘다."""
+        return not self._controls_pane.isHidden()
+
+    def set_controls_visible(self, visible):
+        """Controls pane 을 통째로 숨기거나 보인다. 돌려주는 값은 적용된 상태.
+
+        접기(CollapsibleBox)와 다르다 - 접기는 헤더 줄과 스크롤 영역의 최소 높이가
+        남지만, 숨기면 스플리터가 그 위젯과 핸들을 없는 것으로 치고 버튼 모음이 전체를
+        쓴다. 다시 보일 때는 숨기기 직전의 스플리터 비율로 돌아간다.
+        상태는 prefs 에 저장해 다음에 열 때도 같다.
+        """
+        visible = bool(visible)
+        if visible == self.controls_visible():
+            prefs_mod.set_setting(SHOW_CONTROLS_KEY, visible)
+            return visible
+
+        if visible:
+            self._controls_pane.setVisible(True)
+            sizes = getattr(self, "_sizes_before_hide", None)
+            if sizes and sum(sizes) > 0:
+                self._splitter.setSizes(sizes)
+            else:
+                # 숨긴 채로 열렸다가 처음 보이는 경우 - 내용 높이에 맞춘다.
+                self._fit_controls_height()
+        else:
+            self._sizes_before_hide = self._splitter.sizes()
+            self._controls_pane.setVisible(False)
+
+        prefs_mod.set_setting(SHOW_CONTROLS_KEY, visible)
+        return visible
 
     def _on_controls_toggled(self, expanded):
         """Controls 박스를 접으면 위 pane 을 헤더만 남기고 아래 pane 을 넓힌다."""
@@ -252,8 +333,9 @@ class SelectionTab(QWidget):
         sizes = splitter.sizes()
         total = sum(sizes) or 1
         if expanded:
-            # 접기 직전 높이로 복원(없으면 기본값).
-            top = getattr(self, "_controls_expanded_h", 230)
+            # 접기 직전 높이로 복원(없으면 내용에 맞춘 높이).
+            top = getattr(self, "_controls_expanded_h",
+                          getattr(self, "_controls_fit_h", CONTROLS_HEIGHT_FALLBACK))
             top = min(top, max(40, total - 40))
             splitter.setSizes([top, max(40, total - top)])
         else:
@@ -271,13 +353,6 @@ class SelectionTab(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setWidget(self._cat_container)
         return scroll
-
-    def _build_log_group(self):
-        # main_window 의 로그 위젯을 'Log' 그룹에 담는다(컨트롤 박스와 함께 접힌다).
-        group = QGroupBox("Log")
-        lay = QVBoxLayout(group)
-        lay.addWidget(self._log_widget)
-        return group
 
     def _build_profile_group(self):
         # 프로파일(캐릭터/에셋처럼 JSON 별로 나뉜 선택 버튼 묶음) 선택 + 관리.

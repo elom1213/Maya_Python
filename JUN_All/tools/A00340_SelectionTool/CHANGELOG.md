@@ -2,6 +2,41 @@
 
 All notable changes to this tool are documented here.
 
+## v01.09 — 2026-10-13
+
+- **Back to the stacked layout**: the side-by-side layout of v01.08 is reverted -
+  the control panel is on top again, the button collection below, and the window
+  opens at 360 x 620 as before (Profile / Create / Color are single rows again).
+- **Controls fully visible by default**: on first show the top pane is sized to
+  the control panel's content height, so Profile / Create / Color are all visible
+  without scrolling. Expanding the collapsed `Controls` bar restores that height.
+- **Log at the bottom of the window**: the Log view moved out of the control
+  panel to a fixed group at the bottom, so it stays visible when `Controls` is
+  collapsed or hidden via `View > Show Controls`.
+
+## v01.08 — 2026-10-12
+
+- **Side-by-side layout**: the splitter is now horizontal - the control panel
+  (Profile / Create / Color / Log) sits on the **left**, the button collection on
+  the **right**. Profile / Create / Color are laid out in two rows each (widget
+  row + button row) so they fit the narrow column. The window opens wider
+  (760 x 600) and the Log group takes the spare height of the left column
+  instead of a fixed 90 px. Collapsing the
+  `Controls` bar now shrinks the left column to the header's width; `View > Show
+  Controls` still removes it entirely.
+
+## v01.07 — 2026-10-12
+
+- **View > Show Controls**: a new `View` menu (left of `Help`) with a checkable
+  `Show Controls` item. Unchecking it hides the whole control pane (Profile /
+  Create / Color / Log) **and the splitter handle**, so the button collection fills
+  the window. Collapsing the `Controls` bar still left its header and the scroll
+  area's minimum height; hiding removes the area entirely. Re-checking restores
+  the pane at the sizes it had before. The state is saved in `data/active.json`
+  (`show_controls`) and applied on the next launch.
+- `prefs.get_setting` / `set_setting` for window settings in `active.json`;
+  `set_active` now preserves the other keys of that file.
+
 ## v01.04 — 2026-07-06
 
 - **Split layout + one-click collapsible controls**: the window is now a vertical
