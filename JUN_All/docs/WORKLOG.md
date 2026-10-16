@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-10-13
+updated: 2026-10-16
 ---
 
 # 작업 일지 (WORKLOG)
@@ -30,7 +30,29 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-10-13 (오늘)
+## 2026-10-16 (오늘)
+
+> [!summary] A00480_FileTool — **Import > CSV 에 Value Scale (CSV 값 x 배율)** (v01.10->01.11) `#A00480_FileTool`
+- 요청: CSV 는 [0, 1] 값뿐인데 AdvancedSkeleton 페이셜 컨트롤은 [0, 10] 키를 요구 → 임포트 때 사용자가 넣은 수를 곱하는 UI.
+- UI `Value Scale` 줄(QDoubleSpinBox, 기본 1, 빠른 버튼 `x1` / `x10`) → `csv_ops.import_facial(value_scale=)` 가 `float(raw) * value_scale` 로 키. 1 이 아니면 로그 · 요약에 배율.
+- 검증(mayapy 2024, offscreen UI): `x10` 클릭 → jawOpen 0~1 이 0~10 으로 키, 한 번 undo 로 키 전부 제거. 마야 GUI 는 미확인.
+
+> [!summary] A00275_skinTool_V01 — **Weights > Classic 의 Native 엔진이 선택 버텍스만 처리** (v01.35->01.36) `#A00275_skinTool_V01`
+- 요청: Classic 탭 Native 모드에서 선택한 버텍스만 웨이트 전이 — Joints to Joints 먼저, Meshes to Meshes 도 오래 걸리지 않으면.
+- `Joints to Joints`: 선택 파싱을 Transfer 탭의 `parse_target_selections` 로 바꿔 버텍스 · 엣지 · 페이스 선택이면 그 버텍스만
+  `_native_move_columns(vtx_ids, soft)` 로 읽고 써서 본 컬럼 이동(소프트 셀렉션 = falloff 비율). 메시 통째 선택은 예전 그대로 전체.
+- `Meshes to Meshes`: To 메시에 버텍스를 고르면 `_transfer_one_native` 재사용(전체 copySkinWeights 후 미선택 복원, `surface_association` 인자 추가로
+  Transfer Mode 반영) - To 의 skinCluster 는 유지. 통째 선택한 To = 전체, 선택 안 한 To = Skipped, 컴포넌트 선택이 아예 없으면 예전 동작. 끝나면 선택 복원.
+- 검증(mayapy 2024) 20 항목 통과. 마야 GUI · 소프트 셀렉션은 미확인.
+
+> [!summary] A00400_CurveTool — **Display > Replace 가 교체본의 선 굵기도 복사** (v01.25->01.26) `#A00400_CurveTool`
+- 요청: Shape Edit 으로 굵게 한 커브의 셰이프로 Replace 하면 결과가 얇게 나온다 → 교체본 굵기를 그대로 복사.
+  (처음엔 "대상의 교체 전 굵기 유지" 로 읽고 고쳤다가, 같은 날 사용자 확인으로 **교체본 굵기 복사**로 바꿨다.)
+- 원인: 레퍼런스 대상은 셰이프를 못 지워 CV 만 옮기므로 굵기가 옛 값으로 남는다. 로컬 대상은 복제본에 굵기가 딸려 왔지만 명시적으로 쓰지 않았다.
+- 수정: `control_manager._line_widths` / `_restore_line_widths` — 교체본 굵기를 로컬 경로(복제 전에 읽어 새 셰이프에)와 레퍼런스 경로(CV 매칭 뒤 setAttr) 모두에 쓴다.
+- 검증(mayapy 2024): 굵기 6.0 교체본 → 기본 굵기(-1) 대상. 로컬 Mirror 끔/켬 · 레퍼런스 Mirror 끔/켬 전부 6.0, 레퍼런스는 저장 후 다시 열어도 6.0, 로컬 undo 시 -1 복귀.
+
+## 2026-10-13
 
 > [!summary] A00480_FileTool — **Import 탭을 하위 탭 CSV / FBX 로, CSV = A00200_CSV_tool(ARKit Facial Import) 이식** (v01.09->01.10) `#A00480_FileTool`
 - 요청: A00200 을 A00480 으로 전부 이식, UI 전부 영어, 블렌드셰이프뿐 아니라 ARKit 52 어트리뷰트를 가진 노드에도 키 임포트, Import 하위 탭 CSV · FBX.

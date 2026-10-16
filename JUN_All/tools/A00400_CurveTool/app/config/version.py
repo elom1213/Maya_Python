@@ -59,5 +59,11 @@
 #                           still one undo step) - the same path Display > Replace uses since
 #                           v01.22. Local curves keep the fast `curve -replace` write.
 
-VERSION = "01.25"
-LAST_UPDATE = "2026-10-12"
+# 01.26  Display > Replace  - the **replacement's line width** (`nurbsCurve.lineWidth`) is
+#                           copied onto the target together with the shape, so a curve
+#                           thickened in Shape Edit passes its thickness on. Works the same
+#                           with Mirror on/off and on referenced targets (CV matching path,
+#                           which used to leave the old width; saved as a reference edit).
+
+VERSION = "01.26"
+LAST_UPDATE = "2026-10-16"

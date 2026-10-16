@@ -10,6 +10,7 @@
 - [Push target Dnable/dev](push-target-dnable-dev.md) — push 대상은 Dnable_repo 의 dev
 - [No history rewrite / master on request](no-history-rewrite-master-on-request.md) — 재작성 금지, master 최신화는 그 턴 요청 시만
 - [Push includes tool guide docs](push-includes-tool-guide-docs.md) — 툴 push 에 docs 가이드 · version · WORKLOG 함께
+- [Push refreshes README date](push-refresh-readme-date.md) — 푸시 때 루트 README 의 `최근 갱신` 날짜 진단 · 최신화해 함께 담기
 - [WORKLOG maintenance](worklog-maintenance.md) — 최신이 위, 날짜 헤딩 중복 금지, 월 롤링
 - [Docs go in JUN_All/docs](docs-go-in-jun-all-docs.md) — 툴 안내 = docs/, 계획 = docs/plans/, 학습 = JUN_Study
 - [A00500_reloader](wip-a00500-reloader.md) — dev 리로더는 `dev/A00500_reloader` 셸프 툴, `dev/reloader_v02` 는 재노출(launch.py 들이 쓴다) · 전부 리로드는 다른 툴 창을 닫을 수 있다
@@ -78,7 +79,7 @@
 - A00220 — [Pin toggle](wip-a00220-pin.md) · [dino save pulse](wip-a00220-dino-save-pulse.md) · [Shrink](wip-a00220-shrink.md)
 - A00240 — [Junction tab](wip-a00240-junction-tab.md)(lstat 리파스 태그, rmdir 주의 · Tree 우클릭 Reveal (Junction)/(Origin) = 공용 `path_context.origin_of`, v01.21) · [Tree Omit](wip-a00240-tree-omit.md) · [Shrink + tree anim](wip-a00240-shrink-anim.md) · [Button colors](wip-a00240-button-colors.md) · Tree 탭 본체는 Framework `MOD_fileTree_qt` (v01.20)
 - A00270 — [Classic tab](wip-a00270-classic-tab.md) · A00280 — [cloth-corrective](metahuman-cloth-corrective-A00280.md)
-- A00275 — [Transfer 1:1 pairs](wip-a00275-transfer-pairs.md) · [Smooth tab](wip-a00275-smooth-tab.md) · [Select By Weight](wip-a00275-select-by-weight.md) · [Layer tab](wip-a00275-layer-tab.md)(setWeights 는 undo 안 됨) · [tab reorg](wip-a00275-tab-reorg.md) · [Copy Weights](wip-a00275-copy-weights.md) · [Edit Mesh](wip-a00275-edit-mesh.md) · [Expand Bind](wip-a00275-expand-bind.md) · [Move Joints](wip-a00275-move-joints.md) · [Bind Pose](wip-a00275-skintool-bindpose.md) · [Transfer tab](wip-a00275-transfer-tab.md)
+- A00275 — [Transfer 1:1 pairs](wip-a00275-transfer-pairs.md) · [Smooth tab](wip-a00275-smooth-tab.md) · [Select By Weight](wip-a00275-select-by-weight.md) · [Layer tab](wip-a00275-layer-tab.md)(setWeights 는 undo 안 됨) · [tab reorg](wip-a00275-tab-reorg.md) · [Copy Weights](wip-a00275-copy-weights.md) · [Edit Mesh](wip-a00275-edit-mesh.md) · [Expand Bind](wip-a00275-expand-bind.md) · [Move Joints](wip-a00275-move-joints.md) · [Bind Pose](wip-a00275-skintool-bindpose.md) · [Transfer tab](wip-a00275-transfer-tab.md) · [Classic Native 선택 버텍스만](wip-a00275-classic-partial.md)(To 기준, 미선택 To 는 Skipped)
 - A00290 — V02 [tab reorg](wip-a00290-v02-tab-reorg.md)(아래 V01 메모의 탭 경로는 V01 기준) · [Naming tab](wip-a00290-naming-tab.md) · [Target Order](wip-a00290-target-order-tab.md) · [Bake Delete](wip-a00290-bake-delete-tab.md) · [Mix Targets](wip-a00290-mix-targets-tab.md) · [Shape Editor](wip-a00290-shape-editor-tab.md)(`sculptTarget` 필수)
 - A00300 — A00380 MeshDoctor 탭으로 이식됨(원본 보존) · [batch summary](wip-a00300-batch-summary-table.md) · [zero-area rework](wip-a00300-zero-area-quality-rework.md)
 - A00310 — [Type/Token/Rules](wip-a00310-searchtool-rules.md) · A00330 — [Set Rename](wip-a00330-set-rename.md) · [Token tab](wip-a00330-token-tab.md) · [Quick Rename > Insert](wip-a00330-insert-tab.md)
