@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-10-16
+updated: 2026-10-19
 ---
 
 # 작업 일지 (WORKLOG)
@@ -30,7 +30,61 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-10-16 (오늘)
+## 2026-10-19 (오늘)
+
+> [!summary] A00110_animTool_V02 — **Key > Key Attrs: 체크한 어트리뷰트만 Key every target** (v02.20->02.21) `#A00110_animTool_V02`
+- 요청: 선택 오브젝트를 리스트업하고 키 가능한 어트리뷰트를 체크박스 목록으로 — 필터 검색, 채널박스에 보이는 것만 볼지 토글, 체크된 어트리뷰트를 차례대로 0 → 1 키 (A00290_BSTool_V02 Key every target 의 일반화).
+- 새 `attr_key_manager.AttrKeyManager` — 목록은 오브젝트들의 합집합(`Channel Box only` 기본 켬 = keyable + channelBox, 끄면 잠기지 않은 수치형 전부). multi 는 원소로 펴고 별칭을 붙여 blendShape 타겟이 이름으로 보인다.
+- 키 규칙은 BSTool 과 같다: n 번째 플러그가 `Start+n` 에서 1, 앞뒤 0. 순서 = 오브젝트 → 어트리뷰트. 없음 · 잠김 · 구동(컨스트레인트 / 드리븐 키 / 익스프레션 — 키를 걸면 pairBlend 가 끼어 리그가 바뀐다) 플러그는 건너뛰고 프레임도 쓰지 않는다. 필터에 가려진 체크는 제외 + 로그. Undo 한 번.
+- UI: 공용 TSL · `JUN_mod_checkList_qt`(Shift/Ctrl 다중 체크) · `JUN_mod_filter_qt`, Check All(보이는 것만) / Clear Checks(전부), Start Frame, 행 툴팁에 그 어트리뷰트를 가진 오브젝트.
+- 발견: mayapy 에서 `maya.standalone.initialize()` 가 `QGuiApplication` 을 먼저 만들어 위젯 생성이 조용히 죽는다(exit 127) → 오프스크린 UI 테스트는 `QApplication` 을 initialize **전에** 만들어야 한다.
+- 검증(mayapy 2024, offscreen UI): 코어 13 (채널박스 / 전체 목록, blendShape 별칭, 순차 프레임, 잠김 · 구동 · 없음 건너뜀, pairBlend 미생성, Undo 한 번) · UI 6 (탭 존재, 리스트업, Check All 보이는 것만, 필터 제외, 버튼 경로, 토글 재나열 + 체크 유지) — 19/19. 마야 GUI 는 미확인.
+
+> [!summary] A00540_JaliLipSync **신규** + JUN_JALI(VisemeNet 포크) 툴 3종 — **음성 → JALI 리그 립싱크** `#A00540_JaliLipSync`
+- 요청: JUN_JALI 계획서(`docs/0030_tool_plan.md`)대로 — 더블클릭 추론 환경 설치, wav → txt 스탠드얼론 변환기(TSL + 저장 경로, 오류 시 중단 + 로그), 마야 키 툴(드래그&드롭 셸프), JALI ↔ ARKit 매칭.
+- JUN_JALI: `setup_env.bat`(64bit Python 3.9~3.11 탐색 · winget 제안 · `.venv` · 자가 검사) · `Run_VisemeNet_Converter.bat` + `tools/VisemeNet_Converter`(검사 규칙 E01~E11 · 사전 검사 실패면 변환 0 · 변환 중 오류 즉시 중단 · QThread) · `vendor/Framework`(이 저장소 Framework 복사본).
+- 발견: 원본 그래프가 `net2` dropout 0.5 를 **상수로** 박아 추론이 무작위(같은 wav 최대 차 0.64) → 불러올 때 상수만 1.0 으로 바꾸는 결정적 모드 기본. 출력은 음성 끝 **0.32초 짧다**(64줄 창 · 32줄 패딩, 시작은 맞음) → 줄 수 공식으로 E23 검사.
+- 마야: `A00540_JaliLipSync` — txt 고르면 json / 같은 이름으로 wav 자동, 리그 네임스페이스 콤보, 매핑 json, 시작 프레임 · 비짐 배율 · JaLi 데이터/고정, 씬 fps 샘플, 구간 지우고 키, Undo 한 번, 사운드 노드.
+- 검증: 변환기 검사 13 · 코어 17 · 오프스크린 UI 12, `setup_env.bat` 새 설치 84초 · 재실행 8초 · 파이썬 없을 때 안내 / mayapy 2024 코어 19 · UI 15. **미확인**: 변환기 창 실제 표시, winget 설치, Win10, 마야 GUI 드롭 · 소리 재생.
+
+> [!summary] A00340_SelectionTool — **View > Show Profile: 활성 프로파일 json 을 탐색기에서 선택해 연다** (v01.09->01.10) `#A00340_SelectionTool`
+- 요청: 메뉴바에 `Show Profile` — 누르면 이 PC 에서 툴이 참조하는 profile 경로가 탐색기에 표시된 채 팝업.
+- `View` 메뉴에 항목 추가, `prefs.profile_path(get_active())` 를 공용 `file_opener.open_path` 로(파일 선택). 파일이 없으면 profiles → data 폴더 폴백 + `[WARN]`.
+- 검증(mayapy 2024, offscreen UI): 메뉴 항목 존재, `open_path` 에 넘어가는 경로 = 활성 json, 파일 없을 때 폴백. 실제 `explorer /select` 호출은 에러 없이 실행됨, 마야 GUI 메뉴에서 눌러 보는 것은 미확인.
+
+> [!summary] A00145_RigConnect — **Constrain > Constraint 에 `All Targets -> Each Follower` 옵션** (v01.61->01.62) `#A00145_RigConnect`
+- 요청: Targets 에 `tgt_i` 여러 개, Followers 에 하나를 담고 Constrain 하면 타깃이 하나만 생긴다 → 모든 `tgt_i` 를 타깃으로 갖는 constraint 를 만드는 옵션.
+- 원인: 짝짓기가 인덱스 1:1(타깃 1개면 브로드캐스트)이라 follower 하나엔 `tgt_0` 만 걸렸다.
+- 수정: 체크박스(기본 OFF) — 켜면 follower 마다 종류별 constraint 하나에 Targets 전부. 짝짓기를 `constrain_manager.resolve_pairs()` 로 뽑아 두 모드가 공유. Matrix 모드에선 비활성.
+- 검증(mayapy 2024, offscreen UI): Parent+Scale 타깃 3개, 2 follower × Point+Orient, mo off 평균 위치, OFF 시 예전 1:1, UI `on_constrain()` 경로 · Undo 한 번 · Matrix 비활성 — 12/12. 마야 GUI 는 미확인.
+
+## 2026-10-16
+
+> [!summary] A00110_animTool_V02 — **Tab 이 매니퓰레이터 공간 토글 대신 페인트 선택을 하던 것 수정** (v02.19->02.20) `#A00110_animTool_V02`
+- 보고: `Tab : ON` 상태로 Tab 을 누르면 스크립트 에디터에 `dR_paintPress; selectPref -paintSelect 1 ...` 만 찍히고 토글이 안 된다.
+- 원인: 뷰포트 Tab 은 핫키가 아니라 Modeling Toolkit 이 가로채 `nexOpt mayaTabPressCmd / mayaTabReleaseCmd` 를 실행한다(`modelingToolkit.mll` 문자열에서 확인) → `hotkey -keyShortcut Tab` 은 한 번도 불리지 않았다.
+- 수정: `TabKeyManager` — 그 nexOpt 넷(use 플래그 + 명령)을 툴 명령(`run_tab_press` / `run_tab_release`)으로 바꿔 끼우고 끄거나 닫을 때 복원. 키 자동 반복은 한 번만 토글, 크래시로 남은 값은 MTK 기본으로 복원, MTK 미로드면 예전 핫키.
+- 검증(mayapy 2024): `nexOpt` 는 GUI 전용 명령이라 가짜 저장소로 — 설치 · 실제 MEL 로 press/repeat/release 실행(토글 2회) · 복원 · 잔존값 복구 · 폴백. **마야 GUI 에서 Tab 실제 동작은 미확인**.
+
+> [!summary] A00110_animTool_V02 — **최상위 Hot Key 탭 신설: Main = Hold 이식 + Tab 으로 매니퓰레이터 공간 Object/World 토글** (v02.18->02.19) `#A00110_animTool_V02`
+- 요청: Hold 탭을 없애고 최상위 `Hot Key` > 하위 `Main` 으로 이식, Tap(Tab) 으로 매니퓰레이터 공간 Object / World 토글.
+- `Timing > Hold` 삭제 → `Hot Key > Main` 에 Hold 그룹(버튼 + Shift+A) + Manipulator Space 그룹(토글 버튼 + `Tab hotkey`, 기본 켬).
+- `HotkeyManager` 를 키마다 인스턴스로 일반화(`hold()` / `manip_space()`), 창 닫을 때 둘 다 원래 바인딩 복원. 새 `manip_space_manager.ManipSpaceManager.toggle()` —
+  현재 툴 공간이 World 면 Object, 아니면 World 로 Move / Rotate / Scale 세 컨텍스트를 함께 맞춘다(Rotate 의 World 는 mode 1, Move / Scale 은 2).
+- 검증(mayapy 2024, offscreen UI): 탭 구성(Timing = Move / Offset / Stagger, Hot Key = Main), 가짜 컨텍스트로 토글 4경우, 가짜 `cmds.hotkey` 로 Tab / Shift+A 설치 · 복원.
+  standalone 에는 툴 컨텍스트 · 핫키 세트가 없어 **실제 공간 전환과 Tab 바인딩은 마야 GUI 미확인**.
+
+> [!summary] A00400_CurveTool — **Create > Controls 셰이프 목록에 Filter** (v01.26->01.27) `#A00400_CurveTool`
+- 요청: Controls 에서 필터로 원하는 컨트롤러를 검색.
+- 공용 `JUN_mod_filter_qt_v01` 을 셰이프 목록(QListWidget)에 붙임 + `Number: N / 34`. 현재 셰이프가 가려지면 보이는 첫 셰이프로 옮기고,
+  `_shape()` 는 숨은 항목을 돌려주지 않는다(보이는 것이 작업 대상).
+- 검증(mayapy 2024, offscreen UI): `arrow` → 15 / 34 · current 이동, 불일치 → 만들기 경고, Origin 으로 필터된 셰이프 생성. 마야 GUI 는 미확인.
+
+> [!summary] A00060_jointTool_V03 — **Orient / Rotate 가 둘 다 값이 있는 조인트의 회전을 바꾸지 않음** (v03.14->03.15) `#A00060_jointTool_V03`
+- 요청: `rotate to joint orient` 를 누르면 rotate 와 jointOrient 가 둘 다 값이 있는 조인트가 보이는 회전이 달라진다 → 전후 변화 없게.
+- 원인: 오일러 각을 축별로 더함(옛 MEL 포팅). 수정: `R x JO` 행렬 합성 → 남는 쪽 순서로 분해, 옛 합에 가장 가까운 등가 해
+  (`setToClosestSolution` 은 짐벌 근처에서 다른 회전을 줘서 `setToClosestCut` 두 후보로). 반대 버튼도 같이, 잠김 · 연결은 건너뜀.
+- 검증(mayapy 2024): 무작위 240 + 짐벌 조합 371건 월드 행렬 불변, 한쪽만 값 → 예전 숫자, undo 복귀. 마야 GUI 는 미확인.
 
 > [!summary] A00480_FileTool — **Import > CSV 에 Value Scale (CSV 값 x 배율)** (v01.10->01.11) `#A00480_FileTool`
 - 요청: CSV 는 [0, 1] 값뿐인데 AdvancedSkeleton 페이셜 컨트롤은 [0, 10] 키를 요구 → 임포트 때 사용자가 넣은 수를 곱하는 UI.

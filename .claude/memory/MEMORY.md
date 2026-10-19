@@ -21,6 +21,7 @@
 - [Update portfolio on tool work](update-portfolio-on-tool-work.md) — portfolio EN/KR 동기, 커밋 통계 건드리지 않기
 - [Launcher buttons follow current version](launcher-buttons-follow-current-version.md) — 새 버전 폴더면 A00370 버튼도 옮길 것
 - [Prefer PySide for new tools](prefer-pyside-for-new-tools.md) — 신규 툴은 PySide(arch B)
+- [JUN_JALI repo](jun-jali-repo.md) — VisemeNet 포크, 푸시는 origin main, `.venv` 추론 · angela_JALI 리그 적용
 - [kangaroo plugin read-only](kangaroo-plugin-external-readonly.md) · [PoseWrangler fork patch](posewrangler-plugin-fork-patch.md)
 
 ## 검증 · 창 크기
@@ -48,6 +49,8 @@
 - skin — [weights: physical index](skincluster-weight-index-physical.md) · [deforms user normals](skincluster-deforms-user-normals.md)(노멀 쓰기는 MFnMesh + dgdirty)
 - blendShape — [delta space = origin](blendshape-delta-space-origin.md) · [target name vs alias](blendshape-target-name-vs-alias.md) · [live target deltas](blendshape-live-target-inputpointstarget.md) · [sculpt target: pnts redirect](sculpt-target-pnts-redirect.md) · [shape.pnts is post-deformation](shape-pnts-is-post-deformation.md)
 - shapes/curves — [parent -s -add = instance](parent-shape-add-is-instance.md) · [extendToShape picks wrong shape](extendtoshape-picks-wrong-shape.md)(공용 `maya_shape`) · [pointPosition: points only](pointposition-points-only.md) · [cmds -pivot is world](cmds-scale-rotate-pivot-is-world.md) · [referenced curve CV write](referenced-curve-cv-write.md)(xform 으로만)
+- [viewport Tab is MTK](maya-viewport-tab-is-mtk.md) — 뷰포트 Tab 은 hotkey 무시, `nexOpt mayaTabPressCmd` 를 바꿔 끼울 것 (GUI 전용)
+- [Euler closestSolution not equivalent](euler-closest-solution-not-equivalent.md) — 짐벌 근처 다른 회전, closestCut + alternate 로 · 오일러는 축별로 안 더해진다
 - API lifetime — [MPlug.asMObject](mplug-asmobject-lifetime.md) · [MFn cvPositions](mfn-cvpositions-lifetime.md)(읽는 즉시 tuple 로)
 
 ## 공용 위젯 · 프레임워크
@@ -73,7 +76,7 @@
 - A00120 — [FKIK Auto + Dev Mode](wip-a00120-fkik-auto-devmode.md)(Auto = NS 단위, Release 화면 축소 · GUI 확인 아직) · [constraint-free bake](wip-a00120-fkik-bake-constraintfree.md)
 - A00130 V02 — [Match](wip-a00130-v02-match.md) · [Length](wip-a00130-length-values.md) · [IK session](wip-a00130-ik-session.md)(snapEnable 이 undo 를 깬다) · [Orient & Place](wip-a00130-orient.md)(오른팔은 Behavior 미러 하나) · [Pair & Constrain](wip-a00130-pair-constrain.md) · [IK axis](wip-a00130-ik-axis.md)
 - A00145 — [Mirror network offsets](wip-a00145-mirror-network-offsets.md) · [Mirror tab](wip-a00145-mirror-tab.md) · [object name match](wip-a00145-object-name-match.md) · [Update offset](wip-a00145-update-offset.md) · [component followers](wip-a00145-component-followers.md) · [Match 1<-n](wip-a00145-match-one-to-many.md) · [(Null) match rows](wip-a00145-match-null-placeholder.md) · [Match Cache](wip-a00145-match-cache.md) · [Match Keep Children](wip-a00145-match-keep-children.md) · [Match DOOTOOL options](wip-a00145-match-dootool-options.md)
-- A00145 (계속) — [Connect both directions](wip-a00145-connect-both-directions.md) · [Match from Source](wip-a00145-attr-name-matching.md) · [Target Edit](wip-a00145-target-edit.md) · [Target Replace](wip-a00145-target-replace.md) · [Attribute Edit tab](a00145-attribute-tab-blendshape-alias.md) · [skin constraint types](wip-a00145-skin-constraint-types.md) · [multi constraint types](wip-a00145-multi-constraint-types.md) · [Constraint Transfer](wip-a00145-constraint-transfer.md) · [Constraint Copy + 모드](wip-a00145-constraint-copy.md) · [Group Create](wip-a00145-group-create.md) · [Set Value](wip-a00145-set-value.md) · [채널박스 표시](attr-channelbox-and-references.md) · [Transfer Connection](wip-a00145-transfer-connection.md)(`listConnections -shapes` 필수) · [Connect by Rule](wip-a00145-connect-rules.md)(json 하나 = 규칙 하나)
+- A00145 (계속) — [Connect both directions](wip-a00145-connect-both-directions.md) · [Match from Source](wip-a00145-attr-name-matching.md) · [Target Edit](wip-a00145-target-edit.md) · [Target Replace](wip-a00145-target-replace.md) · [Attribute Edit tab](a00145-attribute-tab-blendshape-alias.md) · [skin constraint types](wip-a00145-skin-constraint-types.md) · [multi constraint types](wip-a00145-multi-constraint-types.md) · [All Targets -> Each Follower](wip-a00145-all-targets.md) · [Constraint Transfer](wip-a00145-constraint-transfer.md) · [Constraint Copy + 모드](wip-a00145-constraint-copy.md) · [Group Create](wip-a00145-group-create.md) · [Set Value](wip-a00145-set-value.md) · [채널박스 표시](attr-channelbox-and-references.md) · [Transfer Connection](wip-a00145-transfer-connection.md)(`listConnections -shapes` 필수) · [Connect by Rule](wip-a00145-connect-rules.md)(json 하나 = 규칙 하나)
 - A00170 — [AttachCrv tab](wip-a00170-attachcrv-tab.md)(Maintain offset, 조인트는 JO 벗긴 rotate, Mode 콤보 · Follower 모드) · [Edge Loop drivers](wip-a00170-edge-loop-drivers.md) · [Lip Seal](wip-a00170-lip-seal.md)(Free 모드, sealBase/sealBaseRotate) · [Stretch tab](wip-a00170-stretch-tab.md) · [Remap List Attributes](wip-a00170-remap-listattrs.md)
 - A00210 — [Maya > Reference](wip-a00210-maya-reference-tab.md)(레퍼런스 트리 → 체크한 것을 각 파일에 임포트해 저장, **standalone 이라 mayapy 워커**, 처음 A00480 에 만들었다가 옮김, GUI 실제 mayapy 확인 아직) · [PathStructure tree](wip-a00210-pathstructure-tree-depth.md) · [Recreate To + Rename](wip-a00210-recreate-to-rename.md) · [PathStructure files](wip-a00210-pathstructure-files.md)
 - A00220 — [Pin toggle](wip-a00220-pin.md) · [dino save pulse](wip-a00220-dino-save-pulse.md) · [Shrink](wip-a00220-shrink.md)
@@ -93,3 +96,4 @@
 - A00470 — [MaterialTool](wip-a00470-materialtool.md)(이름 규칙 진단 · Copy Material · Rename to Suggested · Select Materials/Faces 는 API 선택 · 세로 줄이는 방향 유지)
 - A00480 — [FileTool](wip-a00480-filetool.md)(Export/Import/Path, Export 규칙, Naming = 공용 토큰 위젯. Maya 탭은 A00210 으로 감)
 - A00490 — [KeyboardTool](wip-a00490-keyboardtool.md)(크롬 계열은 활성 창만 키를 받는다 → Auto)
+- A00540 — [JaliLipSync](wip-a00540-jalilipsync.md)(VisemeNet txt → JALI 리그 키, 짝 = JUN_JALI 변환기 · 원본 모델은 추론도 무작위 · 끝 0.32초 짧음)
