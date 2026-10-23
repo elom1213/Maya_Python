@@ -1,6 +1,22 @@
 # -*- coding: utf-8 -*-
 # A00145_RigConnect - version info
 
+# 01.66  Connect > Connect by Rule : rule `JALI 22 Viseme` + the A0020 DUMMY_OUT_COARTIC names
+#        MMM WA_PEDAL YA_PEDAL (LNTD GK FFF already there) - 36 attributes, so DUMMY_OUT_COARTIC
+#        connects by the same rule too. Data only, no code change.
+# 01.65  Connect > Connect by Rule : rule `JALI 22 Viseme` also carries the 16 angela /
+#        A0020_jali_slider_ctl DUMMY_OUT_PHONEMES names (AAA AHH OHH UUU IEE RRR WWW SSS
+#        FFF TTH SSH added; Eh Schwa LNTD GK MBP were already there) - 33 attributes, so a
+#        DUMMY_OUT_PHONEMES node connects by the same rule. Data only, no code change.
+# 01.64  Connect > Connect by Rule : a row whose object name does not resolve to exactly one
+#        node (missing, or a duplicate leaf name like grp1|A:dup / grp2|A:dup given as 'A:dup')
+#        is skipped as a whole - connectAttr would otherwise silently connect the FIRST
+#        match. Resolved nodes are connected by long name. Every skip is logged with its
+#        reason (row: not found / ambiguous; attribute: missing on Source / Destination,
+#        locked, type mismatch ...), grouped per row and reason.
+# 01.63  Connect > Connect by Rule : second rule `JALI 22 Viseme` (app/rules/connect/
+#        jali_22_viseme.json) - Jaw, Lip + 20 visemes connected by the same name, Source ->
+#        Destination. Data only, no code change.
 # 01.53  Match : "Keep Children in Place" checkbox (off by default) - the children of a
 #        follower stay at the world place they had before the Match, only the follower
 #        moves. Same core as the Mirror tab's checkbox (app/core/keep_children.py).
@@ -82,5 +98,5 @@
 #        Off keeps the old pairing (one target = broadcast, otherwise row to row).
 #        Disabled in Matrix Constraint mode.
 
-VERSION = "01.62"
-LAST_UPDATE = "2026-10-19"
+VERSION = "01.66"
+LAST_UPDATE = "2026-10-22"

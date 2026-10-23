@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-10-19
+updated: 2026-10-23
 ---
 
 # 작업 일지 (WORKLOG)
@@ -30,7 +30,189 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-10-19 (오늘)
+## 2026-10-23 (오늘)
+
+> [!summary] JALI 대량 파이프라인 — **계획 평가 + A00560_JaliBatch · A00570_JaliReview 제작 계획서** (코드 전, 문서만) `#A00560_JaliBatch` `#A00570_JaliReview` `#JALI`
+- 요청: wav · 대본 N 개 → JALI 툴(JUN_JALI 변환기) → JALI 컨트롤러(`A0030_jali_slider_ctl_direct_arkit.ma`) 레퍼런스 + DUMMY_IN 키 → 컨트롤러 베이크한 클립 `.mb` N 개를 만드는 standalone 툴, 검수는 빈 씬에 클립 + 아바타를 레퍼런스하고 ARKIT_OUT → 블렌드셰이프 연결, 레퍼런스 교체로 다른 클립 — 이 계획을 평가하고 개선안과 제작 계획서를 문서로.
+- `docs/plans/A00560_JaliBatch_pipeline_review.md`: 뼈대(클립 = 컨트롤러 레퍼런스 + 자기 animCurve, 레퍼런스 교체 검수, 변환 · 마야 프로세스 분리)는 유지. **틀어진 곳 둘** — ① 레퍼런스된 animCurve 편집은 검수 씬의 레퍼런스 편집으로 쌓여 클립 `.mb` 가 Ctrl+S 로 안 바뀐다 → `file -saveReference`(Save Reference Edits) 를 명시 버튼으로 ② 편집은 노드 이름으로 기록되고 모든 클립이 같은 이름이라 저장 안 한 채 교체하면 다음 클립에 묻어 간다 → Swap 앞 편집 0건 검사. 더한 것: Validate(failedEdits · 도장) · 네임스페이스 고정(`CLIP:JALI:`) · 시작 프레임은 **파일 이름에서 읽지 않고** 전 클립 공통값 + 표에서 개별 수정(처음엔 `_f0105_0429` 를 읽으려 했으나 사용자 정정 — 이름에 프레임이 없는 파일이 일반적) · fps 명시 · 매니페스트 json · 베이크 뒤 DUMMY_IN 커브 삭제 · 덮어쓰기 정책 · 변환은 2단계 · Open Clip 대안.
+- `docs/plans/A00560_JaliBatch_plan.md`: P0 공용 승격(`Framework/jali/` ← A00540 코어 · `mayapy_runner`/`MOD_mayapyProcess` ← A00210 · `bake.py` ← JUN_JALI `bake_ctl_keys`) → P1 `A00560_JaliBatch` standalone(Batch · Validate, mayapy 워커 한 프로세스) → P3 `A00570_JaliReview` in-Maya(Swap · Save Clip Edits · Connect) → P4 변환기 CLI. 결정 D1~D14, **M0 실측 8항목**(optionVar 이름 · 편집 문장 · saveReference 되읽기 · 교체 시 편집 전파 · 레퍼런스 사운드 · 클립 왕복 · 컨트롤러 갱신 · 시간) 을 코드 전에 확정, 단계 M0~M7, 검증 T1~T9, 질문 Q1~Q8(권장안 포함). 사용자 요청으로 A00540 코어를 그대로 쓰는 쪽으로 설계.
+
+> [!summary] A00240_PathTool — **Path 버튼 드래그로 자리 옮기기 + 창 크기 자유롭게 + 버튼이 창 폭을 따라 말줄임** (v01.27->01.28->01.29->01.30) `#A00240_PathTool`
+- 요청: (1) 생성된 버튼의 위치를 마우스 클릭 · 홀드 · 이동 · 해제로 바꾸고 싶다 → 진단 후 "버튼 서브클래스에서 마우스 이벤트만으로" 로 확정. (2) 일정 가로 아래로 창이 줄지 않는다 → 진단: `QTabWidget` 최소 = 숨은 탭 포함 최댓값, Junction 탭(TSL 둘 나란히 978) 이 바닥 → 탭을 QScrollArea 에.
+- v01.28 `shortcut_tab.py`: `_PathButton(QPushButton)` — press 에 전역 좌표 기억, move 가 `startDragDistance` 넘으면 `begin_drag`, 이후 `update_drag`(가로줄 `_drop_line` + 가장자리 자동 스크롤 40ms 틱), release 는 `end_drag`(super 안 불러 clicked 안 나감), Esc 는 `cancel_drag` + 다음 release 삼킴. 자리 계산 `_drop_target_at` = 커서 y 를 품는 카테고리 박스(없으면 가장 가까운) + 가운데 y 가 위인 버튼 수. `_drop_button` 은 같은 카테고리면 pop/insert(인덱스 보정), 다른 카테고리면 Change Category 와 같은 이름 충돌 규칙. 버튼은 `(cat_index, btn_index)` 키 — 같은 이름 둘이어도 안전. 색칠 모드는 `drag_enabled=False`.
+- v01.29 `main_window.py`: `tabs_scroll`(NoFrame) + `showEvent` 1회 `fit_to_content`(A00210 v01.36 과 동일 — 탭 최소 + 헤더, 모니터 작업 영역까지), Shrink 는 `tabs_scroll` 을 감춘다.
+- 검증(오프스크린 PySide6 42항목, 스크래치 프로파일로 실데이터 안 건드림): 창 최소 가로 1004 → 172, `resize(300,400)`·`(250,300)` 먹음, 여는 크기 화면 안, Shrink 272x155 · 복원 / 클릭 vs 드래그, 아래 · 위 이동, 제자리 놓기 무변화, 카테고리 간 이동, 이름 충돌 경고, Esc 취소 + 놓음 삼킴 + 다음 클릭 정상, 색칠 모드 드래그 없음, 자동 스크롤, JSON 저장. **실기 눈 확인 아직.**
+- 문서 `docs/A00240_PathTool.md` "창 크기" · "5-2 드래그" 절, CHANGELOG 01.28 · 01.29, version, 메모리 `wip-a00240-drag-reorder` 신규 + `qtabwidget-min-size-hidden-pages` 사용처.
+- **v01.30 (같은 날, 후속 요청)** — "창을 줄이면 버튼도 함께 줄고 글자가 안 잘리게". 원인 둘: (1) v01.29 의 바깥 스크롤 칸 하나가 탭 위젯을 가장 넓은 페이지 폭(Junction 982)으로 유지해 ShortCut 페이지가 좁아지지 않았다 → **페이지마다** `QScrollArea`(`_wrap_page`, `fit_to_content` 는 `_pages_min_size` 로 페이지 최소의 축별 최댓값). (2) QPushButton 최소 폭 = 글자 폭 → `_ElideButton`: `setMinimumWidth(40)`(Qt 는 명시 최소가 있으면 minimumSizeHint 를 안 쓴다) + `resizeEvent` 에서 `elidedText`, 전체 이름은 `full_text` · 툴팁 첫 줄. 함정 둘: 말줄임된 글자로 힌트를 재면 되먹임으로 한 행이 고르지 않게 줄어 **전체 라벨 기준 힌트를 캐시**(`_refresh_hints`, 생성 · setText · StyleChange/FontChange 때만 — sizeHint 안에서 setText 금지), 라벨 여백은 상수(24) 대신 **힌트 폭 − 글자 폭**으로 잰다(Category 는 18 이라 상수로는 힌트 폭 그대로인 버튼도 말줄임됐다). `_PathButton` 은 `_ElideButton` 상속, Profile · Create · Color 행 버튼 7개도 교체, 콤보 `AdjustToMinimumContentsLengthWithIcon(4)`. ShortCut 페이지 바닥 410 → 296(offscreen, Color 행).
+- 검증(오프스크린 21항목 + 42항목 회귀): 넓을 때 전체 라벨 · 좁을 때 말줄임 + 툴팁 · 글자가 버튼 안에 · 페이지 폭이 창을 따름 · 눌린 행은 고르게 줄고 stretch 있는 행은 전체 라벨 · 힌트 안정 · 드래그 정렬 유지. **실기 눈 확인 아직.**
+
+> [!summary] A00210_FileManager — **Pinned 동안 Pin 버튼 연한 빨강 + File > Add to Start Menu** (v01.38->01.39) `#A00210_FileManager`
+- 요청(두 턴): A00240 처럼 A00210 도 (1) Pin 이 켜져 있을 때 버튼을 빨강으로, (2) 시작 메뉴 바로가기 추가 기능.
+- Pin 색: `main_window.py` Pin 생성 직후 공용 `Framework/qt/pin_style.apply_pin_style` 한 줄. 색 · 크기 규칙은 세 툴과 같다(`:checked` 색만, padding 없음).
+- Start Menu: `app_meta.py` 에 `APP_NAME`(JUN File Manager) · `APP_DESCRIPTION` · `tool_root()` · `start_menu_launch_spec()`, `main_window.py` 에 `File` 메뉴(공용 메뉴 바라 Help 왼쪽) + `Add to Start Menu` → 공용 `shell_integration.add_to_start_menu` · `pin_shortcut` → 하단 로그 한 줄 + 안내/경고 창. A00240 의 핸들러와 같은 꼴(로그만 이 창의 `self.log`).
+- 검증(15항목): offscreen PySide6 실제 창 — Pin 바탕 픽셀 꺼짐 = 테마 색 · 켜짐 = `#f2a0a0` · 72 x 28 유지, File 메뉴가 Help 왼쪽에 있고 액션 enabled, `start_menu_launch_spec()` 이 pythonw + launch.py + .ico 를 가리킴. **실기 확인(사용자, 같은 날)**: Pin 색이 바뀌고 시작 메뉴 바로가기도 생긴다.
+- 문서 `docs/A00210_FileManager.md` Pin 줄 + "File > Add to Start Menu" 소절, `docs/Framework_pin_style.md` · `docs/Framework_shell_integration.md` 사용처, CHANGELOG, version.
+
+> [!summary] A00240_PathTool · A00220_BackupTool · A00370_ToolLauncher — **Pinned 동안 Pin 버튼 연한 빨강** (A00240 v01.25->01.26 · A00220 v01.20->01.21 · A00370 v01.12->01.13) + 공용 `Framework/qt/pin_style.py` `#A00240_PathTool` `#A00220_BackupTool` `#A00370_ToolLauncher` `#Framework`
+- 요청: 세 툴의 `Pin` 이 켜져(`Pinned`) 있을 때 버튼을 연한 빨강으로 바꿔 핀 상태가 보이게.
+- 공용 `Framework/qt/pin_style.py` — `apply_pin_style(button)` 이 `QPushButton:checked`(+hover/pressed) 색만 적은 qss 를 버튼에 붙인다(바탕 `#f2a0a0` · 글자 `#4a1414`). padding 을 안 적어 버튼 크기 · 테마 모양은 그대로. 세 툴은 Pin 생성 직후 한 줄.
+- 검증: offscreen 에서 A00240(yellow_mid) · A00220(green_mid) 실제 창과 A00370 과 같은 테마의 버튼을 그려 가운데 픽셀 — 꺼짐 = 테마 색, 켜짐 = 연한 빨강. 마야 · 실기 확인 아직. A00210_FileManager 의 Pin(v01.37)은 요청에 없어 그대로.
+- 문서 `docs/Framework_pin_style.md` 신규, 세 툴 가이드 · CHANGELOG · docs/README 색인.
+
+> [!summary] A00370_ToolLauncher · A00240_PathTool — **줄어든 채 Pin 을 누르면 애니메이션이 멈추던 것 수정** (A00370 v01.13->01.14 · A00240 v01.26->01.27) `#A00370_ToolLauncher` `#A00240_PathTool`
+- A00210 애니메이션 테스트에서 발견: Pin 토글은 창 플래그를 바꾸며 창을 숨겼다 다시 보이는데, 애니메이션 위젯의 `hideEvent` 가 타이머를 세워 버려 그 뒤로 멈춰 있었다. 세 위젯(`rocket_anim` · `file_tree_anim` · `folder_anim`) 모두 `hideEvent` 에서 돌던 중이었는지 `_resume` 에 기억하고 `showEvent` 에서 잇는다. 명시 `stop()`(Shrink 끔)은 `_resume=False`.
+- 검증: 세 툴 오프스크린 테스트에 "Pin 중 애니메이션 계속" 항목 추가(A00370 32 · A00240/A00220 35 · A00210 25 전부 통과).
+
+> [!summary] A00210_FileManager — **줄었을 때 폴더 · 기록 카드 애니메이션** (v01.37->01.38) `#A00210_FileManager`
+- 확정(사용자): 제안 4안 중 **1번(아이콘 모티프)**.
+- `app/ui/folder_anim.py` `FolderAnimWidget`(신규, A00370 `RocketAnimWidget` 과 같은 꼴): 30x32 칸 비트맵 — 폴더 뒷판 · 탭 / 기록 카드(테마 글자색, 썸네일 · 제목 · 작업자 · 로그 2줄은 아이콘 파랑) / 폴더 앞판 / 9x9 동기화 뱃지(링 24칸 위를 8칸짜리 호 둘이 2칸씩 12프레임에 한 바퀴). 한 바퀴 3.0초 — 올라옴 0.5(ease-out) → 채움 3단계(0.3초 간격) → 동기화 0.8 → 내려감 0.5(ease-in) → 쉼 0.3. 켤 때마다 처음부터, 끄면 정지, 상태(카드 높이 · 채움 수 · 뱃지 프레임)가 바뀔 때만 update.
+- `main_window.py`: 빈 `QWidget` 자리를 `FolderAnimWidget` 으로, Shrink 켤 때 `start()` · 끌 때 `stop()`.
+- 검증(오프스크린 PySide6, 27항목): 단계 · 카드 높이 단조 · 채움 단계 · 뱃지 한 바퀴(12프레임) · 루프 되감기 + v01.37 Shrink/Pin 회귀 + 시각별 캡처 6장 눈 확인. 실제 앱 눈 확인은 아직.
+
+> [!summary] A00210_FileManager — **Shrink · Pin 추가** (v01.36->01.37) `#A00210_FileManager`
+- 요청: A00210 에도 Shrink · Pin 기능 추가 + 줄었을 때 반복 애니메이션 아이디어 제시(제시만, 구현은 아직).
+- `main_window.py`: 탭 위 헤더 행(A00240 과 같은 모양) — `Pin`(WindowStaysOnTopHint, show() 재호출) · `Shrink`(메뉴 바 · `tabs_scroll` · 로그 `hide()` → `invalidate/activate` → **272 x 155**, Pin 은 `button_grid` (0,1) ↔ (1,0)). 복원은 `_full_size`. 버튼 왼쪽 `anim_area` 는 빈 `QWidget`(Expanding) — 애니메이션 정하면 바꿔 끼운다. `fit_to_content` 는 첫 show 에만 돌아 Pin 의 show() 와 충돌 없음.
+- 검증(오프스크린 PySide6, 15항목): 버튼 자리 · 크기, 감춘 위젯, 272x155, Pin 이 Shrunk 아래, 복원 크기 · 자리, 반복 토글, Shrink 중 Pin + 캡처. 실제 앱 눈 확인은 아직.
+- 문서 `docs/A00210_FileManager.md` "Shrink · Pin" 절, CHANGELOG, version.
+
+> [!summary] A00240_PathTool · A00220_BackupTool — **줄었을 때 Pin 을 Shrunk 아래로, 창 272 x 155** (A00240 v01.24->01.25 · A00220 v01.19->01.20) `#A00240_PathTool` `#A00220_BackupTool`
+- 요청: A00370 v01.12 와 똑같이 두 툴도 줄었을 때 가로를 줄일 것.
+- 둘 다 버튼 둘을 `QGridLayout`(`button_grid`)에 두고 Shrink 토글에서 `Pin` 만 (0,1) ↔ (1,0) 으로 옮긴다. `SHRINK_WIDTH` 350 → **272**. A00220 은 공룡을 헤더 행 아래(root index 1)가 아니라 **헤더 행 왼쪽(index 0)** 으로 옮겨 세로 155 를 유지, `_full_height` → `_full_size`(가로도 복원). 세 툴(A00220 · A00240 · A00370)이 줄었을 때 같은 모양 · 같은 크기.
+- 검증(오프스크린 PySide6, 34항목 + A00370 회귀 32항목): 두 툴 모두 272x155, Pin 이 Shrunk 아래, 빈 열 없음, 복원 크기 · 자리, 공룡 행 이동 · 복귀, 파일 트리 애니메이션 유지, 반복 토글 + 캡처. 실제 앱 눈 확인은 아직.
+- 문서 `docs/A00240_PathTool.md` · `docs/A00220_BackupTool.md` Shrink 절, 두 CHANGELOG · version.
+
+> [!summary] A00240_PathTool · A00220_BackupTool — **File > Add to Start Menu: 시작 메뉴 바로가기** (A00240 v01.23->01.24 · A00220 v01.18->01.19) + 공용 `Framework/core/shell_integration.py` `#A00240_PathTool` `#A00220_BackupTool` `#Framework`
+- 요청: 두 standalone 툴에 JUN Video Tool(0110) 과 같은 "시작화면 바로가기 추가" 기능. **Windows 10 에서도 동작할 것.**
+- 공용 모듈 `Framework/core/shell_integration.py`(Qt · Maya 비의존): 비디오툴 `app/core/shell_integration.py` 이식(타입 힌트 제거). `launch_spec`(dev = pythonw + launch.py / frozen = exe) · `create_shortcut`(PowerShell `Add-Type` C# → IShellLinkW + IPropertyStore 로 .lnk + **AppUserModelID**) · `add_to_start_menu` · `pin_shortcut("start")` · `start_menu_message`. Win10/11 공통 재료만 쓴다(PowerShell 5.1 · COM · `%APPDATA%`). PS 출력 UTF-8 지정 + cp949 폴백(비디오툴엔 없던 것 — 한국어 오류가 깨졌다).
+- 툴: `app_meta.py` 에 `APP_NAME` · `APP_DESCRIPTION` · `tool_root()` · `start_menu_launch_spec()`. 메인 창에 `File` 메뉴(공용 메뉴 바라 Help 왼쪽) + `Add to Start Menu` → 만들고 고정 시도 → 로그 한 줄(A00240 은 Junction 탭 Log) + 안내 창(수동 고정 방법, 폴더 옮기면 다시 누르기).
+- 검증: 실제 .lnk 생성(스크래치, WScript 되읽기 · AUMID 되읽기 · 덮어쓰기 · 오류) + 두 창 offscreen 배선 테스트 24항목. **두 툴에서의 실기 클릭 · Win10 실기는 아직.** 문서 `docs/Framework_shell_integration.md` 신규, 두 툴 가이드 · CHANGELOG · docs/README 색인.
+
+> [!summary] A00370_ToolLauncher — **줄었을 때 Pin 을 Shrunk 아래로, 창 272 x 155** (v01.11->01.12) `#A00370_ToolLauncher`
+- 요청: 줄어든 뒤 `Shrunk` 버튼 밑에 `Pin` 이 오게 하고, 원래 `Pin` 이 차지하던 가로 칸을 없애 줄었을 때 가로를 줄일 것.
+- `main_window.py`: 버튼 둘을 `QGridLayout`(`button_grid`)에 두고 Shrink 토글에서 `Pin` 만 (0,1) ↔ (1,0) 으로 옮긴다(removeWidget → addWidget). `SHRINK_WIDTH` 350 → **272**(Pin 칸 72 + 간격 6). 로켓 영역(166 x 133) · 세로는 그대로.
+- 검증(오프스크린 PySide6, 32항목): 줄었을 때 Pin 이 Shrunk 와 같은 x · 아래, Shrunk 가 오른쪽 끝(빈 열 없음), 복원 시 한 줄로 복귀 + 캡처. 마야 GUI 미확인.
+
+> [!summary] A00370_ToolLauncher — **Shrink + 줄었을 때 로켓 발사 애니메이션** (v01.10->01.11) `#A00370_ToolLauncher`
+- 요청: A00220_BackupTool 처럼 Shrink 를 만들고, 줄었을 때 이 툴 아이콘의 로켓이 위로 발사되는 애니메이션을 무한 반복.
+- `main_window.py`: `Pin` 왼쪽 체크형 `Shrink`(72x28). 메뉴 바 · 런처 영역 · 저작권 줄을 `hide()` → `invalidate/activate` → **350 x 155**(A00220 · A00240 과 같은 크기). 끄면 줄이기 전 크기로. 화면만 감추므로 프로파일 · 로그 유지.
+- `app/ui/rocket_anim.py` `RocketAnimWidget`(신규): 코드 비트맵 로켓 11x14(몸체 = 테마 글자색, 창문 · 날개 · 불꽃 = 아이콘 코랄). 한 바퀴 2.4초 — 점화 0.6초(불꽃 깜빡임 + 떨림) → 상승 1.2초(ease-in, 연기 점 꼬리) → 빈 하늘 0.6초 → 반복. 켤 때마다 처음부터, 끄면 정지, 모습이 바뀔 때만 다시 그린다. A00240 `FileTreeAnimWidget` 과 같은 꼴(start/stop/set_elapsed).
+- 검증(오프스크린 PySide6, 29항목): 버튼 자리 · 크기, 감춘 위젯, 350x155, 왕복 복원, 반복 토글, shrink 중 Pin, 단계 · 루프 되감기 · 연기 + 시각별 캡처로 눈 확인. 마야 GUI 미확인.
+- 문서: `docs/A00370_ToolLauncher.md` 11) 절, CHANGELOG, version.
+
+> [!summary] A00360_SortTool — **Sort By > Selection: 선택한 순서대로 아웃라이너 정렬** (v01.02->01.03) `#A00360_SortTool`
+- 요청: 오브젝트를 **선택한 순서대로** 아웃라이너 정렬 순서를 바꾸는 기능. `AriSortOutlinerOptions` 의 **Selects** 라디오와 같은 동작.
+- 코어 `sort_manager.py`: `MODE_SELECTION` 추가 — 정렬 키를 새로 계산하지 않고 `items` 의 **인덱스**(= 들어온 리스트 순서)를 키로 쓴다. 리스트는 Select Objects 시점의 선택 순서이므로 결국 선택 순서. 아웃라이너 적용은 기존 슬롯 스왑(부모별 그룹) 그대로, Reverse · Reorder in Outliner 옵션도 그대로 먹는다. 위치 없는 DG 노드도 이 모드에선 건너뛰지 않는다(아웃라이너는 DAG 만).
+- UI: Sort By 그리드에 **Selection** 라디오(2행 3열 꽉 참) + 라디오 6개 툴팁. About 문구.
+- 검증(mayapy 2024, 20항목): 최상위 선택 순서 → `A D C B E`, Reverse, 부모 다른 섞인 선택(로케이터·조인트), blendShape 포함, 없는 이름 missing, 아웃라이너 off, Name 모드 회귀. 마야 GUI 미확인.
+- 문서 `docs/A00360_SortTool.md` 갱신(버전 이력 표 추가).
+
+## 2026-10-22
+
+> [!summary] A00540_JaliLipSync — **클립 여러 개를 순서대로 한 씬에: 클립 표 · Hold · 합친 wav** (v01.01->01.02) `#A00540_JaliLipSync`
+- 요청: txt · wav 여러 개를 한꺼번에 넣고, 원하는 순서로 나열해 그 순서로 키가 한 씬에 들어가게. 음성도 여럿을 순서대로 재생. 파일 사이 `Hold` 프레임을 사용자가 정하게.
+- 코어 `sequence.py`(Maya 비의존): `Clip` · `load_clip`(wav 자동) · `layout(clips, start, hold, fps)` — 클립 길이는 **wav 길이**(모델 출력은 끝 0.32 s 가 빠져 txt 길이로 이으면 다음 음성이 일찍 시작된다), 다음 시작 = 끝 + 1 + hold · `write_sequence_wav()` — 클립 wav 를 각자 프레임 자리에 놓은 wav 하나(마야 타임슬라이더는 사운드 노드 하나만 보여 준다). `keyer.apply_sequence()` — 전체 구간 cutKey 한 번, 클립별 키, hold 는 **끝 값을 end + hold 에 한 번 더 키**로 붙들어 정지 구간(안 붙들면 마야가 사이를 보간), 전체 Undo 한 번. `apply()` 는 단일 클립 래퍼.
+- UI: TXT/WAV 한 줄 → 클립 표(# · Start · TXT · WAV · Length) + Add TXT(다중, 이름순) / Set WAV / No WAV / Remove / Up / Down / Clear, `Hold (frames)`, `Sequence WAV` 경로. Apply 로그에 클립별 구간. Remove Keys 는 표의 전체 구간.
+- 함정: `int(2.3 s × 30 fps)` = 68 (68.99999…) — `key_frames` · `layout` 에 1e-6 을 더했다.
+- 검증(mayapy 2024, `tests/run_all.py` 132항목 — 매핑 21 · sequence 17 · 코어 33 · UI 36 · 실제 파일 25): 합성 리그 + `out_en_002` 실제 5 클립(A0020, hold 12, 합친 wav 31.10 s). 마야 GUI 미확인.
+
+> [!summary] A00145_RigConnect — **Connect by Rule 겹치는 이름 보호 + 스킵 사유 로그 · 레퍼런스 간 연결 실측** (v01.63->01.64) `#A00145_RigConnect`
+- 요청: 중복 이름 케이스 문제 해결 + 레퍼런스로 불러온 노드끼리 규칙 연결이 되는지 조사.
+- 문제: `connectAttr` 는 짧은 이름이 겹쳐도(`grp1|A:dup` · `grp2|A:dup` 를 `A:dup`) 에러 없이 첫 노드에 붙어 성공으로 셌다. 수정: 행마다 `resolve_node`(`ls -long`) 로 하나로 확정, 없음 · 겹침이면 **행 통째 스킵**, 확정된 긴 이름으로 연결. `on_skip(src, dst, attr, reason)` 콜백으로 사유 전달, UI 는 행 단위 한 줄 + attr 단위는 같은 행 · 사유를 묶어 한 줄(`no such attribute on Source (19) : Oh, Uh, ...`). 반환값은 그대로.
+- 레퍼런스 조사(mayapy 2024): 레퍼런스 → 레퍼런스(다른 파일 · 같은 파일 두 번) · 중첩 레퍼런스(`OUT:SUB:node`) → 레퍼런스 전부 22/22, **저장 후 재오픈 유지**(`referenceQuery -editStrings` 에 connectAttr 편집), 언로드된 레퍼런스는 행 스킵 — 된다.
+- 검증: 코어 10항목(겹침 행 스킵 · 긴 경로 행 연결 · 행/attr 사유 · 레퍼런스 6) + 이전 16항목 회귀 + UI 1(오프스크린 mayapy, 로그 줄). 마야 GUI 미확인.
+
+> [!summary] A00145_RigConnect — **Connect by Rule: 어트리뷰트가 일부 없어도 끝까지 연결되는지 확인** (코드 변경 없음) `#A00145_RigConnect`
+- 요청: 규칙 연결 도중 어트리뷰트가 일부 없어도 있는 것은 전부 연결되고 코드가 중단되지 않는지 확인, 중단되면 고칠 것.
+- `connect_by_rule` 은 짝마다 `connectAttr -force` 를 try/except 로 감싸 실패를 skipped 로 세고 계속 간다 → **중단 없음, 고칠 것 없음**.
+- 검증(mayapy 2024, JALI 22 · ARKit 52 두 규칙 × 8 = 16항목): Source 에 처음 · 가운데 · 끝 attr 없음 / Destination 에 절반 없음 / 양쪽에 서로 다른 것 없음 / Destination 잠김 / 타입 불일치(string) / 이미 연결됨(force 교체) / 여러 행 중 없는 오브젝트 행(그 행만 스킵, 다음 행 계속) / 자기 자신 연결 — 모두 나머지는 전부 연결.
+- 알아 둘 것: skipped 수는 "없는 attr" 과 "잠김 · 타입 불일치 · 없는 오브젝트" 를 구분하지 않고, 로그에 어느 attr 이 스킵됐는지는 안 나온다(원하면 후속).
+- 네임스페이스 질문(사용자): 1중 `A:` · 2중 `A:B:` · 3중 `A:B:C:` · 레퍼런스 `REF:A:B:`(소스 · 데스티네이션 양쪽) · 같은 잎 이름이 네임스페이스만 다른 경우 전부 연결 OK(mayapy 7항목). **함정**: 잎 이름이 겹치는 DAG 노드(`grp1|A:dup` · `grp2|A:dup`)를 짧은 이름 `A:dup` 로 주면 `connectAttr` 가 에러 없이 첫 노드에 붙는다 — 목록은 `ls` 의 최단 유일 이름이라 보통 안전, 담은 뒤 리네임 · 복제하면 애매해질 수 있음(메모리 `connectattr-ambiguous-short-name-silent`).
+
+> [!summary] A00145_RigConnect — **Connect by Rule 규칙 `JALI 22 Viseme`** (v01.62->01.63, 데이터만) `#A00145_RigConnect`
+- 요청: Jaw · Lip + 비즘 20(Ah Aa Eh Ee Ih Oh Uh U Eu Schwa R S ShChZh Th JY LNTD GK MBP FV W)을 가진 두 노드를 같은 이름끼리 잇는 규칙, 이름은 JALI 또는 더 좋은 것.
+- `app/rules/connect/jali_22_viseme.json` — 이름 `JALI 22 Viseme`(개수를 이름에 넣어 ARKit 52 규칙과 같은 꼴). 코드 변경 없음, 콤보 `Reload` 로 뜬다.
+- 검증(mayapy 2024): 로더 errors 0 · 규칙 2개 · 22개 attr 노드 두 개 사이 22/22 연결 · 한쪽에 attr 하나 없는 노드는 21 + skipped 1. 마야 GUI 미확인.
+
+> [!summary] A00370_ToolLauncher — **프로파일 정리 반영** (v01.09->01.10, 데이터만) `#A00370_ToolLauncher`
+- 확정(사용자): 계획서 제안대로 · humanIK · CurveTool 은 RIG 만, SetTool 은 UTIL, MaterialTool 은 MESH · FACIAL/UTIL 신설 동의 · standalone 제외 · 색 입힘 · **기존 버튼 순서 유지, 추가만** · `Mesh` → `MESH`.
+- `data/profiles`: `Mesh.json` → `MESH.json`(git mv), `FACIAL.json` · `UTIL.json` 신설. 기존 버튼은 `Main` 에 그대로, 새 툴 22종은 뒤에 붙인 카테고리(RIG Control · Skin & Motion, ANIM Motion, MESH Edit, FACIAL Shape · Lip Sync, UTIL Select & Name · Scene · File). 버튼 13 → 38. 프로파일별 색(RIG 파랑 · ANIM 주황 · MESH 초록 · FACIAL 분홍 · UTIL 회색 · UE 보라). `A00430_DemBone` 아이콘 없어 svg/png 신규(icon builder, mayapy).
+- 검증(헤드리스): 38개 전부 validate OK · 아이콘 · 중복 없음 · 경로 portable · 기존 13개 순서 HEAD 와 동일. 오프스크린 캡처로 색 · 아이콘 · 카테고리 확인. 마야 GUI 미확인. `active.json` 은 안 건드림.
+
+> [!summary] A00370_ToolLauncher — **프로파일 분류 · 미등록 툴 등록 계획서** (착수 전) `#A00370_ToolLauncher`
+- 요청: `data/profiles` 의 기존 분류(ANIM · Mesh · RIG · UE)를 참고해, 자주 쓰는 툴 중 버튼이 없는 툴을 등록하는 작업의 계획서.
+- `docs/plans/A00370_ToolLauncher_profile_classification_plan.md` — 현황(등록 13, 카테고리는 전부 Main), 분류 축(D1 `FACIAL` · `UTIL` 신설 · D2 카테고리 2~3개 · D3 중복 등록 허용), 후보 25종을 프로파일별 표로(활동량 = 커밋 수, 사용 빈도 아님), 제외(구버전 · 템플릿 · **standalone 은 `__init__.py` 가 없어 등록 불가** · dev 툴은 `tools` 앵커 없어 절대경로로 저장됨), 절차 S1~S5(json 만, 코드 변경 없음), 확인 질문 Q1~Q5.
+- 선검사: 후보 25종 전부 `validate` OK, 아이콘은 `A00430_DemBone` 만 없음.
+
+> [!summary] A00370_ToolLauncher — **메뉴 `Profile > Show Profiles Folder`** (v01.08->01.09) `#A00370_ToolLauncher`
+- 요청: 프로파일 json 저장 경로를 탐색기로 팝업하는 메뉴 문구.
+- 메뉴 바에 `Profile` 메뉴(Help 왼쪽) → `data/profiles/` 를 공용 `file_opener.open_path` 로 연다(없으면 만든다), 로그에 경로. A00550 `Library > Show Libraries Folder` 와 같은 모양, `main_window.py` 만.
+- 검증(오프스크린 PySide6, open_path 가짜로 바꿔): 메뉴 순서 Profile · Help · 항목 문구 · 넘어간 경로 = `PROFILES_DIR` · 로그 · 실패 시 `[ERROR]`. 실제 탐색기 팝업은 마야 GUI 미확인.
+
+> [!summary] A00370_ToolLauncher — **검색(Filter) 추가** (v01.07->01.08) `#A00370_ToolLauncher`
+- 요청: 필터로 툴 버튼을 검색할 수 있게.
+- 버튼 영역 바로 위(Controls 박스 밖, 접어도 보임)에 공용 `JUN_mod_filter_qt_v01` 을 **rows_provider** 모드로 — 버튼 영역이 QListWidget 이 아니라 행 위젯 더미라서. 찾는 글자는 버튼 이름 + 카테고리 이름 + 툴 폴더명(`A00080` 으로도 찾힘), 부분 일치 · 대소문자 무시 · 여러 단어 AND. **남은 버튼이 없는 카테고리는 통째로 숨김**(`filtered` 시그널), `Number: n / N`.
+- 재렌더(이름 변경 · 이동 · Color Select · 프로파일 전환) 뒤 `refresh()` 로 필터 유지. 자체 검색 코드 없음 — 공용 위젯 문서 적용 현황에 등록.
+- 검증(오프스크린 PySide6, 사용자 프로파일은 가짜 데이터로 막고): 15항목 — 이름 · 카테고리 · 폴더명 · AND · 무일치 전부 숨김 · Clear 복원 · 재렌더 · Color 모드 · 카테고리 0개 · 위치. 마야 GUI 미확인.
+
+> [!summary] A00220_BackupTool — **탐색기 드래그&드롭으로 대상 파일 추가** (v01.17->01.18) `#A00220_BackupTool`
+- 요청: `Add...` 대화상자 말고 탐색기에서 파일을 끌어다 놓아도 Target Files 에 담기게.
+- `Target Files` 그룹 어디에든(목록 · 빈 자리 · 버튼 줄) 놓으면 담긴다. 폴더는 **바로 안의 파일만**(하위 폴더 X). 이미 있는 경로는 건너뛰고(대소문자 무시) 로그 한 줄 `Dropped: N file(s), ...`. `Add...` 와 드롭이 `add_paths()` 하나를 쓴다.
+- 드롭 이벤트는 `QListWidget` 뷰포트로 오므로 뷰포트 + 그룹 박스에 이벤트 필터(A00240 Junction 방식). 그룹에도 거는 이유: 실행 중엔 목록이 비활성이라 드롭을 못 받는데 `Add...` 는 실행 중에도 되므로 맞췄다. Auto Backup 중 추가한 파일은 바로 감시에 올린다(폴링은 처음 본 파일을 기준선만 잡아 저장으로 오인하지 않음).
+- 검증(오프스크린 PySide6): 16항목 — 파일 2개 · 대소문자 다른 중복 · 폴더 1단계 · 없는 경로 · 텍스트 드래그 무시 · 목록 비활성 상태에서 그룹 드롭 · Active 때 watcher 등록 · 툴팁. 실제 탐색기 드롭은 GUI 미확인.
+
+> [!summary] A00540_JaliLipSync — **규칙 json 역할표 · Target Auto / Manual · JaLi scale** (v01.00->01.01) `#A00540_JaliLipSync`
+- 배경: JUN_JALI 쪽에서 만든 슬라이더 리그 `A0020_jali_slider_ctl.ma`(angela 어트리뷰트 1:1 슬라이더 22 + JaLi 박스, `DUMMY_IN_*` 입력 허브 0~1, `DUMMY_OUT_*` 출력 허브 — 계획 `JUN_JALI/docs/0090`, 어트리뷰트 안내 `0120`)에 VisemeNet 키를 걸려면 툴이 `CNT_PHONEMES` 이름과 angela 단위(scale 10 · Jaw/Lip 0~15)에 묶여 있는 것을 풀어야 했다. 계획서 `docs/plans/A00540_JaliLipSync_v0101_rules_manual_plan.md`.
+- 매핑 json v2: `nodes`(역할 → 노드 이름) · `viseme_scale` · `jali{scale, range, fixed_default}`. 리그 표식은 코드가 아니라 json 의 phonemes 노드. 새 규칙 `jali_slider_dummy_in.json`(scale 1 · JaLi 0~1 · Fixed 0.6), angela json 보강. 타겟 해석은 `keyer.resolve_targets()` 한 곳(Auto 네임스페이스 / Manual node_map).
+- UI: Target **Auto**(규칙의 phonemes 노드로 찾기) / **Manual**(Phonemes · Coartic · JaLi 칸 `<< Sel`, 빈 역할은 건너뛰고 로그에 `skipped:`). `JaLi scale` 스핀박스. 규칙을 바꾸면 배율 · Fixed 범위가 json 기본값으로 리셋. 적용 배율 > 어트리뷰트 max 면 `[WARN] exceeds`. 출력 세기(`output_max` · `global_scale`)는 리그에서 조절 — 규칙에 두지 않음(사용자 결정).
+- 리그: A0020 의 `CNT_JaLi` 휴식 위치 0, 기본 9 는 `DUMMY_IN_JALI.Jaw/Lip` 기본값 0.6 이 민다 — 데이터 키가 그 자리를 덮어 더해지지 않는다(JUN_JALI `build_jali_slider_ctl.py`, 검증 305).
+- 검증(mayapy 2024): `tests/run_all.py` — 매핑 21 · 코어 22 · UI 18(오프스크린) · 실제 파일 18(A0020 Auto/Manual, angela 키값 v01.00 과 동일). 마야 GUI 미확인.
+
+---
+
+## 2026-10-20
+
+> [!summary] A00550_PoseMapper — **Connect To... 창이 마야를 막지 않게** (v01.05->01.06) `#A00550_PoseMapper`
+- 보고: `Connect To...` 를 열면 아래 마야 창이 막혀 씬에서 오브젝트를 골라 Source / Target 을 채울 수 없다.
+- 원인: 대화상자를 `exec_()`(모달)로 열었다.
+- 수정: `show()` 모델리스 + `WA_DeleteOnClose`, 탭이 참조를 들고 있고 다시 열면 이전 창을 닫는다. `<< Sel` 은 그대로 `cmds.ls(sl=True)` 첫 노드.
+- 검증(mayapy 2024 오프스크린): isModal False · 보이는 채로 `<< Sel` 이 Source / Target 을 채움 · 재오픈 시 새 창. 마야 GUI 미확인.
+
+## 2026-10-19
+
+> [!summary] A00550_PoseMapper — **Pose Map 에 JaLi 조절** (v01.04->01.05) `#A00550_PoseMapper`
+- 배경: 테스트 씬에서 Pose Map 노드망(`pm_NET1`)이 BS 를 구동하는 동안 `CNT_JaLi` 를 2~15 로 바꿔도 얼굴이 그대로(실측) — 노드망이 음소 값만 더했다. 원래 JALI 노드망은 타겟마다 축만 있고 세기 조절이 없다.
+- 추가: 타겟마다 `Axis`(- / Jaw / Lip) · `Strength`(0~1), factor = 1 + Strength × (축값 / Neutral − 1). JaLi 칸(노드 · Jaw / Lip 어트리뷰트 — translateX / Y 자동 · Neutral 9), `JALI Defaults` / `Clear Axes`, Connect 에 JaLi 노드. 씬 노드 = 노드망당 `pm_ratio_Jaw/Lip` + 축 있는 체인마다 `pm_jb_`(blendTwoAttr) · `pm_jm_`(mult). json `"jali"`, 옛 json · 노드망 호환.
+- 검증(mayapy 2024 + 테스트 씬): `tests/test_jali.py` 24 · `test_ui_jali.py` 14 — **CNT_JaLi (2,9) (9,4) (12,6) 에서 원래 JALI 노드망과 같은 값**(Jaw 2 → jawOpen 0.222), 기존 시험 9종 회귀 통과. 계획서 §11 단계별 커밋. 마야 GUI 미확인.
+
+> [!summary] A00550_PoseMapper — **창 크기를 언제든 자유롭게 · Save 등이 크기를 바꾸지 않게** (v01.03->01.04) `#A00550_PoseMapper`
+- 보고: Save 뒤 창 크기를 드래그로 못 바꾼다, Save 를 누르면 크기가 저절로 바뀐다.
+- 원인: ① `QTabWidget` 최소 크기(안 보이는 탭 포함 최댓값)가 창 최소로 강제 — 처음부터 그 이하로 못 줄였다(메모리 qtabwidget-min-size) ② Save 가 라이브러리 콤보에 긴 이름을, 상태 줄에 경로를 넣어 그 최소를 키움 → 창이 저절로 넓어지고 못 줄임.
+- 수정: 탭을 `QScrollArea` 에 담음(**최소 폭을 걸지 않음** — A00480 방식과 달리 가로도 자유롭게, 작으면 스크롤바), 콤보는 `AdjustToMinimumContentsLengthWithIcon`, 상태 줄은 가로 `Ignored` + 툴팁. 처음 열 때만 내용에 맞춤.
+- 덤: 테스트 씬 16:20 저장본에 노드망이 두 개(`pm_NET` 이 `pm_NET1` 의 Replace 에 밀려 BS 를 구동하지 않음) — 밀린 노드망을 고르면 상태 줄 `[!]` + 로그 경고. 시험은 `tests/scene_fixture.py` 로 원래 배선에서 시작.
+- 검증(mayapy 오프스크린): `tests/test_ui_size.py` 8/8 + 나머지 7종 통과. 마야 GUI 미확인. 사용자 라이브러리 json 변경분은 커밋하지 않음.
+
+> [!summary] A00550_PoseMapper — **Solo preview 가 저절로 꺼지던 문제** (v01.02->01.03) `#A00550_PoseMapper`
+- 보고: Solo 를 켜고 음소를 고른 뒤 Target 값을 0 에서 올렸다 다시 0 으로 하면 Solo 가 꺼진다 → 체크박스를 눌러 끌 때만 꺼지게.
+- 원인: 타겟 값을 바꾸면 음소 줄 글자가 `AHH` → `AHH (1)` 로 바뀌는데, **`QListWidget` 은 글자만 바뀌어도 `itemChanged` 를 쏜다** → 체크 변경으로 읽혀 Solo 를 껐다(v01.01 에서 넣은 동작). 같은 식으로 탭 이동 · 노드 칸 포커스 아웃(`editingFinished` 는 글자 그대로여도 온다) · Capture · Remove Network 도 껐다.
+- 수정: 라벨 갱신은 신호를 막고, 체크는 **실제로 바뀐 경우만** 처리. 끄는 것은 체크박스 클릭과 창 닫기뿐 — 나머지는 유지하며 다시 건다(Source 변경 = 이전 원복 + 새로 / 체크 변경 = 새 체크 목록으로 / Capture = 잠시 원복 후 다시).
+- 검증(mayapy 오프스크린): `tests/test_ui_solo.py` 15/15 + 기존 6종 회귀 통과(테스트 씬 포함). 마야 GUI 미확인.
+
+> [!summary] A00550_PoseMapper — **메뉴 `Library > Show Libraries Folder`** (v01.01->01.02) `#A00550_PoseMapper`
+- 요청: libraries 경로를 탐색기에서 팝업하는 메뉴.
+- 메뉴 바에 `Library` 메뉴(Help 왼쪽) → `app/libraries` 를 공용 `file_opener.open_path` 로 연다(폴더가 없으면 만든다), 로그에 경로.
+- 검증(mayapy 오프스크린, open_path 가짜로 바꿔): 메뉴 항목 · 넘어간 경로 = `LIB_DIR` · 로그. 실제 탐색기 팝업은 마야 GUI 미확인.
+
+> [!summary] A00550_PoseMapper — **Source 목록 다중 선택 · 체크 / 해제 · 전체 토글** (v01.00->01.01) `#A00550_PoseMapper`
+- 요청: Source tsl 에서 여러 어트리뷰트를 골라 한 번에 체크 / 해제, 전체 체크 / 해제 토글.
+- 공용 `JUN_mod_checkList_qt_v01` 을 붙임(Shift / Ctrl 선택, 고른 줄의 체크박스 하나 · Space = 고른 줄 전부) + `Check Sel` / `Uncheck Sel` + `Check All` ⇄ `Uncheck All` 토글. 여러 줄이 한 번에 바뀌면 `checksChanged` 로 받아 상태를 전부 기억, 체크가 바뀌면 Solo preview 원복.
+- 검증(mayapy 2024 오프스크린): `tests/test_ui_checks.py` 12/12(실제 체크박스 클릭 포함) + 테스트 씬 Pose Map 시험 회귀 통과. 마야 GUI 미확인.
+
+> [!summary] A00550_PoseMapper **신규** — 음소 어트리뷰트 → 블렌드셰이프 포즈 (Pose Map) + blendWeighted weight 편집 (Blend Weights) `#A00550_PoseMapper`
+- 요청: `JALI_IN` 같은 음소 노드 · 음소 · 블렌드셰이프(`BS_arkit`)를 골라 음소별 타겟 값을 조정 → 관계 저장 → 임의의 노드 쌍에 연결. 그리고 blendWeighted 에 UI 에서 보이는 weight 를 추가하는 탭. 기준값 기본 10 + 임의 실수, 이미 연결된 타겟은 Skip.
+- 원인 실측: Node Editor 에서 `input[5]` 만 연결하면 `weight[5]` 원소가 없어 안 보이지만 **1.0 으로 계산**된다. `getAttr weight[5]` 는 **읽기만 해도 원소를 만든다** → 검사는 `-mi` 로만. 테스트 씬 `JALI1:bw_mouthFunnel [5] OHH` 가 정확히 이 상태였다.
+- Pose Map: 타겟마다 blendWeighted(+clamp), weight = 포즈 / Ref, `pm_NET` network 가 message 로 묶음. 슬라이더 = 그 타겟 체인만 sync, Solo preview(연결된 음소는 값을 넣을 수 있는 위쪽 plug 로 · 원복), Capture(어떤 노드망이든 결과를 포즈로), json 저장, Connect To(Skip / Replace / Add). 음소 목록 체크 — `Jaw` · `Lip` 기본 해제.
+- Blend Weights: input · weight 표, weight 없는 input 빨강, Add = 연결 + weight 같이, Create Missing(1.0, 결과 그대로), Remove = 둘 다.
+- 검증(mayapy 2024 + 테스트 씬 `JP__CHN_Basic_1070_JALI_test.mb`, 열기만): 74항목. 계획서 `docs/plans/A00550_PoseMapper_plan.md` §10 에 단계별 진행 기록(중단 복구용). **마야 GUI 미확인**.
 
 > [!summary] A00110_animTool_V02 — **Key > Key Attrs: 체크한 어트리뷰트만 Key every target** (v02.20->02.21) `#A00110_animTool_V02`
 - 요청: 선택 오브젝트를 리스트업하고 키 가능한 어트리뷰트를 체크박스 목록으로 — 필터 검색, 채널박스에 보이는 것만 볼지 토글, 체크된 어트리뷰트를 차례대로 0 → 1 키 (A00290_BSTool_V02 Key every target 의 일반화).

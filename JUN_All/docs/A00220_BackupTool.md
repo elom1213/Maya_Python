@@ -13,7 +13,7 @@
 
 | 개념 | 설명 |
 |------|------|
-| **Target Files** | 백업할 파일 목록. 여러 개를 한 번에 등록할 수 있다. |
+| **Target Files** | 백업할 파일 목록. 여러 개를 한 번에 등록할 수 있다. `Add...` 또는 **탐색기에서 드래그&드롭**(v01.18). |
 | **backup 폴더** | 백업본이 쌓이는 곳. **각 원본 파일이 있는 폴더 아래**에 만들어진다(폴더가 이미 있으면 그대로 사용). 폴더 이름은 UI 에서 지정(기본 `backup`). |
 | **Suffix** | 백업 파일 이름 뒤에 붙는 표식(기본 `BU`). `scene.mb` → `scene_BU.mb`. |
 | **Save Mode** | `Overwrite`(기본) 또는 `Version Up`. |
@@ -38,6 +38,23 @@
   `launch.py` 가 Windows **AppUserModelID**(`Dnable.JUN.A00220.BackupTool`)를 지정해 터미널 실행 시에도
   python 아이콘 대신 이 앱 아이콘이 작업표시줄에 뜬다. 방식: [taskbar_icon_guide.md](taskbar_icon_guide.md).
 
+### File > Add to Start Menu — 시작 메뉴 바로가기 (v01.19~)
+
+**JUN Video Tool 과 같은 기능.** `File > Add to Start Menu` 를 누르면 시작 메뉴에 이 툴의 바로가기
+(`JUN Backup Tool.lnk`, `%APPDATA%\Microsoft\Windows\Start Menu\Programs`)가 생기고 시작 화면 고정을 시도한다.
+그 뒤로는 시작 메뉴 앱 목록 · 검색에서 **JUN Backup Tool** 으로 바로 띄울 수 있다.
+
+- 바로가기 대상은 **`pythonw.exe` + `launch.py`**(콘솔 창 없음). PyInstaller exe 로 돌리는 중이면 exe 자신.
+  작업 폴더는 툴 폴더, 아이콘은 `icon/A00220_BackupTool.ico`.
+- 바로가기에 이 툴의 **AppUserModelID**(`Dnable.JUN.A00220.BackupTool`)가 들어가므로 바로가기로 띄운 창도 터미널에서 띄운
+  창과 같은 작업표시줄 버튼 · 같은 아이콘으로 묶인다.
+- **툴 폴더를 옮겼으면 다시 누른다** — 같은 .lnk 를 덮어써 경로가 갱신된다.
+- **Windows 10 · 11 공통.** 바로가기(앱 목록 · 검색)는 늘 만들어진다. "시작 화면에 고정" 은 Windows 가 그 셸 동사를
+  보여 주는 환경에서만 자동으로 되고, 아니면 안내 창의 한 줄대로 앱 목록에서 우클릭 → **시작 화면에 고정** 하면 된다
+  (Windows 11 은 고정 결과를 돌려주지 않아 "요청했다" 까지만 말한다).
+- 결과는 Log 한 줄 + 안내 창. 실패하면 경고 창에 PowerShell 오류 첫 줄을 보여 준다.
+- 공용 모듈 [`Framework_shell_integration`](Framework_shell_integration.md).
+
 ---
 
 ## 3. 화면 구성
@@ -49,6 +66,7 @@
 │ C:/work/charB/rig.ma                           │
 │ [Add Files...] [Remove Selected] [Clear]       │
 └────────────────────────────────────────────────┘
+   ↑ 탐색기에서 파일을 이 그룹 어디에든 드래그&드롭하면 담긴다 (v01.18)
 ▶ Settings   ← 기본은 접힘 (v01.17~). 헤더를 누르면 아래처럼 펼쳐진다
 ┌ Settings ─────────────────────────────────────┐
 │ Backup Folder Name [ backup ]                  │
@@ -69,23 +87,38 @@
 └────────────────────────────────────────────────┘
 ```
 
+- **드래그&드롭 (v01.18~)**: 탐색기에서 파일을 끌어 `Target Files` 그룹(목록 · 빈 자리 · 버튼 줄
+  어디든)에 놓으면 `Add...` 와 똑같이 담긴다. **폴더**를 놓으면 그 폴더 바로 안의 파일만(하위 폴더로
+  내려가지 않음) 담는다. 이미 있는 경로는 건너뛰고(대소문자 무시) Log 에 한 줄 남는다 —
+  `Dropped: 3 file(s), 1 folder(s) expanded, 1 already listed.`
+  백업이 돌고 있어 목록이 비활성인 동안에도 그룹에 놓으면 담기고(`Add...` 도 그렇다), Auto Backup
+  중이면 새 파일을 곧바로 감시에 올린다.
+  - 구현 메모: 드롭 이벤트는 `QListWidget` 본체가 아니라 **뷰포트**로 오므로 뷰포트에 이벤트 필터를
+    건다(A00240 Junction 탭과 같은 방식). 비활성 위젯은 드롭을 받지 못하므로 그룹 박스에도 같은
+    필터를 건다. 텍스트 등 URL 이 아닌 드래그는 받지 않는다.
+
 - **Pin (Always on Top, v01.13~)**: 우상단의 체크형 `Pin` 버튼을 켜면 이 창이 다른 창들보다 **항상
-  위**에 유지된다(`Qt.WindowStaysOnTopHint`, 라벨이 `Pinned` 로 바뀜). 다시 누르면 해제. 기본은 정상
+  위**에 유지된다(`Qt.WindowStaysOnTopHint`, 라벨이 `Pinned` 로 바뀌고 **버튼이 연한 빨강**이 된다 —
+  v01.21~, 공용 [`pin_style`](Framework_pin_style.md)). 다시 누르면 해제. 기본은 정상
   Z-order(밑 창을 클릭하면 위로 올라옴)라 필요할 때만 켠다. (`A00110_animTool` 과 동일 패턴.)
 
 - **Help 메뉴 (v01.16~)**: 모든 툴과 같은 공용 메뉴 바([`MOD_menuBar_qt`](Framework_MOD_menuBar_qt.md)).
   `Help > Copy Tool Name` 이 툴 폴더명(`A00220_BackupTool`)을 클립보드에 넣고 Log 에 한 줄 남긴다.
 
 - **Shrink (v01.15~)**: `Pin` 왼쪽의 체크형 `Shrink` 버튼. 켜면 **공룡만 남기고** Target Files ·
-  Settings · Control · Log 를 감추고 창 세로를 그만큼 줄인다(실측 **788 → 155px**, 가로는 그대로).
+  Settings · Control · Log 를 감추고 창을 **272 x 155 px** 로 줄인다 —
+  [A00240_PathTool](A00240_PathTool.md) · [A00370_ToolLauncher](A00370_ToolLauncher.md) 이 줄었을 때와 같은 크기.
   라벨은 `Shrunk` 가 되고, 화면에 남는 버튼은 **`Shrink` 와 `Pin` 둘뿐**이다.
-  v01.16 에 생긴 메뉴 바도 줄어든 동안은 감춘다 - 줄인 높이는 155px 그대로다.
+  v01.16 에 생긴 메뉴 바도 줄어든 동안은 감춘다.
+  **v01.20** 부터 줄었을 때 `Pin` 이 `Shrunk` **아래**로 내려가고 공룡은 그 **왼쪽, 같은 행**에 선다 —
+  비는 Pin 칸(72 + 6px)만큼 가로가 좁다(v01.15 ~ 01.19 는 공룡을 버튼 아래에 두고 세로만 줄여 350 x 155).
+  다시 누르면 `Pin` 이 오른쪽 한 줄로, 공룡은 Control 그룹으로 돌아오고 창도 줄이기 전 크기로 돌아간다.
 
   ```
-  ┌──────────────────── [ Shrunk ] [ Pin ] ┐
-  │        🦖                               │
-  │  ‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾   │
-  └─────────────────────────────────────────┘
+  ┌──────────────────────── [ Shrunk ] ┐
+  │        🦖               [  Pin   ] │
+  │  ‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾                │
+  └────────────────────────────────────┘
   ```
 
   - **백업은 그대로 돈다** — 감추는 것은 화면뿐이라, 줄여 둔 채로 저장 톡 점프(§5)와 백업 스핀을 본다.
@@ -176,7 +209,7 @@ v01.08 은 저장을 감지해도 곧바로 복사하지 않고, **파일별로 
 
 ## 6. 사용 순서
 
-1. `Add Files...` 로 백업할 파일을 등록한다(여러 개 가능).
+1. `Add Files...` 로 백업할 파일을 등록한다(여러 개 가능). 탐색기에서 `Target Files` 로 **드래그&드롭**해도 된다(폴더는 1단계 파일만, v01.18).
 2. `Backup Folder Name` / `Suffix` 를 원하면 바꾼다(기본 `backup` / `BU`).
 3. `Save Mode` 선택 — 보통 `Overwrite`. 이력을 남기려면 `Version Up` + `Max Versions`.
 4. `Auto Backup`(기본 켜짐) — 저장 후 지연 백업할지(켜짐), 주기마다 전 파일을 백업할지(꺼짐) 고른다.

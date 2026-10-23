@@ -2,6 +2,51 @@
 
 All notable changes to this tool are documented here.
 
+## [01.39] - 2026-10-23
+### Added
+- **`File > Add to Start Menu`** - creates a Start menu shortcut (`JUN File Manager.lnk`) for this tool and
+  tries to pin it to Start, the same feature `A00240_PathTool` and `A00220_BackupTool` have (shared
+  `Framework/core/shell_integration.py`, Windows 10 / 11). The shortcut runs `pythonw.exe launch.py`
+  (or the exe itself when frozen) with this tool's AppUserModelID and icon, so the window groups under the
+  same taskbar button. Click again after moving the tool folder to refresh the path. The result is logged
+  and shown in a dialog (with the manual pin step when Windows does not expose the pin verb).
+- `app/config/app_meta.py`: `APP_NAME`, `APP_DESCRIPTION`, `tool_root()`, `start_menu_launch_spec()`.
+- Confirmed in the running tool (2026-10-23): the Start menu shortcut is created.
+
+### Changed
+- **`Pin` button turns light red while on** (`Pinned`), the same colour `A00240_PathTool`, `A00220_BackupTool`
+  and `A00370_ToolLauncher` use - shared `Framework/qt/pin_style.py` (`apply_pin_style`). Only the `:checked`
+  colours are set, so the button keeps its 72 x 28 size and the theme look while off.
+- Verified offscreen (PySide6): background pixel of the real window's Pin button = theme colour off, `#f2a0a0` on,
+  size unchanged. Confirmed by eye in the running tool (2026-10-23).
+
+## [01.38] - 2026-10-23
+### Added
+- **Folder animation while shrunk** (`app/ui/folder_anim.py`, `FolderAnimWidget`). The tool icon's
+  folder, record card and sync badge are drawn as a code bitmap in the space left of the two buttons
+  and **loop forever** (one loop 3.0 s): the record card rises out of the folder (0.5 s, ease-out) ->
+  its thumbnail, title and log lines fill in one step at a time (0.3 s apart) -> the sync badge's two
+  arrows run one full turn around the ring (0.8 s) -> the card slides back into the folder (0.5 s,
+  ease-in) -> a short rest with the closed folder -> again. Card body in the theme text colour,
+  everything else in the icon's blues. Restarts from the closed folder every time Shrink is turned
+  on, stops when it is turned off, repaints only when the picture changes.
+- Verified offscreen (PySide6, 27 checks: phases, card height, fill steps, badge turn, loop wrap, plus
+  the v01.37 Shrink / Pin checks) and captures at several times. Not yet checked by eye in the running
+  tool.
+
+## [01.37] - 2026-10-23
+### Added
+- **`Shrink` and `Pin` buttons** in a header row above the tabs (right side, 72 x 28 each) - the same
+  pair `A00220_BackupTool`, `A00240_PathTool` and `A00370_ToolLauncher` have.
+  - **`Pin`** keeps this window above other windows (`Pinned` while on); press again to release.
+  - **`Shrink`** hides the menu bar, the tabs and the log and resizes the window to **272 x 155**,
+    with `Pin` moved **under** `Shrunk`. Press again to restore the previous window size (width and
+    height). Only the display is hidden: profile, scan results and the log stay as they were.
+  - The space left of the two buttons is reserved for a looping animation while shrunk; it is
+    still empty in this version.
+  - Verified offscreen (PySide6, 15 checks: button place / size, hidden widgets, 272 x 155, Pin under
+    Shrunk, restore, repeated toggles, Pin while shrunk). Not yet checked by eye in the running tool.
+
 ## [01.36] - 2026-10-12
 ### Fixed
 - **The window can be resized again by dragging its edges.** It opens at the same size as before, but that

@@ -5,7 +5,7 @@
 `A00340_SelectionTool` 과 UI·기능(카테고리 / 프로파일 / 버튼 색)은 거의 같고, 버튼을
 누르면 **오브젝트 선택** 대신 **지정한 툴이 실행**되는 점만 다르다.
 
-- **버전**: v01.07 (2026-09-22 — 기본 프로파일의 버튼을 현행 툴로 정리, 아래 "기본 프로파일")
+- **버전**: v01.14 (2026-10-23 — 줄어든 채 Pin 토글 시 로켓이 멈추던 것 수정) · v01.13 (2026-10-23 — `Pinned` 동안 버튼 연한 빨강) · v01.12 (2026-10-23 — 줄었을 때 `Pin` 을 `Shrunk` 아래로, 창 272 x 155) · v01.11 (2026-10-23 — `Pin` 왼쪽 **Shrink** + 줄었을 때 로켓 발사 애니메이션, 아래 11) · v01.10 (2026-10-22 — 프로파일 정리: `MESH` 이름 · `FACIAL` `UTIL` 신설 · 툴 22종 추가 · 프로파일별 색, 아래 8-1) · v01.09 (2026-10-22 — 메뉴 `Profile > Show Profiles Folder`, 아래 7) · v01.08 (2026-10-22 — 버튼 영역 위 **검색(Filter)**, 아래 10). v01.07 (2026-09-22) 은 기본 프로파일의 버튼을 현행 툴로 정리("기본 프로파일").
 - **아키텍처**: (B) Standalone/Qt 앱형 구조지만 마야 안에서 실행(PySide, `maya.cmds`).
 - **참고**: 프로파일/카테고리/색/레이아웃은 `A00340_SelectionTool` 을 이식.
   버튼 클릭이 툴을 실행하는 로직은 `app/core/tool_launcher.py`.
@@ -122,6 +122,10 @@ A00370_ToolLauncher/data/
 `Profile` 그룹에서 상황별 버튼 세트를 New / Rename / Delete 로 관리한다.
 콤보를 바꾸면 해당 세트로 즉시 전환된다.
 
+- **메뉴 `Profile > Show Profiles Folder` (v01.09)**: 프로파일 json 이 저장된 폴더
+  (`A00370_ToolLauncher/data/profiles/`)를 **탐색기로 연다**(없으면 만든다). 로그에 경로가 남는다.
+  다른 PC 와 json 을 주고받거나 손으로 고칠 때 쓴다. 메뉴 바의 `Help` 왼쪽에 있다.
+
 ### 8) PC 이식 — 상대경로 저장(자동) + Environment
 버튼은 `path` 에 **JUN_All 루트 기준 상대경로**(`tools/A000XX_name`)를 저장한다. 이 값은
 **PC 가 달라도 동일**하므로, JUN_All 위치가 다른 다른 PC 에서 프로파일을 열어도 그냥 동작하고
@@ -145,9 +149,29 @@ JUN_All 루트로 resolve 한다.
 > **계속 추적·공유**한다. PC별 상태인 `data/local_env.json`(루트 오버라이드)와
 > `data/active.json`(마지막 연 프로파일)은 **gitignore** 되어 추적하지 않는다.
 
-### 8-1) 기본으로 딸려 오는 프로파일 (2026-09-22 기준)
+### 8-1) 기본으로 딸려 오는 프로파일 (2026-10-22 기준, v01.10)
 
 프로파일은 git 으로 공유되므로 **저장소에 들어 있는 버튼 세트가 곧 모든 PC 의 기본값**이다.
+v01.10 에서 정리했다 — 계획서 [`plans/A00370_ToolLauncher_profile_classification_plan.md`](plans/A00370_ToolLauncher_profile_classification_plan.md).
+기존 버튼은 **카테고리 `Main` 에 원래 순서 그대로** 두고, 새 툴은 뒤에 붙인 새 카테고리에 넣었다.
+버튼 색은 프로파일마다 하나다.
+
+| 프로파일 | 색 | 카테고리 → 버튼 |
+|---|---|---|
+| `RIG` | 파랑 `#3f6fb5` | **Main** jointTool_V03 · RigConnect · driverTool · SkinTool_V01 / **Control** ControlRig_V02 · ControllerTool · CurveTool · humanIKTool_V02 / **Skin & Motion** DemBone · SecondaryMotion |
+| `ANIM` | 주황 `#c7762e` | **Main** AnimTool_V02 · FKIK / **Motion** SecondaryMotion · WindTool_V03 |
+| `MESH` (옛 `Mesh`) | 초록 `#3f9a5a` | **Main** MeshTool · uvTool_V02 · abSymMesh · BSTool_V02 / **Edit** Wrapper · MaterialTool |
+| `FACIAL` (신설) | 분홍 `#c25a86` | **Shape** BSTool_V02 · abSymMesh · correctiveFromCache / **Lip Sync** PoseMapper · JaliLipSync |
+| `UTIL` (신설) | 회색 `#6b7280` | **Select & Name** NamingTool · SelectionTool · SearchTool · SortTool · SetTool / **Scene** SceneMemo · manipulatorTool · RefLineage · quickTool_V02 / **File** FileTool |
+| `UE` | 보라 `#7a5bbf` | **Main** KWI_creator_V03 · ConstraintConverter · ArrayCreator |
+| `Default` | — | (비어 있음) |
+
+- 한 툴이 두 프로파일에 있는 것은 의도다(`SecondaryMotion` RIG · ANIM, `BSTool_V02` · `abSymMesh` MESH · FACIAL).
+- standalone 툴(FileManager · BackupTool · PathTool · StartupTool · KeyboardTool · ConnectionBuilder · jsonEditor_MH · ARKitCurveTool)은
+  `__init__.py` 가 없어 **등록할 수 없다** — `A00230_StartupTool` · `A00240_PathTool` 이 맡는다. dev 툴은 `tools` 앵커가 없어 제외.
+- 이전 PC 에서 `active.json` 이 `Mesh` 를 가리키고 있으면 첫 실행 때 목록의 첫 프로파일로 자동 보정된다(`prefs.get_active`).
+
+#### 2026-09-22 정리 (v01.07)
 
 | 프로파일 | 버튼 |
 |---|---|
@@ -181,7 +205,67 @@ JUN_All 루트로 resolve 한다.
 - 컨트롤 패널과 버튼 영역 사이의 **스플리터**를 드래그해 비율 조절.
 - **Controls** 막대(▾/▸)를 클릭하면 Profile/Create/Color/Log 를 **한 번에 접어**
   버튼 영역을 넓힌다.
-- 헤더 우측 **Pin** 버튼: 창을 다른 마야 창 위에 항상 표시(토글).
+- 헤더 우측 **Pin** 버튼: 창을 다른 마야 창 위에 항상 표시(토글). 켜진 동안 라벨 `Pinned` + **버튼이 연한 빨강**
+  (v01.13~, 공용 [`pin_style`](Framework_pin_style.md)). 그 왼쪽 **Shrink** 는 아래 11).
+
+### 10) 검색 — Filter (v01.08)
+버튼 영역 **바로 위**의 `Filter` 줄에 글자를 치면 맞는 버튼만 남는다. `Controls` 박스 밖에 있어
+Controls 를 접어 둔 채로도 쓸 수 있다.
+
+```
+Filter [ a00080            ] [Clear]   Number: 1 / 9
+┌ Maya to Unreal ─────────┐
+│ [icon] KWI Creator      │
+└─────────────────────────┘
+```
+
+- **무엇을 보나**: 버튼 이름 + **카테고리 이름** + **툴 폴더명**(`tools/A00080_KWI_creator_V02` 의
+  `A00080_KWI_creator_V02`). 버튼 이름을 `KWI` 처럼 줄여 둬도 `A00080` 으로 찾아진다.
+- 규칙은 공용 Filter 와 같다 — 부분 일치 · 대소문자 무시 · 공백으로 나눈 여러 단어는 **AND**
+  (`rig skin` = Rig 카테고리의 Skin).
+- **남은 버튼이 없는 카테고리는 통째로 숨는다.** 필터를 비우면(`Clear`) 버튼이 없는 카테고리까지
+  전부 돌아온다.
+- 오른쪽 `Number: 보이는 수 / 전체 수`. 필터가 없을 땐 `Number: 전체 수`.
+- 이름 바꾸기 · 이동 · Color Select 켜고 끄기 · 프로파일 전환처럼 버튼을 다시 그리는 동작 뒤에도
+  필터는 유지된다.
+- 구현: [`Framework_MOD_filter_qt.md`](Framework_MOD_filter_qt.md) 의 **`rows_provider`** 모드.
+  버튼 영역은 `QListWidget` 이 아니라 행 위젯을 쌓은 것이라서, 렌더마다 `(찾을 글자, 행 위젯)` 목록을
+  다시 만들고 `refresh()` 로 필터를 다시 먹인다. 카테고리 숨김은 `filtered` 시그널에서 한다.
+
+---
+
+### 11) Shrink — 작게 접기 + 로켓 발사 (v01.11~)
+
+`Pin` 왼쪽의 체크형 **`Shrink`**. 켜면 메뉴 바 · 런처 영역(Controls / Filter / 버튼) · 저작권 줄을 감추고
+창을 **272 x 155 px** 로 줄인다 — [A00220_BackupTool](A00220_BackupTool.md) · [A00240_PathTool](A00240_PathTool.md)
+이 줄었을 때와 같은 크기. **`Pin` 이 `Shrunk` 아래로 내려가** 비는 그 칸(72 + 6px)만큼 가로가 좁다(v01.12, v01.11 은 350).
+다시 누르면(`Shrunk`) `Pin` 이 오른쪽 한 줄로 돌아오고 창도 줄이기 전 크기(가로 · 세로 둘 다)로 돌아간다.
+감추는 것은 화면뿐이라 프로파일 · 버튼 · 로그는 그대로다.
+
+```
+┌──────────────────────── [ Shrunk ] ┐
+│         ▲               [  Pin   ] │
+│        ▲▲▲        ← 로켓이 위로     │
+│        ▲●▲           발사되기를     │
+│       ▲▲▲▲▲          되풀이한다     │
+│         :                          │
+│       ─────                        │
+└────────────────────────────────────┘
+```
+
+**로켓 발사 애니메이션** — 줄어든 동안 버튼 왼쪽 자리에서 이 툴 아이콘(`icon/A00370_ToolLauncher.svg`)의 로켓이
+발사되기를 **무한 반복**한다. 한 바퀴 **2.4초**:
+
+| 구간 | 시간 | 모습 |
+|------|------|------|
+| 점화 | 0.0 ~ 0.6초 | 발사대 위에서 불꽃이 깜빡이고(0.08초마다) 몸체가 살짝 떤다 |
+| 상승 | 0.6 ~ 1.8초 | 점점 빨라지며(ease-in) 창 위로 사라진다. 지나간 자리에 연기 점이 남았다가 옅어진다 |
+| 빈 하늘 | 1.8 ~ 2.4초 | 연기만 사라진다 — 그리고 처음부터 |
+
+- Shrink 를 켤 때마다 **발사대에서 처음부터** 재생되고, 끄면 멈춘다.
+- 로켓은 코드로 그린 11 x 14 픽셀 비트맵(`app/ui/rocket_anim.py`). 몸체는 **테마 글자색**, 창문 · 꼬리날개 · 불꽃은
+  아이콘의 코랄 색 그대로 — A00220 공룡 · A00240 파일 트리와 같은 방식이라 외부 에셋이 없고 릴리즈본에도 그대로 실린다.
+- 모습이 바뀔 때만 다시 그린다(빈 하늘 구간은 연기가 꺼지면 그리지 않는다).
 
 ---
 
@@ -229,7 +313,8 @@ A00370_ToolLauncher/
     │   ├── prefs.py            # 프로파일/카테고리/버튼(path) 저장 (UI/DCC 비의존)
     │   └── tool_launcher.py    # 경로 → import → run() 실행 (UI 비의존)
     └── ui/
-        ├── main_window.py      # 창 + 헤더(Help/Pin) + 로그
+        ├── main_window.py      # 창 + 헤더(메뉴/Shrink/Pin) + 로그
+        ├── rocket_anim.py      # Shrink 때 로켓 발사 애니메이션 (v01.11)
         └── launcher_tab.py     # 프로파일/카테고리/버튼/색 UI
 ```
 

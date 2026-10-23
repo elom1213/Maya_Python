@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-09-18
+# last Update date : 2026-10-23
 # A00220_BackupTool - main window (Qt, standalone)
 #
 # 컴퓨터 비정상 종료에 대비해 지정 파일들을 주기적으로 자동 백업한다.
@@ -7,6 +7,8 @@
 #  - 덮어쓰기 또는 버전업(최근 N개 유지) 모드
 #  - 상태 표시: Chrome-Dino 애니메이션(정지=서있음 / 동작=달리기 /
 #    저장 감지=강조색 톡 점프 / 백업 성공=공중 360° 회전)
+#  - 대상 파일은 Add... 외에 탐색기에서 Target Files 로 드래그&드롭해도 담긴다(v01.18)
+#  - File > Add to Start Menu : 시작 메뉴 바로가기 (공용 shell_integration, Windows 10 · 11) (v01.19)
 
 import os
 import time
@@ -32,18 +34,23 @@ from Framework.qt.qt import (
     QFileDialog,
     QMessageBox,
     QTimer,
+    QEvent,
     QFileSystemWatcher,
     QApplication,
     QIcon,
+    QAction,
     Qt,
 )
+from Framework.core import shell_integration
 
 from Framework.qt import JUN_mod_collapsible_qt
 from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
 from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
+from Framework.qt.pin_style import apply_pin_style
 
 from ..config.version import VERSION
-from ..config.app_meta import icon_path
+from ..config.app_meta import (
+    icon_path, APP_NAME, APP_USER_MODEL_ID, APP_DESCRIPTION, start_menu_launch_spec)
 from ..core import backup_manager, prefs as prefs_mod
 from .dino_widget import DinoWidget
 
@@ -52,6 +59,23 @@ from .dino_widget import DinoWidget
 STATE_DEACTIVE = "deactive"
 STATE_ACTIVE = "active"
 STATE_SAVING = "saving"
+
+#: 줄어든 창 크기 - A00240_PathTool · A00370_ToolLauncher 가 줄었을 때와 같다(v01.20).
+#: 세로 155 는 v01.15 의 green_mid 실측, 가로는 Pin 이 Shrunk 아래로 내려가 350 → 272.
+SHRINK_WIDTH = 272
+SHRINK_HEIGHT = 155
+
+
+def _dropped_paths(event):
+    """드롭 이벤트에서 로컬 경로들을 꺼낸다(파일 URL 만, A00240 과 같은 모양)."""
+    mime = event.mimeData()
+    if mime is None or not mime.hasUrls():
+        return []
+    out = []
+    for url in mime.urls():
+        if url.isLocalFile():
+            out.append(os.path.normpath(url.toLocalFile()))
+    return out
 
 
 class MainWindow(QWidget):
@@ -132,6 +156,16 @@ class MainWindow(QWidget):
         self.menu_bar.addMenu("Help")
         root.setMenuBar(self.menu_bar)
 
+        # File 메뉴 (v01.19) - 시작 메뉴 바로가기. 공용 메뉴 바라 Help 의 **왼쪽**에 끼워진다.
+        file_menu = self.menu_bar.addMenu("File")
+        self.act_start_menu = QAction("Add to Start Menu", self)
+        self.act_start_menu.setToolTip(
+            "Create a Start menu shortcut for this tool (and try to pin it to Start).\n"
+            "Windows 10 / 11. Click again after moving the tool folder.")
+        self.act_start_menu.setEnabled(shell_integration.is_supported())
+        self.act_start_menu.triggered.connect(self.add_to_start_menu)
+        file_menu.addAction(self.act_start_menu)
+
         # -------------------------
         # 상단 헤더 행 : Always on Top(Pin) 토글(우측). A00110_animTool 과 동일 패턴 —
         # 켜면 이 창이 다른 창들보다 항상 위에 유지된다(Qt.WindowStaysOnTopHint).
@@ -143,6 +177,8 @@ class MainWindow(QWidget):
         # 고정 크기 — "Pin"/"Pinned" 토글 시 버튼 크기가 변하지 않도록 (넓은 라벨 기준)
         self.pin_button.setFixedSize(72, 28)
         self.pin_button.toggled.connect(self.toggle_always_on_top)
+        # 켜진 동안(Pinned) 연한 빨강 - 공용 Framework/qt/pin_style (v01.21).
+        apply_pin_style(self.pin_button)
 
         # Shrink : 켜면 공룡만 남기고 나머지를 감춰 창 세로를 줄인다(아래 toggle_shrink).
         self.shrink_button = QPushButton("Shrink")
@@ -153,12 +189,20 @@ class MainWindow(QWidget):
         self.shrink_button.setFixedSize(72, 28)
         self.shrink_button.toggled.connect(self.toggle_shrink)
 
-        header_row = QHBoxLayout()
-        header_row.setContentsMargins(0, 0, 0, 0)
-        header_row.addStretch(1)
-        header_row.addWidget(self.shrink_button)
-        header_row.addWidget(self.pin_button)
-        root.addLayout(header_row)
+        # 버튼 둘은 작은 그리드에 둔다 - 평소엔 한 줄 [Shrink][Pin], 줄었을 때는 Pin 을
+        # Shrink 아래 칸으로 옮겨 세로로 쌓는다(v01.20). 그래서 줄었을 때 가로가 한 칸 좁다.
+        self.button_grid = QGridLayout()
+        self.button_grid.setContentsMargins(0, 0, 0, 0)
+        self.button_grid.addWidget(self.shrink_button, 0, 0)
+        self.button_grid.addWidget(self.pin_button, 0, 1)
+
+        # 줄었을 때 공룡이 이 행의 왼쪽(인덱스 0)으로 들어온다 - 그래서 행을 기억해 둔다.
+        self.header_row = QHBoxLayout()
+        self.header_row.setContentsMargins(0, 0, 0, 0)
+        self.header_row.addStretch(1)
+        self.header_row.addLayout(self.button_grid)
+        self.header_row.setAlignment(self.button_grid, Qt.AlignTop)
+        root.addLayout(self.header_row)
 
         self._files_group = self._build_files_group()
         self._control_group = self._build_control_group()
@@ -178,7 +222,8 @@ class MainWindow(QWidget):
         self._shrink_hidden = (
             self._files_group, self._settings_section, self._control_group,
             self.lbl_log, self.log_widget)
-        self._full_height = None
+        # Shrink 전 창 크기 (되돌릴 때 쓴다 - v01.20 부터 가로도 줄이므로 둘 다)
+        self._full_size = None
 
     def _on_settings_toggled(self, expanded):
         """Settings 를 접고/펼칠 때, 사라지거나 나타나는 본문 높이만큼만 '창'을
@@ -225,7 +270,21 @@ class MainWindow(QWidget):
         self.list_files.setContextMenuPolicy(Qt.CustomContextMenu)
         self.list_files.customContextMenuRequested.connect(
             self._on_files_context_menu)
+        self.list_files.setToolTip(
+            "Drag files here from File Explorer, or use Add...")
         layout.addWidget(self.list_files)
+
+        # 탐색기 드래그&드롭(v01.18). 드롭 이벤트는 QListWidget 본체가 아니라 **뷰포트**에
+        # 오므로 뷰포트에 이벤트 필터를 건다(A00240 Junction 탭과 같은 방식). 실행 중에는
+        # 목록이 비활성이라 뷰포트가 드롭을 받지 못하므로, 그룹 박스에도 같은 필터를 걸어
+        # 그룹 어디에 떨어뜨려도(버튼 줄 · 여백 포함) 담기게 한다 - Add... 가 실행 중에도
+        # 되는 것과 맞춘다.
+        group.setAcceptDrops(True)
+        group.installEventFilter(self)
+        self.list_files.setAcceptDrops(True)
+        self.list_files.viewport().setAcceptDrops(True)
+        self.list_files.viewport().installEventFilter(self)
+        self._files_group = group
 
         btn_row = QHBoxLayout()
         btn_add = QPushButton("Add...")
@@ -367,6 +426,40 @@ class MainWindow(QWidget):
 
         return group
 
+    # ============================================================ start menu
+
+    def add_to_start_menu(self):
+        """File > Add to Start Menu - 시작 메뉴에 이 툴의 바로가기(.lnk)를 만들고 시작 화면 고정을 시도한다.
+
+        공용 Framework.core.shell_integration (JUN_Video_Tool 과 같은 방식, Windows 10 · 11).
+        바로가기 대상은 pythonw.exe + launch.py(콘솔 창 없음) 또는 exe 자신, AppUserModelID 가
+        들어가므로 바로가기로 띄운 창도 같은 작업표시줄 버튼 · 툴 아이콘으로 묶인다.
+        툴 폴더를 옮겼으면 다시 눌러 경로를 갱신한다. 고정 동사가 없는 OS/빌드에선 수동 고정을 안내한다.
+        """
+        error = None
+        pinned = "unavailable"
+        lnk = ""
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            lnk = shell_integration.add_to_start_menu(
+                APP_NAME, APP_USER_MODEL_ID, start_menu_launch_spec(), APP_DESCRIPTION)
+            pinned = shell_integration.pin_shortcut(lnk, "start")
+        except shell_integration.ShellIntegrationError as exc:
+            error = exc
+        finally:
+            QApplication.restoreOverrideCursor()
+
+        if error is not None:
+            self.log("Could not create the Start menu shortcut: {0}".format(error))
+            QMessageBox.warning(
+                self, "Start Menu",
+                "Could not create the Start menu shortcut:\n{0}".format(error))
+            return
+
+        self.log("Start menu shortcut: {0} (pin to Start: {1})".format(lnk, pinned))
+        QMessageBox.information(
+            self, "Start Menu", shell_integration.start_menu_message(APP_NAME, pinned))
+
     # ========================================================== always-on-top
 
     def toggle_always_on_top(self, enabled):
@@ -380,27 +473,34 @@ class MainWindow(QWidget):
     # ============================================================== shrink
 
     def toggle_shrink(self, enabled):
-        """Shrink 토글 — 공룡(과 Shrink · Pin 버튼)만 남기고 창을 그만큼 줄인다.
+        """Shrink 토글 — 공룡(과 Shrink · Pin 버튼)만 남기고 창을 SHRINK_WIDTH x SHRINK_HEIGHT 로.
 
         공룡은 `Control` 그룹 안에 있는데 그 그룹을 통째로 숨기면 공룡도 사라지므로,
-        **공룡만 창의 최상위 레이아웃으로 잠깐 옮긴다**(복제가 아니라 이동 - 애니메이션과
+        **공룡만 헤더 행의 왼쪽으로 잠깐 옮긴다**(복제가 아니라 이동 - 애니메이션과
         타이머가 그대로 이어진다). 되돌릴 때 원래 자리(`_dino_index`)로 돌려놓는다.
+        v01.20 부터 Pin 이 Shrunk 아래로 내려가고(그리드 칸 이동) 공룡은 그 왼쪽, 같은 행에
+        선다 - 비는 Pin 칸만큼 가로도 줄어 A00240 · A00370 과 같은 272 x 155 가 된다.
+        (v01.15 ~ 01.19 는 공룡을 헤더 행 아래에 두고 세로만 줄였다 - 350 x 155.)
 
         백업은 계속 돈다 - 감추는 것은 화면뿐이다.
         """
         root = self.layout()
         # 메뉴 바도 줄어든 동안은 감춘다 - 줄인 크기(155px)를 메뉴 바가 생기기 전과 같게 둔다.
         self.menu_bar.setVisible(not enabled)
+        # Pin 버튼 자리: 줄었을 때는 Shrink 아래(1, 0), 평소엔 오른쪽(0, 1).
+        self.button_grid.removeWidget(self.pin_button)
         if enabled:
-            self._full_height = self.height()
+            self._full_size = (self.width(), self.height())
             for widget in self._shrink_hidden:
                 widget.hide()
+            self.button_grid.addWidget(self.pin_button, 1, 0)
             self._dino_layout.removeWidget(self.dino)
-            root.insertWidget(1, self.dino)     # 0 = 헤더 행
+            self.header_row.insertWidget(0, self.dino)     # 버튼 왼쪽
             self.dino.show()
         else:
-            root.removeWidget(self.dino)
+            self.header_row.removeWidget(self.dino)
             self._dino_layout.insertWidget(self._dino_index, self.dino)
+            self.button_grid.addWidget(self.pin_button, 0, 1)
             for widget in self._shrink_hidden:
                 # 접혀 있던 Settings 본문까지 펼치지 않도록 섹션 자체만 보이게 한다.
                 widget.show()
@@ -413,9 +513,9 @@ class MainWindow(QWidget):
         root.invalidate()
         root.activate()
         if enabled:
-            self.resize(self.width(), root.sizeHint().height())
-        elif self._full_height:
-            self.resize(self.width(), self._full_height)
+            self.resize(SHRINK_WIDTH, SHRINK_HEIGHT)
+        elif self._full_size:
+            self.resize(*self._full_size)
 
         self.log(f"Shrink: {'ON' if enabled else 'OFF'}")
 
@@ -484,11 +584,76 @@ class MainWindow(QWidget):
         paths, _ = QFileDialog.getOpenFileNames(
             self, "Select Files to Back Up", os.path.expanduser("~")
         )
-        existing = set(self._files())
-        for path in paths:
-            if path not in existing:
-                self._add_file_item(path)
-                existing.add(path)
+        self.add_paths(paths)
+
+    def add_paths(self, paths, source="Added"):
+        """경로들을 대상 목록에 담는다(Add... 와 드롭이 함께 쓴다).
+
+        - 파일은 그대로, **폴더는 그 안의 파일만**(하위 폴더로 내려가지 않음) 담는다.
+          폴더째 떨어뜨렸을 때 하위 트리 전체를 끌어오면 수백 개가 들어올 수 있어 1단계만.
+        - 이미 있는 경로(정규화 후 대소문자 무시, Windows)는 건너뛴다.
+        - 실행 중(Active)이면 새 파일을 감시 목록에도 바로 올린다. mtime 폴링은 처음 본
+          파일을 기준선만 잡고 넘어가므로 바로 저장으로 오인하지 않는다.
+        반환: 실제로 추가된 경로 리스트."""
+        files, folders, missing = [], 0, 0
+        for path in paths or []:
+            if not path:
+                continue
+            path = os.path.normpath(path)
+            if os.path.isfile(path):
+                files.append(path)
+            elif os.path.isdir(path):
+                folders += 1
+                try:
+                    names = sorted(os.listdir(path))
+                except OSError:
+                    names = []
+                files.extend(
+                    os.path.join(path, n) for n in names
+                    if os.path.isfile(os.path.join(path, n)))
+            else:
+                missing += 1
+
+        existing = {os.path.normcase(f) for f in self._files()}
+        added, dup = [], 0
+        for f in files:
+            key = os.path.normcase(f)
+            if key in existing:
+                dup += 1
+                continue
+            existing.add(key)
+            self._add_file_item(f)
+            added.append(f)
+
+        if added and self._state != STATE_DEACTIVE and self.chk_auto.isChecked():
+            self._rewatch_files()
+
+        if files or folders or missing:
+            parts = [f"{source}: {len(added)} file(s)"]
+            if folders:
+                parts.append(f"{folders} folder(s) expanded")
+            if dup:
+                parts.append(f"{dup} already listed")
+            if missing:
+                parts.append(f"{missing} not found")
+            self.log(", ".join(parts) + ".")
+        return added
+
+    def eventFilter(self, watched, event):
+        """Target Files 그룹 · 목록 뷰포트에 떨어지는 탐색기 드롭을 받는다(v01.18)."""
+        et = event.type()
+        if et in (QEvent.DragEnter, QEvent.DragMove):
+            mime = event.mimeData()
+            if mime is not None and mime.hasUrls():
+                event.acceptProposedAction()
+                return True
+        elif et == QEvent.Drop:
+            paths = _dropped_paths(event)
+            if paths:
+                self.add_paths(paths, source="Dropped")
+                event.acceptProposedAction()
+                return True
+        return super().eventFilter(watched, event)
 
     def on_remove_selected(self):
         for item in self.list_files.selectedItems():

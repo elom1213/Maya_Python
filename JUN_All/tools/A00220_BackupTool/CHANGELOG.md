@@ -1,5 +1,54 @@
 # Changelog — A00220_BackupTool
 
+## [01.21] - 2026-10-23
+### Changed
+- **`Pin` turns light red while pinned.** The checkable `Pin` button had only its label change to
+  `Pinned`; now the button itself turns **light red** (dark text) while Always on Top is on, in every
+  state (hover / pressed stay in the same red family), so the pinned state is visible at a glance.
+  Shared rule `Framework/qt/pin_style.py` (`apply_pin_style`), the same color in `A00240_PathTool`,
+  `A00220_BackupTool` and `A00370_ToolLauncher`. Only the `:checked` colors are set, so the button's
+  size and the theme look are unchanged.
+
+## [01.20] - 2026-10-23
+
+### Changed
+- **Shrunk window is narrower: 272 x 155.** While shrunk, `Pin` now sits **under** `Shrunk`
+  (the two buttons stack in a small grid) and the **dino moves into the header row, left of the
+  buttons**, instead of below them. The window loses the column `Pin` used to take
+  (72 px + 6 px gap: 350 -> 272); height stays 155. Restoring puts `Pin` back to the right of
+  `Shrink` and the dino back into the Control group. Same shape as `A00370_ToolLauncher` v01.12 and
+  `A00240_PathTool` v01.25. Backups keep running as before. Verified offscreen (PySide6); not yet
+  checked by eye in the running tool.
+
+## [01.19] - 2026-10-23
+
+### Added
+- **`File > Add to Start Menu`.** Creates a Start menu shortcut for this tool (`JUN Backup Tool.lnk` in
+  `%APPDATA%\Microsoft\Windows\Start Menu\Programs`) and tries to pin it to Start, the same as
+  JUN Video Tool. The shortcut runs `pythonw.exe launch.py` (no console window; the exe itself when
+  built with PyInstaller) with the tool icon and the tool's AppUserModelID, so a window started from
+  the shortcut shares the taskbar button and icon with one started from a terminal. Click again after
+  moving the tool folder to refresh the path. Windows 10 and 11: the shortcut always appears in the
+  Start app list and search; where Windows hides the "Pin to Start" verb the dialog explains the
+  one right-click to pin it by hand. The result line goes to the Log. Shared code:
+  `Framework/core/shell_integration.py`.
+
+## [01.18] - 2026-10-22
+
+### Added
+- **Drag & drop from File Explorer.** Drop files anywhere on the `Target Files` group (the list,
+  its empty area or the button row) and they are added, the same as `Add...`. A dropped **folder**
+  adds the files directly inside it (one level, no sub-folders). Paths already listed are skipped
+  (case-insensitive), and the Log gets one line per drop
+  (`Dropped: 3 file(s), 1 folder(s) expanded, 1 already listed.`).
+  - Drops are received through an event filter on the list **viewport** (where Qt delivers them)
+    and on the group box, so it also works while a backup is running and the list is disabled -
+    `Add...` already worked then. Files added while running with Auto Backup on are put on the
+    file watcher right away.
+  - `Add...` and the drop share one `add_paths()`; non-file drags (text) are left alone.
+  - Verified offscreen (PySide6, 16 checks: files, duplicates, folder one level, missing path,
+    text drag ignored, drop on the group with the list disabled, watcher pick-up).
+
 ## [01.17] - 2026-09-18
 
 ### Changed

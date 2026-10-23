@@ -37,3 +37,18 @@ downstream `[Source attr, node attr]` / upstream `[node attr, Source attr]` 중 
 알리고 안 건드린다(load_rules 가 ConnectRule 을 못 만들어 표에 못 올린다). 창 닫힌 뒤 `deleted_count()` 보고 콤보 재로드. 테스트는 `on_delete(confirm=False)`.
 
 관련: [[wip-a00145-transfer-connection]], [[wip-a00145-connect-both-directions]], [[wip-a00090-rule-versions]], [[qapplication-before-maya-standalone]]
+
+**v01.63 (2026-10-22)** — 두 번째 규칙 `jali_22_viseme.json` = **`JALI 22 Viseme`**: `Jaw` `Lip` + 비즘 20
+(`Ah Aa Eh Ee Ih Oh Uh U Eu Schwa R S ShChZh Th JY LNTD GK MBP FV W`), 사용자가 준 순서 그대로. 이 22개 이름은
+JUN_JALI 의 angela 리그(`AHH AAA IEE …`)와 **다른 철자 체계**다 — 리그마다 json 을 따로 두는 A00540 과 같은 사정.
+규칙 이름은 "<체계> <개수> <대상>" 꼴(ARKit 52 와 맞춤). 데이터만, mayapy 22/22 확인.
+
+**2026-10-22 실측 — 부분 연결은 안전하다**: `connect_by_rule` 은 짝마다 try/except 라 없는 attr · 잠긴 dst · 타입 불일치 ·
+없는 오브젝트 행 · 자기 연결 모두 그 짝만 skipped 로 세고 나머지는 전부 연결(mayapy 16항목). 단 **skipped 는 사유를
+구분하지 않고 로그에 attr 이름이 안 나온다** — 사용자가 "뭐가 안 붙었나" 를 물으면 그게 후속 작업.
+
+**v01.64 (2026-10-22)** — 겹치는 이름 보호 + 스킵 사유: `resolve_node(name)` → (긴 이름, 사유). 행의 src/dst 가 하나로 안 잡히면
+(없음 · `ambiguous name, N objects match`) **행 통째 스킵**, 아니면 긴 이름으로 `connectAttr -force`. `connect_by_rule(..., on_skip=cb)`
+콜백 `(src, dst, attr|None, reason)`; attr 사유는 `no such attribute on Source/Destination` 또는 마야 메시지 마지막 줄(잠김 · 타입).
+UI 는 행 단위 한 줄, attr 단위는 (행, 사유) 로 묶어 한 줄. **레퍼런스 ↔ 레퍼런스 · 중첩 레퍼런스 연결 OK, 저장 후 레퍼런스 편집으로 유지**
+(mayapy 실측). 관련: [[connectattr-ambiguous-short-name-silent]]

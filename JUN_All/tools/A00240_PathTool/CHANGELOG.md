@@ -2,6 +2,85 @@
 
 All notable changes to this tool are documented here.
 
+## [01.30] - 2026-10-23
+### Changed
+- **Buttons follow the window width.** Narrowing the window now narrows the ShortCut buttons with it;
+  a label that no longer fits is elided (`...`) and the full name moves to the first line of the tooltip.
+  In v01.29 the tab page kept the widest tab's width inside one outer scroll area, so the buttons stayed
+  wide and their text was cut off as the window shrank.
+  - Every tab page now has **its own** scroll area (instead of one around the whole tab widget), so each
+    page follows the window down to its own minimum and only then shows a horizontal scrollbar.
+  - All ShortCut buttons (`_ElideButton`: path buttons and the Profile / Create / Color rows) have a small
+    minimum width (40 px) instead of their label width, keep full-label size hints so a squeezed row shrinks
+    evenly, and elide the label to the current width. The profile combo no longer demands its longest item.
+  - Remaining floor of the ShortCut page is the `Color` row (checkbox + two buttons), about 300 px
+    offscreen; below that a horizontal scrollbar appears.
+- Verified offscreen (PySide6, 21 checks + the 42 v01.28/29 checks): full label when wide, elided label +
+  tooltip when narrow, elided text fits, page width follows the window, squeezed rows shrink evenly, rows
+  with a stretch keep full labels, hints stay full-label based, drag reorder still works. Not yet checked
+  by eye in the running tool.
+
+## [01.29] - 2026-10-23
+### Changed
+- **The window can be resized freely.** The tabs now sit in a scroll area, so the window is no longer
+  held at the widest tab's minimum width (the Junction tab's two side-by-side lists) - drag any edge to
+  make it as narrow or short as you like; when it is smaller than the content a scrollbar appears.
+  Opening size is unchanged (`fit_to_content`, clipped to the monitor's work area), the same approach
+  `A00210_FileManager` v01.36 uses. Shrink / Pin keep working (Shrink hides the scroll area).
+- Verified offscreen (PySide6): minimum width 1004 -> 172 px, `resize(300, 400)` / `(250, 300)` stick,
+  opening size fits the screen, Shrink 272 x 155 and restore. Not yet checked by eye in the running tool.
+
+## [01.28] - 2026-10-23
+### Added
+- **Drag a path button to move it.** Press a path button, hold, move and release - inside its category to
+  reorder, or onto another category to move it there (same rule as `Change Category`: a button with the
+  same name in the target blocks the move). A thin line shows where it will land, the cursor becomes a
+  closed hand, and the list auto-scrolls near the top / bottom edge. `Esc` cancels. A press that moves
+  less than the drag threshold is still a plain click (opens the path). While `Color Select` is on,
+  buttons only check / uncheck - no dragging. `Move Up / Move Down` and `Change Category` remain.
+- Implemented with mouse events on a button subclass (`_PathButton`), not native `QDrag`; buttons are
+  addressed by (category index, button index), so duplicate names cannot move the wrong one.
+- Verified offscreen (PySide6, 33 checks): click vs drag threshold, reorder down / up, drop on own slot,
+  cross-category move, name conflict, Esc cancel + swallowed release, Color Select off, auto-scroll,
+  profile JSON saved. Not yet checked by eye in the running tool.
+
+## [01.27] - 2026-10-23
+### Fixed
+- **Toggling `Pin` while shrunk stopped the file-tree animation.** Changing the window flag hides and
+  re-shows the window, and the animation widget's hide stopped its timer for good. It now remembers
+  that it was running and resumes on show (Shrink off still stops it). Same fix in
+  `A00370_ToolLauncher` v01.14 and `A00210_FileManager` v01.38.
+
+## [01.26] - 2026-10-23
+### Changed
+- **`Pin` turns light red while pinned.** The checkable `Pin` button had only its label change to
+  `Pinned`; now the button itself turns **light red** (dark text) while Always on Top is on, in every
+  state (hover / pressed stay in the same red family), so the pinned state is visible at a glance.
+  Shared rule `Framework/qt/pin_style.py` (`apply_pin_style`), the same color in `A00240_PathTool`,
+  `A00220_BackupTool` and `A00370_ToolLauncher`. Only the `:checked` colors are set, so the button's
+  size and the theme look are unchanged.
+
+## [01.25] - 2026-10-23
+### Changed
+- **Shrunk window is narrower: 272 x 155.** While shrunk, `Pin` now sits **under** `Shrunk`
+  (the two buttons stack in a small grid) instead of to its right, and the window loses the column
+  `Pin` used to take (72 px + 6 px gap: 350 -> 272). Height and the file-tree area are unchanged.
+  Restoring puts `Pin` back to the right of `Shrink` on one row. Same shape as `A00370_ToolLauncher`
+  v01.12 and `A00220_BackupTool` v01.20. Verified offscreen (PySide6); not yet checked by eye in the
+  running tool.
+
+## [01.24] - 2026-10-23
+### Added
+- **`File > Add to Start Menu`.** Creates a Start menu shortcut for this tool (`JUN Path Tool.lnk` in
+  `%APPDATA%\Microsoft\Windows\Start Menu\Programs`) and tries to pin it to Start, the same as
+  JUN Video Tool. The shortcut runs `pythonw.exe launch.py` (no console window; the exe itself when
+  built with PyInstaller) with the tool icon and the tool's AppUserModelID, so a window started from
+  the shortcut shares the taskbar button and icon with one started from a terminal. Click again after
+  moving the tool folder to refresh the path. Windows 10 and 11: the shortcut always appears in the
+  Start app list and search; where Windows hides the "Pin to Start" verb the dialog explains the
+  one right-click to pin it by hand. The result line goes to the Junction tab's Log (the same place
+  as `Help > Copy Tool Name`). Shared code: `Framework/core/shell_integration.py`.
+
 ## [01.23] - 2026-10-13
 ### Added
 - **Junction > Create: `Tree...` on both lists.** Opens a popup with the **same tree as the Tree tab**
