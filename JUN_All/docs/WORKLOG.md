@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-10-23
+updated: 2026-10-26
 ---
 
 # 작업 일지 (WORKLOG)
@@ -30,7 +30,89 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-10-23 (오늘)
+## 2026-10-26 (오늘)
+
+> [!summary] A00490_KeyboardTool **v01.02 — 더블클릭 실행 `Run_KeyboardTool.bat`**: PySide6 가 있는 설치 파이썬이면 바로, 없으면 `~/.jun_keyboardtool/venv` 를 한 번 만들어 `pythonw` 로 `#A00490_KeyboardTool` `#standalone`
+- 요청: "A00490_KeyboardTool 을 클릭으로 실행하는 파일을 만들어".
+- A00560 의 `Run_JaliBatch.bat` 모양을 따르되 한 파일로: ① 전용 venv ② `py -3.14…-3.10` · PATH `python` 중 **`import PySide6.QtWidgets` 가 되는 것**(실행해 버전을 읽음, 스토어 stub 제외) ③ 없으면 venv + PySide6 Essentials + `app/selftest.py`. 전용 파이썬 다운로드는 넣지 않았다(필요하면 A00560 것을 Framework 로 올려 공유).
+- 실측 두 가지: 150자 폴더에서 pip 가 260자 한도로 중간 실패하면 **`QtWidgets` 는 이미 import 되어 다음 실행이 정상으로 봤다** → 실패 시 venv 삭제 + pip 뒤 import 재확인. 로그 꼬리를 보이기 전에 `:say` 로 적으면 그 줄이 꼬리에 또 나온다 → 순서 바꿈.
+- 검증: 이 PC 는 설치 없이 `READY`(py 3.11), 짧은 임시 폴더 셋업 → 자가 검사 4/4 · venv 재사용 · 오프스크린 실행 프로세스 확인, 긴 폴더 실패 → 힌트 · 정리 · 폴백. 문서 §1 · §7 · 검증, CHANGELOG, README, 메모리.
+
+> [!summary] A00480_FileTool **v01.12 — `Reference` 탭 (하위 탭 `Default`)**: 씬 레퍼런스를 **중첩(이중 · 삼중)까지 트리**로, 고른 파일 탐색기 열기 · 경로 복사 `#A00480_FileTool` `#reference`
+- 요청: "Reference 탭 + 하위 Default 탭 — 씬의 레퍼런스를 리스트업, 원하는 파일들을 탐색기에서 열고 경로 복사, 이중 · 삼중 레퍼런스도".
+- `core/reference_ops.py`: `ls(type="reference")` 는 중첩 노드까지 다 준다(`MID_A:LEAFRN`) → `referenceQuery -parent` 로 트리, 최상위 순서는 `file -q -reference`(Reference Editor 순), `withoutCopyNumber` 로 실제 경로 + `{n}` 따로, `unresolvedName` 은 툴팁. **부모가 언로드면 중첩 노드가 없다**(mayapy 실측) → `nested_hidden` 안내. 상태 Loaded / Unloaded(회색) / Missing(빨강 — `isLoaded` False 라 `isfile` 로 구분). 열기는 파일마다 탐색기(같은 파일 한 번, 없으면 폴더), 복사는 한 줄에 하나(윈도우 모양).
+- `ui/reference_tab.py`: `ReferenceTab` = QTabWidget(`Default`), 트리 3열 + `Open in Explorer` · `Copy Path` · `Refresh`, 더블클릭 = 열기, 우클릭 메뉴는 공용 `path_context` 문구 + `(n files)`, **탭을 보일 때마다 다시 읽는다**(showEvent). `build_context_menu` 를 `exec_` 와 분리(오프스크린 시험은 `exec_` 에서 영원히 멈춘다).
+- 검증: `tests/test_reference.py` mayapy 2024 오프스크린 **35/35**(합성 씬 leaf ← mid ← top, 복사 번호 · 언로드 · 없는 파일). 문서 §5 · 구조 · 검증, README, CHANGELOG. 마야 GUI 눈 확인은 아직.
+
+> [!summary] A00210_FileManager **v01.41 — Maya > Export 하위탭 완성** (세트 규칙 솎아내기 · 범위 진단 · `bakeResults` → FBX) + **Framework/core/maya_fbx** 승격 `#A00210_FileManager` `#Framework` `#FBX` `#mayapy`
+- 사용자 답(Q1~Q9): 레퍼런스 임포트 · ns 제거 기본 ON, Joints Only ON + **최상위 본이 그룹의 자식이면 마야 최상위로**, 기존 FBX 는 **경고 팝업 Overwrite / Cancel**, `bake` 는 **첫 토큰**(글자 변경 가능), 나머지 권장안. "다른 세션이 A00560 을 고치는 중 — 충돌 금지" → A00560 경로 미접촉.
+- **M0 실측**(mayapy 2024): fileInfo version `2024` · FBX 는 레퍼런스 네임스페이스를 본 이름에 **남긴다**(`CHN:root`) · 78 조인트 × 6000 프레임 `bakeResults(simulation=True)` **41 s**(False 가 더 느림) · FBX 타임스팬 = playback min/max · `BakeComplexAnimation -q` 는 문자열 · 루트 월드 이동 두 단계(로케이터 베이크 → `parent -w` → 재베이크) 1e-13 동치, 단순 unparent 는 50 cm 틀림 · 키 있는 채널엔 scaleConstraint 안 붙음.
+- **M1** `refactor(Framework)`: A00480 `fbx_plugin` · `export_ops` 의 FBX 부분 → `Framework/core/maya_fbx.py`(`collect_export_nodes(prune_constraints)` · `fbx_options(bake_complex_animation, _to_bool)` · `export_selected`), A00480 재노출(mayapy 11 항목 동작 동일).
+- **M2 · M3** `feat(A00210)`: `set_rules`(json 하나 = 규칙 하나, exact/contains/regex, ignore ns) · `export_naming`(Find/Replace → Insert Token/Char, 충돌 · 금지 문자) · `export_jobs` · `set_match` · `scene_probe`(**`executeScriptNodes=False` 라 `playbackOptions -q` 가 이전 씬 값 → `sceneConfigurationScriptNode` 문장 파싱**) · `bake_export`(열기 → 임포트 · ns → 세트 → 수집 → 한 호출 베이크 → 루트 월드 → `__part.fbx` → replace, 원본 저장 안 함) · 워커 `probe` / `export` · `import_loaded_references` · spec datas Framework. tests core **50/50** · worker **31/31**(실제 워커 프로세스 · FBX 재임포트 · 월드 행렬 1e-6 · 취소 · 원본 해시 동일).
+- **M4** UI: `MayapyBar`(Maya 탭 아래 하나) · `MayaFilePicker`(Reference 와 공용, 리팩터) · `ExportTab`(Rule New/Edit/Rename/Delete/Rules Folder · Check Sets · Range 콤보 · Naming 2 줄 · Export Folder · 옵션 · Resources · Bake & Export / Export Only · Overwrite 팝업 · 유예 1800 s) · `ExportTable` · `SetRuleDialog` · `hw_info`. 오프스크린 **32/32**, 최소 폭 1196 → **928 px**(Naming · 옵션을 두 줄로).
+- **M5** 문서 §4-E · 구조 · `Framework_maya_fbx.md` · docs/README · 루트 README · CHANGELOG 01.41 · 포트폴리오 EN/KR · 계획서 §14 · §15 · 메모리. **M6 실제 애니 파일 + UE 임포트는 사용자 확인 대기.** 하드웨어 선택(R8)은 v2(병렬 워커).
+
+> [!summary] A00210_FileManager — **Maya > Export 하위탭 작업 계획서** (문서만, 코드 전) `#A00210_FileManager` `#plan` `#FBX`
+- 요청: 마야 파일 여러 개에서 **규칙(세트 이름, 예 `Bake`) 에 맞는 세트**를 솎아내고(최상위 · 다른 세트의 자식 모두), 파일마다 **타임라인 범위 · fps** 를 진단해 보이고, `Bake & Export` 로 세트 안 오브젝트 · 하위의 T/R/S 를 **베이크 → FBX**(아바타 최상위 본 → 언리얼), 베이크 없는 `Export Only`, 원본 이름의 **원하는 자리 글자 삽입 · 찾기/바꾸기 · 미리보기**, 진행률 팝업, 하드웨어 선택(미룰 수 있음).
+- `docs/plans/A00210_FileManager_maya_export_plan.md`: 결정 D1~D18(코드 배치 `app/maya/{core,ui}` · A00480 FBX 헬퍼를 `Framework/core/maya_fbx.py` 로 승격 · 파일 고르기 `MayaFilePicker` · mayapy 칸을 MayaTab 공용 `MayapyBar` 로 · 규칙 하나 = json 하나 `~/.jun_filemanager/export_rules/` + 폴더 변경 · 세트 매칭 exact/contains/regex + ignore namespace · `Import References & Remove Namespaces` 기본 ON(레퍼런스 편집 회피 · UE 본 이름) · `bakeResults(simulation, disableImplicitControl)` 한 호출 · FBX 선택 내보내기(IncludeChildren/InputConnections/BakeComplexAnimation off, playback = 범위) · 이름 규칙 Find/Replace → Insert(Token/Char) 기본 `anim_01 → anim_bake_01` · Existing Overwrite/Skip/backup · 보고서 json · 원본 저장 안 함), job/result json 형식, 함수 시그니처, UI 배치, 진행률(베이크 한 호출은 안이 안 보인다 · 파일 경계 취소 · 유예 1800 s), M0 실측 10 항목, 단계 M1~M7, 검증 A/B/C, 질문 Q1~Q9.
+- **하드웨어 선택(R8) 은 v2** — 조인트 베이크는 CPU 단일 스레드 DG 평가라 GPU 는 무관, 실효 수단은 mayapy 워커 N 개 병렬 + CPU 친화도(§12.1). 메모리 `wip-a00210-maya-export-tab` 신규.
+
+> [!summary] A00560_JaliBatch · A00570_JaliReview **신규 (v01.00)** + Framework/jali · mayapy 러너 승격 — **변환 결과 폴더 → JALI 클립 .mb N 개 → 레퍼런스 검수** `#A00560_JaliBatch` `#A00570_JaliReview` `#Framework` `#JALI`
+- 요청: 계획서(`docs/plans/A00560_JaliBatch_plan.md`) 질문 답 — Q1 두 툴, Q3 30fps 기본 + UI 수정 가능, 나머지 권장안 — 으로 제작.
+- **M0 실측 먼저** (mayapy 2024, 3회): `refAnimCurvesEditable` · 편집은 `relationship fcurve` 로 CLIP RN 에(`-onReferenceNode` 로 가른다) · `cmds.file(경로, saveReference=True)` · Discard 는 unload 뒤 removeEdits · 연결 편집은 아바타 RN · **미저장 편집을 들고 교체하면 시각이 24fps 기준으로 환산(10 → 12.5)되는 마야 버그** → Swap 은 편집 0 일 때만. 계획서 §11.
+- **M1 승격** (`refactor(Framework)`): A00540 `app/core` 5 모듈 + 매핑 json → `Framework/jali`(+ `bake.py` JUN_JALI 이식 · `clip_stamp.py` · `time_units.py` · `clip_manifest.py`), A00210 `mayapy_runner` → `Framework/core` · `mayapy_process` → `Framework/qt/MOD_mayapyProcess_qt_v01`(워커 경로 인자). A00540 v01.03 · A00210 v01.40 재노출, A00540 tests 132 그대로.
+- **A00560_JaliBatch** (standalone PySide6, `python launch.py`): Batch(Source 스캔 — 22열 txt 만 · wav 없으면 제외 · **이름에서 프레임 안 읽음**, 표 Start 개별 수정, fps 콤보 30, Mapping, JaLi, Skip/Overwrite/backup, Keep edited) → mayapy 워커 한 프로세스가 클립마다 fps → 컨트롤러 레퍼런스 ns JALI → keyer → bake(copy) + DUMMY_IN 커브 삭제 + `JALI_<ctl>_<attr>` → wav 복사 사운드 → 도장 → `.mb` + 매니페스트. Validate(failedEdits · 베이크 채널 · DUMMY_IN · 도장 mtime) + Repath. Shrink/Pin · Start Menu · 아이콘 svg/png/ico · exe spec.
+- **A00570_JaliReview** (in-Maya PySide, `__dragDrop_A00570`): 매니페스트 클립 표 · Build Review Scene(아바타 + CLIP 레퍼런스, fps · 범위 · 소리) · Prev/Next/Swap(미저장 편집은 Save/Discard/Cancel) · Allow edits 체크 · 편집 목록 · Save Clip Edits(saveReference → 매니페스트 edited) · Discard · Connect ARKIT_OUT → BS(별칭 일치 · 규칙 json · 이미 구동 skip · 없는 타겟 보고 · undo 한 번) · Open Clip(임시 아바타) / Save Clip & Close.
+- 검증: A00560 core 33 · worker 32(실제 mayapy 하위 프로세스, out_en_002 5 클립 5.5 s) · UI 30(PySide6 오프스크린 + 실제 mayapy 1회) / A00570 core 33 · UI 24(mayapy 오프스크린). 커밋 4개(승격 · 코어+워커 · UI · A00570).
+- 문서: `docs/A00560_JaliBatch.md` · `docs/A00570_JaliReview.md` · `docs/Framework_jali.md` 신설, A00540 · A00210 안내 갱신, README 표, 계획서 §10 · §11, 메모리 `wip-a00560-jalibatch` · `maya-reference-fcurve-edit-traps`.
+- **A00560 v01.01 — 더블클릭 실행 + Windows 10 · Python 3.14 전용 PC**: 요청 "3.14 만 있는 PC 에서도 동작 · 클릭하면 실행되는 파일". `Run_JaliBatch.bat`(처음 한 번 환경 생성 → 창, 이후 pythonw 로 콘솔 없이) + `setup_env.bat`(py -3.14…3.10 → PATH python → 전용 파이썬 순으로 **실행해 버전을 읽어** 선택 — 새 설치 관리자의 `py -3.11` 은 오류를 찍고도 종료 코드 0, 없으면 NuGet Python 3.11.9 를 SHA-256 확인해 사용자 폴더에, venv + `pip install -r` + `app/selftest.py` 오프스크린 창) · `.gitignore`. **PySide6 6.12 는 abi3 휠이라 3.14 에 그대로 설치**. 환경은 **`%USERPROFILE%\.jun_jalibatch\venv`** — PySide6 휠(Essentials 도) 안의 151자 경로 때문에 툴 폴더(86자) 안 `.venv` 는 260자 한도에 걸려 pip 가 실패(실측, 전체 PySide6 → Essentials 로 바꿔도 같음). 검증: 가짜 `py` 런처 + PATH 에 3.14.9 만 + `PYTHONPATH` 오염을 꾸민 모사 환경에서 `--no-launch` → SETUP OK, 그 3.14 환경으로 core 33 · UI 30. 실제 Win10 PC · 다운로드 경로는 미확인.
+- **남은 것**: 실제 화면 확인(두 창 · 셸프 드롭 · 타임슬라이더 소리 · 그래프 에디터 편집) · `build_exe.bat` · M7(2단계, JUN_JALI `cli.py` 호출)은 안 함.
+
+> [!summary] A00580_FacialBoardBuilder 신규 — **ARKit 52 페이셜 보드 `Ctl_Only_V05.ma/.mb` 생성** (명세 json → 빌드 · 베이크 · 검증 1582 항목) `#A00580_FacialBoardBuilder` `#Facial` `#ARKit52`
+- 계획서 Q1~Q8 답(direct 유지 · FileTool 은 `BS_Face_CSV` 만 · cheekPuff 중앙 + 좌우 예비 미연결 회색 · funnel/pucker 두 슬라이더 · Head/Global/World = 따라가기 · 아래 표현 −ty · 크기 권장 · UE 는 다음) 그대로 진행.
+- M0 실측(mayapy 2024): `transformLimits` 가 **연결된 입력값도** 자른다(2 → 1, −1 → 0) · 지오메트리 없는 blendShape 별칭은 저장 왕복에서 살고 FileTool 이 찾는다 · V04 부호표 52(`BS_Face_CSV.a=1` → 어느 컨트롤 축이 ±1) · 색/리밋/textCurves 왕복 OK. **빌드 중 발견**: 지오메트리 없는 blendShape 는 연결된 animCurve delete · `cutKey -clear` · 입력 걸린 pma delete 로 **노드째 사라진다** → 숨긴 4점 평면 `BS_Face_CSV_geo` 에 건다, pma 는 입력을 떼고 지운다. `aliasAttr -q` 순서는 저장 뒤 plug 문자열 순 → 별칭↔인덱스 대응으로 비교. V04 별칭 인덱스는 ARKit 52 순서 그대로였다(처음 읽은 순서는 문자열 순이었음).
+- `JUN_All/tools/A00580_FacialBoardBuilder/`(헤드리스 패키지): `board_spec.py`(명세 · 좌우 전개 `mirror: true` → R 자동, tx 부호 거울 · 정합성) · `build.py`(GRP_faceGUI_follow 로케이터 3 + parentConstraint 가중치 ← Head/Global/World · `CTRL_faceGUI`(boardSpec 심음) · `FRM_faceGUI` 틀 + 부위 라벨 · `GRP_<region>GUI > FRM_<ctl>(scale unit 0.8) > CTRL_<ctl>`(원, tx/ty 만, transformLimits, 색 L 빨강/R 파랑/C 노랑/예비 회색, textCurves 라벨) · 더미 `BS_Face_CSV`(+숨김 평면) · `BS_Face_Connect_01` · 앞으로 직결/`FWD_<attr>_neg`/`_clamp` · 뒤로 직결/`BWD_<ctl>_<axis>` pma) · `bake.py`(`bake_csv_to_ctl` copy/합산 · `reconnect_csv` 키 있는 축 건너뜀 · `clear_ctl_keys` · `disconnect_csv`, 네임스페이스 대응) · `verify.py` T1~T8 + T7b · `preview.py`(PIL) · `migrate.py`(`migrate_v04.json`, 묶음 합) · `spec/` 3.
+- 산출물 `0035_maya_src_rig\01_Module_01_Facial\Ctl_Only_V05.ma` · `.mb` · `Ctl_Only_V05_board.png`. 컨트롤 35(연결 33 + 예비 2) / attr 52, 보드 15 × 24.4 cm, 루트 (20, 140, 0). **검증 1582 항목 통과**(구조 · 리밋 · 앞으로 52 × ± · 뒤로 52 · 왕복 + 상쇄 + 클램프 · 베이크 프레임별 동일 → 재연결 · 거울 · 따라가기 · V04 키 → 이관표 → 동치 · .ma/.mb 왕복 · unknown 0). **실제 Maya GUI 눈 확인 아직.**
+- 문서 `docs/A00580_FacialBoardBuilder.md` 신규, 계획서 갱신(D2 · D11 · D13 · D14 · Q 답 · 진행표), docs/README · 루트 README(툴 70 / 현행 55), 메모리 `maya-delete-cascades-geoless-blendshape` 신규 + `wip-facial-arkit52-ctl-v05` 갱신.
+- **사용자 GUI 확인 1 (같은 날)**: 커브를 클릭하면 **셰이프가 선택**됐다 — 컨트롤 트랜스폼이 부모 `FRM_`(Reference) 표시를 물려받아 선택 불가, 셰이프만 normal 이라 Maya 가 셰이프를 고름. 컨트롤 · 루트 트랜스폼에 `overrideEnabled` + `overrideDisplayType 0` 명시(`_selectable`), T2 에 검사 추가 → 재빌드, **verify 1722 통과**. 메모리 `maya-reference-parent-selects-shape` 신규.
+
+> [!summary] Facial ARKit 52 컨트롤러 — **Ctl_Only_V04 → V05 작업 계획서** (코드 · 파일 전, 문서만) `#Facial` `#ARKit52` `#plans`
+- 요청: `0035_maya_src_rig\01_Module_01_Facial\Ctl_Only_V04.mb`(ARKit 52 를 애니메이터가 컨트롤러로 다루고 CSV 를 베이크하는 보드) 를 (1) 컨트롤러 자리가 실제 얼굴 부위와 맞게 (2) `BS_Face_CSV` · `BS_Face_Connect_01` 연결 유지 (3) 언리얼에서도 같은 모양으로 쓰는 forward/backward 베이크 컨트롤러로 — **작업 전 계획서**. MetaHuman 샘플 `07_MH_sample_02\0010_sample_0030.mb` 참고.
+- 실측(mayapy 2024, 관찰 스크립트 3개): V04 = 컨트롤 52(NURBS 원) + 루트, 보드 x 13.3~26.6 · y 142~166.8, 리밋 없음, `FaicalMesh_geo` 는 "Faical" 글자 메시이고 `BS_Face_CSV` 52 타겟 **전부 델타 0**(순수 더미). **두 경로가 동시에 살아 있다** — CSV → (mult/pma) → 컨트롤 translate(38개 입력 연결) · 컨트롤 → (clamp ±분리 · ×−1) → `BS_Face_Connect_01` 52. 죽은 컨트롤 7(cheek_innOut · eyebrow_mid · lipTop_frontBack · nose L/R), 자리 ≠ 부위(cheekPuff 중앙 · funnel/pucker 턱 아래 · shrug 턱 행 · blink/wide 눈 바깥), 이름 ≠ 기능(`l_eyelid_Up`=blink, `lipLow.tx`=mouthLeft/Right …), 접두어 3종 혼재, 노드 쓰레기(composeMatrix 532 · legacy renderLayer 29). MetaHuman 보드 = `GRP_faceGUI > CTRL_faceGUI > FRM_faceGUI > GRP_<region>GUI > FRM_<ctl> > CTRL_<L|R|C>_<region>_<motion>` 181개(폴리 메시), tx/ty 만 keyable + **transformLimits 0~1 / −1~1**, 컨트롤 → animCurveUU → `CTRL_expressions`(252) — 우리 `Connect_01` 과 같은 구조, L 이 +x.
+- 계획 `docs/plans/Facial_ARKit52_Ctl_V05_plan.md`: D1~D12(V05 .ma/.mb · 더미 3 노드 이름 그대로 · 이름 `CTRL_<L|R|C>_…` · 얼굴 지도형 보드 · 종류 3(0~1 · ±1 · 2D 패드) + transformLimits · 앞으로 = 직결/clamp/×−1 · 뒤로 = direct(pma 합산) + bake(copy)/reconnect · **json 명세 단일 소스 → Maya 빌더 + UE Control Rig 빌더** · 빌더 `A00580_FacialBoardBuilder` · 색 L 빨강/R 파랑/C 노랑 · `migrate_v04.json`), **52 attr → 33 컨트롤 매핑표 + 보드 그림**, 노드망 규격, UE 동기화, M0 실측 8(CSV 임포트 툴이 보는 이름 · V04 부호 · 리밋 vs 연결값 · ± 동시 발생 · 저장 왕복 · 베이크 합산 · 이관 동치 · UE API), 단계 M0~M6, 검증 T1~T8, 질문 Q1~Q8(권장안 포함), 부록 V04 실측표.
+
+> [!summary] A00340_SelectionTool — **`Rules` 탭: 규칙 하나 = json 하나, 어느 씬에서든 저장한 이름 목록을 선택** (v01.10->01.11) `#A00340_SelectionTool`
+- 요청: 씬에서 고른 `["jnt_01","jnt_02","jnt_03"]` 을 `rule_01` 로 저장하고, 어떤 씬에서든 그 규칙 + 버튼으로 그 목록만 선택. 이름 변경 · 삭제 가능, **규칙당 json 하나**로 다른 PC 와 공유가 직관적이게. 먼저 "어느 툴에 이식할지" 판단 요청 → A00340 권장(이미 버튼 = 저장한 선택 재선택, 저장 단위만 프로파일 json 이라 다름) · A00310 Rules 는 조건 함수 · A00440 은 씬 안 objectSet 이라 제외. 권장안(이름 ↔ 파일 이름 동행, 짧은 이름 저장 + 동명 경고) 그대로 진행.
+- `app/core/select_rules.py`(신규, DCC 비의존): `data/rules/<name>.json` = `{name, description, objects}`. `load_rules`(이름순, 깨진 파일은 errors) · `save_rule`(중복 제거 · 같은 파일/같은 이름 거부) · `update_rule` · `rename_rule`(json name + 파일 이름, 대소문자만 바꾸기도 OK) · `delete_rules`(규칙 폴더 안 .json 만) · `union_objects`. 파일 이름은 `prefs.sanitize_name`(금지 문자만 `_`, 대소문자 유지).
+- `maya_select.name_status / select_names`(신규): **동명 노드는 `objExists` 가 True 인데 `cmds.select(짧은이름)` 은 실패**(실측) → 이름마다 `cmds.ls(long=True)` 로 펼쳐 전부 고르고 ambiguous 로 보고, missing 은 건너뜀.
+- `app/ui/rules_tab.py`(신규): 규칙 표(Name · Objects · File, 다중 선택) | Objects 목록(없음 빨강 · 동명 주황 + 요약) / Description / `New Rule from Selection` `Update Objects` `Rename` `Delete` / `Select` + `Add to current selection` / `Reload` `Show Folder`. 우클릭 Select · Update · Add Objects(append) · Rename · Show File · Delete. 더블클릭 = Select, 여러 규칙 = 합집합. showEvent 마다 폴더 재읽기. `main_window.py`: `QTabWidget` Buttons/Rules, `active_tab` 기억, `View > Show Rules Folder`, About.
+- 실측(mayapy 2024 오프스크린, 임시 폴더): 코어 29 + UI 26 = **55 항목 통과**. **실기 눈 확인 아직.**
+- 문서 `docs/A00340_SelectionTool.md` §Rules 탭 + 코드 구성, CHANGELOG 01.11, version, 메모리 `wip-a00340-selectiontool` 갱신.
+
+> [!summary] A00145_RigConnect — **Connect 탭 `Force (replace existing connections)` 체크박스, 기본 OFF = 이미 연결된 어트리뷰트는 그대로 둔다** (v01.66->01.67) `#A00145_RigConnect`
+- 요청: Connect 탭의 `Source -> Destination` / `Destination -> Source` 로 연결할 때 이미 연결된 노드를 강제로 다시 걸지, 그대로 둘지 고르는 체크박스 하나. 기본은 **끊지 않고 방치**.
+- `app/core/connect_manager.py`: `connect_attrs(..., force=False)` — 짝마다 대상 plug 를 `incoming_plug()`(`connectionInfo -isDestination` → `-sourceFromDestination`) 로 보고, 입력이 있으면 `report["kept"]` 에 `(드라이버, 대상, 기존 입력)` 으로 적고 넘긴다. `force=True` 는 종전 `connectAttr -force`. 판정은 **대상 쪽만**(드라이버 팬아웃은 막지 않음). 같은 드라이버가 이미 걸린 짝도 kept.
+- `main_window.py`: 방향 버튼 위 `QCheckBox` `cb_connect_force`(기본 OFF, 툴팁), `_connect_in_direction` 이 `force=` 로 넘기고 로그 첫 줄에 `(Force)` 표시, `_log_connect_report` 가 kept 를 `B.tx  <-  X.translateX   (skipped A.tx)` 꼴로 20개까지 찍는다. Connect by Rule · Transfer Connection 은 그대로.
+- 실측(mayapy 2024): 코어 23 항목 — 기본은 자유 attr 만 연결 · 기존 입력 유지 · 같은 드라이버 재연결은 kept(실패 아님) · Force 는 끊고 교체 · **부모 compound 연결된 자식은 `isDestination` True + 소스는 부모 plug**, Force 면 `connectAttr -force` 가 부모 연결을 끊고 자식에 건다 · 팬아웃 드라이버는 연결 · 없는 attr 은 failed · 브로드캐스트 대상별 kept · undo. 오프스크린 UI 18 항목 — 체크박스 기본 OFF · 양방향 모두 옵션 적용(역방향 로그는 Source 를 kept 쪽으로) · 로그 문구 · undo 한 덩어리. **실기 눈 확인 아직.**
+- 문서 `docs/A00145_RigConnect.md` §연결 방향 아래 "이미 연결된 어트리뷰트" 소절 + 머리 버전 줄, `version.py` 01.67, 메모리 `connectioninfo-isdestination-compound-child` 신규.
+
+> [!summary] 포트폴리오 EN · KR — **1-7 음성 → JALI 립싱크 절을 `JUN_JALI` 현황으로 최신화** `#docs` `#portfolio` `#JALI`
+- 요청: 포트폴리오 두 문서의 1-7 을 `JUN_JALI` 저장소 내용을 참고해 최신화. 기존 절은 1차(음성만 · 변환기 v01.00 · A00540 v01.00 · 모델 숨은 성질 2개 · A00550)까지였다.
+- 더한 것: ★ 2차 **대본 보정**(변환기 Correct 모드 v01.01 ~ 01.05 — MFA 음소 구간 보정 규칙 안 B, IPA 매핑 json 하나로 영 · 한 · 일, 잠금 파일 재현, 입술 컨트롤 8 이상 10 → 21, 넓은 beam 재시도 · 0.5 s 음소 = 대본 불일치 신호 W12, 일본어 공백, AdvancedSkeleton MEL 조사) ·
+  ★ 3차 **STT Converter v01.00**(faster-whisper `large-v3-turbo` 로컬, 사용자 조건 Win10 · A2000 · Python 3.14 PC, 정규화 = 단위명사 수사 · 漢数字 · W23 사용자 사전, 실측 GPU 0.9 s / CPU 6.8 s 동일 텍스트 · CER 0.33 / 6.59 / 11.05 % · VAD 자동 off, CUDA 크래시 → 강제 CPU · 0 바이트 venv 복구, 시험 120) ·
+  **리그 쪽**(JALI 슬라이더 컨트롤러 리그 — remapValue · global_scale · DUMMY 3쌍 · direct · bake · ARKit 52, 검증 301 → 495; MetaHuman ARKit 52 + JALI 음소 더미 에셋 25 × 252; A00540 v01.01 ~ 01.02 역할표 · 클립 순서 · 합친 wav 132; A00145 `JALI 22 Viseme`; A00550 JaLi 축 · 세기) ·
+  **결과**(설치 bat 3 + 창 2 + 셸프 툴 1, 미확인 항목은 미확인으로) · **다음**(A00560 JaliBatch · A00570 JaliReview 계획 — saveReference · 편집 전파 · 파일 이름 비의존). 제목 · 키워드도 갱신. EN/KR 같은 내용.
+- 메타: frontmatter `updated` · 상단 기간 끝 날짜를 2026-10-26 으로(25주). 커밋 통계 수치는 건드리지 않음.
+
+---
+
+## 2026-10-23
+
+> [!summary] JUN_JALI STT Converter v01.00 — **음성 → 대본 변환기 완성 (T1 설치 bat · T2 코어 + UI · T4 cli) + 0140 사용 안내** `#JUN_JALI` `#STT_Converter` `#JALI`
+- 저장소는 `JUN_JALI`(`dev`). 한 · 일 · 영 wav 여러 개 → VisemeNet Converter Correct 모드용 대본 `<이름>.lab`(+ `.stt.json`). faster-whisper `large-v3-turbo`(CTranslate2) 로컬, `Device` Auto / CUDA float16 / CUDA int8_float16 / CPU int8 + CPU 폴백, 언어는 사람이 강제, 정규화(숫자 → 수사 · 漢数字 · num2words, 사용자 사전, W23 로 남은 토큰 보고), 기존 대본 Skip 기본, VAD 는 10 초 미만 클립에서 자동 off(실측 근거). `setup_stt.bat` 은 `setup_env.bat` 의 Python 3.11 확보 루틴(`.python\` 공유 · 3.14 PC 는 전용 다운로드)을 그대로 씀. `cli.py`(종료 코드 0 / 1 / 2, `[LEVEL]` 로그) 는 A00560 JaliBatch P4 가 부를 형식.
+- 시험 4종 통과: 정규화 65 · 코어 24(가짜 엔진) · 오프스크린 UI 23(진행 팝업 · Stop · 사용자 사전 · 설정 복원) · 실제 모델 CPU 스모크 8. 개발 PC 는 CUDA 기동 중 강제 종료가 반복돼 **CPU 로만** 확인(`data/force_cpu.flag`), 기준 PC(A2000) · Python 3.14 PC 는 미확인.
+- 사고 둘: ① `setup_stt.bat --force` 재설치 + 0140 문서 작성 중 PC 가 꺼져 `.venv_stt` 파일 285개가 0 바이트로 남음(`null bytes` SyntaxError) → `--force --offline` 로 복구, 문서는 다시 씀 ② 새 bat 이 LF 줄바꿈이라 cmd 의 `call :label` 복귀가 어긋나 로그 첫머리에 다른 블록 문장이 찍힘 → CRLF 로 변환(`.gitattributes` 가 `*.bat eol=crlf` 로 보장).
+- 문서: `JUN_JALI/docs/0140_stt_converter_guide.md`(설치 · 창 · 정규화 · 코드표 E40 ~ · W20 ~ · cli · 실측 · 개발자용 · 확인 기록), 0130 계획서 체크리스트 · §11 환경 복구 행, README 표 · 빠른 시작.
 
 > [!summary] JALI 대량 파이프라인 — **계획 평가 + A00560_JaliBatch · A00570_JaliReview 제작 계획서** (코드 전, 문서만) `#A00560_JaliBatch` `#A00570_JaliReview` `#JALI`
 - 요청: wav · 대본 N 개 → JALI 툴(JUN_JALI 변환기) → JALI 컨트롤러(`A0030_jali_slider_ctl_direct_arkit.ma`) 레퍼런스 + DUMMY_IN 키 → 컨트롤러 베이크한 클립 `.mb` N 개를 만드는 standalone 툴, 검수는 빈 씬에 클립 + 아바타를 레퍼런스하고 ARKIT_OUT → 블렌드셰이프 연결, 레퍼런스 교체로 다른 클립 — 이 계획을 평가하고 개선안과 제작 계획서를 문서로.
