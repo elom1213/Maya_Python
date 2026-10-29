@@ -2,6 +2,78 @@
 
 All notable changes to this tool are documented here.
 
+## v01.18 — 2026-10-28
+
+- **Select another avatar by swapping the namespace.** A new `Namespace` row under `Add`:
+  `(as saved)` or one of the namespaces in this scene that have the profile's objects, shown as
+  `test:IVI:Cage  (35/35)` (found / total, best first). Pick one and every button selects its
+  objects in that namespace instead - the profile file itself is not changed.
+  - Profiles that use several namespaces: `Map...` opens a small window to choose a target for
+    each one (the combo then shows `(mapped: N)`).
+  - The combo is highlighted while a swap is on; button tooltips show the swapped names; the log
+    says `Selected n object(s) via A -> B`. `Refresh` re-reads the scene's namespaces.
+  - The choice is remembered per profile on this PC (`data/active.json`). If that namespace is
+    not in the scene next time, it falls back to `(as saved)` with a note in the log.
+  - `Selection` / `Update` / `Add Objects` while a swap is on save the names back in the original
+    namespace, so a profile never mixes avatars. Objects outside the swapped namespace are saved as
+    they are, with a warning.
+  - Rename / Share / Delete of a profile carry its remembered swap along.
+
+## v01.17 — 2026-10-28
+
+- **Shared profiles and rules.** Besides the local ones in `data/` (this PC only, not tracked by
+  git), the tool now also reads the `shared/` folder (`shared/profiles`, `shared/rules`), which IS
+  tracked by git - commit and push a file there and other PCs get it.
+  - Buttons tab: shared profiles appear as `Name  [Shared]` in the profile list (a local and a
+    shared profile may have the same name). The group title reads `Profile (shared)` while one is
+    open. New profiles are created locally.
+  - `Share` moves the current local profile into the shared folder; `Copy to Local` copies the
+    current shared profile to this PC. Both refuse when the other side already has that name.
+  - Renaming or deleting a shared profile asks once more.
+  - Rules tab: new `Scope` column (`Local` / `Shared`), `Share` / `Copy to Local` buttons and
+    right-click items, the same extra question for shared rules.
+  - View > `Show Shared Folder`, `Shared Folder...` (point it somewhere else on this PC - a NAS
+    or another data repo; saved in `data/active.json`), `Use Default Shared Folder`.
+    `Show Profile` opens the shared file for a shared profile.
+  - Old `active.json` files keep working (no scope = local).
+
+## v01.16 — 2026-10-28
+
+- The `Add` checkbox moved from the Create group to the top of the button area, so it stays
+  visible when Controls is collapsed or hidden (View > Show Controls).
+
+## v01.15 — 2026-10-27
+
+- **Drag a selection button to reorder it** (same as A00240_PathTool): press, hold, move and
+  release - inside a category it changes the order, onto another category it moves there (blocked
+  with a message when that category already has a button with the same name). While dragging, a
+  line shows where it will land and the list scrolls by itself at the top / bottom edge. `Esc`
+  cancels. A press-and-release without moving is still a normal click (selects the objects).
+  In Color Select mode buttons are only checked, not dragged. `Move Up / Down` and
+  `Change Category` stay in the right-click menu. The new order is saved to the profile JSON.
+
+## v01.14 — 2026-10-27
+
+- The log panel starts collapsed (Shrink on): only its button row shows; press `Show` to open it.
+
+## v01.13 — 2026-10-27
+
+- The `Pin` button turns light red while it is on (`Pinned`), like the other tools
+  (shared `Framework.qt.pin_style`).
+
+## v01.12 — 2026-10-27
+
+- **The window can be made narrow freely by dragging.** The Rules tab status line printed the
+  full rules folder path - one long word that never wraps - and that set the window's minimum
+  width (a tab widget keeps the widest page's minimum, so it happened on the Buttons tab too).
+  - The status line now shows the last two folders (`3 rule(s) in .../data/rules`); the full path
+    is its tooltip (and `Show Folder` opens it).
+  - The Rules page sits in a scroll area like the Buttons page: narrower than its button rows, a
+    horizontal scroll bar appears instead of the window refusing to shrink.
+  - The copyright line wraps.
+  - Minimum width went from 1494 to 286 px (offscreen measure). What is left is the shared log
+    panel's button row.
+
 ## v01.11 — 2026-10-26
 
 - **Top-level tabs `Buttons` / `Rules`**: everything that existed is the `Buttons`

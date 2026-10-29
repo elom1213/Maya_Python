@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-13
+# last Update date : 2026-10-27
 # A00340_SelectionTool - "Buttons" tab (Qt, in-Maya)
 #
 # 사용자가 카테고리와 선택 버튼을 직접 만들고, 버튼을 누르면 그 버튼에 저장된
@@ -9,6 +9,7 @@
 #
 #   - 상단 "Profile" 그룹 : 선택 버튼 세트를 캐릭터/에셋별 JSON 으로 나눠 관리.
 #   - 상단 "Create" 그룹  : [Category] / [Selection] 버튼.
+#   - `Add` 체크 (v01.16~) : 버튼 모음 pane 맨 위 - Controls 를 접거나 숨겨도 보인다.
 #       * Category  : 새 카테고리(QGroupBox) 생성.
 #       * Selection : 현재 마야 선택을 캡처해 새 선택 버튼으로 만든다.
 #   - 각 카테고리는 QGroupBox, 그 안에 선택 버튼이 쌓인다.
@@ -26,8 +27,16 @@
 #                     부른다. 접기(CollapsibleBox)는 헤더와 스크롤 영역의 최소 높이가
 #                     남지만, 숨김은 위 pane 자체를 숨겨 핸들까지 사라지고 버튼 모음이
 #                     창 전체를 쓴다. 상태는 prefs(active.json) 에 남아 다음에도 유지.
+#   - 드래그로 순서 바꾸기(v01.15, A00240_PathTool v01.28 과 같은 방식): 선택 버튼을 누른 채 끌어 같은
+#     카테고리의 다른 자리나 다른 카테고리에 놓는다. 네이티브 QDrag 가 아니라 버튼 서브클래스(_DragButton)의
+#     마우스 이벤트만으로 처리한다 - 누른 채 startDragDistance 이상 움직이면 드래그, 그 안에서 놓으면 평소
+#     클릭(선택). 끄는 동안 놓일 자리에 가로줄, 스크롤 가장자리에서 자동 스크롤, Esc 로 취소.
+#     색칠 모드(체크형)에서는 드래그하지 않는다(체크만).
 
 from Framework.qt.qt import (
+    QApplication,
+    QFrame,
+    QTimer,
     QWidget,
     QDialog,
     QDialogButtonBox,
@@ -54,6 +63,7 @@ from Framework.qt.qt import (
 
 from ..core import prefs as prefs_mod
 from ..core import maya_select
+from ..core import namespace_map as ns_mod
 
 
 TITLE = "Selection Tool"
@@ -102,6 +112,77 @@ def _button_stylesheet(hex_str):
         "QPushButton:checked {{ border: 2px solid {check}; }}"
     ).format(bg=bg.name(), text=text, border=border, hover=hover,
              pressed=pressed, check=CHECK_HILITE_HEX)
+
+
+def _global_pos(event):
+    """마우스 이벤트의 전역 좌표(QPoint). PySide6 는 globalPosition(), PySide2 는 globalPos()."""
+    if hasattr(event, "globalPosition"):
+        return event.globalPosition().toPoint()
+    return event.globalPos()
+
+
+class _DragButton(QPushButton):
+    """드래그로 자리를 옮길 수 있는 선택 버튼 (v01.15, A00240 _PathButton 과 같은 방식).
+
+    왼쪽 버튼을 누른 채 QApplication.startDragDistance() 이상 움직이면 드래그로 보고 owner(SelectionTab)의
+    begin_drag / update_drag / end_drag 를 부른다. 그 거리 안에서 놓으면 평소 클릭이라 clicked 가 나가
+    오브젝트가 선택된다. 드래그로 끝난 놓음은 QPushButton 에 넘기지 않아 clicked 가 나가지 않는다.
+    Qt 는 누른 위젯에 이동 · 놓음을 계속 보내므로(암묵 grab) 커서가 버튼 밖으로 나가도 끝까지 받는다.
+    drag_key 는 (카테고리 인덱스, 버튼 인덱스) - 같은 이름의 버튼이 있어도 어느 것이 움직였는지 틀리지 않는다.
+    색칠 모드(체크형)에서는 drag_enabled=False 로 두어 체크만 한다.
+    """
+
+    def __init__(self, text, owner, drag_key, parent=None):
+        super().__init__(text, parent)
+        self._owner = owner
+        self.drag_key = drag_key
+        self.drag_enabled = drag_key is not None
+        self._press_pos = None          # 누른 전역 좌표 (None = 안 누름)
+        self._dragging = False
+        self._swallow_release = False   # Esc 로 취소한 뒤 오는 놓음은 클릭이 아니다
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton and self.drag_enabled:
+            self._press_pos = _global_pos(event)
+            self._dragging = False
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._press_pos is not None and (event.buttons() & Qt.LeftButton):
+            pos = _global_pos(event)
+            if not self._dragging:
+                if (pos - self._press_pos).manhattanLength() >= QApplication.startDragDistance():
+                    self._dragging = True
+                    self._owner.begin_drag(self)
+            if self._dragging:
+                self._owner.update_drag(pos)
+                event.accept()
+                return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton and (self._dragging or self._swallow_release):
+            dragging = self._dragging
+            self._dragging = False
+            self._swallow_release = False
+            self._press_pos = None
+            self.setDown(False)
+            if dragging:
+                self._owner.end_drag(_global_pos(event))
+            event.accept()
+            return
+        self._press_pos = None
+        super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event):
+        if self._dragging and event.key() == Qt.Key_Escape:
+            self._dragging = False
+            self._swallow_release = True
+            self.setDown(False)
+            self._owner.cancel_drag()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
 
 class CollapsibleBox(QWidget):
@@ -187,6 +268,54 @@ class AddSelectionDialog(QDialog):
         )
 
 
+class NamespaceMapDialog(QDialog):
+    """원래 네임스페이스마다 대상 네임스페이스를 고르는 창 (v01.18).
+
+    rows = [(원래 ns, 오브젝트 수, [(후보 ns, found, total), ...])], current = {원래: 대상}.
+    """
+
+    KEEP = "(keep - as saved)"
+
+    def __init__(self, rows, current, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Namespace Map")
+        self.setMinimumWidth(360)
+        form = QFormLayout(self)
+        info = QLabel("Select the objects saved in each namespace (left) from another\n"
+                      "namespace (right). Only this PC remembers it; the profile is not changed.")
+        info.setEnabled(False)
+        form.addRow(info)
+        self._combos = []
+        for src, count, cands in rows:
+            combo = QComboBox()
+            combo.addItem(self.KEEP, None)
+            for ns, found, total in cands:
+                if ns == src:
+                    continue
+                combo.addItem("{0}  ({1}/{2})".format(ns or "(no namespace)", found, total), ns)
+            target = (current or {}).get(src)
+            if target is not None and target != src:
+                idx = combo.findData(target)
+                if idx < 0:                       # 지금 씬 후보엔 없지만 저장돼 있던 값 - 보이게 넣는다
+                    combo.addItem("{0}  (not found)".format(target), target)
+                    idx = combo.count() - 1
+                combo.setCurrentIndex(idx)
+            form.addRow("{0}  ({1})".format(src, count), combo)
+            self._combos.append((src, combo))
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def mapping(self):
+        out = {}
+        for src, combo in self._combos:
+            target = combo.currentData()
+            if target is not None and target != src:
+                out[src] = target
+        return out
+
+
 class SelectionTab(QWidget):
 
     def __init__(self, log_callback=None, parent=None):
@@ -196,8 +325,9 @@ class SelectionTab(QWidget):
         self._log = log_callback or (lambda _msg: None)
 
         # 활성 프로파일과 그 데이터를 읽는다(없으면 Default 자동 생성).
-        self._profile = prefs_mod.get_active()
-        self._data = prefs_mod.load_profile(self._profile)
+        # v01.17 : 프로파일 정체는 (scope, 이름) - 로컬(data/) 과 공유(shared/) 에 같은 이름이 있어도 따로.
+        self._scope, self._profile = prefs_mod.get_active_ref()
+        self._data = prefs_mod.load_profile(self._profile, self._scope)
 
         # 색칠 모드 상태: 켜지면 버튼이 체크형으로 바뀌어 여러 개를 골라 한 번에 칠한다.
         # 체크된 버튼은 (category, button) 이름 쌍으로 들고 있어 재렌더 후에도 유지된다.
@@ -207,8 +337,19 @@ class SelectionTab(QWidget):
         self._checked = set()
         self._color_buttons = []
 
+        # 드래그로 순서 바꾸기 (v01.15). _cat_boxes = [(QGroupBox, 카테고리 인덱스, [버튼 위젯])]
+        self._cat_boxes = []
+        self._drag_source = None        # (카테고리 인덱스, 버튼 인덱스) - 드래그 중이 아니면 None
+        self._drag_last_pos = None
+
+        # 네임스페이스 교체 (v01.18) : {원래 ns: 대상 ns}. 프로파일마다 prefs 에 기억한다.
+        self._ns_map = {}
+        self._ns_filling = False        # 콤보를 코드로 채우는 동안 변경 시그널 무시
+
         self._build_ui()
+        self._ns_map = prefs_mod.get_namespace_map(self._scope, self._profile)
         self._refresh_profiles()
+        self.refresh_namespace_choices()
         self._render_categories()
 
     # ============================================================== build
@@ -352,16 +493,78 @@ class SelectionTab(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(self._cat_container)
-        return scroll
+        self._scroll = scroll
+
+        # 드래그 중 놓일 자리를 보여 주는 가로줄 (v01.15). 레이아웃 항목이 아닌 컨테이너의 자식이라
+        # 재렌더(_render_categories)에 지워지지 않고, 컨테이너와 함께 스크롤된다.
+        self._drop_line = QFrame(self._cat_container)
+        self._drop_line.setObjectName("A00340_drop_line")
+        self._drop_line.setStyleSheet(
+            "QFrame#A00340_drop_line {{ background-color: {c}; border: none; }}".format(c=CHECK_HILITE_HEX))
+        self._drop_line.hide()
+
+        # 드래그 중 가장자리 자동 스크롤 - 커서가 멈춰 있어도 내용이 움직이므로 틱마다 다시 계산한다.
+        self._drag_timer = QTimer(self)
+        self._drag_timer.setInterval(40)
+        self._drag_timer.timeout.connect(self._on_drag_tick)
+
+        # v01.16 : `Add` 체크를 Create 그룹에서 이 pane 맨 위로 옮겼다. 버튼을 누를 때마다 쓰는 옵션인데
+        #          Controls 를 접거나(View > Show Controls 로) 숨기면 같이 사라졌다. 이 pane 은 늘 보인다.
+        self.chk_add = QCheckBox("Add")
+        self.chk_add.setToolTip(
+            "When on, clicking a button adds to the current selection "
+            "instead of replacing it.")
+        add_row = QHBoxLayout()
+        add_row.setContentsMargins(2, 0, 2, 0)
+        add_row.addWidget(self.chk_add)
+        add_row.addStretch(1)
+
+        # v01.18 : 네임스페이스 교체 - 같은 리그의 다른 아바타를 고른다 (프로파일 json 은 그대로).
+        ns_row = QHBoxLayout()
+        ns_row.setContentsMargins(2, 0, 2, 0)
+        ns_label = QLabel("Namespace")
+        ns_row.addWidget(ns_label)
+        self.cmb_ns = QComboBox()
+        # 긴 네임스페이스 이름이 창의 최소 폭을 만들지 않게(v01.12 와 같은 이유) - 콤보는 줄어든다.
+        self.cmb_ns.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.cmb_ns.setMinimumContentsLength(6)
+        self.cmb_ns.currentIndexChanged.connect(self._on_ns_combo_changed)
+        ns_row.addWidget(self.cmb_ns, 1)
+        self.btn_ns_map = QPushButton("Map...")
+        self.btn_ns_map.setToolTip(
+            "Choose a target namespace for each namespace this profile uses\n"
+            "(needed when the profile uses more than one).")
+        self.btn_ns_map.clicked.connect(self.on_namespace_map_dialog)
+        ns_row.addWidget(self.btn_ns_map)
+        self.btn_ns_refresh = QPushButton("Refresh")
+        self.btn_ns_refresh.setToolTip("Read the scene's namespaces again (after loading / referencing).")
+        self.btn_ns_refresh.clicked.connect(lambda *_: self.refresh_namespace_choices())
+        ns_row.addWidget(self.btn_ns_refresh)
+
+        pane = QWidget()
+        pane_layout = QVBoxLayout(pane)
+        pane_layout.setContentsMargins(0, 0, 0, 0)
+        pane_layout.setSpacing(2)
+        pane_layout.addLayout(add_row)
+        pane_layout.addLayout(ns_row)
+        pane_layout.addWidget(scroll, 1)
+        return pane
 
     def _build_profile_group(self):
         # 프로파일(캐릭터/에셋처럼 JSON 별로 나뉜 선택 버튼 묶음) 선택 + 관리.
         group = QGroupBox("Profile")
-        row = QHBoxLayout(group)
+        self._profile_group = group
+        outer = QVBoxLayout(group)
+        row = QHBoxLayout()
+        outer.addLayout(row)
 
         self.cmb_profile = QComboBox()
-        self.cmb_profile.setToolTip("Active profile (each is its own JSON)")
-        self.cmb_profile.currentTextChanged.connect(self.on_profile_changed)
+        self.cmb_profile.setToolTip(
+            "Active profile (each is its own JSON).\n"
+            "'[Shared]' = in the shared folder (tracked by git / your shared path) - others get it too.\n"
+            "The rest are local to this PC (data/profiles, not tracked).")
+        # v01.17 : 글자가 아니라 인덱스 - 같은 이름이 로컬과 공유에 있어도 고른 쪽이 열린다(itemData = (scope, name)).
+        self.cmb_profile.currentIndexChanged.connect(self.on_profile_changed)
 
         btn_new = QPushButton("New")
         btn_new.setToolTip("Create a new profile")
@@ -380,6 +583,23 @@ class SelectionTab(QWidget):
         row.addWidget(btn_rename)
         row.addWidget(btn_delete)
 
+        # v01.17 : 로컬 <-> 공유. 지금 프로파일의 scope 에 맞는 하나만 켜진다.
+        share_row = QHBoxLayout()
+        self.btn_share = QPushButton("Share")
+        self.btn_share.setToolTip(
+            "Move this local profile into the shared folder, so it can be committed / pushed\n"
+            "(or read from your shared path on other PCs).")
+        self.btn_share.clicked.connect(self.on_share_profile)
+        self.btn_copy_local = QPushButton("Copy to Local")
+        self.btn_copy_local.setToolTip(
+            "Copy this shared profile into this PC's local profiles (data/profiles).\n"
+            "The shared one stays as it is.")
+        self.btn_copy_local.clicked.connect(self.on_copy_profile_to_local)
+        share_row.addStretch(1)
+        share_row.addWidget(self.btn_share)
+        share_row.addWidget(self.btn_copy_local)
+        outer.addLayout(share_row)
+
         return group
 
     def _build_create_group(self):
@@ -395,16 +615,10 @@ class SelectionTab(QWidget):
             "Capture the current Maya selection into a new button")
         btn_selection.clicked.connect(self.on_create_selection)
 
-        # 버튼 클릭 시 현재 선택을 지우지 않고 누적 선택할지.
-        self.chk_add = QCheckBox("Add")
-        self.chk_add.setToolTip(
-            "When on, clicking a button adds to the current selection "
-            "instead of replacing it.")
-
+        # `Add` 체크는 v01.16 부터 버튼 모음 pane 위(_build_buttons_pane) - Controls 를 접어도 보이게.
         row.addWidget(btn_category)
         row.addWidget(btn_selection)
         row.addStretch(1)
-        row.addWidget(self.chk_add)
 
         return group
 
@@ -445,6 +659,8 @@ class SelectionTab(QWidget):
     def _render_categories(self):
         # 재렌더하면 옛 체크형 버튼 위젯은 폐기되므로 목록을 비우고 다시 채운다.
         self._color_buttons = []
+        self._cat_boxes = []
+        self._drop_line.hide()
         # 기존 위젯 제거 후 데이터 기준으로 다시 그린다.
         while self._cat_layout.count():
             item = self._cat_layout.takeAt(0)
@@ -459,11 +675,12 @@ class SelectionTab(QWidget):
             self._cat_layout.addWidget(hint)
             return
 
-        for cat in categories:
-            self._cat_layout.addWidget(self._build_category_box(cat))
+        for cat_index, cat in enumerate(categories):
+            self._cat_layout.addWidget(self._build_category_box(cat_index, cat))
 
-    def _build_category_box(self, cat):
+    def _build_category_box(self, cat_index, cat):
         box = QGroupBox(cat["name"])
+        box.setToolTip("Right-click: edit\nDrag a button to reorder it or move it to another category")
         box.setContextMenuPolicy(Qt.CustomContextMenu)
         cat_name = cat["name"]
         box.customContextMenuRequested.connect(
@@ -473,31 +690,40 @@ class SelectionTab(QWidget):
         v = QVBoxLayout(box)
 
         buttons = cat.get("buttons", [])
+        btn_widgets = []
         if not buttons:
             empty = QLabel("(no buttons — use 'Selection' to add)")
             empty.setEnabled(False)
             v.addWidget(empty)
         else:
-            for btn_data in buttons:
-                v.addWidget(self._build_selection_button(cat_name, btn_data))
+            for btn_index, btn_data in enumerate(buttons):
+                btn = self._build_selection_button(cat_name, btn_data, (cat_index, btn_index))
+                v.addWidget(btn)
+                btn_widgets.append(btn)
 
+        self._cat_boxes.append((box, cat_index, btn_widgets))
         return box
 
-    def _build_selection_button(self, cat_name, btn_data):
+    def _build_selection_button(self, cat_name, btn_data, drag_key=None):
         objects = btn_data.get("objects", [])
-        btn = QPushButton("{0}  ({1})".format(btn_data["name"], len(objects)))
+        btn = _DragButton("{0}  ({1})".format(btn_data["name"], len(objects)), self, drag_key)
 
         # 툴팁에 담긴 오브젝트를 보여준다(너무 길면 앞부분만).
-        preview = "\n".join(objects[:20])
-        if len(objects) > 20:
-            preview += "\n... (+{0} more)".format(len(objects) - 20)
+        mapping = self.current_mapping()
+        shown = ns_mod.remap_names(objects, mapping) if mapping else objects
+        preview = "\n".join(shown[:20])
+        if len(shown) > 20:
+            preview += "\n... (+{0} more)".format(len(shown) - 20)
+        if mapping and shown:
+            preview = "(namespace: {0})\n".format(self._mapping_text(mapping)) + preview
         btn.setToolTip(preview or "(empty)")
 
         name = btn_data["name"]
         color_hex = btn_data.get("color")
 
         if self._color_mode:
-            # 색칠 모드: 버튼을 체크형으로. 클릭은 '선택' 대신 '체크 토글'.
+            # 색칠 모드: 버튼을 체크형으로. 클릭은 '선택' 대신 '체크 토글'. 드래그는 끈다.
+            btn.drag_enabled = False
             btn.setCheckable(True)
             # setChecked 는 아래 toggled 연결 '전'에 호출해야 초기 복원이 콜백을 안 부른다.
             btn.setChecked((cat_name, name) in self._checked)
@@ -544,49 +770,83 @@ class SelectionTab(QWidget):
         return [cat["name"] for cat in self._data.get("categories", [])]
 
     def _save_and_render(self):
-        prefs_mod.save_profile(self._profile, self._data)
+        prefs_mod.save_profile(self._profile, self._data, self._scope)
         self._render_categories()
 
     # ============================================================= profiles
 
+    @staticmethod
+    def _profile_label(scope, name):
+        return name + "  [Shared]" if scope == prefs_mod.SCOPE_SHARED else name
+
+    def _is_shared(self):
+        return self._scope == prefs_mod.SCOPE_SHARED
+
     def _refresh_profiles(self):
-        """콤보를 현재 프로파일 목록으로 다시 채우고 활성 항목을 선택한다."""
+        """콤보를 로컬 + 공유 프로파일로 다시 채우고 활성 항목을 선택한다 (itemData = (scope, name))."""
         self.cmb_profile.blockSignals(True)
         self.cmb_profile.clear()
-        self.cmb_profile.addItems(prefs_mod.list_profiles())
-        idx = self.cmb_profile.findText(self._profile)
-        if idx >= 0:
-            self.cmb_profile.setCurrentIndex(idx)
+        for scope, name in prefs_mod.list_all_profiles():
+            self.cmb_profile.addItem(self._profile_label(scope, name), (scope, name))
+        for i in range(self.cmb_profile.count()):
+            if tuple(self.cmb_profile.itemData(i)) == (self._scope, self._profile):
+                self.cmb_profile.setCurrentIndex(i)
+                break
         self.cmb_profile.blockSignals(False)
+        self._sync_profile_scope_ui()
 
-    def on_profile_changed(self, name):
-        """콤보에서 다른 프로파일을 고르면 그 프로파일을 로드한다."""
-        if not name or name == self._profile:
-            return
-        self._profile = name
-        prefs_mod.set_active(name)
-        self._data = prefs_mod.load_profile(name)
+    def _sync_profile_scope_ui(self):
+        """Share / Copy to Local 중 지금 scope 에 맞는 하나만, 그룹 제목에 (shared)."""
+        shared = self._is_shared()
+        self.btn_share.setEnabled(not shared)
+        self.btn_copy_local.setEnabled(shared)
+        self._profile_group.setTitle("Profile (shared)" if shared else "Profile")
+
+    def _switch_profile(self, scope, name):
+        self._scope, self._profile = scope, name
+        prefs_mod.set_active(name, scope)
+        self._data = prefs_mod.load_profile(name, scope)
         self._checked.clear()  # 프로파일이 바뀌면 체크 상태는 무효
+        # 그 프로파일의 네임스페이스 매핑 (v01.18) - 후보도 다시 읽는다(버튼 툴팁이 매핑을 따른다)
+        self._ns_map = prefs_mod.get_namespace_map(scope, name)
+        self.refresh_namespace_choices()
+
+    def on_profile_changed(self, index):
+        """콤보에서 다른 프로파일을 고르면 그 프로파일을 로드한다."""
+        ref = self.cmb_profile.itemData(index) if index >= 0 else None
+        if not ref:
+            return
+        scope, name = tuple(ref)
+        if (scope, name) == (self._scope, self._profile):
+            return
+        self._switch_profile(scope, name)
         self._render_categories()
-        self._log("Switched to profile '{0}'.".format(name))
+        self._sync_profile_scope_ui()
+        self._log("Switched to profile '{0}'.".format(self._profile_label(scope, name)))
+
+    def _confirm_shared(self, action):
+        """공유 프로파일 · 규칙의 이름 바꾸기 / 지우기 전 한 번 더 묻는다."""
+        return QMessageBox.question(
+            self, TITLE,
+            "This profile is SHARED (shared folder, tracked by git).\n"
+            "{0} it here changes it for everyone who pulls it. Continue?".format(action)
+        ) == QMessageBox.Yes
 
     def on_new_profile(self):
-        raw, ok = QInputDialog.getText(self, "New Profile", "Profile name:")
+        """새 프로파일은 **로컬**에 만든다 - 공유는 Share 로 올린다 (시험용이 공유 폴더에 생기지 않게)."""
+        raw, ok = QInputDialog.getText(self, "New Profile", "Profile name (created locally):")
         if not ok:
             return
         name = prefs_mod.sanitize_name(raw)
         if not name:
             return
-        if name in prefs_mod.list_profiles():
+        if name in prefs_mod.list_profiles(prefs_mod.SCOPE_LOCAL):
             QMessageBox.warning(
                 self, TITLE, "Profile '{0}' already exists.".format(name))
             return
 
-        prefs_mod.save_profile(name, {"categories": []})
-        prefs_mod.set_active(name)
-        self._profile = name
-        self._data = prefs_mod.load_profile(name)
-        self._checked.clear()
+        prefs_mod.save_profile(name, {"categories": []}, prefs_mod.SCOPE_LOCAL)
+        self._switch_profile(prefs_mod.SCOPE_LOCAL, name)
         self._refresh_profiles()
         self._render_categories()
 
@@ -600,35 +860,77 @@ class SelectionTab(QWidget):
         new = prefs_mod.sanitize_name(raw)
         if not new or new == old:
             return
-        if new in prefs_mod.list_profiles():
+        if new in prefs_mod.list_profiles(self._scope):
             QMessageBox.warning(
                 self, TITLE, "Profile '{0}' already exists.".format(new))
             return
+        if self._is_shared() and not self._confirm_shared("Renaming"):
+            return
 
-        prefs_mod.rename_profile(old, new)
+        prefs_mod.rename_profile(old, new, self._scope)
         self._profile = new
         self._refresh_profiles()
 
     def on_delete_profile(self):
         name = self._profile
-        if len(prefs_mod.list_profiles()) <= 1:
+        if len(prefs_mod.list_all_profiles()) <= 1:
             QMessageBox.information(
                 self, TITLE, "At least one profile must remain.")
             return
         if QMessageBox.question(
             self, TITLE,
-            "Delete profile '{0}' and all its buttons?".format(name)
+            "Delete profile '{0}' and all its buttons?".format(self._profile_label(self._scope, name))
         ) != QMessageBox.Yes:
             return
+        if self._is_shared() and not self._confirm_shared("Deleting"):
+            return
 
-        prefs_mod.delete_profile(name)
+        prefs_mod.delete_profile(name, self._scope)
         # 남은 프로파일 중 첫 번째로 전환.
-        remaining = prefs_mod.list_profiles()
-        self._profile = remaining[0]
-        prefs_mod.set_active(self._profile)
-        self._data = prefs_mod.load_profile(self._profile)
-        self._checked.clear()
+        scope, first = prefs_mod.list_all_profiles()[0]
+        self._switch_profile(scope, first)
         self._refresh_profiles()
+        self._render_categories()
+
+    def on_share_profile(self):
+        """로컬 프로파일을 공유 폴더로 옮긴다 (v01.17)."""
+        if self._is_shared():
+            return
+        name = self._profile
+        try:
+            path = prefs_mod.share_profile(name)
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, TITLE, "Cannot share '{0}':\n{1}".format(name, exc))
+            return
+        self._scope = prefs_mod.SCOPE_SHARED
+        prefs_mod.set_active(name, self._scope)
+        self._refresh_profiles()
+        self._log("[OK] Shared profile '{0}' -> {1}".format(name, path))
+        self._log("    Commit and push that file to share it through git.")
+
+    def on_copy_profile_to_local(self):
+        """공유 프로파일을 로컬로 복사하고 그 복사본으로 전환한다 (v01.17)."""
+        if not self._is_shared():
+            return
+        name = self._profile
+        try:
+            path = prefs_mod.copy_profile_to_local(name)
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, TITLE, "Cannot copy '{0}':\n{1}".format(name, exc))
+            return
+        self._switch_profile(prefs_mod.SCOPE_LOCAL, name)
+        self._refresh_profiles()
+        self._render_categories()
+        self._log("[OK] Copied shared profile '{0}' to local -> {1}".format(name, path))
+
+    def reload_profiles(self):
+        """공유 폴더 경로가 바뀌었을 때 (View > Shared Folder...) 다시 읽는다."""
+        self._scope, self._profile = prefs_mod.get_active_ref()
+        self._data = prefs_mod.load_profile(self._profile, self._scope)
+        self._checked.clear()
+        self._ns_map = prefs_mod.get_namespace_map(self._scope, self._profile)
+        self._refresh_profiles()
+        self.refresh_namespace_choices()
         self._render_categories()
 
     # ============================================================== create
@@ -664,6 +966,7 @@ class SelectionTab(QWidget):
             QMessageBox.information(
                 self, TITLE, "Select objects in Maya first.")
             return
+        objects, _outside = self._to_saved_names(objects)    # v01.18 : 매핑이 켜져 있으면 원래 ns 로
 
         # 카테고리 / 버튼 이름을 한 다이얼로그에서 입력받는다(중복 시 재시도).
         dlg = AddSelectionDialog(names, len(objects), self)
@@ -702,10 +1005,15 @@ class SelectionTab(QWidget):
             return
 
         objects = btn_data.get("objects", [])
+        mapping = self.current_mapping()
+        if mapping:
+            objects = ns_mod.remap_names(objects, mapping)      # v01.18 : 다른 아바타로
         add = self.chk_add.isChecked()
         found, missing = maya_select.select_objects(objects, add=add)
 
         msg = "Selected {0} object(s)".format(len(found))
+        if mapping:
+            msg += " via {0}".format(self._mapping_text(mapping))
         if add:
             msg += " (added)"
         if missing:
@@ -789,6 +1097,292 @@ class SelectionTab(QWidget):
             self._delete_button(cat_name, btn_name)
 
     # ============================================================ edit/delete
+
+    # ===================================================== namespace remap (v01.18)
+    # 계획서 docs/plans/A00340_SelectionTool_namespace_remap_plan.md. 프로파일 json 은 그대로 두고
+    # 선택할 때만 {원래 ns: 대상 ns} 로 바꿔 끼운다. 캡처는 거꾸로 되돌려 원래 ns 로 저장한다.
+
+    NS_AS_SAVED = "(as saved)"
+    NS_MAPPED = "__mapped__"
+    NS_HILITE_QSS = "QComboBox { background-color: #cfe3ff; color: #102a50; font-weight: bold; }"
+
+    def current_mapping(self):
+        """실제로 바뀌는 쌍만 {원래: 대상}."""
+        return ns_mod.effective(self._ns_map)
+
+    @staticmethod
+    def _mapping_text(mapping):
+        return ", ".join("{0} -> {1}".format(s or "(no namespace)", d or "(no namespace)")
+                         for s, d in sorted(mapping.items()))
+
+    def _used_namespaces(self):
+        """이 프로파일이 쓰는 네임스페이스(빈 것 제외), 많이 쓰는 순."""
+        counts = ns_mod.profile_namespaces(self._data)
+        return [ns for ns, _n in counts.most_common() if ns], counts
+
+    def _save_ns_map(self):
+        prefs_mod.set_namespace_map(self._scope, self._profile, self._ns_map)
+
+    def refresh_namespace_choices(self):
+        """Namespace 콤보를 지금 프로파일 · 씬으로 다시 채운다. 씬에 없는 저장 대상은 버린다(알림)."""
+        used, counts = self._used_namespaces()
+        objects = ns_mod.profile_objects(self._data)
+        self._ns_single_src = used[0] if len(used) == 1 else None
+        dropped = []
+        self._ns_filling = True
+        try:
+            self.cmb_ns.clear()
+            self.cmb_ns.addItem(self.NS_AS_SAVED, None)
+            if not used:
+                self.cmb_ns.setEnabled(False)
+                self.btn_ns_map.setEnabled(False)
+                self.cmb_ns.setToolTip("This profile's objects have no namespace - nothing to swap."
+                                       if objects else "This profile has no objects yet.")
+                if self._ns_map:
+                    self._ns_map = {}
+                    self._save_ns_map()
+            elif self._ns_single_src is not None:
+                src = self._ns_single_src
+                cands = ns_mod.candidates(objects, src)
+                for ns, found, total in cands:
+                    self.cmb_ns.addItem("{0}  ({1}/{2})".format(ns or "(no namespace)", found, total), ns)
+                target = self._ns_map.get(src)
+                cand_ns = [c[0] for c in cands]
+                if target is not None and target != src and target not in cand_ns:
+                    dropped.append(target)
+                    self._ns_map = {}
+                    self._save_ns_map()
+                    target = None
+                idx = self.cmb_ns.findData(target) if target not in (None, src) else 0
+                self.cmb_ns.setCurrentIndex(max(0, idx))
+                self.cmb_ns.setEnabled(True)
+                self.btn_ns_map.setEnabled(True)
+                self.cmb_ns.setToolTip(
+                    "Select these buttons' objects in another namespace (same rig, another avatar).\n"
+                    "Saved: {0} ({1} objects). The list shows namespaces in this scene that have\n"
+                    "them - found / total. The profile file is not changed.".format(src, counts[src]))
+            else:
+                scene = set(ns_mod.scene_namespaces())
+                for src, dst in list(self._ns_map.items()):
+                    if dst and dst not in scene:
+                        dropped.append(dst)
+                        del self._ns_map[src]
+                if dropped:
+                    self._save_ns_map()
+                if self.current_mapping():
+                    self.cmb_ns.addItem("(mapped: {0})".format(len(self.current_mapping())), self.NS_MAPPED)
+                    self.cmb_ns.setCurrentIndex(1)
+                self.cmb_ns.setEnabled(False)
+                self.btn_ns_map.setEnabled(True)
+                self.cmb_ns.setToolTip(
+                    "This profile uses {0} namespaces ({1}) - use 'Map...' to choose a target for each.".format(
+                        len(used), ", ".join(used)))
+        finally:
+            self._ns_filling = False
+        for ns in dropped:
+            self._log("[Info] Namespace '{0}' is not in this scene - using the saved names.".format(ns))
+        self._apply_ns_highlight()
+
+    def _apply_ns_highlight(self):
+        mapping = self.current_mapping()
+        self.cmb_ns.setStyleSheet(self.NS_HILITE_QSS if mapping else "")
+        if mapping:
+            self.btn_ns_map.setToolTip("Now: " + self._mapping_text(mapping))
+
+    def _on_ns_combo_changed(self, index):
+        if self._ns_filling or self._ns_single_src is None or index < 0:
+            return
+        src = self._ns_single_src
+        target = self.cmb_ns.itemData(index)
+        self._ns_map = {} if target in (None, src) else {src: target}
+        self._save_ns_map()
+        self._apply_ns_highlight()
+        self._render_categories()       # 버튼 툴팁이 교체한 이름을 보이게
+        mapping = self.current_mapping()
+        self._log("Namespace: {0}".format(self._mapping_text(mapping) if mapping else "as saved"))
+
+    def on_namespace_map_dialog(self, *args):
+        """Map... - 원래 ns 마다 대상 ns 를 고른다 (여러 ns 를 쓰는 프로파일)."""
+        used, counts = self._used_namespaces()
+        if not used:
+            return
+        objects = ns_mod.profile_objects(self._data)
+        rows = [(ns, counts[ns], ns_mod.candidates(objects, ns)) for ns in used]
+        dlg = NamespaceMapDialog(rows, self._ns_map, self)
+        if dlg.exec_() != QDialog.Accepted:
+            return
+        self._ns_map = dlg.mapping()
+        self._save_ns_map()
+        self.refresh_namespace_choices()
+        self._render_categories()
+        mapping = self.current_mapping()
+        self._log("Namespace map: {0}".format(self._mapping_text(mapping) if mapping else "as saved"))
+
+    def _to_saved_names(self, captured):
+        """캡처한 이름을 원래 ns 로 되돌린다 (매핑이 켜져 있을 때). 반환 (이름 목록, 되돌리지 못한 수)."""
+        mapping = self.current_mapping()
+        if not mapping:
+            return list(captured), 0
+        reverse = ns_mod.reverse_mapping(mapping)
+        out, outside = [], 0
+        for name in captured:
+            ns = ns_mod.split_ns(name.split("|")[-1])[0]
+            if ns in reverse:
+                out.append(ns_mod.remap_name(name, reverse))
+            else:
+                out.append(name)
+                outside += 1
+        if outside:
+            self._log("[WARN] {0} object(s) are outside the mapped namespace(s) - saved as they are.".format(outside))
+        return out, outside
+
+    # ===================================================== drag to reorder (v01.15)
+
+    def begin_drag(self, button):
+        """_DragButton 이 드래그 시작을 알린다. 커서를 손 모양으로, 자동 스크롤 틱 시작."""
+        self._drag_source = button.drag_key
+        self._drag_last_pos = None
+        QApplication.setOverrideCursor(Qt.ClosedHandCursor)
+        self._drag_timer.start()
+
+    def update_drag(self, global_pos):
+        """커서가 움직였다 - 놓일 자리를 다시 구해 가로줄을 옮기고, 가장자리면 스크롤한다."""
+        if self._drag_source is None:
+            return
+        self._drag_last_pos = global_pos
+        self._show_drop_line(self._drop_target_at(global_pos))
+        self._auto_scroll(global_pos)
+
+    def end_drag(self, global_pos):
+        """놓았다 - 자리를 구해 데이터를 옮기고 저장 · 재렌더."""
+        source = self._drag_source
+        target = self._drop_target_at(global_pos) if source is not None else None
+        self.cancel_drag()
+        if source is not None and target is not None:
+            self._drop_button(source, target)
+
+    def cancel_drag(self):
+        """드래그 상태를 모두 걷는다 (Esc · 놓음 공통)."""
+        self._drag_timer.stop()
+        if self._drag_source is not None:
+            QApplication.restoreOverrideCursor()
+        self._drag_source = None
+        self._drag_last_pos = None
+        self._drop_line.hide()
+
+    def _on_drag_tick(self):
+        if self._drag_source is not None and self._drag_last_pos is not None:
+            self.update_drag(self._drag_last_pos)
+
+    def _drop_target_at(self, global_pos):
+        """전역 커서 좌표 -> (카테고리 인덱스, 삽입 인덱스). 카테고리가 없으면 None.
+
+        세로 위치만 본다. 커서 y 를 품는 카테고리 박스를 고르고(없으면 세로로 가장 가까운 박스),
+        그 안에서 가운데 y 가 커서보다 위인 버튼 수가 삽입 인덱스다.
+        """
+        if not self._cat_boxes:
+            return None
+        y = self._cat_container.mapFromGlobal(global_pos).y()
+
+        chosen = None
+        best = None
+        for entry in self._cat_boxes:
+            g = entry[0].geometry()
+            if g.top() <= y <= g.bottom():
+                chosen = entry
+                break
+            dist = g.top() - y if y < g.top() else y - g.bottom()
+            if best is None or dist < best[0]:
+                best = (dist, entry)
+        if chosen is None:
+            chosen = best[1]
+
+        _box, cat_index, btn_widgets = chosen
+        insert = 0
+        for btn in btn_widgets:
+            if btn.mapTo(self._cat_container, btn.rect().center()).y() < y:
+                insert += 1
+        return (cat_index, insert)
+
+    def _show_drop_line(self, target):
+        """target 자리에 가로줄을 그린다 (컨테이너 좌표)."""
+        if target is None:
+            self._drop_line.hide()
+            return
+        cat_index, insert = target
+        entry = next((e for e in self._cat_boxes if e[1] == cat_index), None)
+        if entry is None:
+            self._drop_line.hide()
+            return
+        box, _ci, btn_widgets = entry
+        bg = box.geometry()
+        m = box.layout().contentsMargins() if box.layout() is not None else None
+        left = bg.left() + (m.left() if m else 8)
+        width = bg.width() - ((m.left() + m.right()) if m else 16)
+        spacing = box.layout().spacing() if box.layout() is not None else 6
+        if spacing < 0:
+            spacing = 6
+
+        if not btn_widgets:
+            y = bg.top() + bg.height() // 2         # 빈 카테고리 - 안내 라벨 자리 가운데
+        elif insert < len(btn_widgets):
+            nxt = btn_widgets[insert]
+            y = nxt.mapTo(self._cat_container, nxt.rect().topLeft()).y() - spacing // 2
+        else:
+            last = btn_widgets[-1]
+            y = last.mapTo(self._cat_container, last.rect().bottomLeft()).y() + spacing // 2
+
+        self._drop_line.setGeometry(left, y - 1, max(width, 10), 3)
+        self._drop_line.show()
+        self._drop_line.raise_()
+
+    AUTO_SCROLL_MARGIN = 24   # px, 뷰포트 위/아래 이 안에 커서가 오면 스크롤
+    AUTO_SCROLL_STEP = 12     # px / 틱
+
+    def _auto_scroll(self, global_pos):
+        viewport = self._scroll.viewport()
+        p = viewport.mapFromGlobal(global_pos)
+        bar = self._scroll.verticalScrollBar()
+        if p.y() < self.AUTO_SCROLL_MARGIN:
+            bar.setValue(bar.value() - self.AUTO_SCROLL_STEP)
+        elif p.y() > viewport.height() - self.AUTO_SCROLL_MARGIN:
+            bar.setValue(bar.value() + self.AUTO_SCROLL_STEP)
+
+    def _drop_button(self, source, target):
+        """(cat, idx) 의 버튼을 (cat, insert) 자리로 옮긴다. 같은 자리면 아무 일 없음.
+
+        같은 카테고리 안이면 pop -> insert (인덱스 보정). 다른 카테고리면 Change Category 와 같은
+        규칙 - 대상에 같은 이름이 있으면 막는다. 바뀌었으면 저장 · 재렌더.
+        """
+        s_cat, s_idx = source
+        t_cat, t_idx = target
+        cats = self._data.get("categories", [])
+        if not (0 <= s_cat < len(cats) and 0 <= t_cat < len(cats)):
+            return
+        src = cats[s_cat].setdefault("buttons", [])
+        if not (0 <= s_idx < len(src)):
+            return
+
+        if s_cat == t_cat:
+            if t_idx in (s_idx, s_idx + 1):
+                return
+            moved = src.pop(s_idx)
+            if t_idx > s_idx:
+                t_idx -= 1
+            src.insert(max(0, min(t_idx, len(src))), moved)
+        else:
+            dst = cats[t_cat].setdefault("buttons", [])
+            moved = src[s_idx]
+            if any(b["name"] == moved["name"] for b in dst):
+                QMessageBox.warning(
+                    self, TITLE,
+                    "Button '{0}' already exists in '{1}'.".format(moved["name"], cats[t_cat]["name"]))
+                return
+            src.pop(s_idx)
+            dst.insert(max(0, min(t_idx, len(dst))), moved)
+            self._log("Moved '{0}' to category '{1}'.".format(moved["name"], cats[t_cat]["name"]))
+
+        self._save_and_render()
 
     def _move_category(self, name, delta):
         """카테고리를 목록에서 delta(-1=위, +1=아래)만큼 옮겨 정렬 순서를 바꾼다."""
@@ -894,6 +1488,7 @@ class SelectionTab(QWidget):
             QMessageBox.information(
                 self, TITLE, "Select objects in Maya first.")
             return
+        objects, _outside = self._to_saved_names(objects)    # v01.18 : 매핑이 켜져 있으면 원래 ns 로
 
         if append:
             existing = btn_data.get("objects", [])

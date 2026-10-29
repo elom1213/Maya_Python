@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-10-26
+updated: 2026-10-27
 ---
 
 # 작업 일지 (WORKLOG)
@@ -30,7 +30,89 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-10-26 (오늘)
+## 2026-10-29 (오늘)
+
+> [!summary] **Pin 켜짐 = 연한 빨강** - Pin 버튼이 있는 툴 9개에 공용 `Framework/qt/pin_style` 적용 (A00240_PathTool 과 같은 색) `#Framework`
+- 대상 · 버전: A00030_quickTool_V02 02.08 · A00050_uvTool_V02 02.04 · A00110_animTool 01.44 · A00110_animTool_V02 02.22 · A00440_SetTool 01.06 · A00450_manipulatorTool 01.03 · A00470_MaterialTool 01.14 · A00480_FileTool 01.14 · A00490_KeyboardTool 01.03.
+- 이미 쓰던 툴: A00210 · A00220 · A00240 · A00340 · A00370 · A00560. A00030_quickTool(v01, cmds 체크박스)은 Qt 버튼이 아니라 제외.
+- `apply_pin_style(button, extra_qss="")` 추가 - A00480 은 Pin 버튼에 `padding: 0px 4px` 를 따로 걸고 있어 setStyleSheet 덮어쓰기로 하나가 사라지지 않게 함께 붙인다.
+- 검증: mayapy 오프스크린으로 10개 창(9 + A00240) 띄워 Pin 토글 - qss 색 · 라벨 Pin/Pinned · 버튼 크기 불변 10/10. **마야 GUI 확인 아직.**
+
+> [!summary] A00470_MaterialTool **v01.13 — Copy Material 두 리스트: 1 → n 과 n 쌍(행 순서)** `#A00470_MaterialTool`
+- 요청: "Copy Material 탭을 왼쪽 · 오른쪽 TSL 로 바꿔 n 개 메시끼리 복사, 1 => n 도 그대로 되게".
+- UI: `Set Source` 칸 → 왼쪽 `Source Meshes` TSL. 개수로 방식 결정(1 → n / n = n 쌍 / 다르면 비활성 + 빨간 `Mode` 줄). 한 번의 Undo.
+- core: `copy_material_from(노드, 대상들)` 로 본문을 떼고 `copy_material(uuid)` 는 그걸 부른다. `copy_material_pairs([(소스, 대상)])` 추가.
+- ★ 공용 TSL `get_all_nodes()` 는 사라진 행을 빼서 짝이 밀린다 → 행마다 `_node_of` 로 해석, 사라진 행은 그 쌍만 건너뜀.
+- 검증: `tests/test_copy_material_pairs.py` 19/19 (시험 중 건너뛴 쌍의 머티리얼까지 세던 것 발견 → 복사된 쌍만). **마야 GUI 확인 아직.**
+
+## 2026-10-28
+
+> [!summary] A00340_SelectionTool **v01.18 — 네임스페이스 교체로 다른 아바타 선택**: `Namespace` 콤보 · `Map...` · 프로파일별 기억 · 캡처 되돌리기 `#A00340_SelectionTool` `#plan`
+- 요청: "MUE_BCM 의 test:ZIHAN:Cage 를 다른 네임스페이스로 바꿔 다른 아바타도 고르게, UI 에서 네임스페이스 고르기" → 설계 제안 → "계획서 먼저, 권장안대로, 토큰 진단".
+- 토큰 진단: 남은 약 1,499만, 예상 15~25만 → 충분. 그래도 단계마다(N1 ~ N6) 로컬 커밋.
+- 구현: `core/namespace_map.py`(정확한 ns 교체 · 후보 = 씬 ns 마다 찾은 수) · prefs `namespace_maps`(rename/share/delete 때 따라감) · Buttons 탭 Namespace 줄 + `NamespaceMapDialog` + 캡처 시 원래 ns 로.
+- 검증: 30/30 + 회귀 46/46, 실제 ZIHAN 씬 `MUE_BCM` 후보 다섯 아바타 모두 35/35. **마야 GUI 확인 아직.** 작업 트리의 `shared/profiles/MUE_BCM.json` 변경은 사용자가 툴로 고친 것 - 커밋 안 함.
+
+> [!summary] A00340_SelectionTool **v01.17 — 공유 프로파일 · 규칙**: 로컬 `data/`(git 제외) + 공유 `shared/`(git 추적) 함께, Share / Copy to Local, PC 별 공유 경로 `#A00340_SelectionTool` `#plan`
+- 요청: "profiles_share 같은 폴더를 git 대상으로 두고 두 경로 json 을 함께 보여 주는 설계 판단 + 더 좋은 방법" → 추천안(폴더는 data/ 밖 `shared/`, (scope, 이름), Share / Copy to Local, 공유 편집 허용 · 이름 변경 / 삭제만 확인, Rules 탭도, PC 별 공유 경로) 그대로 "모두 추천대로, 계획서 먼저".
+- **이 PC 가 저절로 꺼질 수 있어** 계획서를 먼저 커밋하고 T1 ~ T7 단계마다 로컬 커밋(제목 `[T번호]`), 계획서에 체크리스트.
+- git 제약: 무시된 폴더 안은 `!` 로 다시 포함 못 함 → `data/profiles_share` 대신 `shared/`. `shared/*/.gitkeep` 만 새로 추적, `data/` 는 그대로 제외.
+- 검증: `tests/test_shared_profiles.py` 46/46 (임시 폴더), 실제 데이터로 띄워 프로파일 6개 · 활성 그대로 · active.json 불변. **마야 GUI 확인 아직.**
+
+> [!summary] A00340_SelectionTool **v01.16 — `Add` 체크를 버튼 모음 위로**: Create 그룹(Controls 안)에 있어 Controls 를 접으면 같이 사라지던 것 `#A00340_SelectionTool`
+- 버튼 모음 pane 을 [Add 줄] + [스크롤] 로 감쌌다. 오프스크린 확인: Controls 접힘 · 숨김 모두에서 보임, Add 켬 = 누적 선택 / 끔 = 교체, 드래그 회귀 12/12. **마야 GUI 확인 아직.**
+
+## 2026-10-27
+
+> [!summary] A00340_SelectionTool **v01.15 — 버튼 드래그로 옮기기**: A00240_PathTool v01.28 과 같은 방식(버튼 서브클래스 마우스 이벤트, 가로줄 · 자동 스크롤 · Esc) `#A00340_SelectionTool` `#qt`
+- 요청: "Buttons 탭의 버튼들도 A00240_PathTool 처럼 드래그 드랍으로 순서를 바꿀 수 있게".
+- `_DragButton` + `begin/update/end/cancel_drag` · `_drop_target_at` · `_show_drop_line` · `_auto_scroll` · `_drop_button` 를 A00240 에서 옮김. 다른 카테고리로도 이동(같은 이름이면 막음), 색칠 모드는 드래그 끔.
+- 검증(오프스크린, QMouseEvent 직접 전송, 프로파일 저장은 메모리로 막음): 12/12. **마야 GUI 확인 아직.**
+
+> [!summary] A00340_SelectionTool **v01.14 — 로그창 접힌 채 시작**: 공용 로그 위젯 `set_shrunk(True)` 를 창 생성 때 `#A00340_SelectionTool`
+- 오프스크린 확인: 시작 = 접힘 · 버튼 `Show`(체크) · 로그 높이 20 · 창 높이 620 -> 528, `Show` 누르면 펴지고 창 620 으로 복원, 다시 접기 정상, 접힌 동안에도 로그는 쌓인다.
+
+> [!summary] A00340_SelectionTool **v01.13 — Pinned 연한 빨강**: 공용 `Framework.qt.pin_style.apply_pin_style` 적용 (다른 standalone 툴과 같은 색) `#A00340_SelectionTool`
+- 오프스크린 확인: 꺼짐 = 테마 색(#9c8266), 켜짐 = #f2a0a0 · 라벨 Pinned · 크기 72 x 28 그대로.
+
+> [!summary] A00340_SelectionTool **v01.12 — 창 가로 길이를 자유롭게**: Rules 상태 줄의 폴더 전체 경로가 창 최소 폭을 잡고 있던 것 수정 (1494 → 286px) `#A00340_SelectionTool` `#qt`
+- 요청: "가로길이를 자유롭게 드래그로 조절할 수 있게, 지금은 일정 길이만큼 줄이질 못해".
+- 원인(오프스크린 측정): Rules 탭 상태 줄 `N rule(s) in <전체 경로>` - 공백 없는 한 단어라 wordWrap 이 안 먹고, `QTabWidget` 이 안 보이는 탭까지 가장 넓은 페이지 최소 폭을 따라 Buttons 탭에서도 안 줄었다.
+- 수정: 상태 줄은 끝 두 폴더 + 툴팁 전체 경로 + 가로 크기 요구 무시, Rules 페이지를 스크롤 칸에(좁으면 가로 스크롤바), 저작권 줄 줄바꿈. 남은 하한은 공용 로그창 버튼 줄.
+- 검증: 두 탭 모두 286px 까지 줄어듦 · Rules 는 좁을 때만 가로 스크롤바 · 상태 줄 글자/툴팁. **마야 GUI 확인 아직.**
+
+> [!summary] A00275_skinTool_V01 **v01.37 — `Weights > Move`**: 조인트 n 개 → k 개 웨이트 이동, Kangaroo `SkinCluster > Move` 이식 + Respect selection `#A00275_skinTool_V01` `#kangaroo`
+- 요청: "모두 권장대로해. 또한 선택 영역 respect 기능도 구현해. 툴 제작해" (계획서 Q1~Q6 전부 추천안).
+- 구현: 새 하위 탭 `Move` (Engine Native / Kangaroo, From n · To k 리스트, Smooth Steps · Blend · Joint Lines 3 · Joint Locks 4 · Border 3 + Mask Steps · Respect selection · 소프트 · skinParent · 섬 검사). 코어 `weight_move_manager.py`, Smooth 공용 함수는 `skin_weights_common.py` 로 옮김(회귀 9 설정 차이 0).
+- Kangaroo 대조(mayapy 헤드리스): 15 케이스 차이 0 ~ 2.2e-16, 엔진 래퍼 = Native. 실측으로 고친 것 — 점 좌표를 원본처럼 `xform vtx[*]` 로(대칭 메시 동률이 갈렸다), Kangaroo 는 To 를 `list(set())` 로 만들어 진짜 동률에서 자체 비결정적, Kangaroo Border Edges 는 numpy 2 에서 원본 버그로 죽어 성질로 검증.
+- 시험: Move 45(Kangaroo 포함) · UI 15 · Smooth 회귀. 성능 19,881 버텍스 1.2초. Python 3.7 문법. **마야 GUI 확인 아직.**
+- 문서: A00275_skinTool_V01 `Weights > Move` 절 · 계획서 §11 · 메모리.
+
+> [!summary] **A00275 조인트 n -> k 웨이트 이동 계획서** — Kangaroo `SkinCluster > Move`(moveSkinClusterWeights) 를 읽고 Native 이식 설계 `#A00275_skinTool_V01` `#plan` `#kangaroo`
+- 요청: Weights > Classic 에서 From n 개 · To k 개 조인트를 나열하고, From 이 영향을 미치는 범위의 웨이트를 To 로 옮기기 — Kangaroo Move 와 같게. 계획서만.
+- 원본 분석: 버텍스마다 최근접 To(조인트 → 자식 선분, 0.999 단축, Joint Lines 3모드, skinParent 투영) → From 마다 분배 → k ≥ 2 면 **선택 안 이웃만** 으로 5회 스무딩 + 버텍스별 합 보존 → Blend · 소프트 · Joint Locks · Border 마스크. From 마다 따로 돌아야 결과가 같다.
+- 재사용: Smooth 탭(Kangaroo Smooth 이식)의 선택 파싱 · 이웃 · 보더 · 락 · undo 되는 구간 setAttr · numpy 선택 경로 → `skin_weights_common.py` 로 옮겨 공유.
+- 검증 길: Kangaroo 를 mayapy 에서 헤드리스로 돌리는 것 확인(kt_cmdUndo 로드 + report 더미) → Native 와 12 케이스 1e-6 대조 예정.
+- 추천: UI 는 `Weights > Move` 새 하위 탭(대안: Classic 에 버튼), 엔진 Native + Kangaroo. 결정 Q1~Q6 대기.
+- 문서: [plans/A00275_skinTool_V01_move_n_to_k_plan.md](plans/A00275_skinTool_V01_move_n_to_k_plan.md).
+
+> [!summary] A00480_FileTool **v01.13 — `Mocap FBX Import (Exact Rotation)`**: 마야 FBX 임포터가 뒤집는 비 XYZ 조인트 회전을 FBX 원본 키로 다시 써서 모캡을 정확하게 · `Fix Scene From FBX` `#A00480_FileTool` `#Framework` `#fbx`
+- 요청: "계획서 푸시하고 작업 진행해" (계획서는 `Dnable_repo/dev` 로 푸시) + "윈도우 10, 마야 2023 에서도 동작해야 해".
+- Framework 신규: `fbx_binary`(순수 파이썬 바이너리 FBX 리더, 108MB 0.2초, numpy 없음) · `euler_math`(순서별 동치 · 언랩 · XYZ 정규화) · `maya_fbx_exact`(scan / import_exact / fix_scene_from_fbx) · `maya_fbx.import_options`(FBXImport* 한시 변경).
+- A00480 Import > FBX 섹션: 파일 스캔 → 스켈레톤 체크 · Skeletons only · Normalize joints(기본 ON) · Unwrap · Verify → `Import FBX (Exact)` / `Fix Scene From FBX`. undo 기록 안 함, 이름 충돌이면 `[FAIL]`.
+- 실측으로 바뀐 것: 임포터가 씬 fps 를 파일 fps 로 바꿈(맞추지 않음) · 사용자 씬은 임포터 키 감소로 이동도 0.016cm 어긋나 **이동 커브도 덮음** · 진단 = 버그 지문(XYZ 동치) 또는 1° 초과 · 어깨(PreRotation Y 90°) 정규화 짐벌 근처 0.05° 오차 → `atan2(-m20, cy)` 로 1e-9°.
+- 검증(mayapy 2024): BCM 5명 34초 · 검증 0.0000° / 0.0000cm · 별도 월드 검사 0.000004cm · 튐 0 · 사용자 씬 고치기 32초 동일 · 블렌더 FBX 이상 없음. 테스트 순수 45 · mayapy 29. Python 3.7 문법 검사 통과. **마야 GUI · Maya 2023 실기 확인 아직.**
+- 문서: A00480_FileTool §3-2 · `Framework_fbx_binary.md`(신규) · Framework_maya_fbx · README · 계획서 §12 · CHANGELOG.
+
+> [!summary] **Mocap FBX 정확 임포트 계획서** — 마야 FBX 임포터가 비 XYZ 회전 순서 조인트를 XYZ 공식으로 "연속화"해 뒤집는 문제를 실측하고, A00480 Import > FBX 에 원본 회전 키로 덮는 기능을 설계 `#A00480_FileTool` `#plan` `#fbx`
+- 요청: `BCM_01_004.fbx` 가 블렌더와 마야에서 다르게 들어온다. 블렌더 경유 없이 마야에서 바로 `0020_CHOEUN_0010.mb` 처럼 불러오는 기능의 설계.
+- 실측(mayapy): FBX 를 순수 파이썬으로 파싱해 정답을 직접 계산 → 블렌더가 맞고 마야 직접 임포트가 틀림(CHOEUN Head 1001f 37cm). 전수 조사로 CHOEUN `Hips` 1-5493 · `RightArm` 3707-6285 만 틀리고, 뒤집힌 키가 전부 XYZ 동치 공식 `(x+180, 180-y, z+180)` 을 XZY 조인트에 적용한 값. `FBXImportQuaternion` 3모드 전부 틀림(euler 모드 = 사용자 씬과 8072 조인트·프레임 일치), 끄는 옵션 없음.
+- 블렌더 경유도 손실: 키 6285 → 약 4600, 월드 최대 1.27cm, 타임라인 1프레임 당김, `_end` 리프 본 13개.
+- 시제품: 임포트 뒤 원본 회전 키로 커브 재생성 → 5명 365조인트 불일치 0 · 월드 오차 0.00000cm · 7초. 원본의 ±360 래핑 1603곳은 회전 순서를 고려한 언랩으로 0(행렬 차 2e-15).
+- 결정: 새 툴 대신 `A00480_FileTool` Import > FBX 섹션(v01.13), 코어는 `Framework/core`(`fbx_binary` · `euler_math` · `maya_fbx_exact`) — A00210 일괄 처리 재사용 대비. 결정 Q1~Q5 확정 — Normalize 기본 ON(0020 처럼) · Skeletons only ON · 타임라인 파일 그대로 · undo 기록 안 함 · A00210 일괄은 요청 시. §11-1 에 "동치 공식으로 뒤집힌 키를 되돌릴 수 있나" 답(못 한다, 원본 키로 덮는 이유).
+- 문서: [plans/A00480_FileTool_fbx_exact_import_plan.md](plans/A00480_FileTool_fbx_exact_import_plan.md). 구현 전.
+
+## 2026-10-26
 
 > [!summary] A00490_KeyboardTool **v01.02 — 더블클릭 실행 `Run_KeyboardTool.bat`**: PySide6 가 있는 설치 파이썬이면 바로, 없으면 `~/.jun_keyboardtool/venv` 를 한 번 만들어 `pythonw` 로 `#A00490_KeyboardTool` `#standalone`
 - 요청: "A00490_KeyboardTool 을 클릭으로 실행하는 파일을 만들어".
