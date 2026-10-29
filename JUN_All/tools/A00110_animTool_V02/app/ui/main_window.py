@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-19
+# last Update date : 2026-10-29
 # A00110_animTool_V02 - Qt UI
 
 from Framework.qt.qt import *
@@ -10,6 +10,7 @@ from Framework.qt import JUN_mod_timeRange_qt
 from Framework.qt import JUN_mod_filter_qt
 from Framework.qt import JUN_mod_expand_qt
 from Framework.qt import JUN_mod_checkList_qt
+from Framework.qt import JUN_mod_progress_qt
 from Framework.qt.maya_window import maya_main_window
 from Framework.core.maya_refresh import force_refresh
 from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
@@ -39,6 +40,8 @@ from tools.A00110_animTool_V02.app.core import GraphFocusManager
 from tools.A00110_animTool_V02.app.core import FillKeyManager
 from tools.A00110_animTool_V02.app.core import CURRENT_LAYER
 from tools.A00110_animTool_V02.app.core import LayerKeyManager
+from tools.A00110_animTool_V02.app.core import CounterLayerManager
+from tools.A00110_animTool_V02.app.core import LayerMergeManager
 from tools.A00110_animTool_V02.app.core import CurveFilterSession
 from tools.A00110_animTool_V02.app.core import (
     CF_EASE_IN, CF_EASE_OUT, CF_LINEAR, CF_EASE_IN_OUT,
@@ -359,6 +362,16 @@ class MainWindow(QWidget):
     BAKE_PAGES = (
         ("Bake", "Bake - bake the listed objects down to dense keys over a "
          "frame range", "_build_bake_tab"),
+        ("Counter Layer", "Counter Layer - add an animation layer that keeps the "
+         "listed objects' world position / rotation as they were without the "
+         "checked layers (e.g. feet under an animated global control) - on every "
+         "frame, or only while they stood still (planted feet) with the moving "
+         "frames absorbing the difference",
+         "_build_counter_layer_tab"),
+        ("Merge Layers", "Merge Layers - Maya's Merge Layers limited to a frame range: "
+         "bake the checked animation layers into one of them (or a new layer) "
+         "between Start and End only, keeping the motion identical",
+         "_build_merge_layers_tab"),
     )
 
     VIEW_PAGES = (
@@ -1710,6 +1723,7 @@ class MainWindow(QWidget):
         self.btn_lk_copy.clicked.connect(lambda *_: self.on_lk_transfer(cut=False))
         tab_layout.addWidget(self.btn_lk_copy)
 
+        cut_row = QHBoxLayout()
         self.btn_lk_cut = QPushButton("Cut Keys to Layer (Move)")
         self.btn_lk_cut.setMinimumHeight(32)
         self.btn_lk_cut.setToolTip(
@@ -1718,7 +1732,22 @@ class MainWindow(QWidget):
             "Keys are removed only from channels that pasted successfully.\n"
             "Runs as a single undo step.")
         self.btn_lk_cut.clicked.connect(lambda *_: self.on_lk_transfer(cut=True))
-        tab_layout.addWidget(self.btn_lk_cut)
+        cut_row.addWidget(self.btn_lk_cut, 1)
+
+        # v02.28 - Move 는 기본으로 최종 평가값(월드 위치·회전)을 보존한다. 끄면 예전처럼 커브 값만 옮긴다.
+        self.cb_lk_keep = QCheckBox("Keep Result")
+        self.cb_lk_keep.setChecked(True)
+        self.cb_lk_keep.setToolTip(
+            "Move only. Keep the evaluated result (world position / rotation) the\n"
+            "same after the move: the value the source leaves behind in its blend\n"
+            "node is reset to identity, and a static value the destination held is\n"
+            "folded into the pasted keys. Off = move the raw curve values like Maya's\n"
+            "cut / paste (Base -> additive layer then changes the pose).\n"
+            "Not exact when the destination already has keys on that channel\n"
+            "(use Bake > Merge Layers), a layer weight is not 1, or a by-layer\n"
+            "rotation has to fold in a non-zero rotation - the log says which.")
+        cut_row.addWidget(self.cb_lk_keep)
+        tab_layout.addLayout(cut_row)
 
         tab_layout.addStretch(1)
 
@@ -2039,6 +2068,453 @@ class MainWindow(QWidget):
 
         return tab
 
+    def _build_counter_layer_tab(self):
+        """상위 레이어가 바꾼 자식의 **월드** 위치·회전을 되돌리는 보정 레이어 탭 (Bake > Counter Layer).
+
+        `global_ctl > foot_l_ctl, foot_r_ctl` 에서 global_ctl 만 든 레이어(lyr_glo)에 키를 찍으면 발의
+        월드가 바뀐다. 여기서 lyr_glo 를 체크하고 발을 리스트업해 실행하면, 발의 월드가 **lyr_glo 를
+        뮤트한 상태**와 같아지도록 키를 찍은 새 additive 레이어가 맨 위에 생긴다(lyr_glo 는 그대로).
+
+        로직은 CounterLayerManager(계획서 docs/plans/A00110_animTool_V02_counter_layer_plan.md).
+        구성은 Bake 탭과 같은 재료(TSL · Range 라디오 · timeRange · Channels)로 맞췄다.
+        """
+        tab = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
+        tab_layout = QVBoxLayout(tab)
+
+        # -------------------------
+        # 월드를 유지시킬 오브젝트 (발)
+        # -------------------------
+
+        self.cl_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Counter List", select_label="Select Objects",
+            list_min_height=110, log_callback=self.log)
+        self.cl_tsl.setToolTip(
+            "The objects whose WORLD position / rotation must stay as it was "
+            "(e.g. the feet).\nThey get the keys; the checked layers are left alone.")
+        tab_layout.addWidget(self.cl_tsl)
+
+        # -------------------------
+        # 되돌릴 레이어 (체크 목록). 기본 체크 = 에디터에서 선택된 레이어.
+        # -------------------------
+
+        layer_grp = QGroupBox("Counter These Layers")
+        layer_box = QVBoxLayout(layer_grp)
+
+        self.lw_cl_layers = QListWidget()
+        self.lw_cl_layers.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.lw_cl_layers.setMinimumHeight(70)
+        self.lw_cl_layers.setMaximumHeight(110)
+        self.lw_cl_layers.setToolTip(
+            "Check the layer(s) whose effect on the listed objects' world should be "
+            "undone\n(the layer that moves the parent, e.g. lyr_glo). They are not "
+            "modified.\n'Before' = the scene with these layers muted. BaseAnimation "
+            "is not listed.\nShift / Ctrl click to select several rows - the check "
+            "box of a selected row\n(or Space) checks or unchecks every selected row.")
+        # 다중 선택 + 다중 체크 공용 동작 (Framework checkList).
+        self.chk_cl_layers = JUN_mod_checkList_qt.JUN_mod_checkList_qt_v01(self.lw_cl_layers)
+        self.lw_cl_layers.itemChanged.connect(self._cl_layers_changed)
+        layer_box.addWidget(self.lw_cl_layers)
+
+        refresh_row = QHBoxLayout()
+        self.lbl_cl_layers = QLabel("")
+        refresh_row.addWidget(self.lbl_cl_layers, 1)
+        self.btn_cl_layers = QPushButton("Refresh")
+        self.btn_cl_layers.setToolTip("Re-scan the scene for animation layers "
+                                      "(keeps your checks).")
+        self.btn_cl_layers.clicked.connect(self.on_cl_refresh_layers)
+        refresh_row.addWidget(self.btn_cl_layers)
+        layer_box.addLayout(refresh_row)
+
+        tab_layout.addWidget(layer_grp)
+
+        # -------------------------
+        # Range : Current timeline / Custom range (Bake 탭과 동일)
+        # -------------------------
+
+        range_mode_row = QHBoxLayout()
+        range_mode_row.addWidget(QLabel("Range"))
+        self.cl_range_grp = QButtonGroup(self)
+        self.rb_cl_timeline = QRadioButton("Current timeline")
+        self.rb_cl_custom = QRadioButton("Custom range")
+        self.rb_cl_timeline.setChecked(True)
+        self.cl_range_grp.addButton(self.rb_cl_timeline)
+        self.cl_range_grp.addButton(self.rb_cl_custom)
+        range_mode_row.addWidget(self.rb_cl_timeline)
+        range_mode_row.addWidget(self.rb_cl_custom)
+        range_mode_row.addStretch(1)
+        tab_layout.addLayout(range_mode_row)
+
+        time_str = int(cmds.playbackOptions(query=True, minTime=True))
+        time_end = int(cmds.playbackOptions(query=True, maxTime=True))
+        self.cl_range = JUN_mod_timeRange_qt.JUN_mod_timeRange_qt_v01(
+            start_value=time_str, end_value=time_end, log_callback=self.log)
+        tab_layout.addWidget(self.cl_range)
+
+        # -------------------------
+        # Channels + Step
+        # -------------------------
+
+        ch_row = QHBoxLayout()
+        ch_row.addWidget(QLabel("Channels"))
+        self.cb_cl_t = QCheckBox("Translate")
+        self.cb_cl_r = QCheckBox("Rotate")
+        self.cb_cl_t.setChecked(True)
+        self.cb_cl_r.setChecked(True)
+        ch_row.addWidget(self.cb_cl_t)
+        ch_row.addWidget(self.cb_cl_r)
+        ch_row.addStretch(1)
+        ch_row.addWidget(QLabel("Step"))
+        self.sb_cl_step = QSpinBox()
+        self.sb_cl_step.setRange(1, 1000)
+        self.sb_cl_step.setValue(1)
+        self.sb_cl_step.setToolTip(
+            "Key every N frames. 1 (default) is exact on every integer frame.\n"
+            "Anything else is only exact on the keyed frames - the frames between "
+            "them\ninterpolate and the world drifts there (measured: every 2nd frame "
+            "~2.5e-3,\nkeys only where the driver has keys ~0.95 units).")
+        ch_row.addWidget(self.sb_cl_step)
+        tab_layout.addLayout(ch_row)
+
+        # -------------------------
+        # Hold : Everywhere (v02.26) / Stationary spans only (v02.29)
+        # -------------------------
+
+        hold_row = QHBoxLayout()
+        hold_row.addWidget(QLabel("Hold"))
+        self.cl_hold_grp = QButtonGroup(self)
+        self.rb_cl_hold_all = QRadioButton("Everywhere")
+        self.rb_cl_hold_still = QRadioButton("Stationary spans only")
+        self.rb_cl_hold_all.setChecked(True)
+        self.cl_hold_grp.addButton(self.rb_cl_hold_all)
+        self.cl_hold_grp.addButton(self.rb_cl_hold_still)
+        self.rb_cl_hold_all.setToolTip(
+            "Restore the world pose on EVERY frame - undo what the checked layers did "
+            "to these objects\ncompletely (they end up where they were without the "
+            "layers).")
+        self.rb_cl_hold_still.setToolTip(
+            "Keep the objects where they stood only while they were NOT moving without "
+            "the checked\nlayers (planted feet). The moving frames absorb the "
+            "difference, so the objects still follow\nthe checked layers between "
+            "spans and the final position (End) is the layered result.\nStep is "
+            "ignored (every frame is keyed).")
+        hold_row.addWidget(self.rb_cl_hold_all)
+        hold_row.addWidget(self.rb_cl_hold_still)
+        hold_row.addStretch(1)
+        tab_layout.addLayout(hold_row)
+
+        self.cl_still_box = QWidget()
+        still_col = QVBoxLayout(self.cl_still_box)
+        still_col.setContentsMargins(16, 0, 0, 0)
+
+        tol_row = QHBoxLayout()
+        tol_row.addWidget(QLabel("Still tolerance"))
+        self.dsb_cl_tol_t = QDoubleSpinBox()
+        self.dsb_cl_tol_t.setRange(0.0001, 10000.0)
+        self.dsb_cl_tol_t.setDecimals(3)
+        self.dsb_cl_tol_t.setSingleStep(0.05)
+        self.dsb_cl_tol_t.setValue(CounterLayerManager.STILL_TOL_T)
+        self.dsb_cl_tol_t.setKeyboardTracking(False)
+        self.dsb_cl_tol_t.setToolTip(
+            "A frame counts as 'still' when the world position moved less than this "
+            "(scene units)\nAND the world rotation turned less than the degrees "
+            "value, compared with the previous\nframe - measured with the checked "
+            "layers muted. Use Preview Spans to check.")
+        tol_row.addWidget(self.dsb_cl_tol_t)
+        tol_row.addWidget(QLabel("units"))
+        self.dsb_cl_tol_r = QDoubleSpinBox()
+        self.dsb_cl_tol_r.setRange(0.001, 180.0)
+        self.dsb_cl_tol_r.setDecimals(2)
+        self.dsb_cl_tol_r.setSingleStep(0.1)
+        self.dsb_cl_tol_r.setValue(CounterLayerManager.STILL_TOL_R)
+        self.dsb_cl_tol_r.setKeyboardTracking(False)
+        self.dsb_cl_tol_r.setToolTip(self.dsb_cl_tol_t.toolTip())
+        tol_row.addWidget(self.dsb_cl_tol_r)
+        tol_row.addWidget(QLabel("deg"))
+        tol_row.addSpacing(12)
+        tol_row.addWidget(QLabel("Min span"))
+        self.sb_cl_min_span = QSpinBox()
+        self.sb_cl_min_span.setRange(2, 100000)
+        self.sb_cl_min_span.setValue(CounterLayerManager.MIN_SPAN)
+        self.sb_cl_min_span.setToolTip(
+            "Shortest run of still frames that counts as a stationary span. "
+            "Shorter runs are treated as moving.")
+        tol_row.addWidget(self.sb_cl_min_span)
+        tol_row.addWidget(QLabel("f"))
+        tol_row.addStretch(1)
+        still_col.addLayout(tol_row)
+
+        ab_row = QHBoxLayout()
+        ab_row.addWidget(QLabel("Anchor"))
+        self.cb_cl_anchor = QComboBox()
+        self.cb_cl_anchor.addItems(["Touchdown", "Middle", "Lift-off"])
+        self.cb_cl_anchor.setToolTip(
+            "Which frame of a stationary span the object stays at (where the checked "
+            "layers put it\non that frame): Touchdown = first frame of the span, "
+            "Lift-off = last frame,\nMiddle = halfway (smallest detour for the moving "
+            "frames).")
+        ab_row.addWidget(self.cb_cl_anchor)
+        ab_row.addSpacing(12)
+        ab_row.addWidget(QLabel("Blend"))
+        self.cb_cl_blend = QComboBox()
+        self.cb_cl_blend.addItems(["By travel", "Ease", "Linear"])
+        self.cb_cl_blend.setToolTip(
+            "How the offset fades between two spans (and from Start / to End):\n"
+            "By travel = proportional to the object's own motion without the layers "
+            "(frames that\nwere still stay still), Ease = smooth in / out over time, "
+            "Linear = constant rate.")
+        ab_row.addWidget(self.cb_cl_blend)
+        ab_row.addStretch(1)
+        self.btn_cl_preview = QPushButton("Preview Spans")
+        self.btn_cl_preview.setToolTip(
+            "List the stationary spans the current tolerance finds (per object) in "
+            "the log,\nwithout creating a layer.")
+        ab_row.addWidget(self.btn_cl_preview)
+        still_col.addLayout(ab_row)
+
+        tab_layout.addWidget(self.cl_still_box)
+
+        # -------------------------
+        # New layer name + options
+        # -------------------------
+
+        name_row = QHBoxLayout()
+        name_row.addWidget(QLabel("New layer"))
+        self.le_cl_name = QLineEdit()
+        self.le_cl_name.setPlaceholderText(CounterLayerManager.default_layer_name([]))
+        self.le_cl_name.setToolTip(
+            "Name of the new (additive) layer. Empty = '<layer>_counter' "
+            "('<layer>_plant' in Stationary mode).\n"
+            "If the name exists Maya makes it unique; the log tells which name was used.")
+        name_row.addWidget(self.le_cl_name, 1)
+        tab_layout.addLayout(name_row)
+
+        opt_row = QHBoxLayout()
+        self.cb_cl_zero = QCheckBox("Zero outside range")
+        self.cb_cl_zero.setChecked(True)
+        self.cb_cl_zero.setToolTip(
+            "Put a 0 key one frame before Start and one frame after End so the new "
+            "layer\nhas no effect outside the range. Off: the curves hold their end "
+            "values and\nthe objects drift outside the range.")
+        opt_row.addWidget(self.cb_cl_zero)
+        self.cb_cl_skip = QCheckBox("Skip unchanged objects")
+        self.cb_cl_skip.setChecked(True)
+        self.cb_cl_skip.setToolTip(
+            "Objects whose world did not change at any frame (not under the moved "
+            "parent)\nget no keys and are removed from the new layer.")
+        opt_row.addWidget(self.cb_cl_skip)
+        self.cb_cl_select = QCheckBox("Select new layer")
+        self.cb_cl_select.setChecked(True)
+        self.cb_cl_select.setToolTip("Select the new layer in the Anim Layer editor "
+                                     "when done (like Maya's Merge Layers).")
+        opt_row.addWidget(self.cb_cl_select)
+        opt_row.addStretch(1)
+        tab_layout.addLayout(opt_row)
+
+        # -------------------------
+        # 실행
+        # -------------------------
+
+        self.btn_cl_create = QPushButton("Create Counter Layer")
+        self.btn_cl_create.setToolTip(
+            "Sample the listed objects' world matrix with the checked layers muted, "
+            "then key a new\nadditive layer so they land there again with the layers "
+            "on. One undo step.\nLong ranges are sampled in chunks of {0} frames, so "
+            "memory stays flat.".format(CounterLayerManager.CHUNK_FRAMES))
+        tab_layout.addWidget(self.btn_cl_create)
+
+        tab_layout.addStretch(1)
+
+        self._cl_update_range_mode()
+        self._cl_update_hold_mode()
+        self.rb_cl_custom.toggled.connect(self._cl_update_range_mode)
+        self.rb_cl_hold_still.toggled.connect(self._cl_update_hold_mode)
+        self.btn_cl_preview.clicked.connect(self.on_cl_preview_spans)
+        self.btn_cl_create.clicked.connect(self.on_counter_layer)
+
+        self.on_cl_refresh_layers(quiet=True)
+
+        return tab
+
+    def _build_merge_layers_tab(self):
+        """애니메이션 레이어를 **프레임 구간 안에서만** 병합하는 탭 (Bake > Merge Layers).
+
+        마야 Merge Layers 의 본체(`bakeResults -destinationLayer X -resolveWithoutLayer a b`)를 구간
+        `[Start, End]` 에만 적용한다. 소스 레이어는 구간 밖에 그대로 남고, 구간 안에서는 기여가 중화된다
+        (additive = identity 키, override = weight 0). 전후 월드 움직임은 정수 프레임에서 완전히 같다.
+        로직은 LayerMergeManager(계획서 docs/plans/A00110_animTool_V02_layer_range_merge_plan.md).
+        구성은 Counter Layer 탭과 같은 재료(체크 레이어 목록 · timeRange)로 맞췄다.
+        """
+        tab = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
+        tab_layout = QVBoxLayout(tab)
+
+        # -------------------------
+        # 병합할 레이어 (체크 목록, 스택 순서 = 맨 위부터). 기본 체크 = 에디터에서 선택된 레이어.
+        # -------------------------
+
+        layer_grp = QGroupBox("Layers to Merge (stack order, top first)")
+        layer_box = QVBoxLayout(layer_grp)
+
+        self.lw_ml_layers = QListWidget()
+        self.lw_ml_layers.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.lw_ml_layers.setMinimumHeight(80)
+        self.lw_ml_layers.setMaximumHeight(130)
+        self.lw_ml_layers.setToolTip(
+            "Check the layers to merge, exactly as you would select them for Maya's "
+            "Merge Layers.\nTop of the list = top of the stack. Mode, weight and "
+            "locked / muted / solo tags are shown.\nBaseAnimation can only be merged "
+            "into itself (Result = Into existing layer = BaseAnimation).\nShift / Ctrl "
+            "click to select several rows - the check box of a selected row\n(or Space) "
+            "checks or unchecks every selected row.")
+        self.chk_ml_layers = JUN_mod_checkList_qt.JUN_mod_checkList_qt_v01(self.lw_ml_layers)
+        self.lw_ml_layers.itemChanged.connect(self._ml_layers_changed)
+        layer_box.addWidget(self.lw_ml_layers)
+
+        refresh_row = QHBoxLayout()
+        self.lbl_ml_layers = QLabel("")
+        refresh_row.addWidget(self.lbl_ml_layers, 1)
+        self.btn_ml_layers = QPushButton("Refresh")
+        self.btn_ml_layers.setToolTip("Re-scan the scene for animation layers (keeps your checks).")
+        self.btn_ml_layers.clicked.connect(self.on_ml_refresh_layers)
+        refresh_row.addWidget(self.btn_ml_layers)
+        layer_box.addLayout(refresh_row)
+
+        tab_layout.addWidget(layer_grp)
+
+        # -------------------------
+        # Result : 기존 레이어(체크한 것 중 하나) / 새 레이어
+        # -------------------------
+
+        res_grp = QGroupBox("Result")
+        res_box = QVBoxLayout(res_grp)
+        self.ml_result_grp = QButtonGroup(self)
+
+        row = QHBoxLayout()
+        self.rb_ml_existing = QRadioButton("Into existing layer")
+        self.rb_ml_existing.setChecked(True)
+        self.rb_ml_existing.setToolTip(
+            "a + b => b : bake into one of the checked layers. Its own keys outside the "
+            "range stay.\nThe target must have weight 1.0 and no weight animation "
+            "(otherwise merge into a new layer).")
+        self.ml_result_grp.addButton(self.rb_ml_existing)
+        row.addWidget(self.rb_ml_existing)
+        self.cmb_ml_target = QComboBox()
+        self.cmb_ml_target.setToolTip("Target layer - one of the checked layers. Default = the lowest checked one.")
+        row.addWidget(self.cmb_ml_target, 1)
+        res_box.addLayout(row)
+
+        row = QHBoxLayout()
+        self.rb_ml_new = QRadioButton("New layer")
+        self.rb_ml_new.setToolTip(
+            "a + b => c : bake into a new layer placed just above the topmost checked "
+            "layer.\nMode follows Maya's Auto rule: override if any source is override, "
+            "else additive;\naccumulation modes by majority.")
+        self.ml_result_grp.addButton(self.rb_ml_new)
+        row.addWidget(self.rb_ml_new)
+        self.le_ml_name = QLineEdit()
+        self.le_ml_name.setPlaceholderText(LayerMergeManager.DEFAULT_NEW_NAME)
+        self.le_ml_name.setToolTip("Name of the new layer. Empty = 'Merged_Layer' (Maya's default). "
+                                   "If it exists Maya makes it unique; the log tells which.")
+        row.addWidget(self.le_ml_name, 1)
+        self.lbl_ml_mode = QLabel("mode: -")
+        self.lbl_ml_mode.setToolTip("Mode the result layer will have.")
+        row.addWidget(self.lbl_ml_mode)
+        res_box.addLayout(row)
+
+        tab_layout.addWidget(res_grp)
+
+        # -------------------------
+        # Range : 비우면 소스 커브의 전체 키 범위(= 마야 전체 병합과 같은 동작)
+        # -------------------------
+
+        range_row = QHBoxLayout()
+        range_row.addWidget(QLabel("Range"))
+        self.ml_range = JUN_mod_timeRange_qt.JUN_mod_timeRange_qt_v01(
+            start_placeholder="source start", end_placeholder="source end",
+            log_callback=self.log)
+        self.ml_range.setToolTip(
+            "Only frames Start..End are merged (integers, inclusive). Outside the range "
+            "nothing changes.\nLeave both empty to use the whole key range of the "
+            "sources (= Maya's full merge, the sources keep identity keys).\nInteger "
+            "frames are preserved exactly; between frames inside the range the result "
+            "is baked per sample,\nexactly like Maya's Merge Layers.")
+        range_row.addWidget(self.ml_range, 1)
+        tab_layout.addLayout(range_row)
+
+        # -------------------------
+        # Options
+        # -------------------------
+
+        opt_row = QHBoxLayout()
+        opt_row.addWidget(QLabel("Sample by"))
+        self.sb_ml_sample = QDoubleSpinBox()
+        self.sb_ml_sample.setRange(0.01, 100.0)
+        self.sb_ml_sample.setDecimals(2)
+        self.sb_ml_sample.setSingleStep(0.5)
+        self.sb_ml_sample.setValue(1.0)
+        self.sb_ml_sample.setToolTip("bakeResults -sampleBy. 1.0 = a key on every integer frame "
+                                     "(Maya's default). Smaller = denser.")
+        opt_row.addWidget(self.sb_ml_sample)
+        self.cb_ml_smart = QCheckBox("Smart bake (approximate)")
+        self.cb_ml_smart.setChecked(False)
+        self.cb_ml_smart.setToolTip(
+            "bakeResults -smart : drop keys the curve can do without. The result then "
+            "matches the original\nonly within the tolerance (measured: up to several "
+            "units on integer frames). Off = exact.")
+        opt_row.addWidget(self.cb_ml_smart)
+        opt_row.addWidget(QLabel("Tolerance"))
+        self.le_ml_smart_tol = QLineEdit(str(LayerMergeManager.DEFAULT_SMART_TOLERANCE))
+        self.le_ml_smart_tol.setValidator(QDoubleValidator(0.0, 1000.0, 3, self))
+        self.le_ml_smart_tol.setMaximumWidth(60)
+        opt_row.addWidget(self.le_ml_smart_tol)
+        opt_row.addStretch(1)
+        tab_layout.addLayout(opt_row)
+
+        opt_row = QHBoxLayout()
+        self.cb_ml_verify = QCheckBox("Verify result")
+        self.cb_ml_verify.setChecked(True)
+        self.cb_ml_verify.setToolTip(
+            "Compare every merged channel on the integer frames Start-5..End+5 before "
+            "and after.\nThe log shows the max deviation; above 1e-4 it is a warning "
+            "(nothing is undone - Ctrl+Z if needed).")
+        opt_row.addWidget(self.cb_ml_verify)
+        self.cb_ml_selected = QCheckBox("Selected objects only")
+        self.cb_ml_selected.setChecked(False)
+        self.cb_ml_selected.setToolTip(
+            "Merge only the channels of the objects selected in the scene.\nNot "
+            "available with an override source (its weight gates the whole layer).")
+        opt_row.addWidget(self.cb_ml_selected)
+        self.cb_ml_select = QCheckBox("Select result layer")
+        self.cb_ml_select.setChecked(True)
+        self.cb_ml_select.setToolTip("Select the result layer in the Anim Layer editor "
+                                     "when done (like Maya's Merge Layers).")
+        opt_row.addWidget(self.cb_ml_select)
+        opt_row.addStretch(1)
+        tab_layout.addLayout(opt_row)
+
+        # -------------------------
+        # 실행
+        # -------------------------
+
+        self.btn_ml_merge = QPushButton("Merge Range")
+        self.btn_ml_merge.setToolTip(
+            "Bake the checked layers into the target between Start and End "
+            "(bakeResults -resolveWithoutLayer, exactly what Maya's Merge Layers runs),\n"
+            "then neutralise the sources inside the range so nothing is counted twice. "
+            "One undo step.\nA progress popup appears for large jobs (about 0.2 ms per key).")
+        tab_layout.addWidget(self.btn_ml_merge)
+
+        tab_layout.addStretch(1)
+
+        self._ml_update_smart_mode()
+        self.cb_ml_smart.toggled.connect(self._ml_update_smart_mode)
+        self.rb_ml_new.toggled.connect(self._ml_result_changed)
+        self.cmb_ml_target.currentIndexChanged.connect(self._ml_result_changed)
+        self.btn_ml_merge.clicked.connect(self.on_merge_layers)
+
+        self.on_ml_refresh_layers(quiet=True)
+
+        return tab
+
     def _build_follow_tab(self):
         """좌(Target) / 우(Follower) 리스트로, follower 가 같은 인덱스의 target 의 월드
         위치/회전(/스케일)과 동일해지도록 구간 키를 굽는 탭. rotateOrder 무관.
@@ -2099,18 +2575,33 @@ class MainWindow(QWidget):
         # Options
         #   Maintain Offset : start 프레임의 target↔follower 상대 거리/회전을 유지
         #                     (parentConstraint maintainOffset=True, 행렬 연산 구현).
+        #   Point           : (v02.23) 위치만 pointConstraint 처럼 - target 이 돌아도 공전하지 않는다.
+        #                     Maintain Offset + Translate 일 때만 의미가 있어 그때만 켤 수 있다.
         #   1<-n            : target 1개를 모든 follower 가 따름. off 면 n<-n(인덱스 1:1).
         # -------------------------
 
         opt_row = QHBoxLayout()
         opt_row.addWidget(QLabel("Options"))
         self.cb_follow_offset = QCheckBox("Maintain Offset")
+        # v02.24 : 기본 켜짐(예전엔 꺼짐). 실제 작업에서 거의 항상 켜고 쓴다.
+        self.cb_follow_offset.setChecked(True)
+        self.cb_follow_point = QCheckBox("Point")
+        self.cb_follow_point.setToolTip(
+            "Off: the offset works like a parent constraint - when the target rotates,\n"
+            "the follower swings around it.\n"
+            "On: the position works like a point constraint - the start-frame distance is\n"
+            "kept as is and never swings with the target's rotation.\n"
+            "Only matters with Maintain Offset and Translate on. Rotate / Scale are unchanged.")
         self.cb_follow_one_to_many = QCheckBox("1 <- n")
         self.cb_follow_one_to_many.setToolTip(
             "On: every follower follows the single target (1<-n).\n"
             "Off: index-matched, Target[i] -> Follower[i] (n<-n).")
         opt_row.addWidget(self.cb_follow_offset)
+        opt_row.addWidget(self.cb_follow_point)
         opt_row.addWidget(self.cb_follow_one_to_many)
+        for cb in (self.cb_follow_offset, self.cb_follow_t):
+            cb.toggled.connect(self._sync_follow_point)
+        self._sync_follow_point()
         opt_row.addStretch(1)
         tab_layout.addLayout(opt_row)
 
@@ -2403,6 +2894,15 @@ class MainWindow(QWidget):
 
         return page
 
+    # Graph Focus > Layer curves 콤보 (표시 라벨, graph_view_manager.LAYER_FILTER_MODES 값). 첫 줄이 기본.
+    GRAPH_LAYER_FILTERS = (
+        ("Selected layers", "selected"),
+        ("Active layer", "active"),
+        ("Active + selected layers", "activeAndSelected"),
+        ("All affecting layers", "allAffecting"),
+        ("Keep Graph Editor setting", "keep"),
+    )
+
     def _build_graph_focus_tab(self):
         """선택한 컨트롤러의 전체 키 구간을 다 보여주는 대신, 현재 프레임 기준
         ± margin 프레임만 그래프 에디터에 확대해서 보여주는 탭.
@@ -2476,6 +2976,34 @@ class MainWindow(QWidget):
         grp_layout.addLayout(pad_row)
 
         # -------------------------
+        # 애니메이션 레이어가 있을 때 어느 레이어의 커브를 보이고 잴지 (v02.25).
+        # 예전엔 세로 맞춤이 **활성 레이어 커브만** 재서(keyframe -name 의 동작), Layer1 을 선택하면
+        # ±200 에 맞추는데 그래프 에디터엔 베이스 ±400 커브도 겹쳐 보여 "너무 확대"돼 보였다.
+        # 이제 그래프 에디터의 View > Animation Layer Filter 를 여기서 고른 값으로 바꾸고,
+        # 세로 맞춤도 그 필터로 보이는 커브만 잰다. 'Keep' 은 GE 설정을 건드리지 않고 그대로 따른다.
+        # -------------------------
+
+        layer_row = QHBoxLayout()
+        layer_row.addWidget(QLabel("Layer curves"))
+        self.cmb_graph_layer_filter = QComboBox()
+        for label, mode in self.GRAPH_LAYER_FILTERS:
+            self.cmb_graph_layer_filter.addItem(label, mode)
+        self.cmb_graph_layer_filter.setCurrentIndex(0)
+        self.cmb_graph_layer_filter.setToolTip(
+            "Which animation layers' curves the Graph Editor shows (and the value\n"
+            "axis fits to) when the scene has animation layers.\n"
+            "  Selected layers : only the layers selected in the Animation Layer Editor\n"
+            "                    (falls back to the active layer, then to all, if none is selected)\n"
+            "  Active layer    : only the active (preferred) layer\n"
+            "  Active + selected, All affecting layers : as named\n"
+            "  Keep Graph Editor setting : do not change the Graph Editor's\n"
+            "                    View > Animation Layer Filter, just fit to what it shows.\n"
+            "Scenes without animation layers are not affected.")
+        layer_row.addWidget(self.cmb_graph_layer_filter)
+        layer_row.addStretch(1)
+        grp_layout.addLayout(layer_row)
+
+        # -------------------------
         # 토글과 무관하게 지금 한 번만 프레이밍
         # -------------------------
 
@@ -2498,6 +3026,7 @@ class MainWindow(QWidget):
         self.sb_graph_margin.valueChanged.connect(self._graph_focus_reapply)
         self.cb_graph_fit_value.toggled.connect(self._graph_focus_reapply)
         self.sb_graph_value_pad.valueChanged.connect(self._graph_focus_reapply)
+        self.cmb_graph_layer_filter.currentIndexChanged.connect(self._graph_focus_reapply)
 
         return tab
 
@@ -3572,7 +4101,8 @@ class MainWindow(QWidget):
         count, msg = LayerKeyManager.transfer_keys(
             objs, src, dst, attr_flags=attr_flags, custom_attrs=custom_attrs,
             all_keyed=all_keyed, start=start, end=end,
-            paste_option=self.cmb_lk_paste.currentText(), cut=cut)
+            paste_option=self.cmb_lk_paste.currentText(), cut=cut,
+            keep_result=self.cb_lk_keep.isChecked())
         self.log(msg)
 
         # 옮긴 뒤 소스 레이어의 채널 구성이 달라졌을 수 있다(Cut 이면 커브가 사라진다).
@@ -3839,6 +4369,339 @@ class MainWindow(QWidget):
         self.log(msg)
 
     # --------------------------------------------------
+    # Handlers : Bake > Counter Layer
+    # --------------------------------------------------
+
+    def _cl_update_range_mode(self, *args):
+        """Current timeline 이면 Start/End 입력을 비활성."""
+        self.cl_range.set_inputs_enabled(self.rb_cl_custom.isChecked())
+
+    def _cl_resolve_range(self):
+        """라디오에 따라 (start, end). 실패 시 None (Bake 탭과 같은 규칙)."""
+        if self.rb_cl_timeline.isChecked():
+            return (int(cmds.playbackOptions(q=True, minTime=True)),
+                    int(cmds.playbackOptions(q=True, maxTime=True)))
+        values = self.cl_range.values()
+        if values is None:
+            self.log("[Warning] Enter Start / End.")
+            return None
+        start, end = values
+        if start > end:
+            self.log("[Warning] Start ({0}) is greater than End ({1}).".format(start, end))
+            return None
+        return (start, end)
+
+    def _cl_checked_layers(self):
+        return [self.lw_cl_layers.item(i).text()
+                for i in range(self.lw_cl_layers.count())
+                if self.lw_cl_layers.item(i).checkState() == Qt.Checked]
+
+    def _cl_layers_changed(self, *args):
+        """체크(또는 Hold 모드)가 바뀌면 새 레이어 기본 이름(placeholder)을 따라 바꾼다."""
+        self.le_cl_name.setPlaceholderText(
+            CounterLayerManager.default_layer_name(self._cl_checked_layers(), self._cl_hold()))
+
+    def _cl_hold(self):
+        return (CounterLayerManager.HOLD_STATIONARY if self.rb_cl_hold_still.isChecked()
+                else CounterLayerManager.HOLD_ALL)
+
+    def _cl_anchor(self):
+        return CounterLayerManager.ANCHORS[self.cb_cl_anchor.currentIndex()]
+
+    def _cl_blend(self):
+        return CounterLayerManager.BLENDS[self.cb_cl_blend.currentIndex()]
+
+    def _cl_update_hold_mode(self, *args):
+        """Stationary 면 톨러런스·앵커·분배 줄을 켜고 Step 을 끈다 (매 프레임 키)."""
+        still = self.rb_cl_hold_still.isChecked()
+        self.cl_still_box.setEnabled(still)
+        self.sb_cl_step.setEnabled(not still)
+        self._cl_layers_changed()
+
+    def _cl_inputs(self):
+        """(objs, layers, start, end, translate, rotate) 또는 None (경고는 로그에)."""
+        objs = self.cl_tsl.get_all_items()
+        if not objs:
+            self.log("[Warning] Add objects to the Counter List first (the feet, not "
+                     "the global control).")
+            return None
+        layers = self._cl_checked_layers()
+        if not layers:
+            self.log("[Warning] Check at least one layer to counter (press Refresh if "
+                     "the list is stale).")
+            return None
+        rng = self._cl_resolve_range()
+        if rng is None:
+            return None
+        translate = self.cb_cl_t.isChecked()
+        rotate = self.cb_cl_r.isChecked()
+        if not (translate or rotate):
+            self.log("[Warning] Enable Translate and/or Rotate.")
+            return None
+        return (objs, layers, rng[0], rng[1], translate, rotate)
+
+    def on_cl_preview_spans(self):
+        """레이어를 만들지 않고 지금 톨러런스로 찾은 정지 구간을 로그에."""
+        inputs = self._cl_inputs()
+        if inputs is None:
+            return
+        objs, layers, start, end, translate, rotate = inputs
+        _found, msg = CounterLayerManager.preview_spans(
+            objs, layers, start, end, translate=translate, rotate=rotate,
+            tol_t=self.dsb_cl_tol_t.value(), tol_r=self.dsb_cl_tol_r.value(),
+            min_span=self.sb_cl_min_span.value())
+        self.log(msg)
+
+    def on_cl_refresh_layers(self, quiet=False):
+        """씬의 레이어(BaseAnimation 제외)로 체크 목록을 다시 채운다.
+
+        이미 있던 체크는 유지한다. 처음(체크가 하나도 없을 때)엔 **에디터에서 선택된 레이어**를
+        체크해 둔다 - 보통 방금 키를 찍은 글로벌 레이어가 선택돼 있다.
+        """
+        keep = set(self._cl_checked_layers())
+        layers, selected = CounterLayerManager.list_counter_candidates()
+
+        self.lw_cl_layers.blockSignals(True)
+        self.lw_cl_layers.clear()
+        for name in layers:
+            item = QListWidgetItem(name)
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            on = (name in keep) if keep else (name in selected)
+            item.setCheckState(Qt.Checked if on else Qt.Unchecked)
+            self.lw_cl_layers.addItem(item)
+        self.lw_cl_layers.blockSignals(False)
+        self._cl_layers_changed()
+
+        self.lbl_cl_layers.setText("{0} layer(s)".format(len(layers)) if layers
+                                   else "No animation layer in the scene")
+        if quiet:
+            return
+        if not layers:
+            self.log("[Warning] No animation layer (other than BaseAnimation) in the "
+                     "scene. Key the parent control on a layer first.")
+        else:
+            self.log("Anim layers: {0}  (checked: {1})".format(
+                ", ".join(layers), ", ".join(self._cl_checked_layers()) or "none"))
+
+    def on_counter_layer(self):
+        inputs = self._cl_inputs()
+        if inputs is None:
+            return
+        objs, layers, start, end, translate, rotate = inputs
+
+        hold = self._cl_hold()
+        stationary = (hold == CounterLayerManager.HOLD_STATIONARY)
+        step = 1 if stationary else self.sb_cl_step.value()
+        frames = len(range(start, end + 1, step)) + (1 if (end - start) % step else 0)
+
+        # 오브젝트 x 프레임이 크면 진행 팝업 (실측 0.9 ms / 단위 -> 2000 이면 약 2 초).
+        dlg = None
+        if len(objs) * frames > CounterLayerManager.PROGRESS_THRESHOLD:
+            dlg = JUN_mod_progress_qt.JUN_mod_progress_qt_v01(
+                self, title="Counter Layer",
+                phases=[("Detecting + sampling + keying" if stationary
+                         else "Sampling + keying", 1)])
+            dlg.start()
+            dlg.begin_phase()
+
+        elapsed = None
+        try:
+            count, msg = CounterLayerManager.create(
+                objs, layers, start, end, translate=translate, rotate=rotate,
+                step=step, layer_name=self.le_cl_name.text(),
+                zero_outside=self.cb_cl_zero.isChecked(),
+                skip_unchanged=self.cb_cl_skip.isChecked(),
+                select_new=self.cb_cl_select.isChecked(),
+                progress=dlg.callback() if dlg else None,
+                hold=hold, tol_t=self.dsb_cl_tol_t.value(),
+                tol_r=self.dsb_cl_tol_r.value(),
+                min_span=self.sb_cl_min_span.value(),
+                anchor=self._cl_anchor(), blend=self._cl_blend())
+        finally:
+            if dlg:
+                elapsed = dlg.elapsed()
+                dlg.finish()
+
+        if elapsed is not None:
+            msg += "  ({0:.1f}s)".format(elapsed)
+        self.log(msg)
+
+        if count:
+            # 새 레이어가 목록에 보이게(체크는 그대로).
+            self.on_cl_refresh_layers(quiet=True)
+
+    # --------------------------------------------------
+    # Handlers : Bake > Merge Layers
+    # --------------------------------------------------
+
+    def _ml_checked_layers(self):
+        """체크한 레이어 이름들 (목록 순서 = 맨 위부터)."""
+        out = []
+        for i in range(self.lw_ml_layers.count()):
+            item = self.lw_ml_layers.item(i)
+            if item.checkState() == Qt.Checked:
+                out.append(item.data(Qt.UserRole))
+        return out
+
+    def on_ml_refresh_layers(self, quiet=False):
+        """씬의 레이어(스택 순서, BaseAnimation 마지막)로 체크 목록을 다시 채운다.
+
+        이미 있던 체크는 유지한다. 처음(체크가 없을 때)엔 **에디터에서 선택된 레이어**를 체크해 둔다 -
+        마야의 Merge Layers 도 선택한 레이어를 합친다.
+        """
+        keep = set(self._ml_checked_layers())
+        rows, selected = LayerMergeManager.list_layers_stack()
+
+        self.lw_ml_layers.blockSignals(True)
+        self.lw_ml_layers.clear()
+        for info in rows:
+            item = QListWidgetItem(LayerMergeManager.row_label(info))
+            item.setData(Qt.UserRole, info["name"])
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            on = (info["name"] in keep) if keep else (info["name"] in selected)
+            item.setCheckState(Qt.Checked if on else Qt.Unchecked)
+            self.lw_ml_layers.addItem(item)
+        self.lw_ml_layers.blockSignals(False)
+        self._ml_layers_changed()
+
+        n = max(0, len(rows) - 1)
+        self.lbl_ml_layers.setText("{0} layer(s) + BaseAnimation".format(n) if rows
+                                   else "No animation layer in the scene")
+        if quiet:
+            return
+        if not rows:
+            self.log("[Warning] No animation layer in the scene.")
+        else:
+            self.log("Anim layers (top first): {0}  (checked: {1})".format(
+                ", ".join(r["name"] for r in rows), ", ".join(self._ml_checked_layers()) or "none"))
+
+    def _ml_layers_changed(self, *args):
+        """체크가 바뀌면 대상 콤보(체크한 것 중)와 Base 규칙 · 결과 모드 표시를 따라 바꾼다."""
+        checked = self._ml_checked_layers()
+        root = LayerMergeManager.root_layer()
+        base_checked = bool(root) and root in checked
+
+        prev = self.cmb_ml_target.currentText()
+        self.cmb_ml_target.blockSignals(True)
+        self.cmb_ml_target.clear()
+        self.cmb_ml_target.addItems(checked)
+        if base_checked:
+            self.cmb_ml_target.setCurrentIndex(checked.index(root))
+        elif prev in checked:
+            self.cmb_ml_target.setCurrentIndex(checked.index(prev))
+        elif checked:
+            self.cmb_ml_target.setCurrentIndex(len(checked) - 1)   # 가장 아래 = 마야처럼 아래로 합친다
+        self.cmb_ml_target.blockSignals(False)
+
+        # Base 를 체크하면 결과는 Base 뿐 (Base -> 새 레이어는 v2).
+        self.rb_ml_new.setEnabled(not base_checked)
+        if base_checked and self.rb_ml_new.isChecked():
+            self.rb_ml_existing.setChecked(True)
+        self._ml_result_changed()
+
+    def _ml_result_changed(self, *args):
+        new = self.rb_ml_new.isChecked()
+        checked = self._ml_checked_layers()
+        self.le_ml_name.setEnabled(new)
+        self.cmb_ml_target.setEnabled((not new) and bool(checked)
+                                      and self.cmb_ml_target.count() > 1)
+        if not checked:
+            self.lbl_ml_mode.setText("mode: -")
+            return
+        if new:
+            override, _s, _r = LayerMergeManager.auto_result(checked)
+            self.lbl_ml_mode.setText("mode: {0}".format("override" if override else "additive"))
+        else:
+            target = self.cmb_ml_target.currentText()
+            mode = LayerMergeManager.layer_info(target)["mode"] if target and cmds.objExists(target) else "-"
+            self.lbl_ml_mode.setText("mode: {0}".format(mode))
+
+    def _ml_update_smart_mode(self, *args):
+        self.le_ml_smart_tol.setEnabled(self.cb_ml_smart.isChecked())
+
+    def _ml_resolve_range(self, sources):
+        """Start/End. 둘 다 비었으면 소스 커브 전체 키 범위(칸에도 채운다). 실패 시 None."""
+        values = self.ml_range.values()
+        if values is not None:
+            start, end = values
+            if start > end:
+                self.log("[Warning] Start ({0}) is greater than End ({1}).".format(start, end))
+                return None
+            return (start, end)
+        if self.ml_range.start_text() == "" and self.ml_range.end_text() == "":
+            rng = LayerMergeManager.source_key_range(sources)
+            if rng is None:
+                self.log("[Warning] The checked layers have no keys - enter Start / End.")
+                return None
+            self.ml_range.set_range(rng[0], rng[1])
+            self.log("Range left empty - using the sources' whole key range {0}-{1}.".format(*rng))
+            return rng
+        self.log("[Warning] Enter both Start and End (or leave both empty for the whole key range).")
+        return None
+
+    def on_merge_layers(self):
+        checked = self._ml_checked_layers()
+        if not checked:
+            self.log("[Warning] Check at least one layer to merge (press Refresh if the list is stale).")
+            return
+
+        if self.rb_ml_new.isChecked():
+            target = None
+        else:
+            target = self.cmb_ml_target.currentText()
+            if not target:
+                self.log("[Warning] Pick the target layer.")
+                return
+
+        sources = [l for l in checked if l != target]
+        rng = self._ml_resolve_range(sources)
+        if rng is None:
+            return
+        start, end = rng
+
+        objects = None
+        if self.cb_ml_selected.isChecked():
+            objects = cmds.ls(selection=True, long=True) or []
+            if not objects:
+                self.log("[Warning] 'Selected objects only' is on but nothing is selected.")
+                return
+
+        smart = self.cb_ml_smart.isChecked()
+        smart_tol = LayerMergeManager.DEFAULT_SMART_TOLERANCE
+        if smart:
+            try:
+                smart_tol = float(self.le_ml_smart_tol.text().strip())
+            except ValueError:
+                self.log("[Warning] Invalid Tolerance, using {0}.".format(smart_tol))
+        sample_by = float(self.sb_ml_sample.value())
+
+        # plug x 샘플이 크면 진행 팝업 (실측 0.22 ms / 키 -> 4000 이면 약 1 초).
+        plugs = LayerMergeManager.merge_plugs(sources, objects)[0]
+        samples = int(round((end - start) / sample_by)) + 1
+        dlg = None
+        if len(plugs) * samples > LayerMergeManager.PROGRESS_THRESHOLD:
+            dlg = JUN_mod_progress_qt.JUN_mod_progress_qt_v01(
+                self, title="Merge Layers", phases=[("Baking", 1)])
+            dlg.start()
+            dlg.begin_phase()
+
+        try:
+            count, msg = LayerMergeManager.merge_range(
+                checked, target, start, end, sample_by=sample_by, smart=smart,
+                smart_tolerance=smart_tol, objects=objects,
+                new_name=self.le_ml_name.text(), verify=self.cb_ml_verify.isChecked(),
+                select_result=self.cb_ml_select.isChecked(),
+                progress=dlg.callback() if dlg else None)
+        finally:
+            if dlg:
+                dlg.finish()
+
+        self.log(msg)
+        if count:
+            # 새 레이어가 목록에 보이게(체크는 그대로).
+            self.on_ml_refresh_layers(quiet=True)
+
+    # --------------------------------------------------
     # Follow (target match bake)
     # --------------------------------------------------
 
@@ -3856,6 +4719,11 @@ class MainWindow(QWidget):
         self.sld_follow_blend.blockSignals(True)
         self.sld_follow_blend.setValue(int(round(v * 100)))
         self.sld_follow_blend.blockSignals(False)
+
+    def _sync_follow_point(self, *_args):
+        """Point 는 Maintain Offset + Translate 일 때만 결과가 달라진다 - 그때만 켤 수 있게."""
+        self.cb_follow_point.setEnabled(
+            self.cb_follow_offset.isChecked() and self.cb_follow_t.isChecked())
 
     def on_follow_bake(self):
 
@@ -3906,7 +4774,8 @@ class MainWindow(QWidget):
         count, msg = FollowMatchManager.match_follow(
             targets, followers, start, end, blend,
             do_translate=do_t, do_rotate=do_r, do_scale=do_s,
-            maintain_offset=maintain_offset, one_to_many=one_to_many)
+            maintain_offset=maintain_offset, one_to_many=one_to_many,
+            point_translate=self.cb_follow_point.isEnabled() and self.cb_follow_point.isChecked())
         self.log(msg)
 
     # --------------------------------------------------
@@ -4445,6 +5314,14 @@ class MainWindow(QWidget):
         """세로(값) 위/아래 여백 퍼센트."""
         return self.sb_graph_value_pad.value()
 
+    def _graph_layer_filter(self):
+        """Layer curves 콤보의 모드 문자열(LAYER_FILTER_MODES). 콤보가 없으면 'selected'."""
+        cmb = getattr(self, "cmb_graph_layer_filter", None)
+        if cmb is None:
+            return "selected"
+        mode = cmb.currentData()
+        return mode if mode else "selected"
+
     def on_toggle_graph_focus(self, checked):
         """Auto-Focus 토글 ON/OFF. ON 이면 SelectionChanged 감시 시작 + 즉시 1회 적용."""
         self.btn_graph_focus.setText(
@@ -4452,7 +5329,8 @@ class MainWindow(QWidget):
 
         if checked:
             ok, msg = self.graph_focus_mgr.install(
-                self._graph_margin, self._graph_fit_value, self._graph_value_pad)
+                self._graph_margin, self._graph_fit_value, self._graph_value_pad,
+                self._graph_layer_filter)
             self.log(msg)
         else:
             self.graph_focus_mgr.uninstall()
@@ -4462,7 +5340,7 @@ class MainWindow(QWidget):
         """토글과 무관하게 지금 한 번만 현재 프레임 ± margin 으로 프레이밍."""
         count, msg = GraphViewManager.frame_around_current(
             self._graph_margin(), fit_value=self._graph_fit_value(),
-            value_pad_pct=self._graph_value_pad())
+            value_pad_pct=self._graph_value_pad(), layer_filter=self._graph_layer_filter())
         self.log(msg)
 
     def _graph_focus_reapply(self, *args):
@@ -4470,7 +5348,7 @@ class MainWindow(QWidget):
         if self.graph_focus_mgr.is_active():
             GraphViewManager.frame_around_current(
                 self._graph_margin(), fit_value=self._graph_fit_value(),
-                value_pad_pct=self._graph_value_pad())
+                value_pad_pct=self._graph_value_pad(), layer_filter=self._graph_layer_filter())
 
     # --------------------------------------------------
     # Teardown

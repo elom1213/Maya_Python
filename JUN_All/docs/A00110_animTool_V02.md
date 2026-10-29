@@ -56,7 +56,8 @@
    선택된 레이어**로 가 버려서 오브젝트 여러 개의 레이어 간 복사가 온전히 되지 않는다.
    **From / To 레이어를 명시**하고, 옮길 채널을 **9축 체크박스 + Custom Channels**(소스
    레이어에 키가 있는 채널만 나열) 또는 **All Keyed Channels** 로 정한다. 시간 구간은
-   선택 사항(기본 = 그 커브의 모든 키)이다.
+   선택 사항(기본 = 그 커브의 모든 키)이다. **Move 는 v02.28 부터 월드 위치·회전을 보존**한다
+   (`Keep Result`, §5.6 Layer).
    **Mirror Key**(v01.04~): 한쪽 컨트롤러의 키를 **반대쪽 컨트롤러로 좌우 미러**한다(언리얼
    *Mirror Data Table* 과 동일한 결과). 좌/우 토큰(`_l/_r` 등, **JSON 으로 확장 가능**)으로 자동
    페어링하거나 수동 리스트로 짝짓는다. **소스/타겟의 rotateOrder 가 달라도 정확**하다.
@@ -65,7 +66,8 @@
    **Follow**(v01.11~): 좌(**Target**)/우(**Follower**) 리스트로, follower 가 target 의 **월드
    위치·회전(·스케일)** 에 맞도록 구간 키를 굽는다(컨스트레인트 노드 없이 `parentConstraint` 와
    동등한 행렬 연산, **rotateOrder 무관**). **Maintain Offset**(v01.15) 으로 start 프레임의
-   상대 거리·회전 유지, **1<-n**(v01.15) 으로 target 1개를 **모든 follower 가 추종**, **blend(0~1)**
+   상대 거리·회전 유지(**Point**(v02.23) 를 켜면 위치는 `pointConstraint` 처럼 — target 이 돌아도 공전하지 않는다),
+   **1<-n**(v01.15) 으로 target 1개를 **모든 follower 가 추종**, **blend(0~1)**
    로 원본과 매치 결과를 섞으며(0=원본, 1=덮어쓰기) 선택된 **애니메이션 레이어**에 키가 들어간다.
    **Target 에는 메시 버텍스(`mesh.vtx[i]`) 같은 컴포넌트도 넣을 수 있다**(v01.41~) — 디폼되는
    메시의 정점도 프레임마다 따라간다(아래 §Follow: 컴포넌트 타겟).
@@ -73,11 +75,24 @@
    **Bake**(v01.05~): **리스트업한 컨트롤러/오브젝트**의 키를 구간 전체에 **정수 프레임 단위로**
    굽는다. 구간은 **현재 타임라인(플레이백)** 또는 **직접 입력(Custom)** 중 선택. Maya 네이티브
    `bakeResults`(C++)를 써서 **6000+프레임 × 50~100 컨트롤러** 같은 대규모도 빠르다.
+   **Counter Layer**(v02.26~): `global_ctl > foot_l/r_ctl` 에서 **`global_ctl` 만 든 레이어**(예: `lyr_glo`)에
+   키를 찍어 발의 **월드** 위치·회전이 바뀌었을 때, 그 레이어는 그대로 두고 발의 월드가 **그 레이어가 없을 때와
+   같아지도록** 키를 찍은 **보정 additive 레이어**를 새로 만든다. 레이어를 뮤트해 `worldMatrix` 를 재고
+   `setKeyframe -animLayer` 의 역산에 맡기므로 누적 모드·가중치·override·`jointOrient`·회전 순서를 다 존중한다.
+   긴 구간(1000+ 프레임)은 **200 프레임 청크**로 재서 메모리가 구간 길이와 무관하다. **Hold = Stationary spans only**
+   (v02.29~)는 글로벌 이동은 살리고 **발이 땅을 짚어 정지하던 구간만** 월드 고정 — 움직이는 구간이 차이를 흡수해
+   최종 위치는 레이어 결과대로(발 미끄럼 제거).
+   **Merge Layers**(v02.27~): 마야 **Merge Layers 를 프레임 구간 `[Start, End]` 안에서만** 수행한다 — 레이어
+   `a`, `b` 가 `[0, 1000]` 에 키를 갖고 있어도 `[50, 300]` 만 `a + b => b`(기존 레이어) / `=> 새 레이어` /
+   `a + Base => Base` 로 합치고 **구간 밖은 손대지 않는다.** 마야 병합의 본체인 `bakeResults -resolveWithoutLayer`
+   를 그대로 쓰므로 모드·누적 모드·가중치·다른 레이어의 가림을 마야가 풀고, 소스의 구간 안 기여는 이 툴이 중화한다.
+   정수 프레임의 월드 움직임은 **전후가 완전히 같다**(1e-15).
 7. **View** — **보기**를 돕는다(씬을 바꾸지 않는 유일한 카테고리).
    **Graph Focus**(v01.25~): 컨트롤러를 선택하면 그 컨트롤러의 **전체 키 구간**(예: 0~6000f)을
    다 보여주는 대신, **현재 프레임 기준 ± margin 프레임**만 그래프 에디터에 확대해서 보여준다
    (예: 현재 500f, margin 80 → `420f~580f`). **Auto-Focus 토글**을 켜면 **컨트롤러(오브젝트)를
    새로 선택할 때만** 자동으로 프레이밍하고(v01.30~), margin 값은 **스핀박스로 사용자가 지정**한다.
+   애니메이션 레이어가 있으면 **`Layer curves`**(v02.25~)로 선택/활성 레이어의 커브만 보이고 그 범위에 맞춘다.
 8. **Hot Key** (v02.19~) — 툴이 **열려 있는 동안만** 거는 키보드 단축키. 창을 닫으면 원래 바인딩으로 돌아간다.
    **Main**: **Hold**(옛 Timing > Hold — 그래프 에디터에서 고른 키 구간을 평평하게, `Shift+A`) +
    **Manipulator Space**(`Tab` 또는 버튼으로 Move / Rotate / Scale 매니퓰레이터 공간을 **Object ↔ World** 토글).
@@ -665,6 +680,8 @@ A00110_animTool_V02/
     │   ├── mirror_key_manager.py # 컨트롤 키 좌우 미러 (Mirror Key 탭, OpenMaya)
     │   ├── mirror_token_store.py # Framework.core.mirror_tokens 재노출(경로 호환용)
     │   ├── bake_manager.py       # 리스트 노드 구간 bake (Bake 탭, native bakeResults)
+    │   ├── counter_layer_manager.py # 상위 레이어가 바꾼 자식의 월드 T/R 을 되돌리는 보정 레이어 (Bake > Counter Layer)
+    │   ├── layer_merge_manager.py # 애님 레이어 구간 한정 병합 = bakeResults -rwl + 소스 중화 (Bake > Merge Layers)
     │   ├── follow_match_manager.py # follower→target 월드 매치 베이크 (Follow 탭, OpenMaya + blend, maintain offset, 1<-n)
     │   ├── offset_hold_manager.py # 키를 hold+offset 구조로 재배치 (Timing > Offset)
     │   ├── stagger_offset_manager.py # 리스트 순서대로 구간 키를 계단식 오프셋 (Timing > Stagger)
@@ -722,7 +739,7 @@ A00110_animTool_V02.run(True)   # True = reload
 | **Timing** | 키의 **시점** | Move · Offset · Stagger |
 | **Curve** | 커브의 **값·형태** | Euler · Filters(Smooth · Intensity · Interp) |
 | **Transfer** | **다른 오브젝트로** 옮기기 | Copy Key · Mirror Key · Follow |
-| **Bake** | 결과를 **키로 굽기** | Bake |
+| **Bake** | 결과를 **키로 굽기** | Bake · Counter Layer(v02.26~, Stationary 모드 v02.29~) · Merge Layers(v02.27~) |
 | **View** | **보기**(씬 불변) | Graph Focus |
 | **Hot Key** (v02.19~) | 툴이 열린 동안의 **단축키** | Main(Hold · Manipulator Space) |
 
@@ -1372,7 +1389,7 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 │ │ Filter [                                   ] │  │
 │ └──────────────────────────────────────────────┘  │
 │ [ Copy Keys to Layer ]                             │
-│ [ Cut Keys to Layer (Move) ]                       │
+│ [ Cut Keys to Layer (Move) ]       [v] Keep Result │  ← v02.28~ Move 는 월드 결과 보존(기본 ON)
 └───────────────────────────────────────────────────┘
 ```
 
@@ -1405,12 +1422,33 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 - **Copy Keys to Layer**: 소스 레이어의 키는 **그대로 두고** 대상 레이어에 붙여넣는다.
 - **Cut Keys to Layer (Move)**: 붙여넣기에 **성공한 채널만** 소스 레이어에서 지운다.
   붙여넣기가 실패한 채널의 원본은 남는다 — 실패한 자리에서 키가 사라지지 않도록.
+- **Keep Result**(v02.28~, 기본 ON, Move 전용): 옮긴 뒤에도 **최종 평가값(월드 위치·회전)이 같도록**
+  한다. 끄면 예전처럼(마야 cut/paste 와 같이) 커브 값만 옮긴다 — 아래 상자 참고.
 - 둘 다 **undo 한 항목**(`Ctrl+Z` 한 번)으로 되돌아간다.
 
-> **값은 커브 그대로 간다.** 레이어 기여분을 다시 계산하지 않으므로, `BaseAnimation`(절대값)
-> → additive 레이어처럼 성격이 다른 레이어로 옮기면 **최종 결과가 달라진다**(그 값의 커브가
-> 그 레이어에 생기는 것뿐이다). 마야의 복사/붙여넣기와 같은 규칙이다. 최종 포즈를 유지한 채
-> 레이어를 정리하고 싶으면 `Bake` 탭을 쓴다.
+> **Copy 는 값이 커브 그대로 간다.** 레이어 기여분을 다시 계산하지 않으므로 `BaseAnimation`(절대값)
+> → additive 레이어로 **복사**하면 두 번 더해진다(마야의 복사/붙여넣기와 같은 규칙).
+>
+> **Move 는 v02.28 부터 결과를 보존한다.** 커브를 그대로 옮기고 잘라내기만 하면 월드가 달라지는데,
+> 원인은 두 가지였다(mayapy 2024 실측, `tests/test_layer_key_move.py` 68/68).
+> ① **커브를 다 지우면 blend 노드 입력에 지우던 순간의 값이 정적으로 남는다** — Base 커브는 맨 아래
+> `animBlendNode*.inputA` 에, 레이어 커브는 그 레이어 노드의 `inputB` 에. 그래서 "Base 에만 키가 있는
+> ctl 을 Base → a 로" 옮기면 **남은 정적값 + a 의 커브**가 돼 어긋난다(a → b 도 실측으로는 같은 이유로
+> 어긋난다 — 잘라낸 순간의 값이 0 에 가까우면 눈에 안 띌 뿐). 마야 자체 `animLayer -extractAnimation`
+> 도 같은 상태를 만든다. Keep Result 는 그 입력을 **identity**(0, Multiply 스케일은 1)로 되돌린다
+> (override 소스는 identity 가 없으므로 `removeAttribute` 로 멤버에서 뺀다).
+> ② **대상이 커브 없이 들고 있던 정적값을 붙여넣기가 덮는다** — a → Base 면 Base 정적값, Base → a 면
+> a 멤버의 정적값. 그 값을 붙여넣은 키에 **합성**한다(`keyframe -r -vc`, Multiply 스케일은 `scaleKey -vs`).
+> **Limit to Time Range** 이동은 `Bake > Merge Layers` 와 같은 경계 규칙 — 소스에 `s-1`·`s`·`e`·`e+1` 모양 보존
+> 키(`setKeyframe -insert` + 탄젠트 fixed, 바로 바깥 이웃 키도 fixed) → 잘라낸 자리는 identity 키(`s` step · `e`),
+> 대상에는 바깥 정적값 키(`s-1`·`e+1`). **정수 프레임은 전부 같고 구간 안팎 반 프레임도 같다** — `(s-1, s)` ·
+> `(e, e+1)` 사이만 보간이 다르다. 부작용: 구간 경계에 키가 몇 개 생기고 경계 키 탄젠트가 fixed 가 된다.
+>
+> **정확히 안 되는 경우**는 로그 `Not exact:` 에 이유와 채널을 적는다 — 대상에 **이미 키가 있는 채널**
+> (`replace` 로 덮인다 — 합치려면 `Bake > Merge Layers`), 레이어 **weight ≠ 1**, **by-layer 회전**에 0 아닌 회전을
+> 합성해야 할 때(회전 합성은 축별 덧셈이 아니다 — 보통 Base 정적 회전이 0 이라 해당 없음), **override 소스를 구간으로**
+> 자르기, 키 없는 **override 멤버**로 옮기기(이미 정적값으로 덮고 있었다), **visibility** 같은 Boolean/Enum 채널,
+> 아래 레이어가 애니메이션된 override 소스.
 
 #### Mirror Key
 
@@ -1495,7 +1533,7 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 │ Add|Del|Up|Down|Sort      Add|Del|Up|Down|Sort    │
 │ Start [ 1 ] [Get Current]  End [ 24 ] [Get Current]│  ← 기본값 = 현재 playback 범위
 │ Channels [v] Translate [v] Rotate [ ] Scale       │  ← 기본 T·R (Scale off)
-│ Options [ ] Maintain Offset  [ ] 1 <- n           │  ← 기본 둘 다 off
+│ Options [v] Maintain Offset [ ] Point [ ] 1 <- n  │  ← 기본 Offset on(v02.24~), 나머지 off (Point 는 Offset+Translate 일 때만)
 │ Blend (0..1) [ 1.0 ]  [====슬라이더 0..100====]   │  ← LineEdit ↔ Slider 동기화, 기본 1.0
 │ [ Match Follow ]                                  │
 └───────────────────────────────────────────────────┘
@@ -1509,8 +1547,17 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
   **Get Current** 버튼을 누르면 **현재 Maya 프레임**(`currentTime`)으로 해당 입력란을 갱신한다.
 - **Channels**: 매치/블렌드할 채널 그룹(**Translate / Rotate / Scale**). 기본 **T·R on, Scale off**.
 - **Maintain Offset**: 체크 시 **start 프레임에서 측정한 target↔follower 상대 거리·회전을 매 프레임
-  유지**한다(`parentConstraint maintainOffset=True` 와 동등, 컨스트레인트 노드 없는 행렬 연산). 끄면
-  offset 0 으로 target 과 정확히 일치한다(기본).
+  유지**한다(`parentConstraint maintainOffset=True` 와 동등, 컨스트레인트 노드 없는 행렬 연산). **기본 켜짐**
+  (v02.24~, 그 전엔 꺼짐). 끄면 offset 0 으로 target 과 정확히 일치한다.
+- **Point**(v02.23~): Maintain Offset 의 **위치**를 `pointConstraint maintainOffset=True` 처럼 맞춘다.
+  끄면(기본, 예전 동작) offset 이 `parentConstraint` 처럼 target 회전을 따라 돌아서, Translate 만 켜도
+  follower 가 **target 둘레를 공전**한다. 켜면 start 프레임의 위치 차이를 follower 부모 공간에서 그대로
+  더하므로 target 이 돌아도 거리 방향이 바뀌지 않는다.
+  - **Maintain Offset + Translate** 가 켜져 있을 때만 켤 수 있다(그 밖에는 결과가 같다 — offset 이 없으면
+    둘 다 target 위치 그대로).
+  - Rotate 를 같이 켜면 회전은 예전과 같다 = `orientConstraint maintainOffset=True`. 즉 Point + Rotate =
+    point + orient 컨스트레인트 두 개를 건 것과 같다.
+  - 로그에 `offset, point translate` 로 표기된다.
 - **1 <- n**: 체크 시 **target 1개를 모든 follower 가 추종**한다(target 이 정확히 1개가 아니면 경고 후
   중단). 끄면 **n<-n**(인덱스 1:1, 기본). 체크하면 두 리스트 개수가 달라도 된다.
 - **Blend (0..1)**: 원본 follower 애니메이션과 매치 결과의 혼합 비율. **0 = 원본 유지(아무것도 안 함)**,
@@ -1560,6 +1607,147 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
   의존 리그에 안전). 순수 FK 라면 꺼서 가속할 수 있다.
 - **Bake List**: 베이크 실행. 결과(개수 / 구간 / 프레임 수 / 컨스트레인트 kept·baked down)가 로그에 출력.
 
+#### Counter Layer — 상위 레이어가 바꾼 월드 위치·회전 되돌리기 (v02.26~)
+
+```
+┌──────────────────────────────────────────────────────────┐
+│ [Counter List]                                           │  ← JUN_mod_tsl_qt_v01 — 월드를 유지시킬 오브젝트(발)
+│ Select Objects                                           │
+│ ┌ Counter These Layers ──────────────── [Refresh] ┐      │  ← 체크 목록(JUN_mod_checkList_qt_v01, 다중 체크)
+│ │ [ ] lyr_01  [ ] lyr_02  [v] lyr_glo              │      │     기본 체크 = 에디터에서 선택된 레이어. Base 제외
+│ └──────────────────────────────────────────────────┘      │
+│ Range (•) Current timeline  ( ) Custom range             │
+│ Start [ 0 ]  End [ 200 ]                                  │  ← Custom 일 때만 활성
+│ Channels [v] Translate [v] Rotate          Step [ 1 ]    │  ← Stationary 모드에선 Step 비활성(매 프레임)
+│ Hold (•) Everywhere  ( ) Stationary spans only           │  ← v02.29~ 모드 라디오
+│   Still tolerance [0.100] units [0.50] deg  Min span [2] f│  ← Stationary 일 때만 활성
+│   Anchor [Touchdown ▾]  Blend [By travel ▾] [Preview Spans]│
+│ New layer [ lyr_glo_counter               ]              │  ← 비우면 `<layer>_counter`(Stationary 는 `_plant`)
+│ [v] Zero outside range [v] Skip unchanged objects [v] Select new layer │
+│ [ Create Counter Layer ]                                 │
+└──────────────────────────────────────────────────────────┘
+```
+
+**상황**: `global_ctl > foot_l_ctl, foot_r_ctl`. 발은 additive 레이어 `lyr_01…n` 에 키가 있고, 나중에
+`global_ctl` 만 든 `lyr_glo` 에 위치·회전 키를 찍었다 → 발의 **월드**가 `lyr_glo` 이전과 달라진다.
+**하는 일**: `lyr_glo` 는 그대로 두고, 발의 월드 위치·회전이 **`lyr_glo` 를 뮤트한 상태와 같아지도록**
+발에 키를 찍은 **새 additive 레이어 하나**를 스택 맨 위에 만든다. 마야 `bakeResults -resolveWithoutLayer` 는
+**어트리뷰트 단위**라 부모가 바뀐 이 문제엔 쓸 수 없다(발의 로컬 값은 전후가 같다).
+
+- **Counter List**: 월드를 유지시킬 오브젝트(발). **글로벌 컨트롤이 아니다.**
+- **Counter These Layers**: 되돌릴 레이어들(부모를 움직인 레이어). 처음엔 **에디터에서 선택된 레이어**가 체크된다.
+  여러 개를 체크하면 그 레이어들을 전부 뮤트한 상태가 "이전" 이다. BaseAnimation 은 목록에 없다(뮤트 불가).
+  `Refresh` 는 체크를 유지한다.
+- **Range**: Bake 와 같다. **구간은 애니메이션 전체를 덮는 것이 보통**이다(아래 Zero outside range).
+- **Channels**: Translate / Rotate(기본 둘 다). 스케일은 v1 미지원 — 글로벌이 스케일을 바꾸면 로그에
+  `the world SCALE also changed` 를 적는다(위치·회전만 복원).
+- **Step**(기본 1): N 프레임마다 키. **1 이 아니면 키 사이 프레임이 어긋난다**(실측: 2 프레임마다 2.5e-3,
+  드라이버 키에만 찍으면 0.95 유닛). 가속 수단이 아니라 "의도적으로 거친 키" 옵션이다.
+- **New layer**: 새 레이어 이름. 이미 있으면 마야가 번호를 붙이고 로그가 실제 이름을 알려 준다.
+- **Zero outside range**(기본 ON): Start−1 / End+1 에 **0 키**를 둬 구간 밖에 영향이 없게 한다.
+  끄면 보정 커브가 끝값을 유지해 구간 밖에서 발이 어긋난다.
+- **Skip unchanged objects**(기본 ON): 글로벌이 월드를 바꾸지 않은 오브젝트(움직인 부모 아래가 아닌 것)는
+  키를 남기지 않고 레이어 멤버에서도 뺀다.
+- **Select new layer**(기본 ON): 끝나면 새 레이어만 선택(마야 Merge Layers 관례).
+- **Hold**(v02.29~): **Everywhere**(기본) = 모든 프레임에서 월드를 "레이어 없을 때" 로 되돌린다(발이 처음 자리로).
+  **Stationary spans only** = 체크한 레이어를 뮤트했을 때 오브젝트가 **정지하던 구간(땅을 짚은 발)에서만** 월드를 한
+  포즈로 고정하고, 움직이는 구간이 그 차이를 흡수한다 — 발은 사이사이 글로벌을 따라가고 **End 에서는 레이어 결과와
+  정확히 같다**(최종 위치 유지, 미끄럼만 제거). Step 은 이 모드에서 무시(매 프레임 키). 기본 이름 `<layer>_plant`.
+  - **Still tolerance**(0.1 유닛 / 0.5°): 이전 프레임 대비 월드 위치·회전 변화가 둘 다 이보다 작으면 "정지". 체크한
+    채널만 본다(Rotate 끄면 회전 무시). **Min span**(2f): 이보다 짧은 정지는 이동으로 친다.
+  - **Anchor**: 정지 구간 안에서 발이 서 있을 자리 = 레이어 켠 상태의 **Touchdown**(첫 프레임, 기본 — 닿은 자리에
+    그대로) / **Middle**(가운데 — 앞뒤가 반씩 흡수, 변형 최소) / **Lift-off**(끝 프레임) 월드 포즈. 구간이 Start/End 에
+    걸치면 앵커는 그 경계로 강제된다(경계에서 델타 0 이어야 범위 밖과 이어진다).
+  - **Blend**: 정지 구간 사이(그리고 Start → 첫 구간, 마지막 구간 → End)의 델타 분배. **By travel**(기본) = 레이어
+    없을 때 오브젝트 자신의 이동량 비례 — 원래 멈춰 있던 프레임은 보정도 멈춘다 / **Ease**(smoothstep) / **Linear**.
+  - **Preview Spans**: 레이어를 만들지 않고 지금 톨러런스로 찾은 구간을 로그에(`foot_l_ctl: 4277-4282 (6f), …`).
+    톨러런스 조정은 이걸 보고 한다.
+  - 정지 구간이 없는 오브젝트(`No stationary span`) · 범위 전체가 정지인 오브젝트(`Stationary for the whole range`)는
+    경고와 함께 건너뛴다(멤버에서 제외).
+- **Create Counter Layer**: 실행. **오브젝트 × 프레임 > 2000** 이면 진행 팝업이 뜬다(실측 0.9 ms/단위 → 50 컨트롤 ×
+  1000 프레임 ≈ 44 s). **단일 Undo.** 실행 중 Auto Keyframe 을 잠깐 끈다(`xform` 이 setAttr 라 자체 키가 생기는 것을 막음).
+
+**정확도(Everywhere)**: 정수 프레임은 **모든 프레임에서 월드가 완전히 같다**(mayapy 실측 1e-14). 프레임 사이는 보간이라 1e-3
+정도 다르다(베이크와 같은 성질). 회전은 `xform` 이 돌려준 오일러의 **동치해 중 지금 로컬 회전에 가까운 것**을 골라
+커브가 연속이다(270° 회전 드라이버에서 프레임 사이 점프 23°). 발이 되돌릴 레이어의 멤버이기도 하면 그 기여까지
+되돌아간다(로그에 노트).
+
+**정확도(Stationary)**: 정지 구간 안은 앵커 포즈와 **≤ 2e-6**(쿼터니언 왕복), **Start · End · 범위 밖은 레이어 결과와
+완전히 같다(0)**. 움직이는 구간은 레이어 결과에서 최대 \|델타\|(앵커 Touchdown/Lift-off 는 구간 미끄럼량, Middle 은 그
+절반)만큼 벗어나되 프레임 간 이동량 분포는 보정 전과 같다(실제 씬 두 발: 스파이크 없음). 글로벌이 **회전**해도 같다
+(회전 델타는 발 자신의 위치 기준으로 적용).
+
+**건너뛰는 것 · 거부**: 잠긴 채널 / 컨스트레인트·익스프레션으로 구동되는 채널은 **건너뛰고 경고**(키가 결과에 안 나타난다).
+되돌릴 레이어가 **뮤트** 상태(되돌릴 게 없다) · **solo** 레이어 존재 · BaseAnimation 체크는 거부.
+
+**메모리**: 스냅샷을 구간 전체로 들고 있지 않고 **200 프레임 청크**로 "뮤트 → 스냅샷 → 뮤트 해제 → 키 → 버림" 을
+반복한다. 메모리 상한 = 청크 × 오브젝트 × 16 double 로 **구간 길이와 무관**하다(청크마다 보정 레이어도 함께 뮤트해
+앞 청크 키의 외삽이 스냅샷을 오염시키지 않게 한다).
+
+> 계획서: [`plans/A00110_animTool_V02_counter_layer_plan.md`](plans/A00110_animTool_V02_counter_layer_plan.md) ·
+> Stationary 모드 [`plans/A00110_animTool_V02_counter_layer_stationary_plan.md`](plans/A00110_animTool_V02_counter_layer_stationary_plan.md)
+> (실제 씬 실측) · 회귀 시험 `tests/test_counter_layer.py`(mayapy, 92 항목). `_SmartLayer` 는 코어가 컴파일 `.pyc` 라 디컴파일 없이
+> 사용자 노출 설명문만 참고했다 — "레이어 켜고/끄고 비교" 원리와 World Space 개념.
+
+#### Merge Layers — 마야 Merge Layers 를 프레임 구간 안에서만 (v02.27~)
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ ┌ Layers to Merge (stack order, top first) ──── [Refresh] ┐  │  ← 체크 목록(JUN_mod_checkList_qt_v01)
+│ │ [ ] lyrTop     additive  w 0.70                          │  │     모드 · weight · [locked] [muted] [solo] 태그
+│ │ [v] a          override  w 1.00                          │  │     기본 체크 = 에디터에서 선택된 레이어
+│ │ [v] b          additive  w 1.00                          │  │
+│ │ [ ] BaseAnimation    base                                │  │
+│ └──────────────────────────────────────────────────────────┘  │
+│ ┌ Result ────────────────────────────────────────────────┐    │
+│ │ (•) Into existing layer  [ b              ▼ ]           │    │  ← 체크한 레이어 중에서(기본 = 가장 아래)
+│ │ ( ) New layer            [ Merged_Layer     ] mode: auto│    │  ← 마야 Auto 규칙 결과를 미리 표시
+│ └────────────────────────────────────────────────────────┘    │
+│ Range  Start [ 50 ][Get Current]  End [ 300 ][Get Current] [Get Sel Range]   ← 둘 다 비우면 소스 전체 키 범위
+│ Sample by [ 1.00 ]  [ ] Smart bake (approximate)  Tolerance [0.5]            │
+│ [v] Verify result  [ ] Selected objects only  [v] Select result layer        │
+│ [ Merge Range ]                                                              │
+└──────────────────────────────────────────────────────────────┘
+```
+
+**상황**: 레이어 `a`, `b` 에 `[0, 1000]` 키가 있는데 **`[50, 300]` 만** 합치고 싶다. 마야의 Merge Layers 는 전 구간을
+굽고 소스를 지운다. **하는 일**: 마야 병합의 본체인
+`bakeResults -destinationLayer X -resolveWithoutLayer a -resolveWithoutLayer b` 를 **`-time 50:300 -preserveOutsideKeys`**
+로 돌려 "a, b 를 뺀 스택에서 같은 결과가 나오는 값" 을 대상에 굽고, 마야가 소스를 지우던 자리에서 **소스의 구간 안
+기여만 없앤다**(additive = 구간 키 삭제 + identity 키 step, override = `weight` 를 구간에서 0 으로 계단 키).
+경계 `Start-1` / `End+1` 에는 모양 보존 키(`setKeyframe -insert` + `keyTangent fixed`)를 먼저 박는다.
+
+- **Layers to Merge**: 마야에서 Merge Layers 하려고 고르듯 체크한다(스택 순서, 맨 위가 위). 모드·weight·태그가 보인다.
+- **Result**: **Into existing layer** = `a + b => b`(체크한 것 중 하나, 기본 가장 아래. 대상은 weight 1 · 애니메이션 없음).
+  **New layer** = `a + b => c` — 마야 Auto 규칙(소스에 override 가 하나라도 있으면 override, 누적 모드는 과반)으로
+  **가장 위 소스 바로 위**에 만든다. `mode:` 라벨이 결과 모드를 미리 보여 준다. BaseAnimation 을 체크하면 결과는
+  BaseAnimation 뿐이다(임시 additive 레이어를 맨 아래에 굽고 base 커브에 접는다 — `-destinationLayer BaseAnimation`
+  은 소스 커브를 통째로 지운다).
+- **Range**: 정수 프레임, 양 끝 포함. **둘 다 비우면 소스 커브의 전체 키 범위**(= 마야 전체 병합과 같은 동작, 소스엔
+  identity 키만 남는다). `Get Sel Range` 는 그래프 에디터 선택 키의 앞/뒤.
+- **Sample by**(기본 1.0): `bakeResults -sampleBy`. **Smart bake**(기본 OFF): 키를 솎는 대신 **근사**(실측 정수 프레임
+  0.05~7.9 차이) — 켜면 로그에 경고. **Verify result**(기본 ON): 병합 전후 채널 값을 `Start-5..End+5` 정수 프레임에서
+  비교해 최대 편차를 로그에(1e-4 넘으면 경고, 되돌리진 않는다). **Selected objects only**: 씬 선택 오브젝트의 채널만
+  (override 소스와는 불가 — weight 는 레이어 전체). **Select result layer**: 끝나면 결과 레이어만 선택(마야 관례).
+- **Merge Range**: 실행. **채널 × 샘플 > 4000** 이면 진행 팝업(실측 0.22 ms/키). **단일 Undo.**
+
+**정확도 계약**: 정수 프레임은 **구간 안팎 전부** 월드가 완전히 같다(mayapy 실측 1e-15). 구간 밖은 반 프레임까지 같다.
+구간 안의 **프레임 사이**(0.5 등)는 매 프레임 키의 보간이라 달라진다 — **마야 Merge Layers 도 같은 씬에서 반 프레임이
+7.9e-4 다르다**(전 구간을 `Sample by 1` 로 굽기 때문). `Start-1 ~ Start`, `End ~ End+1` 의 프레임 사이도 전이 구간이다.
+
+**거부(로그 `[Merge Layers] Skipped : ...`)**: 소스/대상 lock(편집이 조용히 무시됨) · mute · 씬에 solo · 레퍼런스 ·
+자식 레이어 / 자식을 가진 레이어 · 대상 기존 레이어의 **weight ≠ 1 또는 애니메이션**(bakeResults 가 되돌려 나누지
+않는다 — 새 레이어로) · BaseAnimation → 새 레이어 / 다른 레이어 · `Selected objects only` + override 소스 · **override
+기존 대상에 없던 채널**(override 는 구간 밖에 identity 가 없다 — 새 레이어로). **경고(진행은 함)**: 결과 위에서 같은 채널을
+덮는 비병합 override 레이어(bake 해가 임의 — 마야도 같은 빈틈), Smart bake, override 소스의 키 없는 멤버(정적 값으로
+굽는다, 마야와 같음), additive 소스의 **키 없이 0 이 아닌 정적 값**(레이어가 활성일 때 setAttr 로 넣은 값 — 함께 병합하고
+구간 밖은 커브로 그 값을 유지), 잠긴 채널(bakeResults 가 조용히 건너뛴다 → 제외).
+
+> 계획서: [`plans/A00110_animTool_V02_layer_range_merge_plan.md`](plans/A00110_animTool_V02_layer_range_merge_plan.md)
+> (마야 `performAnimLayerMerge.mel` 분석 · 사전 실측 13/13 · 깨진 가정 11개) · 회귀 시험 `tests/test_layer_range_merge.py`
+> (mayapy, 111 항목: additive/override × 기존/새/Base · by-layer 회전 · 가중치 · 경계 밖 구간 · 소스 3개 · 거부 15종 ·
+> smart · 연속 병합 · 마야 자체 병합 대조 · undo · 정적 멤버 · UI 스모크).
+
 ### 5.8 View 탭 — 보기 보조 (씬을 바꾸지 않는다)
 
 **씬을 전혀 바꾸지 않는** 유일한 카테고리다. 그래서 다른 탭과 섞지 않았다.
@@ -1572,6 +1760,7 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 │ Frame margin (±) [ 80 f ]                         │  ← 스핀박스 (사용자 지정)
 │ [x] Fit value (vertical) axis too                 │
 │ Value margin (%) [ 10 % ]                         │  ← 세로 위/아래 여백 (v01.29~)
+│ Layer curves [ Selected layers        v ]         │  ← 애니메이션 레이어 필터 (v02.25~)
 │ [ Focus Now ]                                     │
 └───────────────────────────────────────────────────┘
 ```
@@ -1592,6 +1781,19 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 - **Value margin (%)**(v01.29~, 기본 10%): 세로 값 범위에 위/아래로 이 퍼센트만큼 여백을 두고
   프레이밍한다. 최댓값/최솟값이 뷰 위아래 가장자리에 딱 붙지 않게 하는 값으로 **5~10% 정도 권장**.
   `Fit value` 가 켜져 있을 때만 의미가 있다.
+- **Layer curves**(v02.25~, 기본 `Selected layers`): 씬에 **애니메이션 레이어**가 있을 때 그래프 에디터에
+  **어느 레이어의 커브를 보이고, 세로 맞춤을 어느 커브로 잴지**. 그래프 에디터의 `View > Animation Layer
+  Filter` 를 고른 값으로 바꾸고(`outlinerEditor -animLayerFilterOptions`), `Fit value` 는 **그 필터로 보이는
+  커브만** 잰다.
+  - `Selected layers` — 레이어 에디터에서 **선택한** 레이어(베이스 포함)의 커브만. 예) 베이스 ±400 · Layer1 ±200 인
+    컨트롤러에서 **Layer1 을 선택하고 컨트롤러를 고르면 Layer1 커브만 보이고 ±200 에 맞춰진다.** 베이스를 선택하면
+    베이스 커브만 ±400 에. 선택한 레이어가 없으면 활성 레이어로, 그것도 없으면 전부로 되돌린다(로그에 표시) —
+    그래프 에디터가 빈 화면이 되지 않게.
+  - `Active layer` — 활성(preferred) 레이어만. `Active + selected layers` — 둘 다. `All affecting layers` — 영향을 주는
+    모든 레이어(서로 겹쳐 보인다, 마야 기본).
+  - `Keep Graph Editor setting` — 그래프 에디터의 필터를 **건드리지 않고** 지금 값을 읽어 그 커브만 잰다
+    (`animLayerEditor` 면 레이어 에디터의 필터 옵션을 따른다).
+  - 레이어가 없는 씬은 영향이 없다. 콤보를 바꾸면 토글이 켜진 상태에서 즉시 다시 프레이밍된다.
 - **Focus Now**: 토글과 무관하게 **지금 한 번만** 현재 프레임 ± margin 으로 프레이밍한다.
 
 > 구현: 마야가 (Auto Frame 등으로) 선택 시 자체 프레이밍을 하므로, scriptJob 콜백은
@@ -1599,6 +1801,14 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 > 한다. 그래프 에디터가 열려 있지 않으면(패널 없음) 조용히 무시된다. (v01.30~) 콜백은 직전에
 > 프레이밍한 **오브젝트 선택 목록**(`cmds.ls(sl=True, long=True)`)을 캐시해두고, 목록이 실제로
 > 달라졌을 때만 프레이밍한다 — 키 선택/해제·undo 로 온 `SelectionChanged` 는 목록이 그대로라 무시된다.
+>
+> (v02.25) **왜 레이어에서 "너무 확대"됐나**: 세로 범위를 `cmds.keyframe(obj, q=True, name=True)` 로 모은 커브에서
+> 쟀는데, 이 질의는 **활성(preferred) 레이어의 커브만** 돌려준다(mayapy 실측 — Base 활성이면 베이스 커브, Layer1
+> 활성이면 Layer1 커브). 그래서 Layer1 을 고르면 ±200 에 맞추는데, 그래프 에디터는 기본 필터(모든 레이어)라 베이스
+> ±400 커브도 겹쳐 그려 위아래가 잘려 보였다. 지금은 `listHistory` 로 블렌드 노드 위쪽까지 모든 커브를 모은 뒤
+> `animLayer -q -animCurves` 로 레이어별로 거르고(어느 레이어에도 없는 것이 베이스 커브), 그래프 에디터 필터와
+> 같은 레이어 집합만 잰다. `tests/test_graph_focus_layers.py` 37 항목(레이어 없음 · 둘 · 선택/활성/전부/되돌림 ·
+> 옛 질의가 활성 레이어만 주는 것 재현). **그래프 에디터 필터가 실제로 커브를 가리는 것은 마야 GUI 확인 아직.**
 
 ### 5.9 Hot Key 탭 — 툴이 열린 동안의 단축키 (v02.19~)
 
@@ -1707,6 +1917,24 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 3. **Channels**(기본 T·R) / **Keep constraints**(기본 ON=유지) / **Simulation**(기본 ON) 확인.
 4. **Bake List** → 리스트의 노드만 해당 구간에 정수 프레임 키로 구워진다(단일 Undo).
 
+### Bake > Counter Layer (v02.26~)
+1. 글로벌 컨트롤만 든 레이어(예: `lyr_glo`)에 키를 찍은 뒤, 월드를 유지시킬 컨트롤(발 IK 등)을 선택 →
+   **Select Objects** 로 **Counter List** 에 채운다(글로벌 컨트롤은 넣지 않는다).
+2. **Counter These Layers** 에서 되돌릴 레이어를 체크한다(처음엔 에디터에서 선택된 레이어가 체크돼 있다).
+3. **Range**(기본 현재 타임라인 — 보통 애니메이션 전체) / **Channels**(기본 T·R) / 옵션 확인.
+4. **Create Counter Layer** → 맨 위에 `lyr_glo_counter` 가 생기고 발의 월드가 `lyr_glo` 이전과 같아진다(단일 Undo).
+   로그에 개수·구간·건너뛴 채널·노트가 출력된다. 결과가 마음에 안 들면 Ctrl+Z 한 번.
+5. **발 미끄럼만 없애고 글로벌 이동은 살리려면**(v02.29~): **Hold → Stationary spans only**. `Preview Spans` 로 정지
+   구간이 뜻대로 잡혔는지 보고(안 잡히면 Still tolerance 를 키운다) → **Create Counter Layer** → `lyr_glo_plant`.
+   정지 구간에서는 발이 서 있고, 사이에서 글로벌을 따라가며, End 에서는 글로벌 결과와 같다.
+
+### Bake > Merge Layers (v02.27~)
+1. 레이어 에디터에서 합칠 레이어를 선택(또는 탭에서 체크)하고 **Refresh** — 선택된 레이어가 체크돼 있다.
+2. **Result**: 기존 레이어로(`a + b => b`)면 콤보에서 대상을, 새 레이어면 이름을. Base 가 섞이면 결과는 Base.
+3. **Start / End** 를 넣는다(비우면 소스 전체 키 범위). 그래프 에디터에서 키를 골랐다면 **Get Sel Range**.
+4. **Merge Range** → 구간 안만 대상에 구워지고 소스는 구간 안에서 기여가 0 이 된다. 로그의 `Verified: max deviation`
+   이 1e-10 수준이면 정수 프레임에서 전후가 같다. 아니면 경고와 원인 후보(위 override · smart)가 적힌다. Ctrl+Z 한 번.
+
 ### Transfer > Follow
 1. 따라갈 대상(**target**)들을 선택 → Target 의 **Select Targets**.
 2. 따라가는 컨트롤(**follower**)들을 선택 → Follower 의 **Select Followers**.
@@ -1714,7 +1942,7 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
    - **1<-n**: **1 <- n** 체크. Target 에는 **1개만** 두고 Follower 에 여럿을 넣으면 모두 그 하나를 추종.
 3. **Start / End**(기본 = 현재 playback 범위, 옆 **Get Current** 로 현재 프레임 채움) /
    **Channels**(기본 T·R) / **Blend**(기본 1.0) 확인.
-4. (선택) **Maintain Offset** 체크 → start 프레임의 target↔follower 거리·회전을 유지한 채 따라간다
+4. **Maintain Offset**(기본 켜짐) → start 프레임의 target↔follower 거리·회전을 유지한 채 따라간다
    (끄면 target 과 정확히 겹친다).
 5. (선택) 키를 특정 **애니 레이어**에 굽고 싶으면 Channel Box / Anim Layer 에디터에서 **그 레이어를
    선택**해 둔다.
@@ -1890,7 +2118,64 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
   `pairBlend` 가 삽입되어 **컨스트레인트가 남고 키와 공존**한다(`blendParent1` 로 전환). OFF → `True`:
   구동을 끊고 키만 남기는 **bake down**. (이 툴은 컨스트레인트를 만들거나 `delete` 하지 않는다.)
 - **Channels**: 체크한 그룹만(T=tx/ty/tz, R=rx/ry/rz, S=sx/sy/sz). 모두 끄면 경고.
+
+### Bake > Counter Layer
+- **엔진**(`counter_layer_manager.CounterLayerManager.create`): 두 번 훑기. ① 체크한 레이어(+ 새 보정 레이어)를
+  `mute` 하고 `currentTime` 루프로 `worldMatrix[0]` 스냅샷(`getAttr(time=)` 은 값은 같지만 3 배 느리다) → 뮤트 복원.
+  ② 프레임마다 `xform -ws -m <스냅샷>` → `xform -q -t` · `getAttr rotate` 로 로컬 목표값 →
+  `setKeyframe(obj, at=a, t=f, v=val, animLayer=L)` — 이 명령이 **"최종 평가값이 val 이 되도록"** 레이어 기여를 역산한다
+  (누적 모드 by-layer/by-component · weight · 아래 override · `jointOrient` · 회전 순서 · 피벗을 우리가 계산하지 않는다).
+- **회전 동치해**: `MEulerRotation.alternateSolution` + `setToClosestCut(지금 로컬 회전)` + `asMatrix().isEquivalent`
+  확인. `setToClosestSolution` 은 짐벌 근처에서 다른 회전을 돌려줘 쓰지 않는다.
+- **청크**: `CHUNK_FRAMES = 200`. 청크마다 뮤트 토글 2회(싸다). 쓰기 비용 0.9 ms/(오브젝트·프레임) 이 지배적.
+- **검사**(`validate`): 레이어 존재·뮤트 아님·Base 아님·solo 없음 → 거부. 채널 `lock` / 입력이 `animCurve*`·`animBlendNode*`
+  가 아닌 것(부모 compound 포함) → 건너뛰고 경고. 잠긴 채널은 `animLayer -at`·`xform`·`setKeyframe`(반환 0) 이
+  **전부 조용히 지나가므로** 반드시 사전 검사.
+- **Zero outside**: 보정 레이어의 **커브 노드에 직접** `setKeyframe(curve, t=s-1 / e+1, v=0)`. `animLayer` 경로로 0 을
+  찍으면 "최종값 0" 으로 역산되어 identity 가 아니다.
+- **Skip unchanged**: 쓰기 루프에서 글로벌 켜진 월드와 스냅샷을 비교해 **어느 프레임에서도** 안 바뀐 오브젝트는 끝에서
+  커브 삭제 + `removeAttribute`.
+- **Auto Keyframe**: 실행 중 `autoKeyframe -state false` → 복원. 현재 프레임도 복원. `undo_chunk` + `suspend_refresh`.
+- **새 레이어 위치**: 마야가 `children[-1]`(맨 위)에 만든다. 사용자가 뒤에 다른 레이어 아래로 옮기면 by-layer 회전 누적에서는
+  결과가 달라질 수 있다.
 - **단일 Undo 청크** — Ctrl+Z 한 번으로 전체 취소.
+- **Hold = Stationary**(`hold=HOLD_STATIONARY`, v02.29~): ① `detect_spans` — 체크한 레이어를 뮤트하고 `start-1..end`
+  를 `currentTime` 루프로 돌며 이전 프레임 대비 월드 위치/쿼터니언 변화를 재서 정지 프레임(bytearray)과 누적 이동량
+  (`array('d')` 거리·각도)만 남긴다 → 연속 정지 프레임 묶음 = 구간(`min_span` 미만 버림). ② `_stationary_plan` — 레이어
+  켠 채 구간마다 앵커 프레임 포즈(위치 + 쿼터니언)와 구간 시작/끝 델타(앵커 − 그 프레임), 사이 구간 표
+  `(g0, g1, D0, D1)`. 첫 구간 앞은 `g0 = start, D0 = 0`, 마지막 구간 뒤는 `g1 = end, D1 = 0`(`zero_outside=False` 면
+  경계 델타 유지). 구간이 Start/End 에 걸치면 앵커 = 경계, 전구간 정지 · 구간 없음은 제외 + 경고. ③ 쓰기는 같은 청크
+  루프인데 스냅샷 뮤트 목록이 **보정 레이어만**이고, 목표 = `_stationary_target`(구간 안 = 앵커 포즈, 사이 = 스냅샷
+  위치 + 보간 델타 · 스냅샷 회전 × slerp 델타 — 월드 원점 기준 행렬 보간은 금지, 회전 델타가 큰 호를 그린다).
+  분배 비율 `_frac`: By travel = 누적 이동량 차 / 구간 총 이동량(0 이면 각도, 그것도 0 이면 선형).
+- **채널 일부만 키를 찍을 때**(Translate only 등, `len(usable) < 6`): `xform -m` 이 건드린 나머지 채널을
+  `xform -m <현재 월드>` 로 되돌린 뒤 키를 찍는다 — 키 없는 정적 채널이면 setAttr 가 그대로 남기 때문(회귀 T28b).
+- **프레임마다 뮤트 토글 금지**: 실제 씬에서 16 ms/프레임(청크 스냅샷 5배). 정지 판정은 반드시 레이어 뮤트 상태에서
+  (켜진 채로는 어떤 프레임도 정지가 아니다).
+
+### Bake > Merge Layers (`layer_merge_manager.LayerMergeManager.merge_range`)
+- **엔진 = 마야 그대로**: `bakeResults(plugs, time=(s, e), sampleBy, simulation=False, disableImplicitControl=False,
+  preserveOutsideKeys=True, destinationLayer=X, resolveWithoutLayer=[소스들 (+ 기존 대상 자신)])`. 마야 `animLayerMerge`
+  와 다른 점은 `-time`, `-preserveOutsideKeys`, 기존 레이어가 대상이면 **mute 하지 않는 것**, `-removeBakedAttributeFromLayer`
+  를 쓰지 않는 것뿐이다. 32 채널씩 나눠 호출해 진행률을 낸다(채널은 독립 — 한 번에 부르는 것과 시간이 같다, 실측 15.8s vs 15.1s).
+- **plug 집합** = 중화되는 소스들의 합집합(대상 자신의 채널은 다시 굽지 않는다). additive 소스는 커브 있는 멤버 +
+  **정적 값이 identity 가 아닌 멤버**(blend 노드 `inputB`), override 소스는 **모든 멤버**(키 없이도 정적 값으로 덮는다).
+  by-layer(쿼터니언) 회전이 끼면 그 노드의 `rotateX/Y/Z` 를 **셋 다** 넣는다(하나가 빠지면 bake 가 맞출 수 없다 — 실측 2.0 차이).
+- **세 경로**: 기존 레이어(대상 커브에 경계 키 → bake → 대상에 없던 채널은 경계에 identity / 정적 값 키) · 새 레이어(모드 ·
+  누적 모드 = 마야 Auto 규칙, `moveLayerAfter <가장 위 소스>`, `addRelatedKG false` 로 멤버 추가, **mute 한 채** bake,
+  additive 면 경계 identity 키 / override 면 weight 를 밖 0 안 1) · BaseAnimation(임시 additive · by-component · additive
+  scale 레이어를 `children[0]` 앞 = 맨 아래에 굽고 `base'(f) = base(f) + c(f)` 로 접은 뒤 삭제. base 에 커브가 없던 plug 는
+  `setKeyframe(plug, animLayer=root)` 로 커브만 만들고 값은 **커브 노드에** 쓴다 — `animLayer` 경로는 역산한다).
+- **소스 중화**: additive = 커브마다 `s-1` / `e+1` insert + `keyTangent fixed` → `cutKey (s, e)` → `s` identity `-ott step`,
+  `e` identity(identity = 0, 스케일이고 `scaleAccumulationMode` 가 Multiply(1) 면 1). 커브 없는 정적 멤버는 커브를 만들어
+  밖은 그 값, 안은 identity. override = `weight` 계단(`s-1` 현재 step · `s` 0 step · `e` 0 step · `e+1` 현재; weight 가
+  애니메이션이면 insert + fixed 뒤 구간을 지우고 0 키).
+- **왜 step 인가**: `s` 와 `e` 사이에 identity 두 키만 남으면 auto 탄젠트가 이웃(`s-1`) 값 때문에 기울어 구간 안이 0 이
+  아니게 된다. `s` 의 out-tangent 가 step 이면 `[s, e)` 가 정확히 identity 다.
+- **검사**(`validate`): 위 거부 조건 전부 → `(0, "[Merge Layers] Skipped : ...")`, 씬 불변. 잠긴 plug 는 제외 + 경고.
+- **Verify**: `currentTime` 루프로 `Start-5..End+5` 정수 프레임의 채널 값을 전후 비교(월드가 아니라 채널 — 채널이 같으면
+  월드도 같다). 허용치 1e-4.
+- `undo_chunk` + `suspend_refresh`, 현재 프레임 복원, 결과 레이어만 `selected` + `preferred`.
 
 ### Transfer > Follow (`follow_match_manager.FollowMatchManager.match_follow`)
 - **매칭 모드**:
@@ -1909,6 +2194,12 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
   `local = offset · worldMatrix(tgt) · parentInverseMatrix(flw)` 로 분해한다. `parentConstraint
   maintainOffset=True` 와 동등하되 노드/사이클/평가순서 오류가 없다(레거시 `JUN_PY_MatrixCon_01_01`
   의 offsetMat 로직과 동일).
+- **Point**(`point_translate`, v02.23): Maintain Offset 과 함께일 때 위치만 바꾼다. start 프레임에서
+  `point_offset = (worldMatrix(flw) · parentInverse(flw)).t − (worldMatrix(tgt) · parentInverse(flw)).t`
+  (follower 부모 공간 벡터)를 재고, 매 프레임 `t = (worldMatrix(tgt) · parentInverse(flw)).t + point_offset`.
+  pointConstraint 의 offset 정의와 같다. 회전 · 스케일은 위 offset 행렬 그대로.
+  검증 `tests/test_follow_point.py` 13항목: 실제 `pointConstraint` / `parentConstraint(skipRotate)` /
+  `orientConstraint` (모두 maintainOffset) 로 구운 값과 오차 1e-15 (부모가 돌아간 follower 포함).
 - **blend(0~1) 는 키 값에 베이크**(레이어 weight=1 유지): 원본 평가값 `O` 와 매치값 `M` 을 섞어 최종
   `F` 를 만든다 — 위치/스케일 선형 lerp `F = O + (M−O)·b`, 회전 쿼터니언 **slerp**(최단호). `blend==0`
   이면 아무것도 안 쓰고 반환(원본 유지), `blend==1` 이고 override(/베이스)면 `F=M` 단축 경로.
@@ -2046,6 +2337,13 @@ Shift+A bound to Hold Selected Range.  (set: MyHotkeys)
 60 object(s) baked over [1-6000] (6000 frames, constraints kept).
 60 object(s) baked over [1-6000] (6000 frames, constraints baked down).
 
+# Merge Layers
+[Merge Layers] a -> 'b' (additive) : 4 channel(s) on 1 object(s), frames 50-300 (251 samples), 0.1s. Verified: max deviation 3.6e-15 @ f46 (ctl.rotateY). One undo step.
+[Merge Layers] b + a -> new layer 'Merged_Layer' (override) : 10 channel(s) on 1 object(s), frames 50-300 (251 samples), 0.2s. Placed just above 'a'. Verified: max deviation 0.0e+00 @ f45 (ctl.translateX). 'a' (override) : 7 member channel(s) without keys baked as static override values (same as Maya): ctl.rotateX, ... One undo step.
+[Merge Layers] a -> BaseAnimation : 4 channel(s) on 1 object(s), frames 50-300 (251 samples), 0.1s. Verified: max deviation 7.1e-15 @ f47 (ctl.rotateY). One undo step.
+[Merge Layers] Skipped : target layer 'b' weight is 0.6 - it must be 1.0 and not animated (bakeResults does not divide the weight back out; Maya always bakes into a fresh weight-1 layer). Merge into a new layer instead.
+[Merge Layers] b + a -> new layer 'Merged_Layer' (additive) : 6 channel(s) ... [Warning] Verified: max deviation 0.0545 @ f53 (ctl.scaleX) - the result does NOT match the original on integer frames (masked by an override above? smart bake?). Undo if that is not what you want. Warning : Smart bake is on (tol 0.5) - the result matches the original only within that tolerance.
+
 # Follow
 4 follower(s) matched over [1-24] (24 frames, blend 1.0, n<-n, no-offset). No anim layer selected; keys on base curves.
 4 follower(s) matched over [1-24] (24 frames, blend 0.5, n<-n, offset). Layer 'AnimLayer1' (override).
@@ -2147,7 +2445,7 @@ Euler filter: 3 object(s), 27 key(s) changed in [20-40f].  Anchored to the key b
   원하면 **Keep constraints 를 끄고**(bake down) 다시 굽는다.
 - **(Follow) follower 가 target 과 정확히 안 겹침** → ① Channels 에 필요한 그룹(보통 T·R)이 켜져
   있는지 확인. ② **Blend 가 1.0** 인지 확인(1 미만이면 원본과 섞여 덜 따라간다). ③ **Maintain Offset
-  이 켜져 있으면** 정확히 겹치지 않고 start 프레임의 거리·회전을 유지하는 것이 정상(정확히 겹치려면
+  이 켜져 있으면**(v02.24~ 기본 켜짐) 정확히 겹치지 않고 start 프레임의 거리·회전을 유지하는 것이 정상(정확히 겹치려면
   끈다). ④ follower 채널이 잠겨/연결돼 있으면 그 채널은 skip 된다(로그의 `skipped` 확인).
 - **(Follow, 1<-n) 실행이 막힘** → `1 <- n` 을 켰는데 Target 이 1개가 아니다(로그 `needs exactly 1
   target`). Target 리스트에 정확히 1개만 남기거나, 인덱스 1:1 로 쓰려면 `1 <- n` 을 끈다.

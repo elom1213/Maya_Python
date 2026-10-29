@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-10-27
+updated: 2026-10-29
 ---
 
 # 작업 일지 (WORKLOG)
@@ -31,6 +31,80 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 ## 2026-10-29 (오늘)
+
+> [!summary] A00110_animTool_V02 **v02.29 `Bake > Counter Layer` Hold = Stationary spans only** — 글로벌 이동은 살리고 **발이 땅을 짚어 정지하던 구간만 월드 고정**, 허공 구간이 차이를 흡수. 오전 계획서(실제 ZIHAN 씬 실측) → 같은 날 구현 `#A00110_animTool`
+- 요청: `CH_n_Global_xx_ctl` 이 `global_lyr` 로 이동하면 IK 발 `CH_l/r_foot_xx_ctl` 의 정지 구간이 월드에서 미끄러진다. **최종 위치는 글로벌 결과대로**, 정지 구간은 정지. 새 탭 vs 기존 확장 판단 · 다른 방법 제시 · SmartLayer 참고 가능.
+- 관찰(mayapy, `00010_cleanup_ZIHAN_00120_tmp.mb` 저장 없음): 글로벌 `tx` 0 → −21.72(4271→4312 ease), 발 로컬은 뮤트 전후 동일(부모만 바뀜). 정지 구간 L `4277-4282 · 4297-4304`, R `4262-4271 · 4287-4290 · 4303-4305`, 그 안에서 2.6 / 4.4 / 1.6 / 1.0 유닛 미끄럼. 두 발이 동시에 떠 있는 프레임이 짧아 "글로벌을 허공에서만 움직이기" 대안은 불가.
+- 판단: **새 탭 아님 — v02.26 Counter Layer 탭에 `Hold: Everywhere / Stationary spans only` 라디오** + 톨러런스 · 최소 길이 · Anchor(Touchdown/Middle/Lift-off) · Blend(By travel/Ease/Linear) · `Preview Spans`. 입력 · 엔진(뮤트 스냅샷 · 청크 · `xform -m` · `setKeyframe -animLayer` 역산) 전부 재사용, 새 코드는 구간 탐지 · 앵커 · 델타 분배만. additive 레이어가 맞고 로케이터 핀/override/글로벌 수정은 거부(계획서 §2).
+- 알고리즘: ① 레이어 뮤트 스트리밍으로 정지 구간(포즈 변화 < tol) ② 앵커 프레임 월드 포즈 = 구간 목표, 구간 시작/끝 델타 ③ 허공은 발 이동량 비례로 델타 보간(위치 더하기 · 회전 월드 후곱 slerp) ④ **Start·End 에서 델타 0**(경계에 걸친 구간은 앵커 강제) ⑤ 쓰기는 기존 청크 루프. 메모리 = 프레임당 double 2 + 구간당 포즈 3 + 200f 청크.
+- 실측: 정지 구간 월드 오차 1.7e-6 · 범위 밖 변화 0 · 4313 최종 위치 차 0 · 프레임 간 최대 이동량 보정 전후 동일(스파이크 없음) · `global_lyr` 불변 · 뮤트/삭제 시 원상 · Middle 앵커는 흡수 델타 절반(2.33) · 1000f × 2 발 10.5 s, 파이썬 피크 0.4 MB · 프레임마다 뮤트 토글은 16 ms/f(5배)라 청크 유지. 함정: 경계 0 을 `end+1` 에 두면 마지막 프레임에 0.44 잔여 + 한 프레임 계단 → `end`.
+- 계획서 `docs/plans/A00110_animTool_V02_counter_layer_stationary_plan.md`(커밋 `8c2ed04`, 푸시됨).
+- 구현: `CounterLayerManager.create(hold="stationary", tol_t, tol_r, min_span, anchor, blend)` + `detect_spans`(뮤트 스트리밍, bytearray + `array('d')` 누적 이동량) · `preview_spans` · `_stationary_plan`(앵커 포즈 · 경계 델타 · 사이 구간 표) · `_stationary_target`(구간 안 = 앵커, 사이 = 스냅샷 + lerp/slerp 델타) · `_frac`. 스냅샷 뮤트 = 보정 레이어만. 기본 이름 `<layer>_plant`. 채널 일부만 키를 찍을 때 `xform` 이 건드린 나머지 채널을 `xform -m <현재>` 로 되돌림(정적 채널 보호 — v02.26 에도 있던 구멍). UI: `Hold` 라디오 + Still tolerance/Min span + Anchor/Blend 콤보 + `Preview Spans`(Stationary 일 때만 활성, Step 은 비활성), 진행 팝업 단계명.
+- 회귀 `tests/test_counter_layer.py` **92**(기존 51 + Stationary T23~T36: 구간 탐지·min_span·톨러런스·범위 잘림 · touchdown/middle/lift-off · travel/ease/linear · 회전하는 글로벌 · Start/End 걸친 구간 앵커 강제 · translate only + 정적 회전 복원 · 전구간 정지/구간 없음 경고 · zero_outside off · 청크 7 · undo · preview 문장 · 기본 이름 · step 무시 · progress 604). 오프스크린 UI 스모크 **23**. `exp_plant_hold_zihan.py` 삭제(흡수). GUI(실기) 확인 아직.
+
+> [!summary] A00110_animTool_V02 **v02.28 Transfer > Layer `Cut Keys to Layer (Move)` 월드 결과 보존** — Base 에만 키가 있는 ctl 을 Base → a 로 옮기면 월드가 달라지던 것 수정(`Keep Result`, 기본 ON) `#A00110_animTool`
+- 요청: "Base 와 a 에 키가 있을 때 a → b Move 는 월드가 안 변하는데, Base 에만 키가 있을 때 Base → a/b Move 는 월드 위치·회전이 달라지는 것 같다. 사실인지 확인하고 사실이면 같도록 수정."
+- 확인(mayapy 2024): **사실.** Base → a 6.03 어긋남. 실측으로는 **a → b · a → Base 도 어긋난다**(8.0 · 14.1) — 원인이 같아서. ① **커브를 다 지우면 blend 노드 입력에 지우던 순간의 값이 정적으로 남는다**(Base 커브 → 맨 아래 `inputA`, 레이어 커브 → 그 노드 `inputB`). 마야 `animLayer -extractAnimation` 도 같은 상태(6.03). `setAttr` 로 plug 에 쓰면 활성 레이어 `inputB` 로 가서 소용없고, **그 입력 plug 에 identity(0 · Multiply 스케일 1)를 쓰면 0.0**. ② 대상이 커브 없이 들던 정적값(Base 정적값 · 멤버 정적값)을 붙여넣기가 덮는다 → 붙여넣은 키에 합성(`keyframe -r -vc` / `scaleKey -vs`): by-component 8.9e-16, by-layer 회전에 0 아닌 회전은 0.30(근사 → 경고).
+- 구현: `LayerKeyManager.transfer_keys(keep_result=True)` — `_blend_chain`(plug ← output ← inputA 사슬) · `_move_info`(붙여넣기 **전에** 대상 정적값 · 소스 입력 읽기) · `_compose_destination` · `_neutralize_source`(커브 사라짐 → identity 정적, 남음 → `s` step · `e` identity 키, override 소스 → `removeAttribute`). 구간 이동은 Merge Layers 와 같은 경계(소스 `s-1`·`s`·`e`·`e+1` insert fixed + 바깥 이웃 키 fixed, 대상 `s-1`·`e+1` 정적값 키) — 정수 프레임 · 구간 안팎 반 프레임 전부 1e-15. Copy 는 그대로. UI `Keep Result` 체크(Cut 버튼 옆). 로그 `Result kept on N channel(s)` + `Not exact:` 이유(대상에 이미 키 · weight≠1 · by-layer 회전 합성 · override 소스 구간 · 키 없는 override 멤버 · 비수치 채널 · 아래가 애니메이션된 override 소스).
+- 회귀 `tests/test_layer_key_move.py` **68/68**(Base→a/b · a→b · a→Base · by-layer 회전 · 스케일 Additive/Multiply · override 소스/대상 4경로 · 구간 4경로 + 전부 덮는 구간 · 비멤버 · 커스텀 채널 · 조인트 JO+xzy · 부모+자식 동시 · undo · Copy 불변 · 경고 5종 · UI 스모크 offscreen). **키 없는 override 멤버는 정적값으로 아래를 전부 덮는다** → 테스트 씬에서 override 대상은 멤버로 넣지 않아야 뜻이 있다. GUI(실기) 확인 아직.
+- 가이드 `docs/A00110_animTool_V02.md` §1 · §5.6 Layer(ASCII · Keep Result · 원인 상자). 메모리 `wip-a00110-layer-key-copy` · `animlayer-copy-cut-traps` §5·§6.
+
+> [!summary] A00110_animTool_V02 **v02.27 `Bake > Merge Layers`** — 마야 Merge Layers 를 **프레임 구간 안에서만**(`a + b => b` / `=> 새 레이어` / `a + Base => Base`), 월드 움직임 보존. 오전 계획서 → 같은 날 구현 `#A00110_animTool`
+- 구현: `app/core/layer_merge_manager.py`(`LayerMergeManager.merge_range/validate/merge_plugs/list_layers_stack`) + `Bake > Merge Layers` 하위 탭(스택 순서 체크 목록 + 모드/weight 태그 · Result 기존/새 · Range(비우면 소스 전체 키 범위) · Sample by · Smart bake · Verify · Selected objects only · 진행 팝업). 회귀 `tests/test_layer_range_merge.py` **111/111**(additive/override × 기존/새/Base · by-layer 회전 + additive 스케일 · 가중치 정적/애니 · 경계 밖 구간 · 소스 3개 · 거부 15종 · smart · 연속 병합 · 마야 자체 병합 대조 · 성능 · undo 3경로 · override 기존 대상 · 정적 멤버 · 선택 오브젝트 · 진행 · UI 스모크). exp 스크립트는 회귀로 흡수해 삭제.
+- 구현 중 실측으로 추가된 규칙: **override 기존 대상**은 키 없는 멤버의 정적 값을 경계에 되돌리고 멤버 아니던 채널은 거부 · **additive 대상의 정적 멤버**(Additive 스케일 모드의 1 등)도 identity 가 아니라 그 값으로 경계 키(T6 가 잡음) · **additive 소스의 키 없는 정적 값**(blend 노드 `inputB`)도 병합 + 커브로 밖 유지 · **by-layer 회전**은 `rotateX/Y/Z` 세트(하나 빠지면 2.0 틀림) · visibility(Boolean 블렌드)는 정적 감지 제외 · 테스트 레이어 이름 `top` 은 카메라와 겹쳐 `top1` 이 된다.
+- 성능: 50 ctl × 200 plug × 251 f — 32 채널씩 나눠 bake 15.8 s, 한 번에 15.1 s(같다), Verify 포함 17.7 s. 마야 자체 병합은 같은 씬 139 s(오전 실측).
+- 다른 세션의 v02.26 Counter Layer 와 같은 파일(`main_window.py` · `core/__init__.py` · `version.py`)을 이어서 수정 — 시작 전 `git status` 깨끗함 확인, `BAKE_PAGES` 세 번째 탭으로 추가. GUI(실기) 확인 아직.
+- 계획서 상태 `[!done]` + "구현하며 달라진 것". 가이드 `docs/A00110_animTool_V02.md` §1 · 표 · §2 · §5.7 · §6 · §7 · §8, Transfer > Layer 교차 참조.
+
+> [!summary] A00110_animTool_V02 **v02.26 `Bake > Counter Layer`** — 글로벌 컨트롤만 든 레이어(`lyr_glo`)가 바꾼 자식(발)의 **월드 위치·회전을 되돌리는 보정 레이어** 생성. 계획서 → 같은 날 구현 `#A00110_animTool` `#plan`
+- 구현(v02.26): `app/core/counter_layer_manager.py`(`CounterLayerManager.create/validate`) + `Bake > Counter Layer` 하위 탭(TSL · 체크 레이어 목록 · Range · Channels T/R · Step · 이름 · Zero outside / Skip unchanged / Select new · 진행 팝업). 회귀 `tests/test_counter_layer.py` **51/51**(정확도 · by-component · 조인트 · 큰 회전 · 가중치 · **청크 7/1 프레임** · zero_outside · skip_unchanged · step · 두 레이어 · undo · 거부 7종 · lock · 컨스트레인트 · 이름 충돌 · 스케일 노트 · progress). exp 스크립트는 회귀로 흡수해 삭제.
+- **메모리 설계(사용자 요청: 1000+ 프레임)**: 스냅샷을 구간 전체로 들지 않고 **200 프레임 청크**로 "뮤트 → 스냅샷(`array('d')`) → 뮤트 해제 → 키 → 버림" 반복. 상한 = 청크 × 오브젝트 × 16 double 로 구간 길이와 무관. 청크 2 부터는 보정 레이어 자신도 함께 뮤트해야 앞 청크 키의 외삽이 스냅샷을 오염시키지 않는다(테스트 T7 로 확인).
+- GUI(실기) 확인 아직 — Auto Keyframe ON 상태 · 진행 팝업 · 탭 높이 맞춤.
+- 요청: "`global_ctl > foot_l/r_ctl`, 발은 additive `lyr_01..n` 에 키. `global_ctl` 만 든 `lyr_glo` 에 키를 찍으면 발의 월드가 바뀐다. `lyr_glo` 는 그대로 두고, 발의 월드 위치·회전이 `lyr_glo` 가 있기 전과 같아지는 추가 레이어를 만드는 기능. A00110_V02 에. `_SmartLayer` 의 Smart Layer 탭 참고 가능. 계획서를 작성."
+- 분석: `bakeResults -resolveWithoutLayer` 는 어트리뷰트 단위라 **부모가 바뀐** 이 문제엔 안 맞는다. 설계 = ① 되돌릴 레이어를 뮤트해 발의 `worldMatrix` 를 매 프레임 스냅샷 → ② 뮤트 풀고 `xform -ws -m <스냅샷>` 으로 로컬 T/R 을 얻어 새 additive 레이어에 **`setKeyframe -animLayer -value`**(마야가 누적 모드 · 가중치 · 아래 override 를 역산). 회전 동치해는 `alternateSolution + setToClosestCut`(기준 = 지금 로컬 회전).
+- 실측(mayapy 2024, `tests/exp_counter_layer.py` + 추가 6): **21/21** — 발 worldMatrix **정수 프레임 전부 1e-14 동일**(by-layer/by-component, 조인트 JO+zxy, 270° 회전, 발이 `lyr_glo` 에도 키, 가중치 0.5 + 애니메이션 weight, 아래 override, 정적 발). 프레임 사이 1.15e-3(보간). **드라이버 키에만 찍는 희소 모드는 0.95 유닛 틀림** → 매 프레임 기본. **잠긴 채널은 `xform`·`setKeyframe` 이 조용히 지나감**(반환 0) → 사전 검사. 비용 0.9 ms/(오브젝트·프레임) → 50 ctl × 1000 f ≈ 44 s(진행 팝업).
+- SmartLayer 는 코어가 `.pyc` 라 **디컴파일 없이** 툴팁 · Starter Guide 텍스트만 참고(2026-08 Curve Filters 와 같은 결정). 가져온 건 "레이어 켜고/끄고 비교" 원리와 World Space 개념, 속도 비례 분배는 v2 후보로 제외.
+- 계획서: [`docs/plans/A00110_animTool_V02_counter_layer_plan.md`](plans/A00110_animTool_V02_counter_layer_plan.md). UI 는 `Bake > Counter Layer`(Merge Layers 와 같은 카테고리 — 같은 파일을 건드리므로 구현 순서 확인 필요).
+
+> [!summary] A00110_animTool_V02 **`Bake > Merge Layers` 계획서** — 애니메이션 레이어를 **프레임 구간 안에서만** 병합(`a + b => b` / `=> 새 레이어`), 월드 움직임 보존 `#A00110_animTool` `#plan`
+- 요청: "마야 Merge Layers 처럼 레이어를 합치되 `[50, 300]` 같은 임의 구간만 합치고, 병합 전후 컨트롤러의 월드 기준 움직임은 같아야 한다. 계획서를 작성."
+- 분석: 마야 `performAnimLayerMerge.mel` 의 `animLayerMerge` 는 `bakeResults -destinationLayer Merged_Layer -resolveWithoutLayer a -resolveWithoutLayer b -time ":"` 한 줄 + 소스 삭제. 구간 병합 = 같은 bake 에 `-time "s:e" -preserveOutsideKeys` + **소스의 구간 안 기여 중화**(additive 는 identity 키 step, override 는 weight 계단 0) + 경계 `s-1`/`e+1` insert 키 fixed.
+- 실측(mayapy 2024, `tests/exp_layer_range_merge.py`): **13/13** — additive/override, 기존/새 레이어, Base 대상(임시 additive 레이어를 base 위에 굽고 값을 접기), 쿼터니언 누적까지 worldMatrix **정수 프레임 전부 1e-15 동일 · 구간 밖 반 프레임 동일**. 마야 자체 병합도 반 프레임은 7.9e-4 다르다(bake 보간). 깨진 가정 11개와 교정을 계획서 §4.2 에 기록: `-destinationLayer BaseAnimation` 은 소스 커브를 지움, 대상 weight≠1 이면 틀림, 대상에 없던 채널은 끝값이 샘, override 멤버는 키 없이도 덮음, `scaleAccumulationMode` 는 Additive(0):Multiply(1), smart bake 는 근사, lock 레이어 편집은 조용히 무시, `setKeyframe(plug, animLayer=root)` 는 역산.
+- 비용: `bakeResults -rwl` 키 하나 0.22 ms → 50 ctl × 300 채널 × 251 프레임 16.5 s(같은 씬 마야 Merge Layers 139 s).
+- 계획서: [`docs/plans/A00110_animTool_V02_layer_range_merge_plan.md`](plans/A00110_animTool_V02_layer_range_merge_plan.md). 구현은 다음 턴(다른 세션의 A00110_V02 작업 여부 확인 뒤).
+
+> [!summary] A00110_animTool_V02 **v02.25 — Graph Focus `Layer curves`**: 애니메이션 레이어가 있으면 선택한 레이어의 커브만 보이고 그 범위에 맞춤 `#A00110_animTool`
+- 요청: "베이스 ±400 · Layer1 ±200 일 때 Layer1 을 선택하고 컨트롤러를 고르면 두 커브가 겹쳐 보이고 너무 확대된다. Layer1 커브만 보이고 적절히 확대되게 진단 · 가능하면 수정".
+- 진단(mayapy 실측): 세로 범위를 모으던 `cmds.keyframe(obj, q=True, name=True)` 가 **활성(preferred) 레이어의 커브만** 돌려준다 → Layer1 활성이면 ±200 에 맞추는데, 그래프 에디터는 기본 필터(`animLayerFilterOptions` = 모든 레이어)라 베이스 ±400 도 겹쳐 그려 잘려 보였다. GE 의 `View > Animation Layer Filter` 는 `outlinerEditor <panel>OutlineEd -animLayerFilterOptions selected|active|activeAndSelected|allAffecting|animLayerEditor` 이고 'Active' = `preferred`.
+- 구현: `Layer curves` 콤보(기본 Selected · Active · Active+Selected · All · Keep) — GE 필터를 그 값으로 걸고, 커브는 `listHistory` 로 전부 모아 `animLayer -q -animCurves` 로 레이어별로 걸러 같은 집합만 잰다. 선택 레이어가 없으면 활성 → 전부로 되돌리고 로그에 적는다(빈 GE 방지). 레이어 없는 씬은 영향 없음.
+- 검증: `tests/test_graph_focus_layers.py` 37/37 (레이어 없음 · 둘 · 레이어별 범위 ±400/±200/±100 · 되돌림 · 옛 질의가 활성 레이어만 주는 것 재현 · 창 콤보). **GE 필터가 실제로 커브를 가리는 것과 확대 모양은 마야 GUI 확인 아직.** ★ setKeyframe(animLayer=L, v) 를 레이어 번갈아 찍으면 역산이 섞여 커브 값이 엉킨다 — 시험 씬은 레이어마다 따로.
+
+> [!summary] **탭마다 창 높이 자동 맞춤을 PySide 툴 30곳에 롤아웃** — A00275 마야 확인 뒤 "모든 툴에" 요청, 공용 `JUN_mod_tabFit_qt_v01` 한 줄씩 `#Framework`
+- 단순 24곳은 `addWidget(self.tabs)` 다음 한 줄. 자체 `fit_to_content` 가 있는 5곳(A00210 · A00240 · A00480 · A00550 · A00560)은 `enabled=False` 로 만들고 그 끝에서 켜서 처음 여는 폭 계산은 예전대로. A00110 V01 은 `_fit_window` 를 위임(이제 탭 전환도 줄어든다). A00110_V02 는 다른 세션 작업 중이라 제외, 탭 없는 창 20곳은 대상 아님.
+- 헬퍼 보강: 루트 탭을 감싼 바깥 `tabs_scroll` 도 QScrollArea sizeHint 24h 잘림 보정 · `self.layout` 속성이 메서드를 가린 툴(A00080) 때문에 `QWidget.layout(window)` 로. ★ 한 창에 인스턴스 둘이면 두 번째 fit 이 창을 최소 높이로 줄인다(A00010 이중 적용으로 발견).
+- 툴마다 버전 +0.01 · version.py 이력 · CHANGELOG(있는 17곳) · 사용법 문서 끝 절. 검증: `Framework/tests/test_tab_fit_rollout.py` 31 툴 131 검사 0 실패(테마 적용, 중첩 탭까지 순회), A00275 34/34. **A00275 외 마야 GUI 확인 아직.**
+
+> [!summary] A00275_skinTool_V01 **v01.38 — 탭마다 창 높이 자동 맞춤** + 공용 `Framework/qt/MOD_tabFit_qt_v01` 신규(첫 적용 툴) `#A00275_skinTool_V01` `#Framework`
+- 요청: "세로가 길면 스크롤로 보는 대신, 탭마다 세로 길이에 맞춰 창 길이가 자동으로 조절되어 스크롤 없이 다 보이게. A00275 에 먼저, 잘 되면 모든 툴".
+- 원리: 안 보이는 탭 페이지의 세로 size policy 를 `Ignored` 로 → `QStackedLayout` 이 그 페이지를 0 으로 쳐서 탭 sizeHint 가 현재 페이지만 따른다(중첩 탭 포함). 탭 전환 다음 이벤트 루프에 `resize`(폭 유지), 모니터 작업 영역 − 타이틀 바로 자르고 화면 밖이면 위로.
+- ★ `QScrollArea.sizeHint()` 는 글자 높이 24배(약 350px)로 **잘려** 있다(`boundedTo`, sizeAdjustPolicy 무관) → 보이는 스크롤 페이지는 (내용 sizeHint + 테두리) − 스크롤 sizeHint 를 더한다. 로그창이 최대 높이까지 남는 공간을 나눠 가져 8px 모자라던 것은 뷰포트를 재서 보정.
+- 검증: `tests/test_tab_fit_ui.py` 34/34 - 하위 탭 12개 전부 창 높이 = 내용 · 스크롤바 없음, 긴 → 짧은 탭에 줄어듦, 손으로 줄이면 스크롤, 작은 화면 제한, 끄면 정책 복원. `test_move_ui.py` 15/15. **마야 GUI 확인 아직.** 문서 `Framework_MOD_tabFit_qt.md`.
+
+> [!summary] A00110_animTool_V02 **v02.24 — Follow 탭 `Maintain Offset` 기본 켜짐** `#A00110_animTool`
+- 요청 그대로 `setChecked(True)`. 따라서 Point 체크박스도 처음부터 켤 수 있는 상태(체크는 꺼짐).
+- 검증: `tests/test_follow_point.py` 14/14 (기본값 항목 갱신 + Offset 끄면 Point 비활성 항목 추가). 문서 UI 그림 · 옵션 설명 · 사용 순서 · 문제 해결 갱신.
+
+> [!summary] **공용 메뉴 `Help > Copy Tool Name + Tabs`** - 툴 이름 뒤에 지금 보고 있는 탭 경로(`A00110_animTool_V02 / Transfer / Follow`)를 클립보드로 `#Framework`
+- 요청: "Help 의 툴 이름 복사 연장선으로, 툴 이름과 지금 보고 있는 탭 이름을 클립보드에 복사하는 공용 기능".
+- `Framework/core/tool_menu.py` 레지스트리에 항목 한 줄 + `MenuContext.tab_path`(누를 때 부르는 함수) → 메뉴 바를 쓰는 PySide 툴 52곳 · cmds 툴 7곳에 자동으로 생김. 툴 파일은 손대지 않음(A00110 은 다른 세션이 작업 중).
+- PySide: `MOD_menuBar_qt_v01.visible_tab_path(window)` - 창 안 `QTabWidget` 중 조상 탭의 `currentWidget()` 안에 있고 `isVisibleTo` 인 사슬만, 라벨은 `&` 뗀 `tabText`. cmds: `MOD_menu_v01.visible_tab_path(window)` - 창 아래 `tabLayout` 의 `selectTab` 사슬, 창 이름은 만든 `menuItem` 경로 첫 마디(툴 쪽 호출 불변).
+- 검증: mayapy 오프스크린 27/27 - 합성 3단 중첩 창 · 실제 A00110 창 `Transfer / Follow` · 메뉴 바 쓰는 툴 52/52 스모크 · 가짜 cmds 로 tabLayout 사슬. **마야 GUI 확인 아직**(특히 cmds 메뉴). 문서 `Framework_MOD_menuBar_qt.md`.
+
+> [!summary] A00110_animTool_V02 **v02.23 — Follow 탭 `Point` 체크박스**: Maintain Offset 의 위치를 pointConstraint 처럼 `#A00110_animTool`
+- 요청: "Translate 만 켜고 Match Follow 하면 parent constraint 처럼 따라간다 - 그대로 두고 point constraint 처럼 되는 옵션도".
+- 원인: Maintain Offset 은 `offset · worldMatrix(tgt)` 라 offset 이 target 회전을 따라 돈다(= parentConstraint). Translate 만 골라도 그 위치가 공전한다.
+- 구현: `point_translate` - start 프레임의 위치 차이를 follower 부모 공간 벡터로 재서 매 프레임 target 위치에 더한다(pointConstraint offset 과 같은 정의). Offset + Translate 일 때만 켜짐, 기본 꺼짐(예전 동작).
+- 검증: `tests/test_follow_point.py` 13/13 - 실제 point / parent / orient 컨스트레인트 값과 1e-15. **마야 GUI 확인 아직.**
 
 > [!summary] **Pin 켜짐 = 연한 빨강** - Pin 버튼이 있는 툴 9개에 공용 `Framework/qt/pin_style` 적용 (A00240_PathTool 과 같은 색) `#Framework`
 - 대상 · 버전: A00030_quickTool_V02 02.08 · A00050_uvTool_V02 02.04 · A00110_animTool 01.44 · A00110_animTool_V02 02.22 · A00440_SetTool 01.06 · A00450_manipulatorTool 01.03 · A00470_MaterialTool 01.14 · A00480_FileTool 01.14 · A00490_KeyboardTool 01.03.
