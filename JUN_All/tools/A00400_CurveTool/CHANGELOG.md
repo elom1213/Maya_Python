@@ -1,5 +1,45 @@
 # Changelog — A00400_CurveTool
 
+## v01.30 (2026-10-30)
+**[Feature] `Display > Shape Edit` — Always Draw On Top (On / Off / Toggle).**
+
+- 리스트에 담은 커브(트랜스폼이든 셰이프든)의 **모든 `nurbsCurve` 셰이프**에 `alwaysDrawOnTop` 을 쓴다. 켜진 커브는
+  뷰포트에서 다른 지오메트리에 가려지지 않고 **늘 위에 그려져** 메시 안에 묻힌 컨트롤러도 보이고 잡힌다. 표시 전용 —
+  형상 · 트랜스폼 · 렌더 무관. 원래 `A00145_RigConnect > Attribute > Set Value` 로 매번 하던 일을(너무 잦아서) 버튼으로 옮겼다.
+- **Toggle** 은 셰이프마다 반대로(켜진 건 끄고 꺼진 건 켠다). 이미 그 값인 셰이프는 쓰지 않고 로그에 "N shape(s) were already ON"
+  으로만 센다. 커브가 아닌 항목 · 잠기거나 연결된 어트리뷰트는 사유와 함께 건너뛰고 나머지는 계속. **한 번 누름 = undo 한 스텝.**
+- 셰이프 변환 · 선 굵기와 **같은 커브 목록**을 쓴다(v01.21 의 판단 그대로 — 같은 커브를 두 번 담지 않는다).
+- **[UI] 리스트가 최소 높이로 열린다.** From Edges · From Points · Ribbon · Joints · Combine · Replace · Shape Edit 의 목록이
+  `QListWidget` 기본 sizeHint(192px) 대신 각자의 최소 높이(140 ~ 170)로 열린다(공용 TSL `list_hint_height`). 창을 늘리면 예전처럼
+  따라 늘어난다. 같은 날 Framework tabFit 보정(숨은 가장 긴 페이지에 끌려가던 것)과 함께 — 사용자가 지적한 8개 탭의 세로가
+  전부 자기 페이지 높이가 됐다(오프스크린 실측 `[1125 ×3]` → From Edges 807 · From Points 829 · Ribbon 777 · Smooth 438 ·
+  Wrap 625 · Joints 917 · Combine 793 · Replace 703).
+- 검증: `tests/test_draw_on_top.py` mayapy 2024 **30 항목**(트랜스폼/셰이프 입력 · 셰이프 둘 · toggle · 커브 아님 · 잠김 · 이미 그 값 ·
+  UI 버튼 · 로그 · undo/redo 한 스텝 · 리네임 뒤 UUID), `tests/test_ribbon.py` 75/75 그대로. **마야 GUI 확인 아직.**
+
+## v01.29 (2026-10-30)
+**[Feature] `Create > Ribbon` — 커브를 따라 납작한 NURBS 서피스(리본)를 만든다.**
+
+- **무엇을 하나**: 리스트에 담은 커브마다 리본 하나. 커브의 **CV · 차수 · 노트를 U 로 그대로** 쓰고,
+  `Width` 만큼 양옆으로 벌린 줄이 V 가 된다 — 커브 복제 두 개를 ±폭/2 옮겨 `loft` 한 것과 CV 가 하나도
+  다르지 않다(샘플 `sfcTest/sample_001.mb` 의 `loftedSurface` 를 그대로 재현, mayapy 대조).
+  리깅에서 리본에 조인트나 오브젝트를 붙이려는 용도 — 만든 뒤에는 `Edit > Joints`(바인드) 나
+  `A00170_driverTool > AttachCrv`(서피스 위에 어태치) 로 이어진다.
+- **옵션**: `Width`(기본 2) · `Direction` **Auto**(커브가 놓인 평면의 노멀 — 사이드 뷰 커브면 X) /
+  World X·Y·Z · `Across` Cubic(4 CV 줄, 마야 loft 와 같음) / Linear(2 줄) · `Normalize U parameter to 0..1`
+  (기본 켬, 모양 불변) · `Reverse U` · `Name`(비우면 `<curve>_ribbon`).
+- **커브의 트랜스폼이 있어도** 월드 CV 로 만들므로 부모 그룹이 돌아 있어도 결과는 월드에서 맞다.
+  주기(닫힌) 커브는 주기 서피스. 직선 커브는 평면이 없어 선과 가장 수직인 월드 축을 쓰고 로그에 남긴다.
+  비평면 커브는 최적 평면 노멀 + 로그.
+- **[Why not `cmds.surface`]** 서피스를 한 번에 정의하는 `cmds.surface` 는 **undo 가 안 된다**
+  (mayapy 실측 — 큐에 오르지 않아 Ctrl+Z 가 이름 바꾸기만 되돌리고 서피스는 남는다). 그래서 벌린
+  **임시 커브 두 개**(`cmds.curve` 에 CV + 노트 직접 지정) → `loft`(히스토리 없음) → 임시 삭제로 만든다.
+  전부 undo 되는 명령이라 **Ctrl+Z 한 번에 리본만 사라진다.** 정규화 · 뒤집기는 임시 커브의 노트 · CV
+  순서에 미리 반영해 rebuild 가 없다(Linear 만 `loft -d 1` 의 V 범위 `0..2` 를 `0..1` 로 다시 매김).
+- 검증: `tests/test_ribbon.py` mayapy 2024 **75 항목** — 샘플 재현 · 열린/주기/차수 1·2 커브 vs 마야 loft ·
+  정규화 · 뒤집기 · Auto 방향(XZ · 회전 그룹 · 직선 · 나선) · 거부 · 네임스페이스 · undo/redo · UI 스모크.
+  **마야 GUI 확인 아직.**
+
 ## v01.28 (2026-10-29)
 
 - **[UI] 탭마다 창 높이가 자동으로 맞춰진다.** 탭(중첩 포함)을 바꾸면 창 높이가 지금 보이는 페이지에 맞게 늘거나 줄어

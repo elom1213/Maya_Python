@@ -49,5 +49,22 @@
 #        나머지 채널을 되돌림(정적 채널 보호). 실제 씬(ZIHAN 두 발) 구간 오차 1.7e-6 · 범위 밖 0 · 1000f 10.5 s.
 #        계획서 docs/plans/A00110_animTool_V02_counter_layer_stationary_plan.md, 회귀 tests/test_counter_layer.py.
 
-VERSION = "02.29"
-LAST_UPDATE = "2026-10-29"
+# 02.30  View > Graph Focus `Frame margin (±)` 기본값 80 -> **30**(사용자 요청). 코어 상수
+#        graph_view_manager.DEFAULT_FRAME_MARGIN 하나로 스핀박스 초기값 · GraphFocusManager 폴백을 맞춤. 범위 · 동작은 그대로.
+
+# 02.31  View > **Layers** - 씬의 애니메이션 레이어 목록(에디터 순서 · 자식은 부모 아래 · BaseAnimation 맨 아래).
+#        행을 고르면 그 레이어가 선택(하나면 활성)되어 그래프 에디터(필터 Selected)가 그 커브를 보인다.
+#        Mute / Solo / Lock 체크, `Graph Editor: Selected Only / All Layers` 버튼, 보이는 동안 1.5 s 마다 마야 쪽
+#        변화 따라가기(레이어 변경 이벤트가 없어 QTimer 비교). Curve > Filters 처럼 **Expand** 로 별도 창.
+#        core/anim_layer_manager.py (LayerMergeManager.layer_info 재사용), tests/test_anim_layers.py.
+
+# 02.32  Pin(Always on Top)이 켜져 있으면 Expand 로 뺀 창(View > Layers · Curve > Filters)도 다른 창 위에 머문다
+#        (공용 MOD_expand_qt_v01.set_stay_on_top - 떠 있는 창에 바로, 다음에 띄우는 창에도). 사용자 요청.
+
+# 02.33  Expand 창(View > Layers · Curve > Filters)은 **Pin 과 무관하게 늘 다른 창 위에**(생성 때 WindowStaysOnTopHint).
+#        v02.32 의 "Pin 을 따라가기" 는 그래프 에디터를 클릭하면 뒤로 숨는다는 보고 → 창을 만들 때 플래그를 준다.
+
+# 02.34  View > Graph Focus `Auto-Focus on Selection` 토글이 ON 이면 연한 빨강(공용 pin_style, Pin 과 같은 색). 사용자 요청.
+
+VERSION = "02.34"
+LAST_UPDATE = "2026-10-30"

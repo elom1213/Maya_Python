@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-10-29
+updated: 2026-10-30
 ---
 
 # 작업 일지 (WORKLOG)
@@ -30,7 +30,75 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-10-29 (오늘)
+## 2026-10-30 (오늘)
+
+> [!summary] A00110_animTool_V02 **v02.34 View > Graph Focus `Auto-Focus on Selection` ON 이면 연한 빨강**(공용 `pin_style`) `#A00110_animTool_V02`
+- 요청: "Auto Focus 버튼이 On 일 때 색이 연한 빨강으로." → `apply_pin_style(self.btn_graph_focus)` 한 줄(Pin 과 같은 `:checked` 색). `test_anim_layers.py` G1 추가(40/40).
+
+> [!summary] A00110_animTool_V02 **v02.33 Expand 창(View > Layers · Curve > Filters)은 Pin 과 무관하게 늘 다른 창 위에** `#A00110_animTool_V02` `#Framework`
+- 보고: "아직도 Layers 창이 다른 창 밑으로 간다 — 그래프 에디터를 선택하면 그 위로 간다. 앞으로 가도록."
+- 수정: 공용 Expand 위젯에 생성 인자 `stay_on_top`(창을 **만들 때** `WindowStaysOnTopHint`), A00110 두 패널에 `True`. v02.32 의 Pin 핸들러 전달은 뺐다(Pin 이 꺼져 있어도 위에). 헤드리스로는 Z-order 를 못 재현해 플래그 유무만 시험(38/38, P1~P6).
+- **마야 GUI 확인 필요** — 그래프 에디터를 클릭해도 Expand 창이 위에 남는지.
+
+> [!summary] A00110_animTool_V02 **v02.32 Pin 이 켜져 있으면 Expand 창(View > Layers · Curve > Filters)도 다른 창 위에** + 공용 Expand 위젯 `set_stay_on_top` `#A00110_animTool_V02` `#Framework`
+- 요청: "Layers 가 expand 되었고 Pin 이 활성화되어 있으면 이 창 또한 다른 창 위에."
+- 구현: `MOD_expand_qt_v01` 에 `set_stay_on_top(bool)` / `stay_on_top()` — 떠 있는 `_ExpandedWindow` 에 `WindowStaysOnTopHint` 를 바로(플래그 변경 뒤 재 show), 다음에 띄우는 창도 그 값으로 만든다. A00110 `toggle_always_on_top` 이 `al_panel` · `cf_panel` 에 전달. 확장 창은 툴 창의 자식 `Qt.Window` 라 툴 창 위에는 있지만 뷰포트 클릭엔 뒤로 숨어 플래그가 따로 필요했다.
+- 시험 `tests/test_anim_layers.py` **38/38**(P1~P5: 접힌 채 Pin → 기억, 핀 상태에서 expand → 위, Pin off/on 이 떠 있는 창에 즉시, Filters 도). **마야 GUI 확인 아직.**
+
+> [!summary] A00110_animTool_V02 **v02.31 View > `Layers` — 씬의 애니메이션 레이어 목록 · 어느 레이어를 볼지 선택 · Mute/Solo/Lock · Expand 별도 창** `#A00110_animTool_V02`
+- 요청: "현재 씬의 애니메이션 레이어가 리스트업되고 어떤 레이어를 볼지 선택. Curve > Filters 처럼 Expand 로 따로 창."
+- 구현: `core/anim_layer_manager.py` — `tree()`(에디터 순서: root 직계 `stack()` 뒤집어 맨 위부터, 자식은 부모 아래, Base 마지막, `LayerMergeManager.layer_info` + preferred) · `set_selected`(에디터 선택, 하나면 활성 — **마야의 `preferred=True` 는 다른 레이어의 것을 끄지 않아** 툴이 하나로 맞춤) · `set_flag`(Base 는 lock 만) · `graph_editor_filter`(열린 GE 의 `animLayerFilterOptions` selected/allAffecting) · `snapshot`. UI `_build_layers_page`: 공용 Expand 패널 안 QTreeWidget(Mute/Solo/Lock 체크 열, 굵게 = 활성) + Refresh · `Graph Editor: Selected Only / All Layers` · Auto refresh. 마야에 레이어 변경 이벤트가 없어(`scriptJob listEvents` 에 없음) 보이는 동안 1.5 s QTimer 로 스냅샷 비교.
+- 시험 `tests/test_anim_layers.py` **33/33**(오프스크린, MainWindow 포함). **마야 GUI 확인 아직.**
+
+> [!summary] A00480_FileTool **v01.19 Reference > Lineage 러버밴드 다중 선택 + 선택 노드 전체 경로 `Selected` 칸** `#A00480_FileTool`
+- 요청: "드래그로 여러 노드를 다중 선택. 노드를 선택하면 파일 전체 이름이 어딘가에 보이게."
+- 구현: `view.setDragMode(RubberBandDrag)` + `setRubberBandSelectionMode(IntersectsItemShape)`(A00210 `_build_canvas` 와 같음 — 내 페이지는 맨 `QGraphicsScene` 이라 기본이 NoDrag 였다). `scene.selectionChanged` → `selection_text()`: 하나면 전체 경로, 여럿이면 `N nodes selected : 이름들`(툴팁에 경로 전부), 캔버스 아래 읽기 전용 `QLineEdit`. 재렌더 뒤에도 갱신.
+- 시험 `test_reference_lineage.py` **44/44**(S1~S6, 러버밴드는 `scene.setSelectionArea` 로 흉내). **마야 GUI 확인 아직.**
+
+> [!summary] A00480_FileTool **v01.18 Reference > Lineage `Show`(File Name 기본 · Default 와 공유) + 배치 뒤집기(깊은 노드가 위)** · A00211_RefLineage v01.03 `#A00480_FileTool` `#A00211_RefLineage`
+- 요청: "Lineage 노드 글자도 Default 처럼 파일 이름만 보이는 모드를 추가하고 기본으로. Default 도 기본은 파일 이름." 이어서 "깊은 노드가 위, 얕은 노드가 아래 — 지금은 반대."
+- 구현: `reference_ops.FILE_VIEW_DEFAULT = name` · `FILE_VIEW_CHOICES`(두 페이지 공용), Lineage 페이지 `Show` 콤보 + `node_text / _apply_file_view / set_file_view`(A00210 NodeItem 이 `node.file_name` 을 그리므로 그 값을 모드에 맞춰 바꾸고 Export 직전엔 파일 이름으로 되돌림). 두 페이지가 같은 optionVar 를 쓰고 `showEvent` 에서 다시 읽어 따라간다. 배치는 A00211 `_layout` 에서 `y = (deepest − depth) · 150`, 깊이는 BFS 최단이 아니라 **가장 긴 경로**(씬이 직접 불러오면서 다른 레퍼런스 안에서도 불러오는 파일은 그 레퍼런스보다 위) — A00210 EdgeItem 이 위 노드 아래에서 아래 노드 위로 긋으므로 참조 대상이 위에 있어야 화살표가 전부 아래로 흐른다(예전엔 거꾸로 · 옆으로).
+- 시험 `test_reference_lineage.py` **38/38**(N1~N6 · L7/L7b), `test_reference.py` **47/47**(기본 File Name · 공유 따라가기). A00211 CHANGELOG 01.03 · 두 가이드. **마야 GUI 확인 아직.**
+
+> [!summary] A00110_animTool_V02 **v02.30 View > Graph Focus `Frame margin (±)` 기본 80 → 30** `#A00110_animTool_V02`
+- 요청: "View / Graph Focus 에서 frame margin 값이 기본으로 30 이도록 해."
+- 구현: 코어 상수 `graph_view_manager.DEFAULT_FRAME_MARGIN = 30` 하나로 스핀박스 초기값 · `GraphFocusManager` 의 getter 없을 때 폴백을 맞춤(예전엔 80 이 두 파일에 따로 박혀 있었다). 툴팁 예시 `500f ±30 → 470~530f`. 범위(1~100000) · 즉시 재프레이밍 동작은 그대로. 가이드 §Graph Focus 갱신.
+- 확인: mayapy 2024 오프스크린 `MainWindow().sb_graph_margin.value() == 30`, `tests/test_graph_focus_layers.py` 회귀. **마야 GUI 확인 아직.**
+
+> [!summary] A00480_FileTool **v01.17 Reference > `Lineage` 하위 탭 — 현재 씬의 레퍼런스 관계를 노드 그래프로** (A00211 데이터 + A00210 Lineage 노드 그대로, Export 로 A00210 에) `#A00480_FileTool`
+- 요청: "Reference 에 탭을 하나 추가. 현재 씬의 레퍼런스 관계를 노드로. A00211_RefLineage 로 데이터를 만들고 A00210 Lineage 와 같은 모양의 노드."
+- 구현: `ui/reference_lineage_page.py` — `rs.collect_scene_references` → `rs.build_graph`(A00210 `LineageGraph`), 그림은 A00210 `lineage_tab` 의 `NodeItem`(서브클래스로 우클릭만 교체 — A00210 의 `QMenu.exec` 는 PySide2 에 없고 key 없으면 비활성이라) · `EdgeItem(kind="ref")` · `LineageView`, `_render_graph / _reroute_edges / _update_scene_rect / fit_view` 는 A00210 과 같은 규칙. 노드 id → 절대 경로는 build_graph 의 seq 순서([씬] + 정렬)로 되찾아 Reveal / Copy Path 가 project root 없이도 된다. `Export to Lineage` = `lin.save` (덮어쓰기 확인 `confirm` 은 바꿔 끼울 수 있게). 백엔드 import 실패면 안내문 + 버튼 비활성.
+- ★ 툴 간 import 예외(사용자 지시) — 릴리즈본엔 셋을 함께 담아야 한다. CHANGELOG · 가이드 §5-1 · `Release_Layout.md` 에 적음. 마야 2024 PySide2 에는 `QMenu.exec` 가 없다(`exec_` 만) — A00210 Lineage 노드 우클릭은 마야 안에서 깨질 수 있음(A00210 은 standalone PySide6 라 무관).
+- 시험 `tests/test_reference_lineage.py` **31/31**(A00210 설정은 임시 store 로 바꿔 끼움), `test_reference.py` 46/46. **마야 GUI 확인 아직.**
+
+> [!summary] A00480_FileTool **v01.16 Reference > Default `Show` 콤보 — File 열을 Full Path / File Name 으로** `#A00480_FileTool`
+- 요청: "지금은 각 레퍼런스 파일의 경로를 모두 보여준다. 이 모드와 다른 보기 모드(파일 이름만) 를 추가."
+- 구현: 헤더 줄 `Show [Full Path | File Name]` 콤보. `core.reference_ops.file_text(path, view)` 로 File 열 글자만 바꾸고(씬 재독 없음) 헤더도 `File Name` 으로. 저장된 경로(ROLE_PATH) · 열기 · 더블클릭 · Copy Path · 툴팁은 그대로 전체 경로. 모드는 `optionVar JUN_A00480_FileTool_reference_file_view` 에 기억(`load_file_view` / `save_file_view`, 마야 밖이면 기본 Full Path).
+- 시험 `tests/test_reference.py` **46/46**(V1~V11 추가). CHANGELOG v01.16 · 가이드 §5 · About. **마야 GUI 확인 아직.**
+
+> [!summary] Framework **tabFit 보정 + A00170_driverTool v01.35** — Remap Value · Spherical Eye · AttachCrv > Default 가 **가장 긴 Seal 페이지 높이**로 열려 리스트가 650px 까지 늘어나던 것 수정(사용자: "세로가 너무 길다, 특히 리스트 — 절반으로"). `#Framework` `#A00170_driverTool`
+- 원인(mayapy 오프스크린 실측): **Qt 5.15 `QTabWidget.sizeHint()` 는 숨은 페이지의 `Ignored` 정책을 보지 않고 모든 페이지 sizeHint 의 최댓값을 센다**(Ignored 줘도 951 그대로, minimumSizeHint 만 501 → 201). 10-29 tabFit 은 그 정책에 의존했는데, 페이지가 전부 `QScrollArea`(sizeHint 24h 로 잘려 다 비슷)인 A00275 로 확인해서 몰랐다. 페이지가 맨 위젯인 툴은 모든 탭이 가장 긴 페이지 높이(A00170 1354 ×5). 현재 페이지에 글줄 바꿈 라벨이 있으면 `heightForWidth` 경로(hfw 가진 페이지들의 최댓값)로 바뀌어 Edge Loop 만 913 이었다.
+- 수정: 공용 `MOD_tabFit_qt_v01.tab_correction(within=None)` — 보이는 사슬의 탭 위젯마다 (현재 페이지 − 페이지들 최댓값) 을 Qt 와 같은 규칙(sizeHint / hfw)으로 재서 `content_height` 에 더하고, `shortfall()` 의 스크롤 내용 sizeHint 에도 더한다(없으면 `tabs_scroll` 툴 A00240 · A00480 · A00550 이 늘 가장 긴 페이지로 되돌아갔다 — 1차 전수 시험이 잡음). 공용 TSL 에 `list_hint_height`(QListWidget 기본 sizeHint 192px 대신) — A00170 세 탭 `LIST_HINT = 100`, 창을 늘리면 리스트는 따라 늘어난다.
+- 실측(오프스크린 px): A00170 Remap 1354 → 802 · Spherical 1354 → 734 · AttachCrv Default 1354 → 807(Distribute 663 · Follower 889) · Edge Loop 913 · Stretch 1274 · Seal 1354. A00400 `[1125 ×3] → [885, 845, 1125]`(하위 탭 438 ~ 1125 — 사용자가 이어서 지적한 8개 탭이 이 보정만으로 자기 높이로 열린다; 리스트는 아래 v01.30 에서 최소 높이로) · A00480 `[1062 ×4] → [1062, 634, 333, 556]` · A00210 `[1388 ×4] → [1388, 1121, 1148, 1388]`.
+- 시험: `Framework/tests/test_tab_fit_rollout.py` 31 툴 132 검사(페이지 잘림 · 보정 누락 검사 추가) 0 실패, `tools/A00170_driverTool/tests/test_tab_fit_ui.py` 45/45, A00275 34/34. 문서 `Framework_MOD_tabFit_qt.md`(규칙 1-b) · `Framework_MOD_tsl_qt.md` 2.2 · `A00170_driverTool.md`. **마야 GUI 확인 아직.**
+
+> [!summary] A00400_CurveTool **v01.30 `Display > Shape Edit` Always Draw On Top (On / Off / Toggle)** — 메시에 묻힌 컨트롤러를 늘 위에 그리기. A00145 `Attribute > Set Value` 로 매번 하던 일을 버튼으로 `#A00400_CurveTool`
+- 요청: "선택한 커브 · 커브 셰이프를 리스트업한 뒤 `alwaysDrawOnTop` 을 on/off. 너무 자주 하는 작업이라 더 편하게. A00400_CurveTool 에 추가."
+- 판단: 새 탭이 아니라 **Display > Shape Edit 의 커브 목록 아래 버튼 한 줄**(v01.21 Line Width 흡수와 같은 이유 — 같은 커브를 두 번 담지 않는다). mayapy 2024 확인: 어트리뷰트는 `nurbsCurve` · `mesh` 에 있고 `nurbsSurface` 에 없음, bool, setAttr 는 undo 됨.
+- 구현: `curve_manager.set_always_draw_on_top(curves, state)`(True/False/None=셰이프마다 반대로, `(changed, skipped)`, 이미 그 값이면 쓰지 않고 셈) · `get_always_draw_on_top` · `ShapeEditTab._build_draw_on_top_group` + `on_draw_on_top`(한 번 = undo 한 스텝, `undo_chunk()` 는 인자 없음). 로그 `Always Draw On Top ON -> N curve shape(s).` / `toggled on N ...: a now on, b now off.` / `N shape(s) were already ON.` / `[WARN] Skipped`.
+- 같은 판에서 From Edges · From Points · Ribbon · Joints · Combine · Replace · Shape Edit 의 TSL 에 `list_hint_height = list_min_height`(140 ~ 170) — 리스트가 최소 높이로 열린다(사용자 2차 요청 "A00400 8개 탭도 같은 이유로 길다"). 실측 `[1125 ×3]` → From Edges 807 · From Points 829 · Ribbon 777 · Smooth 438 · Wrap 625 · Joints 917 · Combine 793 · Replace 703 · Shape Edit 1159(새 그룹 +76, 리스트 −42).
+- 시험 `tests/test_draw_on_top.py` **30/30**, `test_ribbon.py` 75/75. CHANGELOG v01.30 · 가이드 절 추가. **마야 GUI 확인 아직.**(다른 세션의 v01.29 Ribbon 커밋 `ab5992b` 위에 얹음)
+
+> [!summary] A00400_CurveTool **v01.29 `Create > Ribbon`** — 커브를 따라 **납작한 NURBS 서피스(리본)** 를 만든다. 리깅에서 리본에 조인트 · 오브젝트를 붙이려는 용도 `#A00400_CurveTool`
+- 요청: `sfcTest/sample_001.mb` 의 `curve` → `loftedSurface` 같은 서피스를 만드는 기능. 리본에 본/오브젝트를 어태치하는 리깅용. 어느 툴에 넣을지 판단 후 구현.
+- 관찰(mayapy): 커브는 차수 3 · CV 6 · YZ 평면 · 노트 `0..1`. 서피스는 **U = 커브 CV · 차수 · 노트 그대로**, **V = CV 를 X 로 `-1, -⅓, +⅓, +1` 옮긴 네 줄**(차수 3) — 복제 둘을 `loft -d 3` 한 것과 CV 동일. 히스토리 없음. 샘플은 U 가 커브와 반대(u0 = 커브 끝).
+- 판단: **`A00400_CurveTool` 의 `Create` 카테고리**(From Points 다음). 커브 중심 툴이고 만든 서피스를 받는 곳(`Edit > Joints` 바인드 · A00170 `AttachCrv` 어태치)이 이미 있어 "커브 → 리본 → 붙이기" 흐름이 닫힌다. 어태치 기능은 중복하지 않고 로그로 안내.
+- 구현: `app/core/ribbon_manager.py`(`create_ribbons / build_ribbon / offset_direction / plane_normal / curve_data`) + `_build_ribbon_tab` · `on_ribbon_create`. 옵션 Width · Direction Auto(커브 평면 노멀, 순수 파이썬 야코비 PCA)/X/Y/Z · Across cubic/linear · U 0..1 정규화 · Reverse U · Name.
+- 함정: **`cmds.surface` 는 undo 가 안 된다**(큐에 안 오름 → Ctrl+Z 가 이름 바꾸기만 되돌려 반쪽 상태). → 월드 CV 로 **임시 커브 둘**(`cmds.curve` CV+노트 직접, 주기는 `per=True`) → `loft`(ch 없음, autoReverse 끔) → 삭제. 정규화 · 뒤집기는 임시 커브 노트 · CV 순서에 반영. `loft -d 1` 은 V 범위 `0..2` → V 만 `rebuildSurface kcp kr0`. 복제 대신 월드 CV 를 쓰는 이유: 회전한 부모 아래 커브는 로컬 이동이 월드와 어긋난다(테스트 T5 가 잡음).
+- 회귀 `tests/test_ribbon.py` **75/75** — 샘플 CV 재현(Reverse U) · 열린/주기/차수 1·2 vs 마야 loft · 정규화 · 뒤집기 · Auto 방향(YZ → X, XZ → Y, 회전 그룹, 직선 폴백 + 노트, 나선 비평면 노트, 한 점) · 거부 · 네임스페이스 이름 · undo/redo 임시 커브 없음 · UI 스모크. GUI 확인 아직.
+- 가이드 `docs/A00400_CurveTool.md` 표 · §4 · `Create > Ribbon` 절, CHANGELOG v01.29, 포트폴리오 EN/KR, README.
+
+## 2026-10-29
 
 > [!summary] A00110_animTool_V02 **v02.29 `Bake > Counter Layer` Hold = Stationary spans only** — 글로벌 이동은 살리고 **발이 땅을 짚어 정지하던 구간만 월드 고정**, 허공 구간이 차이를 흡수. 오전 계획서(실제 ZIHAN 씬 실측) → 같은 날 구현 `#A00110_animTool`
 - 요청: `CH_n_Global_xx_ctl` 이 `global_lyr` 로 이동하면 IK 발 `CH_l/r_foot_xx_ctl` 의 정지 구간이 월드에서 미끄러진다. **최종 위치는 글로벌 결과대로**, 정지 구간은 정지. 새 탭 vs 기존 확장 판단 · 다른 방법 제시 · SmartLayer 참고 가능.

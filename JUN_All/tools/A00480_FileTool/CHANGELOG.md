@@ -1,5 +1,55 @@
 # Changelog — A00480_FileTool
 
+## v01.19 (2026-10-30)
+
+- **[Feature] Reference > Lineage — 러버밴드 다중 선택 + 선택 노드의 전체 경로 표시.** 빈 곳을 드래그하면 사각형에 **일부라도 걸친**
+  노드 · 화살표가 모두 선택된다(A00210 Lineage 탭과 같은 `RubberBandDrag` / `IntersectsItemShape`, Shift / Ctrl 클릭도 그대로).
+  캔버스 아래 **`Selected`** 칸(읽기 전용, 글자를 긁어 복사 가능)에 고른 노드의 **전체 경로**가 보인다 — 노드 글자가 파일 이름만일 때
+  전체 경로를 보는 자리. 여럿이면 `N nodes selected : a.ma, b.ma` 와 함께 툴팁에 경로 전부, 저장 전 씬은 `(untitled scene - not saved yet)`.
+- 검증 `tests/test_reference_lineage.py` **44 항목**(S1~S6: 드래그 모드 · 빈 선택 · 하나 = 전체 경로 · 둘 = 수 + 이름 + 툴팁 ·
+  러버밴드 영역으로 한 줄 전부 선택 · 해제). **마야 GUI 확인 아직.**
+
+## v01.18 (2026-10-30)
+
+- **[Feature] Reference > Lineage 에도 `Show` 콤보 — 노드 글자를 `File Name` / `Full Path` 로.** Default 탭과 **같은 optionVar**
+  를 써서 한쪽에서 바꾸면 다른 쪽도 다음에 열 때 따라간다. **기본이 `File Name`** 이 됐다(Default 탭도 — 사용자 요청).
+  Full Path 는 노드 폭에 맞게 가운데를 줄여 보이고, Reveal / Copy Path / Export 는 늘 전체 경로 · 파일 이름 규약을 쓴다
+  (Export 로 쓰는 A00210 그래프의 노드 글자는 모드와 무관하게 파일 이름).
+- **[Change] Lineage 배치 — 깊은 노드가 위, 씬(depth 0)이 맨 아래.** 예전엔 씬이 위라 "참조 대상 → 참조하는 파일" 화살표가
+  거꾸로 올라갔다(사용자: "지금은 반대로 보여"). A00211_RefLineage v01.03 의 `_layout` 에서 고쳐 A00210 으로 Export 한 그래프도 같다.
+- 검증 `tests/test_reference_lineage.py` **38 항목**(N1~N6 보기 모드 · 공유 · Refresh 유지 · Export 는 파일 이름, L7/L7b 배치 방향),
+  `tests/test_reference.py` **47 항목**(기본 File Name · Full Path 전환 · 공유 optionVar 따라가기). **마야 GUI 확인 아직.**
+
+## v01.17 (2026-10-30)
+
+- **[Feature] Reference > `Lineage` 하위 탭 — 현재 씬의 레퍼런스 관계를 노드 그래프로.** 노드 1개 = 파일 1개(씬 자신이 루트,
+  같은 파일을 여러 번 레퍼런스해도 노드 하나), 화살표 = **참조 대상 → 참조하는 파일**(회색 점선 + 채운 삼각 화살촉), 깊이별 자동 배치.
+  데이터는 **A00211_RefLineage** 의 `ref_scanner`(씬 스캔 → A00210 `LineageGraph`)가 만들고, 그림은 **A00210_FileManager Lineage 탭의
+  `NodeItem` / `EdgeItem` / `LineageView` 를 그대로** 쓴다 — A00210 에서 보는 노드와 같은 모양(레인 자동색, 파일명 + `current scene` /
+  `unloaded` 보조 라벨, 휠 줌 · 중간 버튼 팬 · 드래그 이동 · 러버밴드 선택). 탭을 열 때마다 씬을 다시 읽는다(`Refresh` · `Fit View`).
+- **노드 우클릭** `Reveal in File Explorer` / `Copy Path` — 이 페이지는 절대 경로를 알고 있어 A00210 과 달리 project root 없이도 된다
+  (Default 탭과 같은 `reference_ops` 경로: 없는 파일은 폴더를 연다).
+- **`Export to Lineage`** — 지금 그래프(끌어 놓은 위치 포함)를 A00211 과 똑같은 lineage JSON 으로 **A00210 Store Repo**
+  (`<store_dir>/lineage/<name>.json`)에 쓴다. 이름 칸이 비면 씬 파일 이름. 같은 이름이 있으면 덮어쓸지 묻는다. Store Repo 미설정 ·
+  저장 전 씬이면 경고. A00210 Lineage 탭에서 Refresh 로 열린다(Push 로 동기화).
+- **★ 툴 간 import 예외.** 이 저장소는 릴리즈본(툴 하나 + Framework)을 위해 툴 간 import 를 피하지만, 이 탭은 사용자 지시
+  (2026-10-30: "A00211 로 데이터, A00210 과 같은 노드")로 두 툴을 import 한다. 둘이 없으면 페이지는 안내문만 보이고 나머지 탭은 그대로.
+  A00211 자체도 같은 식으로 A00210 을 쓴다.
+- 검증 `tests/test_reference_lineage.py` mayapy 2024 **31 항목**(노드 4 · 엣지 방향 4 · A00210 NodeItem / 점선 회색 · 라벨 · 키 · 깊이 배치 ·
+  레인색 · 드래그 → 모델 + 재배선 · Reveal / Copy · Fit · Export 쓰기 · A00210 으로 다시 로드 · 덮어쓰기 확인 · 이름 지정 · Store 미설정 ·
+  저장 전 씬 · 하위 탭 2개 · 백엔드 없을 때 안내문). `test_reference.py` 46/46 그대로. **마야 GUI 확인 아직.**
+
+## v01.16 (2026-10-30)
+
+- **[Feature] Reference > Default — `Show` 콤보 : File 열을 `Full Path` / `File Name` 으로.** 지금까지는 레퍼런스마다
+  전체 경로만 보였다(사용자: "파일 이름만 보이는 모드가 필요하다"). `File Name` 을 고르면 모든 행(중첩 · Missing 포함)이
+  파일 이름만 보이고 헤더가 `File Name` 으로 바뀐다. **글자만 바뀐다** — Open in Explorer · 더블클릭 · Copy Path 는 그대로
+  전체 경로를 쓰고, 툴팁에도 전체 경로가 남는다. 고른 모드는 마야 optionVar(`JUN_A00480_FileTool_reference_file_view`)에
+  기억돼 다음에 열 때도 같다. 바꿀 때 씬을 다시 읽지 않는다(글자만 갱신).
+- 검증 `tests/test_reference.py` **46 항목**(V1~V11 추가: 글자 변환 · 기본 Full Path · 이름 모드 전 행 · 헤더 · 저장된 경로와
+  선택 경로 불변 · 이름 모드에서 Copy Path 는 전체 경로 · Refresh 뒤 유지 · optionVar 기억 + 새 페이지 · 되돌리기 · 모르는 값 무시).
+  **마야 GUI 확인 아직.**
+
 ## v01.15 (2026-10-29)
 
 - **[UI] 탭마다 창 높이가 자동으로 맞춰진다.** 탭(중첩 포함)을 바꾸면 창 높이가 지금 보이는 페이지에 맞게 늘거나 줄어

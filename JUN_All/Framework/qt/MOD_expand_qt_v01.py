@@ -42,11 +42,15 @@ from Framework.qt.qt import *
 class _ExpandedWindow(QWidget):
     """본문을 넘겨받아 띄우는 독립 창. 닫히면 패널에게 알린다."""
 
-    def __init__(self, panel, title, object_name, size):
+    def __init__(self, panel, title, object_name, size, stay_on_top=False):
         super().__init__(panel.window(), Qt.Window)
         self._panel = panel
         self.setObjectName(object_name)
         self.setWindowTitle(title)
+        if stay_on_top:
+            # 다른 창 위에 - 창을 만들 때 플래그를 주어야 확실하다(보인 뒤 바꾸면 창을 다시 만들어야 한다).
+            # 안 그러면 마야의 그래프 에디터 등 다른 창을 클릭할 때 그 뒤로 숨는다.
+            self.setWindowFlags(self.windowFlags() | Qt.WindowStaysOnTopHint)
         if size:
             self.resize(size[0], size[1])
 
@@ -54,6 +58,16 @@ class _ExpandedWindow(QWidget):
         # 패널에서 넘겨받은 본문이 들어갈 자리
         self.body = QVBoxLayout()
         layout.addLayout(self.body, 1)
+
+    def set_stay_on_top(self, enabled):
+        """떠 있는 채로 WindowStaysOnTopHint 를 켜고 끈다(플래그를 바꾸면 창이 숨어 다시 show 한다)."""
+        enabled = bool(enabled)
+        if bool(self.windowFlags() & Qt.WindowStaysOnTopHint) == enabled:
+            return
+        was_visible = self.isVisible()
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, enabled)
+        if was_visible:
+            self.show()
 
     def closeEvent(self, event):
         self._panel.collapse()
@@ -76,13 +90,16 @@ class JUN_mod_expand_qt_v01(QWidget):
                      있다. None 이면 제목에서 만든다.
         size: 확장 창의 초기 크기 (w, h). None 이면 Qt 기본값.
         button_on_top: True(기본)면 버튼 줄을 본문 위에, False 면 아래에 둔다.
+        stay_on_top: True 면 확장 창을 **늘 다른 창 위에**(WindowStaysOnTopHint) 둔다 - 그래프 에디터 옆에
+                     두는 작은 팔레트용. 확장 창은 툴 창의 자식이라 툴 창 위에는 있지만, 마야의 다른 창
+                     (그래프 에디터 등)을 클릭하면 그 뒤로 숨는다. 기본 False. `set_stay_on_top` 으로도 바꾼다.
     """
 
     expanded_changed = Signal(bool)
 
     def __init__(self, title="Panel", button_label="Expand", placeholder=None,
                  object_name=None, size=(420, 460), button_on_top=True,
-                 parent=None):
+                 stay_on_top=False, parent=None):
         super().__init__(parent)
 
         self._title = title
@@ -91,6 +108,7 @@ class JUN_mod_expand_qt_v01(QWidget):
         self._size = size
         self._window = None
         self._filtered = None          # Close 를 감시 중인 툴 창
+        self._stay_on_top = bool(stay_on_top)   # 확장 창을 다른 창 위에 둘지
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -151,6 +169,18 @@ class JUN_mod_expand_qt_v01(QWidget):
     def is_expanded(self):
         return self._window is not None
 
+    def stay_on_top(self):
+        return self._stay_on_top
+
+    def set_stay_on_top(self, enabled):
+        """확장 창을 다른 창 위에 둘지(WindowStaysOnTopHint). 툴의 Pin 토글에서 부른다.
+
+        지금 떠 있는 창에 바로 적용하고, 다음에 띄우는 창도 이 값으로 만든다. 접힌 상태에서 불러도 기억만 한다.
+        """
+        self._stay_on_top = bool(enabled)
+        if self._window is not None:
+            self._window.set_stay_on_top(self._stay_on_top)
+
     def toggle(self):
         """버튼 동작 — 떠 있으면 앞으로 가져오고, 없으면 띄운다.
 
@@ -168,7 +198,7 @@ class JUN_mod_expand_qt_v01(QWidget):
         if self._window is not None:
             return
 
-        window = _ExpandedWindow(self, self._title, self._object_name, self._size)
+        window = _ExpandedWindow(self, self._title, self._object_name, self._size, self._stay_on_top)
         # addWidget 이 본문을 이 패널에서 떼어 창으로 옮긴다(복제가 아니다).
         window.body.addWidget(self._content)
         self._window = window

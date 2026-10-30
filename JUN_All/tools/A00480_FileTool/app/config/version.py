@@ -62,5 +62,24 @@
 #        스크롤 없이 다 보이고 짧은 페이지로 가면 줄어든다. 페이지가 화면보다 길면 화면 높이에서 멈춤.
 #        공용 Framework/qt/MOD_tabFit_qt_v01 (A00275 v01.38 과 같은 방식) · 처음 여는 폭은 예전 fit_to_content 그대로
 
-VERSION = "01.15"
-LAST_UPDATE = "2026-10-29"
+# 01.16  Reference > Default : `Show` 콤보 - File 열을 **Full Path / File Name** 으로 바꿔 본다(사용자 요청).
+#        글자만 바뀌고 Open in Explorer · Copy Path 는 그대로 전체 경로. 고른 모드는 optionVar 에 기억.
+#        core.reference_ops.file_text / load_file_view / save_file_view. tests/test_reference.py 46 항목.
+
+# 01.17  Reference > **Lineage** 하위 탭 - 현재 씬의 레퍼런스 관계를 **노드 그래프**로. 데이터는 A00211_RefLineage
+#        (ref_scanner: 씬 → A00210 LineageGraph), 노드 · 화살표는 A00210 Lineage 탭의 NodeItem / EdgeItem / LineageView
+#        그대로(참조 대상 → 참조하는 파일 회색 점선, 레인 자동색). 휠 줌 · 중간 버튼 팬 · 드래그 · 우클릭 Reveal / Copy Path.
+#        `Export to Lineage` = A00211 과 같은 lineage JSON 을 A00210 Store Repo 에(덮어쓰기 확인). 두 툴이 없으면 안내문만.
+#        ★ 툴 간 import 예외(사용자 지시). tests/test_reference_lineage.py 31 항목.
+
+# 01.18  Reference > Lineage 에도 `Show` 콤보 - 노드 글자를 **File Name(기본) / Full Path** 로. Default 탭과 같은
+#        optionVar 를 써서 한쪽에서 바꾸면 다른 쪽도 따라간다. **기본이 File Name**(Default 탭도). Export 는 늘 파일 이름.
+#        Lineage 배치는 **깊은 노드가 위, 씬이 맨 아래**(A00211 v01.03 _layout - 화살표가 아래로 흐른다).
+#        tests/test_reference_lineage.py 38 · test_reference.py 47.
+
+# 01.19  Reference > Lineage : 빈 곳 드래그로 **러버밴드 다중 선택**(A00210 과 같은 IntersectsItemShape) + 고른 노드의
+#        **전체 경로**가 캔버스 아래 `Selected` 칸(읽기 전용 · 복사 가능)에 보인다(여럿이면 수 + 파일 이름, 툴팁에 경로 전부).
+#        tests/test_reference_lineage.py 44.
+
+VERSION = "01.19"
+LAST_UPDATE = "2026-10-30"
