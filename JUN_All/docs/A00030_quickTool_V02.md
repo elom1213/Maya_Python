@@ -2,7 +2,7 @@
 title: A00030_quickTool_V02 사용법
 aliases: [Quick Tool V02, QuickToolV2, 퀵툴 V02]
 tags: [maya-python, tool-guide, quicktool, pyside, qt]
-updated: 2026-10-13
+updated: 2026-11-03
 ---
 
 # A00030_quickTool_V02 — Quick Tool (PySide 재작성)
@@ -11,7 +11,7 @@ updated: 2026-10-13
 다시 쓴 버전이다. **버튼도 동작도 그대로**고 달라진 것은 그릇이다.
 
 - **아키텍처**: (B) Standalone/Qt — PySide, Maya 내 실행 (`slate_dark` 테마)
-- **버전**: `app/config/version.py` (v02.07)
+- **버전**: `app/config/version.py` (v02.10)
 - **설치**: `__dragDrop_A00030_V02.py` 를 Maya 뷰포트로 드래그&드롭 → 셸프 버튼 **QuickToolV2**
   → `tools.A00030_quickTool_V02.run(True)`
 - **V01 과 동시에 띄울 수 있다** — 창과 로그 확장창의 `objectName` 이 갈렸다.
@@ -43,7 +43,7 @@ updated: 2026-10-13
 ## 2. 화면 구성
 
 ```
-┌ Quick Tool v02.07 ──────────────────┐
+┌ Quick Tool v02.10 ──────────────────┐
 │ Help                        [ Pin ] │   ← 메뉴 + 항상 위 토글
 │ ┌ Update window ────────────────┐   │
 │ │ [ Selected ] [ All Windows ]  │   │
@@ -180,6 +180,9 @@ FBX 임포트가 **파일에 저장된 노멀을 그대로** 쓰게 한다(`Over
 - 저장하지 않은 씬이거나 폴더 자체가 없으면(드라이브 분리 등) 탐색기를 띄우지 않고 **경고만** 남긴다.
 - 여는 일은 공용 `Framework.core.file_opener.open_path` 에 맡긴다(`A00210` · `A00220` 과 같은 구현).
 
+> `Delete BaseAnimation`(v02.09) 은 v02.10 에 [`A00110_animTool_V02`](A00110_animTool_V02.md) 의
+> `Hot Key > Main` 으로 옮겼다. 이 툴에는 없다.
+
 ### Shelf — `Update Shelves` (v02.01~, 레거시에 없던 것)
 
 **지금 셸프 상태를 `prefs/shelves` 에 즉시 쓴다.**
@@ -233,7 +236,7 @@ A00030_quickTool_V02/
 ├── __dragDrop_A00030_V02.py    # 셸프 설치 (TOOL_LABEL = "QuickToolV2")
 ├── icon/                       # A00030_quickTool_V02.svg / .png
 └── app/
-    ├── config/version.py       # VERSION = "02.07"
+    ├── config/version.py       # VERSION = "02.10"
     ├── core/quick_ops.py       # ★ 버튼이 하는 일 전부 (maya.cmds/mel, UI 비의존)
     └── ui/main_window.py       # 창 · 섹션 · 버튼 · 로그
 ```
