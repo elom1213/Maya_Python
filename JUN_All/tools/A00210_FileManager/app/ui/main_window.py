@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-29
+# last Update date : 2026-11-03
 # A00210_FileManager - main window (Qt, standalone)
 #
 # Maya 씬 파일(.mb/.ma)의 작업 기록을 관리한다.
@@ -61,6 +61,7 @@ from ..config.app_meta import (
     icon_path, APP_NAME, APP_USER_MODEL_ID, APP_DESCRIPTION, start_menu_launch_spec)
 from ..config import data_repo
 from ..core import scanner, prefs as prefs_mod
+from ..core.paths import ui_path, ui_text
 from ..core.store import MetaStore, OutsideProjectRootError
 from ..core.git_sync import GitSync
 from ..core.models import FileRecord, LogEntry
@@ -212,6 +213,19 @@ class LogEditDialog(QDialog):
             )
             for r in self._rows
         ]
+
+
+class _ShortPlainTextEdit(QPlainTextEdit):
+    """sizeHint 높이만 짧게 바꾼 QPlainTextEdit (v01.43). 늘어나는 것은 그대로."""
+
+    def __init__(self, hint_height, parent=None):
+        super().__init__(parent)
+        self._hint_height = hint_height
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        hint.setHeight(self._hint_height)
+        return hint
 
 
 class MainWindow(QWidget):
@@ -585,6 +599,7 @@ class MainWindow(QWidget):
         self.ipf_project_root = QLineEdit()
         btn_root = QPushButton("Browse...")
         btn_root.clicked.connect(lambda: self._browse_dir(self.ipf_project_root))
+        self.ipf_project_root.editingFinished.connect(lambda: self._tidy_path_edit(self.ipf_project_root))
         grid.addWidget(QLabel("Project Root"), 1, 0)
         grid.addWidget(self.ipf_project_root, 1, 1)
         grid.addWidget(btn_root, 1, 2)
@@ -596,21 +611,43 @@ class MainWindow(QWidget):
         # (self._path_values). 그래서 모드를 오가도 상대 모드의 경로가 지워지지 않는다.
         self.lbl_store = QLabel("Store Repo")
         self.ipf_store_dir = QLineEdit()
+        # v01.44 : 붙여넣기 · 타이핑으로 바뀌지 않게 읽기 전용 - 경로는 Browse... 로만 바꾼다(실수 방지).
+        # 선택 · 복사는 된다. 코드의 setText(모드 전환 · 기본 경로 · Browse)는 그대로 동작한다.
+        self.ipf_store_dir.setReadOnly(True)
         self.btn_store = QPushButton("Browse...")
+        self.btn_store.setToolTip("Change the data folder (the only way to edit this path).")
         self.btn_store.clicked.connect(lambda: self._browse_dir(self.ipf_store_dir))
         grid.addWidget(self.lbl_store, 2, 0)
         grid.addWidget(self.ipf_store_dir, 2, 1)
         grid.addWidget(self.btn_store, 2, 2)
 
+        # v01.45 : Data Folder - 저장소 안 profiles/<이름>/ (프로파일마다 브랜치 대신 폴더).
+        # 드롭다운 = 지금 저장소의 profiles/ 하위 폴더, 새 이름을 쳐 넣으면 새 폴더. 여러 프로파일이 같은 폴더를 써도 된다.
+        self.lbl_data_folder = QLabel("Data Folder")
+        self.cmb_data_folder = _BranchComboBox(self._data_folder_names)
+        self.cmb_data_folder.setToolTip(
+            "Folder under <Store Repo>/profiles/ that holds this profile's records,\n"
+            "thumbnails, lineage and path structures. Profiles may share a folder.\n"
+            "Push only commits this folder.")
+        self.cmb_data_folder.currentTextChanged.connect(lambda *_: self._update_git_title())
+        self.cmb_data_folder.lineEdit().editingFinished.connect(self._on_data_folder_committed)
+        self.cmb_data_folder.activated.connect(lambda *_: self._on_data_folder_committed())
+        grid.addWidget(self.lbl_data_folder, 3, 0)
+        grid.addWidget(self.cmb_data_folder, 3, 1, 1, 2)
+
         # Scan Dir + Scan
         self.ipf_scan_dir = QLineEdit()
         btn_scan_browse = QPushButton("Browse...")
         btn_scan_browse.clicked.connect(lambda: self._browse_dir(self.ipf_scan_dir))
-        grid.addWidget(QLabel("Scan Dir"), 3, 0)
-        grid.addWidget(self.ipf_scan_dir, 3, 1)
-        grid.addWidget(btn_scan_browse, 3, 2)
+        # v01.43 : Scan 옵션 행을 Scan Dir 행 오른쪽으로 올린다(세로 한 줄 절약). Browse... 까지 한 칸에.
+        self.ipf_scan_dir.editingFinished.connect(lambda: self._tidy_path_edit(self.ipf_scan_dir))
+        scan_dir_row = QHBoxLayout()
+        scan_dir_row.addWidget(self.ipf_scan_dir, stretch=1)
+        scan_dir_row.addWidget(btn_scan_browse)
+        grid.addWidget(QLabel("Scan Dir"), 4, 0)
+        grid.addLayout(scan_dir_row, 4, 1, 1, 2)
 
-        scan_row = QHBoxLayout()
+        scan_row = scan_dir_row
         self.chk_recursive = QCheckBox("Recursive")
         # 이 툴로 기록(Save Record)한 파일만 목록에 남긴다. Recursive 스캔에서 수많은
         # 파일이 잡힐 때 '관리 중인 파일'만 추리는 용도. 재스캔 없이 즉시 재필터.
@@ -629,12 +666,11 @@ class MainWindow(QWidget):
         self.btn_file_types.setMenu(self._types_menu)
         btn_scan = QPushButton("Scan")
         btn_scan.clicked.connect(self.on_scan)
+        scan_row.addSpacing(8)
         scan_row.addWidget(self.chk_recursive)
         scan_row.addWidget(self.chk_recorded_only)
         scan_row.addWidget(self.btn_file_types)
-        scan_row.addStretch(1)
         scan_row.addWidget(btn_scan)
-        grid.addLayout(scan_row, 4, 1, 1, 2)
 
         # Remote / Branch / Author / Save settings
         meta_row = QHBoxLayout()
@@ -706,7 +742,8 @@ class MainWindow(QWidget):
         log_header.addWidget(self.btn_expand_log)
         layout.addLayout(log_header)
 
-        self.txt_log_history = QPlainTextEdit()
+        # v01.43 : sizeHint 를 줄여 File Manager 탭을 짧게 연다(Qt 기본 192px). 창을 키우면 늘어난다.
+        self.txt_log_history = _ShortPlainTextEdit(100)
         self.txt_log_history.setReadOnly(True)
         layout.addWidget(self.txt_log_history, stretch=1)
 
@@ -739,9 +776,17 @@ class MainWindow(QWidget):
         self.btn_push.clicked.connect(self.on_push)
 
         self.lbl_git_status = QLabel("")
+        # v01.45 : 클론이 옛 프로파일 브랜치(Dnable · SA ...)에 있으면 Pull / Push 대신 이 버튼이 보인다.
+        self.btn_switch_branch = QPushButton("Switch to main")
+        self.btn_switch_branch.setToolTip(
+            "This clone is still on an old per-profile branch. Switch it to the shared branch\n"
+            "(refused if there are uncommitted changes - push them on the old branch first).")
+        self.btn_switch_branch.clicked.connect(self.on_switch_branch)
+        self.btn_switch_branch.setVisible(False)
 
         row.addWidget(self.btn_pull)
         row.addWidget(self.btn_push)
+        row.addWidget(self.btn_switch_branch)
         row.addWidget(self.lbl_git_status, stretch=1)
 
         return self.git_group
@@ -749,11 +794,15 @@ class MainWindow(QWidget):
     # ============================================================== prefs
 
     def _load_prefs_to_ui(self):
-        self.ipf_project_root.setText(self._prefs.get("project_root", ""))
-        self.ipf_scan_dir.setText(self._prefs.get("scan_dir", ""))
+        self.ipf_project_root.setText(ui_path(self._prefs.get("project_root", "")))
+        self.ipf_scan_dir.setText(ui_path(self._prefs.get("scan_dir", "")))
         self.ipf_remote.setText(self._prefs.get("remote", data_repo.DATA_REPO_REMOTE))
         self.ipf_branch.setCurrentText(self._prefs.get("branch", data_repo.DATA_REPO_BRANCH))
         self.ipf_remote_url.setText(self._prefs.get("remote_url", data_repo.DATA_REPO_URL))
+        self.cmb_data_folder.blockSignals(True)
+        self.cmb_data_folder.setCurrentText(self._prefs.get("data_folder") or data_repo.DEFAULT_DATA_FOLDER)
+        self.cmb_data_folder.blockSignals(False)
+        self._last_data_folder = self.cmb_data_folder.currentText().strip()
         self.ipf_author.setText(self._prefs.get("author", ""))
         self.chk_recursive.setChecked(bool(self._prefs.get("recursive", False)))
         self.chk_recorded_only.setChecked(
@@ -763,8 +812,8 @@ class MainWindow(QWidget):
         self.path_structure_tab.set_recreate_to(self._prefs.get("recreate_to", ""))
 
         # Source Mode 별 경로를 슬롯에 채우고, 활성 모드 경로를 공유 입력 칸에 로드한다.
-        self._path_values["git"] = self._prefs.get("store_dir", "")
-        self._path_values["local"] = self._prefs.get("local_dir", "")
+        self._path_values["git"] = ui_path(self._prefs.get("store_dir", ""))
+        self._path_values["local"] = ui_path(self._prefs.get("local_dir", ""))
 
         # Source Mode: 콤보 값 복원 후 git-전용 위젯 활성 상태·라벨을 갱신한다.
         mode = self._prefs.get("source_mode", "git")
@@ -780,16 +829,17 @@ class MainWindow(QWidget):
 
     def _collect_prefs(self):
         # 현재 입력 칸의 값을 활성 모드 슬롯에 먼저 반영(두 모드 경로를 모두 보존).
-        self._path_values[self._active_mode] = self.ipf_store_dir.text().strip()
+        self._path_values[self._active_mode] = ui_path(self.ipf_store_dir.text())
         return {
-            "project_root": self.ipf_project_root.text().strip(),
+            "project_root": ui_path(self.ipf_project_root.text()),
             "source_mode": self.cmb_source_mode.currentData() or "git",
             "store_dir": self._path_values["git"],
             "local_dir": self._path_values["local"],
-            "scan_dir": self.ipf_scan_dir.text().strip(),
+            "scan_dir": ui_path(self.ipf_scan_dir.text()),
             "remote": self.ipf_remote.text().strip() or data_repo.DATA_REPO_REMOTE,
             "branch": self.ipf_branch.currentText().strip() or data_repo.DATA_REPO_BRANCH,
             "remote_url": self.ipf_remote_url.text().strip(),
+            "data_folder": self.cmb_data_folder.currentText().strip() or data_repo.DEFAULT_DATA_FOLDER,
             "author": self.ipf_author.text().strip(),
             "recursive": self.chk_recursive.isChecked(),
             "show_recorded_only": self.chk_recorded_only.isChecked(),
@@ -910,13 +960,19 @@ class MainWindow(QWidget):
         return self.ipf_project_root.text().strip()
 
     def _effective_store_dir(self):
-        """현재 Source Mode 에 따른 실제 데이터 폴더(records/thumbs 의 부모).
+        """현재 Source Mode 에 따른 실제 데이터 폴더(records/thumbs/lineage/path_structures 의 부모).
 
-        입력 칸(ipf_store_dir)은 항상 활성 모드의 경로를 담으므로 그대로 쓴다.
-        (git 모드면 Store Repo, local 모드면 Shared Folder). store/탭이 모두 이
-        경로로 읽고 쓰므로 모드 전환이 자동으로 반영된다.
+        입력 칸(ipf_store_dir)은 항상 활성 모드의 경로를 담는다(git 모드면 Store Repo, local 모드면 Shared Folder).
+        v01.45 : git 모드는 그 아래 profiles/<Data Folder> 가 데이터 폴더다(prefs.data_dir_of - A00211 과 같은 규칙).
+        store/탭이 모두 이 경로로 읽고 쓰므로 모드 · 폴더 전환이 자동으로 반영된다. git 은 저장소 루트를 따로 쓴다(_make_git).
         """
-        return self.ipf_store_dir.text().strip()
+        path = self.ipf_store_dir.text().strip()
+        return prefs_mod.data_dir_of({
+            "source_mode": self.cmb_source_mode.currentData() or "git",
+            "store_dir": path,
+            "local_dir": path,
+            "data_folder": self.cmb_data_folder.currentText().strip(),
+        })
 
     def get_store_dir(self):
         return self._effective_store_dir()
@@ -950,25 +1006,26 @@ class MainWindow(QWidget):
                 "local clone of the central data repo (git)")
             self.ipf_store_dir.setToolTip(
                 "Remote (Git) mode: local clone of the central data-repo.\n"
-                "Pull / Push sync records & thumbnails here.")
+                "Pull / Push sync records & thumbnails here.\n"
+                "Read-only - use Browse... to change it.")
         else:
             self.lbl_store.setText("Shared Folder")
             self.ipf_store_dir.setPlaceholderText(
                 "local / NAS folder used directly (no git)")
             self.ipf_store_dir.setToolTip(
                 "Local (Shared / NAS) mode: shared folder used directly.\n"
-                "No git — the NAS keeps it in sync across the team.")
+                "No git — the NAS keeps it in sync across the team.\n"
+                "Read-only - use Browse... to change it.")
 
         # git 전용 입력/버튼만 토글(데이터 폴더 입력은 위처럼 항상 활성).
         for w in (
             self.ipf_remote, self.ipf_branch, self.ipf_remote_url,
-            self.btn_pull, self.btn_push,
+            self.btn_pull, self.btn_push, self.cmb_data_folder, self.lbl_data_folder,
         ):
             w.setEnabled(is_git)
 
         if is_git:
-            self.git_group.setTitle(
-                "Git Sync  (records / thumbnails only — originals are never pushed)")
+            self._update_git_title()
             self.lbl_git_status.setText("")
         else:
             self.git_group.setTitle("Git Sync  (disabled in Local mode)")
@@ -981,7 +1038,55 @@ class MainWindow(QWidget):
             self.ipf_store_dir.text().strip(),
             self.ipf_remote.text().strip() or data_repo.DATA_REPO_REMOTE,
             self.ipf_branch.currentText().strip() or data_repo.DATA_REPO_BRANCH,
+            data_folder=self.cmb_data_folder.currentText().strip() or data_repo.DEFAULT_DATA_FOLDER,
         )
+
+    def _data_folder_names(self):
+        """Store Repo 의 profiles/ 하위 폴더 이름(Data Folder 콤보용)."""
+        return self._make_git().list_data_folders()
+
+    def _on_data_folder_committed(self):
+        """Data Folder 를 고르거나 입력을 마치면 탭 목록 · 파일 목록을 새 폴더 기준으로."""
+        folder = self.cmb_data_folder.currentText().strip()
+        if folder == getattr(self, "_last_data_folder", None):
+            return
+        self._last_data_folder = folder
+        self._update_git_title()
+        self._refresh_other_tabs()
+        self.log("Data folder: {0}".format(self._effective_store_dir() or "(not set)"))
+
+    def _update_git_title(self):
+        """Git 그룹 제목에 지금 올리는 폴더(profiles/<folder>)를 보여 준다."""
+        if not hasattr(self, "git_group"):
+            return
+        if (self.cmb_source_mode.currentData() or "git") == "local":
+            return
+        folder = self.cmb_data_folder.currentText().strip() or data_repo.DEFAULT_DATA_FOLDER
+        self.git_group.setTitle(
+            "Git Sync  -  profiles/{0}  (records / thumbnails only — originals are never pushed)".format(folder))
+
+    def _branch_ok(self, git):
+        """클론 브랜치가 설정과 같은지. 다르면 Switch 버튼을 보이고 False."""
+        ok, msg = git.check_branch()
+        self.btn_switch_branch.setText("Switch to {0}".format(git.branch))
+        self.btn_switch_branch.setVisible(not ok)
+        if not ok:
+            self.log("[Warning] " + msg)
+            self.lbl_git_status.setText("Wrong branch")
+        return ok
+
+    def on_switch_branch(self):
+        git = self._make_git()
+        ok, out = git.switch_branch()
+        self.log(out)
+        if not ok:
+            self.lbl_git_status.setText("Switch failed")
+            QMessageBox.warning(self, "Git", out.splitlines()[0] if out else "Switch failed.")
+            return
+        self.btn_switch_branch.setVisible(False)
+        self.lbl_git_status.setText("Switched to {0}".format(git.branch))
+        self._refresh_other_tabs()
+        self.on_scan()
 
     def _branch_names(self):
         """현재 Store Repo 의 git 브랜치 이름 목록(없으면 빈 목록). Branch 콤보용."""
@@ -996,11 +1101,18 @@ class MainWindow(QWidget):
         if not self.ipf_store_dir.text().strip():
             self.ipf_store_dir.setText(data_repo.DEFAULT_STORE_DIR)
 
+    @staticmethod
+    def _tidy_path_edit(line_edit):
+        """직접 입력한 경로 칸의 표기를 맞춘다(v01.46). 바뀔 때만 setText - 커서 · 편집 흐름을 건드리지 않게."""
+        tidy = ui_path(line_edit.text())
+        if tidy != line_edit.text():
+            line_edit.setText(tidy)
+
     def _browse_dir(self, line_edit):
         start = line_edit.text().strip() or os.path.expanduser("~")
         path = QFileDialog.getExistingDirectory(self, "Select Directory", start)
         if path:
-            line_edit.setText(path)
+            line_edit.setText(ui_path(path))
 
     def _set_detail_enabled(self, enabled):
         for w in (
@@ -1016,7 +1128,8 @@ class MainWindow(QWidget):
             w.setEnabled(enabled)
 
     def log(self, message):
-        self.log_widget.appendPlainText(str(message))
+        # v01.46 : 모든 탭의 로그가 여기로 온다 - 안의 Windows 경로 표기를 슬래시로 통일.
+        self.log_widget.appendPlainText(ui_text(str(message)))
 
     @staticmethod
     def _now_iso():
@@ -1423,6 +1536,8 @@ class MainWindow(QWidget):
                 self.lbl_git_status.setText("Clone failed")
                 return
 
+        if not self._branch_ok(git):
+            return
         ok, out = git.pull()
         self.log(out)
         self.lbl_git_status.setText("Pull OK" if ok else "Pull failed")
@@ -1446,8 +1561,10 @@ class MainWindow(QWidget):
                 self.lbl_git_status.setText("Clone failed")
                 return
 
+        if not self._branch_ok(git):
+            return
         author = self.ipf_author.text().strip() or "unknown"
-        message = f"Update records by {author} ({self._now_iso()})"
+        message = f"Update records by {author} ({self._now_iso()}) [{git.data_rel or 'all'}]"
 
         ok, out = git.push(message)
         self.log(out)

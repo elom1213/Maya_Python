@@ -20,20 +20,30 @@ Maya 씬 파일(`.mb` / `.ma`)의 **버전·작업 기록 추적** 파이프라�
 |------|------|
 | **Project Root** | Maya 파일들이 모여 있는 작업 루트. 기록 키(key)를 이 기준 **상대경로**로 만든다. |
 | **Source Mode** | 기록·썸네일을 어디서 읽고 쓸지: **Remote (Git)** = 중앙 git 데이터 리포(Pull/Push), **Local (Shared / NAS)** = 공유 폴더 직접 사용(git 미사용). 프로파일별로 저장(v01.23). |
-| **Store Repo / Shared Folder** | 데이터 스토어 폴더 입력 **한 칸**(v01.26). Source Mode 에 따라 라벨/설명이 바뀐다 — Remote 면 **Store Repo**(중앙 git 데이터 리포의 로컬 clone, 예: `JUN_FileManager_data`), Local 이면 **Shared Folder**(git 없이 직접 쓰는 공유/NAS 폴더). 두 모드의 경로는 프로파일에 각각(`store_dir`/`local_dir`) 저장돼, 모드를 오가도 상대 경로가 지워지지 않는다. |
+| **Store Repo / Shared Folder** | 데이터 스토어 폴더 입력 **한 칸**(v01.26). Source Mode 에 따라 라벨/설명이 바뀐다 — Remote 면 **Store Repo**(중앙 git 데이터 리포의 로컬 clone, 예: `JUN_FileManager_data`), Local 이면 **Shared Folder**(git 없이 직접 쓰는 공유/NAS 폴더). 두 모드의 경로는 프로파일에 각각(`store_dir`/`local_dir`) 저장돼, 모드를 오가도 상대 경로가 지워지지 않는다. **v01.44~ 칸은 읽기 전용** — 붙여넣기 · 타이핑으로 바뀌지 않고 `Browse...` 로만 바꾼다(실수 방지, 선택 · 복사는 됨). |
+| **Data Folder** (v01.45~) | 저장소 안 **`profiles/<이름>/`** — 이 프로파일의 records · thumbs · lineage · path_structures 가 있는 폴더. 편집 가능한 드롭다운(= `profiles/` 하위 폴더, 새 이름 = 새 폴더). 여러 프로파일이 같은 폴더를 써도 된다(예: 7개 프로파일이 `Dnable`). 예전에는 프로파일마다 **git 브랜치**로 나눴다 — 브랜치는 이제 `main` 하나 |
+| **경로 표기** (v01.46~) | 화면의 경로는 전부 **슬래시(`/`)** 하나로 보인다 — `C:/Users/...`, NAS 는 `//172.30.1.93/...`. 프로파일 · 입력 칸 · Browse · 로그 · 툴팁 모두(`app/core/paths.py`). 역슬래시로 붙여 넣어도 입력을 마치면 바뀐다 |
 | **key** | `Project Root` 기준 상대경로(예: `chars/charA_rig.mb`). PC 가 달라도(예: `P:/proj` vs `D:/work`) **같은 파일이 같은 기록**에 매핑된다. |
 | **원본 제외** | 원본 mb/ma 는 데이터 스토어에 애초에 들어가지 않는다(git 모드는 `.gitignore` 로 `*.mb`/`*.ma` 이중 차단). |
 
 > **데이터 스토어 폴더**(records/thumbs/lineage/path_structures 의 부모)는 Source Mode 에 따라
 > Store Repo(git) 또는 Shared Folder(local) 가 된다. 모든 탭이 활성 모드의 폴더를 자동으로 따른다.
 
-스토어 레이아웃:
+스토어 레이아웃 (v01.45~, 브랜치 `main` 하나):
 ```
-JUN_FileManager_data/        # git repo
-├── .gitignore               # *.mb, *.ma, __pycache__/
-├── records/<key>.json       # records/chars/charA_rig.mb.json
-└── thumbs/<key>.png         # thumbs/chars/charA_rig.mb.png
+JUN_FileManager_data/                 # git repo (Private)
+└── profiles/
+    ├── Dnable/                       # Data Folder = Dnable 인 프로파일들
+    │   ├── records/<key>.json        # records/chars/charA_rig.mb.json
+    │   ├── thumbs/<key>.png
+    │   ├── lineage/<name>.json
+    │   └── path_structures/<name>.json
+    ├── MUE/  SA/  src_rig/ ...
 ```
+- **Push 는 자기 Data Folder 만** 커밋하고, 올리기 전에 받아서(`pull --rebase`) 이어 붙인다 — 프로파일 · PC 가 동시에 올려도 폴더가 달라 충돌하지 않는다.
+- 클론이 옛 프로파일 브랜치(Dnable · SA · src_rig · MUE)에 있으면 Pull / Push 대신 **`Switch to main`** 이 보인다(미커밋 변경이 있으면 거부 — 옛 브랜치에서 먼저 Push).
+- local 모드(Shared Folder)는 폴더 규칙 없이 Shared Folder 를 그대로 쓴다.
+- 바꾼 이유와 옮긴 절차: [`plans/A00210_FileManager_data_folders_plan.md`](plans/A00210_FileManager_data_folders_plan.md).
 
 PC 마다 다른 절대경로·작업자명은 git 으로 공유하지 않고 **로컬 prefs** 에 저장한다.
 세팅은 **Profile(환경별 묶음)** 단위로 저장된다(v01.20): `%USERPROFILE%/.jun_filemanager/profiles/<name>.json`
@@ -152,7 +162,7 @@ PC 마다 다른 절대경로·작업자명은 git 으로 공유하지 않고 **
 - **첫 Pull**: Store Repo 가 비어 있으면 번들된 **Remote URL** 을 기본 경로
   `~/.jun_filemanager/JUN_FileManager_data` 에 **자동 clone** 한 뒤 pull 한다. 사용자는 **Pull 한 번**이면 된다.
 - **Settings** 의 `Store Repo`/`Remote`/`Branch`/`Remote URL` 은 번들 기본값으로 **미리 채워진다**(리포를
-  포크/이전했다면 `Remote URL`/`Branch` 만 바꿔 Save). 데이터 리포 기본 브랜치는 **`master`**.
+  포크/이전했다면 `Remote URL`/`Branch` 만 바꿔 Save). 데이터 리포 기본 브랜치는 **`main`**(v01.45~, 예전 `master`).
 - **Branch** 입력은 **편집 가능한 드롭다운** — 펼치면 Store Repo 의 실제 git 브랜치(로컬 + 원격추적, 중복
   제거)를 보여줘 올바른 이름을 고를 수 있다(직접 타이핑도 가능). `main`/`master` 혼동 같은 브랜치명 불일치로
   생기는 `src refspec ... does not match any` push 오류를 줄인다.
@@ -423,7 +433,7 @@ PC 마다 다른 절대경로·작업자명은 git 으로 공유하지 않고 **
 │                        │  │ [ ] Ref_fbx_01.fbx              File_03.ma          │
 └────────────────────────┘  │ [Check All] [Uncheck All]        Checked: 2 / 3     │
 Scanned: File_01.mb, File_03.ma (2)
-[x] Remove All Namespace  [x] Backup
+[x] Remove All Namespace  [x] Delete Display Layers  [x] Delete Anim Layers  [x] Backup     <- 레이어 둘은 v01.43
 [Get Reference]                                   [Import Reference]
 mayapy [C:\Program Files\Autodesk\Maya2024\bin\mayapy.exe] [Browse...] [Detect]      <- v01.41 부터 Maya 탭 아래에 하나 (하위탭 공용)
 ```
@@ -442,14 +452,16 @@ mayapy [C:\Program Files\Autodesk\Maya2024\bin\mayapy.exe] [Browse...] [Detect] 
    - `.ma` 는 파일 머리글만 **이 앱에서 바로** 읽는다. **`.mb` 가 하나라도 끼면(중첩 포함) mayapy 가 읽는다** — 마야 기동에
      몇 초가 걸리고 진행률 팝업이 `Starting mayapy...` 를 보인다.
 3. **체크** — 임포트할 레퍼런스를 체크한다. `Check All` / `Uncheck All`. 다시 Get Reference 해도 같은 파일은 체크가 남는다.
-4. **`Import Reference`** — 확인 팝업(파일 ← 레퍼런스 목록, Backup · Remove All Namespace 상태) 뒤, mayapy 가 **스캔한 마야
+4. **`Import Reference`** — 확인 팝업(파일 ← 레퍼런스 목록, Backup · Remove All Namespace · 레이어 옵션 상태) 뒤, mayapy 가 **스캔한 마야
    파일마다**: 백업 → 열기 → 그 파일이 부르는 **체크된** 레퍼런스를 임포트(언로드면 먼저 로드) → 올라온 중첩 레퍼런스도 임포트 →
-   네임스페이스 병합 → **원래 타입(.ma / .mb)으로 제자리 저장**. 진행률 팝업(파일 단위). Cancel 은 **지금 파일을 끝내고** 멈춘다
+   네임스페이스 병합 → 레이어 삭제(v01.43) → **원래 타입(.ma / .mb)으로 제자리 저장**. 진행률 팝업(파일 단위). Cancel 은 **지금 파일을 끝내고** 멈춘다
    (2분 안에 안 끝나면 프로세스를 끊는다). 체크한 레퍼런스를 안 부르는 파일은 건너뛴다. 실패한 파일은 **저장하지 않는다.**
 
 | 옵션 (기본 ON) | 뜻 |
 |---|---|
 | `Remove All Namespace` | 임포트 뒤 **씬의 모든 네임스페이스**를 루트로 병합한다. 레퍼런스로 남는 것의 네임스페이스는 지울 수 없으니 건너뛰고 개수만 로그. 이름이 겹치면 마야가 끝 숫자를 올린다(`cube02` → `cube03`, 로그는 없다) |
+| `Delete Display Layers` (v01.43) | 임포트 · 네임스페이스 정리 뒤 **씬의 디스플레이 레이어를 전부** 지운다(`defaultLayer` 는 마야 내부라 남는다). 오브젝트는 그대로, 레이어 소속만 풀린다. 임포트된 레퍼런스의 레이어도 지워지고, **레퍼런스로 남은 것의 레이어는 지울 수 없어** 남긴다(로그에 개수) |
+| `Delete Anim Layers` (v01.43) | **애니메이션 레이어를 전부** 지운다 — MEL `delete BaseAnimation;` 과 같은 결과(A00110 v02.35 `Delete BaseAnimation` 과 같은 방식). **Base 레이어 커브만 남고 다른 레이어에만 있던 키는 사라진다.** 남은 레퍼런스의 레이어가 있으면 루트를 못 지우니 지울 수 있는 레이어만 하나씩 지운다 |
 | `Backup` | 저장 전에 원본을 **그 파일 폴더의 `backup/`** 에 복사한다 — [`A00220_BackupTool`](A00220_BackupTool.md) 과 **같은 폴더**. A00220 은 `<이름>_BU.mb` / `_BU_NN`, 이 툴은 **`<이름>_REF_NN.mb`**(빈 다음 번호, 지우지 않음). `log.txt` 에 한 줄 |
 
 ### mayapy
@@ -707,3 +719,9 @@ A00210_FileManager/
 탭(중첩 포함)을 바꾸면 창 높이가 **지금 보이는 페이지**에 맞게 늘거나 줄어 스크롤 없이 다 보인다. 페이지가 모니터 작업 영역보다
 길면 화면 높이에서 멈추고(스크롤 영역이 있는 페이지는 그 페이지만 스크롤), 창 아래가 화면 밖이면 위로 올린다. 폭은 건드리지 않는다(처음 여는 크기는 예전 `fit_to_content` 그대로, 그 뒤 높이만 따라간다).
 공용 [`JUN_mod_tabFit_qt_v01`](Framework_MOD_tabFit_qt.md) — A00275 v01.38 과 같은 방식. **마야 GUI 확인 아직.**
+
+**v01.43 — 실제로 동작하게 고침 + 탭 축소.** A00210 은 PySide6 로 도는데, v01.42 의 tabFit 은 PySide6 enum 을 `int()` 로 바꾸다 매번
+`fit skipped` 로 끝나 **한 번도 높이를 맞추지 않았다**(창이 처음 크기에 머물러 긴 탭이 스크롤됐다). Framework 에서 고쳤고, 리스트 · 트리의
+기본 sizeHint(192px)를 짧게(트리 110 · Maya File 90 · Reference 100 · Export 표 120 · Log history 100) 바꿔 탭을 짧게 연다 — 창을 키우면 늘어난다.
+실화면(작업 영역 2560x1552) 실측 창 높이: File Manager 1348 · Path Structure 1160 · Lineage 1157 · Maya > Reference 987 · Export 1363, **전부 스크롤바 없음.**
+모니터가 이보다 낮으면 화면 높이에서 멈추고 그 탭만 스크롤된다.

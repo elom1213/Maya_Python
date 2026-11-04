@@ -2,6 +2,52 @@
 
 All notable changes to this tool are documented here.
 
+## [01.46] - 2026-11-04
+
+- **[UI] 경로 표기 하나로.** 같은 경로가 `C:\Users\...\JUN_FileManager_data` 와 `C:/Users/.../JUN_FileManager_data` 처럼 섞여 보이던 것을
+  **슬래시(`/`)** 로 통일(NAS 는 `//172.30.1.93/...`). Qt 파일 대화상자 · 기존 프로파일 대부분이 쓰던 표기.
+  - 프로파일을 읽을 때 경로 칸 8개(Project Root · Store Repo · Shared Folder · Scan Dir · Recreate To · mayapy · Export Rules / Folder)의 표기를 맞추고, 저장도 그 표기로.
+  - 직접 입력한 Project Root · Scan Dir 는 입력을 마치면, Browse 결과는 바로 맞춘다. Maya 탭의 mayapy · Export Folder 는 예전엔 일부러 `\` 로 바꿨다 → `/`.
+  - **로그**(모든 탭) 안의 Windows 경로, 파일 목록 · Export 표 툴팁, Lineage 경로 안내창도 같은 표기.
+  - 끝 구분자 · `..` 정리, 대소문자 · 공백은 그대로. 파일 · git · mayapy 동작은 바뀌지 않는다(Windows 는 `/` 도 받는다).
+- 새 `app/core/paths.py`(`ui_path` · `ui_text`). 시험 `tests/test_ui_paths.py` 28/28, 기존 43/43 · 50/50 · 32/32(경로 비교를 표기와 무관하게) · 31/31, A00480 44/44.
+
+## [01.45] - 2026-11-04
+
+- **[데이터 저장소] 프로파일마다 브랜치 → 브랜치 `main` 하나 + 프로파일 폴더.** 데이터는 저장소 안 **`profiles/<Data Folder>/`**
+  (records · thumbs · lineage · path_structures)에 있다. 저장소 · 클론은 하나, GitHub 에서 모든 프로파일을 폴더로 한 화면에 본다.
+  비공개 저장소 `JUN_FileManager_data_Private` 는 더 쓰지 않고 MUE 도 같은 저장소(`profiles/MUE`) — 저장소는 Private 으로 전환됨.
+- **[Settings] `Data Folder`** (Store Repo 아래, 편집 가능한 드롭다운 = `profiles/` 하위 폴더). 여러 프로파일이 같은 폴더를 써도 된다.
+  Git Sync 제목에 지금 올리는 폴더(`profiles/<folder>`)가 보인다.
+- **[Push] 내 폴더만 커밋** → `pull --rebase --autostash` → push, 그 사이 누가 올려 거절되면 한 번 더. 다른 폴더의 미커밋 변경은 섞이지 않는다.
+  커밋 메시지 끝에 `[profiles/<folder>]`. **Pull** 도 `--rebase --autostash`.
+- **[안전] 클론 브랜치 확인** — 클론이 옛 프로파일 브랜치(Dnable · SA …)에 있으면 Pull / Push 를 하지 않고 **`Switch to main`** 버튼을 보인다
+  (미커밋 변경이 있으면 전환 거부).
+- **[변환] 옛 프로파일 자동 변환**: branch 값 → Data Folder(`master` → Dnable), **저장 폴더 이름이 우선**(A0020_SA → SA, A0030_Src_Rig → src_rig,
+  A0010_MEU → MUE — branch 값이 클론과 어긋나 있던 soundAliance 교정), 옛 프로파일 브랜치 → `main`, 비공개 저장소 URL → 공용 URL. Store Repo 경로는 바꾸지 않는다.
+- **A00211_RefLineage**(+ A00480 Reference > Lineage)도 같은 데이터 폴더 규칙(`prefs.data_dir_of`).
+- 시험 `tests/test_data_folders.py` 43/43(변환 · 동시 Push · 내 폴더만 · 거절 재시도 · 브랜치 확인 · Switch · UI). 기존 50/50 · 32/32 · 31/31, A00480 44/44.
+- **원격 데이터 옮기기 전에는 이 버전으로 Pull / Push 하지 말 것** — 옛 클론은 `profiles/` 가 없어 목록이 비고 `Wrong branch` 가 뜬다. 절차는 계획서 §5 ~ §7.
+
+## [01.44] - 2026-11-03
+
+- **[File Manager > Settings] `Store Repo` / `Shared Folder` 칸 읽기 전용.** 붙여넣기 · 타이핑으로 데이터 폴더 경로가 실수로 바뀌지 않게,
+  경로는 옆의 **`Browse...`** 로만 바꾼다. 칸의 경로를 선택해 복사하는 것은 된다. 모드 전환 · 프로파일 · 기본 경로 채우기는 그대로.
+
+## [01.43] - 2026-11-03
+
+- **[Maya > Reference] `Delete Display Layers` · `Delete Anim Layers` 체크박스 (기본 둘 다 ON).** `Import Reference` 가 임포트 ·
+  네임스페이스 정리 **뒤, 저장 전에** 씬의 디스플레이 레이어(`defaultLayer` 제외)와 애니메이션 레이어를 지운다. 임포트된 레퍼런스의 레이어도
+  함께 지워지고, 레퍼런스로 남은 것(체크 안 한 레퍼런스)의 레이어는 지울 수 없어 남긴다(로그에 개수). 애니메이션 레이어는 MEL
+  `delete BaseAnimation;` 과 같은 결과 — Base 커브만 남고 다른 레이어에만 있던 키는 사라진다. 확인 팝업에 두 옵션 상태 표시.
+  mayapy 2024 실측: 레이어 3 + 애니 레이어 4 삭제, 남는 레퍼런스 레이어 유지, 오브젝트 · Base 커브 유지.
+- **[UI] 탭 스크롤 제거.** v01.42 의 탭 높이 자동 맞춤이 **PySide6 에서는 한 번도 돌지 않았다** — 공용 tabFit 이
+  `int(QSizePolicy.Policy)` 에서 TypeError(PySide6 enum)로 매번 `fit skipped` → 창이 처음 크기에 머물러 긴 탭은 스크롤. Framework 에서 고침.
+  또 루트 탭이 `tabs_scroll` 안에 있어 Maya > Export(글줄 바꿈 라벨) 에서 창이 File Manager 높이로 열리던 보정 오차도 고침.
+- **[UI] 탭 세로 길이 축소.** 리스트 · 트리의 Qt 기본 sizeHint(192px) 대신 짧게 연다(창을 키우면 늘어난다) — Maya 하위탭 폴더 트리 110 ·
+  Maya File 90 · Reference 트리 100 · Export 표 120 · File Manager `Log history` 100. File Manager Settings 는 Scan 옵션을 Scan Dir 줄로 올려 한 줄 절약.
+  실화면(2560x1552 작업 영역) 실측 창 높이: File Manager 1480 → 1348 · Maya > Reference 987 · Export 1363, **모든 탭 스크롤바 없음.**
+
 ## [01.42] - 2026-10-29
 
 - **[UI] 탭마다 창 높이가 자동으로 맞춰진다.** 탭(중첩 포함)을 바꾸면 창 높이가 지금 보이는 페이지에 맞게 늘거나 줄어

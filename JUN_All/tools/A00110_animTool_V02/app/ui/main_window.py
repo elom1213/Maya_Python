@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-03
+# last Update date : 2026-11-04
 # A00110_animTool_V02 - Qt UI
 
 from Framework.qt.qt import *
@@ -9,6 +9,7 @@ from Framework.qt import JUN_mod_collapsible_qt
 from Framework.qt import JUN_mod_timeRange_qt
 from Framework.qt import JUN_mod_filter_qt
 from Framework.qt import JUN_mod_expand_qt
+from Framework.qt import JUN_mod_viewZoom_qt
 from Framework.qt import JUN_mod_checkList_qt
 from Framework.qt import JUN_mod_progress_qt
 from Framework.qt.maya_window import maya_main_window
@@ -24,6 +25,8 @@ from Framework.qt.pin_style import apply_pin_style
 from tools.A00110_animTool_V02.app.config.version import VERSION, LAST_UPDATE
 from tools.A00110_animTool_V02.app.core import KeyframeManager
 from tools.A00110_animTool_V02.app.core import HotkeyManager
+from tools.A00110_animTool_V02.app.core import HoldLayerManager
+from tools.A00110_animTool_V02.app.core.hold_layer_manager import DEFAULT_CURRENT_AXES
 from tools.A00110_animTool_V02.app.core import ManipSpaceManager
 from tools.A00110_animTool_V02.app.core import PoseKeyManager
 from tools.A00110_animTool_V02.app.core import AttrKeyManager
@@ -42,6 +45,8 @@ from tools.A00110_animTool_V02.app.core import FillKeyManager
 from tools.A00110_animTool_V02.app.core import CURRENT_LAYER
 from tools.A00110_animTool_V02.app.core import LayerKeyManager
 from tools.A00110_animTool_V02.app.core import CounterLayerManager
+from tools.A00110_animTool_V02.app.core import FixSlidingManager
+from tools.A00110_animTool_V02.app.core import LocatorBakeManager
 from tools.A00110_animTool_V02.app.core import LayerMergeManager
 from tools.A00110_animTool_V02.app.core import AnimLayerManager
 from tools.A00110_animTool_V02.app.core import CurveFilterSession
@@ -61,6 +66,8 @@ WINDOW_OBJECT_NAME = "JUN_A00110_animTool_V02_window"
 CURVE_FILTERS_WINDOW_OBJECT_NAME = "JUN_A00110_animTool_V02_curveFilters_window"
 # View > Layers 를 따로 띄우는 창(Expand)의 objectName (v02.31).
 LAYERS_WINDOW_OBJECT_NAME = "JUN_A00110_animTool_V02_layers_window"
+# Bake > Fix Sliding 을 Expand 로 띄운 창 (v02.49)
+FIX_SLIDING_WINDOW_OBJECT_NAME = "JUN_A00110_animTool_V02_fixSliding_window"
 # View > Layers 자동 새로고침 주기(ms) - 레이어 에디터에서 바꾼 것을 따라간다(마야에 레이어 변경 이벤트가 없다).
 LAYERS_POLL_MS = 1500
 
@@ -117,6 +124,30 @@ STAGGER_SLIDER_STYLE = (
 )
 
 
+def _root_layer_name():
+    """보기 게이트 콤보의 첫 항목 글자 : 씬의 루트 레이어 이름(없으면 'BaseAnimation')."""
+    try:
+        return cmds.animLayer(q=True, root=True) or "BaseAnimation"
+    except Exception:                                       # noqa: BLE001
+        return "BaseAnimation"
+
+
+class _PopupRefreshCombo(QComboBox):
+    """펼치기 직전에 on_popup() 을 부르는 콤보 (v02.40 Layer Blend 레이어 목록 - 창을 연 뒤 만든 레이어도 보이게)."""
+
+    def __init__(self, on_popup=None, parent=None):
+        super().__init__(parent)
+        self._on_popup = on_popup
+
+    def showPopup(self):
+        if self._on_popup is not None:
+            try:
+                self._on_popup()
+            except Exception:                               # noqa: BLE001
+                pass
+        super().showPopup()
+
+
 class MainWindow(QWidget):
 
     def __init__(self):
@@ -157,8 +188,14 @@ class MainWindow(QWidget):
         self._enable_hotkey(self.cb_hotkey.isChecked())
         self._enable_space_hotkey(self.cb_space_hotkey.isChecked())
 
-        # 선택 시 그래프 에디터 자동 프레이밍 (기본 OFF, 창 종료 시 scriptJob 정리)
+        # Shift+A Layer Blend Key (v02.39) - 저장값 복원 + 코어로 한 번 push.
+        # Pose Key 행은 다른 페이지라 두 페이지가 다 만들어진 여기서 시그널을 잇는다.
+        self._init_hold_layer()
+
+        # 선택 시 그래프 에디터 자동 프레이밍 (창 종료 시 scriptJob 정리)
         self.graph_focus_mgr = GraphFocusManager()
+        # v02.46 툴을 열면 Auto-Focus on Selection 기본 ON (사용자 요청) - 토글 시그널이 install 까지 한다
+        self.btn_graph_focus.setChecked(True)
 
     # --------------------------------------------------
     # UI
@@ -368,12 +405,19 @@ class MainWindow(QWidget):
     BAKE_PAGES = (
         ("Bake", "Bake - bake the listed objects down to dense keys over a "
          "frame range", "_build_bake_tab"),
+        ("Locator", "Locator - LOC + Anim: make a locator for each listed object and "
+         "bake its world motion onto it between Start and End (progress popup)",
+         "_build_locator_bake_tab"),
         ("Counter Layer", "Counter Layer - add an animation layer that keeps the "
          "listed objects' world position / rotation as they were without the "
          "checked layers (e.g. feet under an animated global control) - on every "
          "frame, or only while they stood still (planted feet) with the moving "
          "frames absorbing the difference",
          "_build_counter_layer_tab"),
+        ("Fix Sliding", "Fix Sliding - find the frames where each listed object stands still (smoothed "
+         "world speed below a % of its max speed) and, for every still span longer than Min span, do "
+         "what Shift+A does on that span: Hold its translate / rotate keys and Layer Blend Key",
+         "_build_fix_sliding_tab"),
         ("Merge Layers", "Merge Layers - Maya's Merge Layers limited to a frame range: "
          "bake the checked animation layers into one of them (or a new layer) "
          "between Start and End only, keeping the motion identical",
@@ -644,6 +688,50 @@ class MainWindow(QWidget):
         self.lbl_hotkey = QLabel("")
         hold_row.addWidget(self.lbl_hotkey, 1)
         hold_layout.addLayout(hold_row)
+
+        # ---- Layer Blend Key (v02.39) : Shift+A 가 고른 레이어에 (현재-N) 레이어 값 키 + 현재 프레임 Pose 키 ----
+        tip = ("Shift+A also keys the chosen layer at the start 'a' of the key range [a, b] selected\n"
+               "in the Graph Editor (no keys selected: the current frame):\n"
+               "all layer attributes at (a - N) with their layer value, and Pose Key axes at a.\n"
+               "Objects / attributes that are not in the layer are skipped (nothing is added to the layer).")
+        self.cb_hold_layer = QCheckBox("Layer Blend Key")
+        self.cb_hold_layer.setToolTip(tip)
+        hold_layout.addWidget(self.cb_hold_layer)
+
+        self.w_hold_layer = QWidget()
+        hl_form = QGridLayout(self.w_hold_layer)
+        hl_form.setContentsMargins(20, 0, 0, 0)
+        hl_form.addWidget(QLabel("Layer"), 0, 0)
+        self.cmb_hold_layer = _PopupRefreshCombo(on_popup=lambda: self._hold_layer_refresh(quiet=True))
+        self.cmb_hold_layer.setToolTip("Animation layer to key (BaseAnimation is not listed).")
+        hl_form.addWidget(self.cmb_hold_layer, 0, 1)
+        self.btn_hold_layer_refresh = QPushButton("Refresh")
+        self.btn_hold_layer_refresh.setToolTip("Reload the animation layer list from the scene.")
+        hl_form.addWidget(self.btn_hold_layer_refresh, 0, 2)
+        hl_form.addWidget(QLabel("Frames before"), 1, 0)
+        self.sp_hold_layer_offset = QSpinBox()
+        self.sp_hold_layer_offset.setRange(1, 1000)
+        self.sp_hold_layer_offset.setValue(10)
+        self.sp_hold_layer_offset.setToolTip(
+            "N : the layer value is keyed at (a - N), a = start of the selected key range\n"
+            "(the current frame when no keys are selected).")
+        hl_form.addWidget(self.sp_hold_layer_offset, 1, 1)
+        # v02.43 보기 게이트 : 이 레이어를 보고 있을 때만 Layer Blend (기본 BaseAnimation)
+        hl_form.addWidget(QLabel("Run only when viewing"), 2, 0)
+        self.cmb_hold_view_layer = _PopupRefreshCombo(on_popup=lambda: self._hold_view_layer_refresh())
+        self.cmb_hold_view_layer.setToolTip(
+            "Layer Blend Key runs only while this layer is the one you are viewing\n"
+            "(the only layer selected in the Animation Layer Editor).\n"
+            "Viewing another layer - e.g. holding keys on AnimLayer1 - runs Hold only.\n"
+            "Default: BaseAnimation.")
+        hl_form.addWidget(self.cmb_hold_view_layer, 2, 1, 1, 2)
+        hl_note = QLabel("Uses Key > Pose Key axes/values (or current values).")
+        hl_note.setEnabled(False)
+        hl_form.addWidget(hl_note, 3, 0, 1, 3)
+        hl_form.setColumnStretch(1, 1)
+        self.w_hold_layer.setToolTip(tip)
+        hold_layout.addWidget(self.w_hold_layer)
+
         layout.addWidget(hold_box)
 
         # ---- Manipulator Space (v02.19) ----
@@ -913,6 +1001,8 @@ class MainWindow(QWidget):
 
         # attr -> (checkbox, lineedit)
         self.pose_rows = {}
+        # v02.44 attr -> `Current` 체크박스 (그 축은 입력 값 대신 지금 값으로 키, Layer Blend Key 도 따른다)
+        self.pose_current = {}
 
         for attr, label in PoseKeyManager.AXES:
 
@@ -930,9 +1020,19 @@ class MainWindow(QWidget):
             le.setValidator(QDoubleValidator(-1000000.0, 1000000.0, 4, self))
             row.addWidget(le)
 
+            cur = QCheckBox("Current")
+            # v02.45 기본 켜짐 : rotate Y · translate X · translate Z (저장값이 있으면 _init_hold_layer 가 덮는다)
+            cur.setChecked(attr in DEFAULT_CURRENT_AXES)
+            cur.setToolTip(
+                "Key this axis with its current value at the current frame\n"
+                "instead of the number typed here (unkeyed changes are keyed as they are).\n"
+                "Hot Key > Main > Layer Blend Key also keys this axis this way.")
+            row.addWidget(cur)
+
             grp_layout.addLayout(row)
 
             self.pose_rows[attr] = (cb, le)
+            self.pose_current[attr] = cur
 
         tab_layout.addWidget(grp)
 
@@ -2093,6 +2193,329 @@ class MainWindow(QWidget):
 
         return tab
 
+    def _build_locator_bake_tab(self):
+        """리스트의 오브젝트마다 로케이터를 만들어 월드 움직임을 구간 베이크하는 탭 (Bake > Locator, v02.36).
+
+        마야에서 쓰던 `_SmartLayer` 의 `LOC + Anim` 버튼을 새로 만든 것 - 대상은 씬 선택이 아니라 리스트,
+        구간은 Start / End(Get Current · Get Sel Range · Get Timeline), 베이크 중 진행 팝업.
+        로직은 LocatorBakeManager (bakeResults 한 번 + 시간 변경 콜백으로 게이지).
+        """
+        tab = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
+        tab_layout = QVBoxLayout(tab)
+
+        # -------------------------
+        # 로케이터를 붙일 오브젝트
+        # -------------------------
+
+        self.lb_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Locator List", select_label="Select Objects",
+            list_min_height=110, log_callback=self.log)
+        self.lb_tsl.setToolTip(
+            "Objects to follow. Each one gets its own locator (<name>_LOC, at the world root)\n"
+            "that is baked to the object's world position / rotation between Start and End.")
+        tab_layout.addWidget(self.lb_tsl)
+
+        # -------------------------
+        # Frame range : Start / End (+ Get Current / Get Sel Range 내장) + Get Timeline
+        # -------------------------
+
+        range_grp = QGroupBox("Frame Range")
+        range_box = QVBoxLayout(range_grp)
+        self.lb_range = JUN_mod_timeRange_qt.JUN_mod_timeRange_qt_v01(
+            start_value=int(cmds.playbackOptions(query=True, minTime=True)),
+            end_value=int(cmds.playbackOptions(query=True, maxTime=True)),
+            log_callback=self.log)
+        range_box.addWidget(self.lb_range)
+        timeline_row = QHBoxLayout()
+        self.btn_lb_timeline = QPushButton("Get Timeline")
+        self.btn_lb_timeline.setToolTip("Fill Start / End with the current timeline (playback) range.")
+        self.btn_lb_timeline.clicked.connect(self.on_lb_get_timeline)
+        timeline_row.addWidget(self.btn_lb_timeline)
+        timeline_row.addStretch(1)
+        range_box.addLayout(timeline_row)
+        tab_layout.addWidget(range_grp)
+
+        # -------------------------
+        # Channels / Options
+        # -------------------------
+
+        ch_row = QHBoxLayout()
+        ch_row.addWidget(QLabel("Channels"))
+        self.cb_lb_t = QCheckBox("Translate")
+        self.cb_lb_r = QCheckBox("Rotate")
+        self.cb_lb_s = QCheckBox("Scale")
+        self.cb_lb_t.setChecked(True)
+        self.cb_lb_r.setChecked(True)
+        self.cb_lb_s.setToolTip("Also follow the world scale (scaleConstraint while baking).")
+        for cb in (self.cb_lb_t, self.cb_lb_r, self.cb_lb_s):
+            ch_row.addWidget(cb)
+        ch_row.addStretch(1)
+        tab_layout.addLayout(ch_row)
+
+        opt_row = QHBoxLayout()
+        self.cb_lb_euler = QCheckBox("Euler Filter")
+        self.cb_lb_euler.setChecked(True)
+        self.cb_lb_euler.setToolTip("Run the Euler filter on the baked rotate curves (removes 360 flips).")
+        self.cb_lb_select = QCheckBox("Select Locators")
+        self.cb_lb_select.setChecked(True)
+        self.cb_lb_select.setToolTip("Select the new locators when done.")
+        opt_row.addWidget(self.cb_lb_euler)
+        opt_row.addWidget(self.cb_lb_select)
+        opt_row.addStretch(1)
+        tab_layout.addLayout(opt_row)
+
+        # -------------------------
+        # (v02.37) 베이크 뒤 로케이터 -> 오브젝트 컨스트레인트. 그룹 체크 = 켜기(기본 끔), 종류 기본 Parent.
+        # Parent 와 Point / Orient 는 같은 채널을 다투므로 하나를 켜면 다른 쪽이 꺼진다. Scale 은 함께 쓸 수 있다.
+        # -------------------------
+
+        self.grp_lb_constrain = QGroupBox("Constrain Objects to Locators")
+        self.grp_lb_constrain.setCheckable(True)
+        self.grp_lb_constrain.setChecked(False)
+        self.grp_lb_constrain.setToolTip(
+            "After the bake, constrain every listed object to its locator\n"
+            "(the locator drives the object). No offset - the locator already matches the object.\n"
+            "Locked channels and channels driven by something other than keys are skipped per axis.")
+        con_row = QHBoxLayout(self.grp_lb_constrain)
+        self.cb_lb_con_parent = QCheckBox("Parent")
+        self.cb_lb_con_point = QCheckBox("Point")
+        self.cb_lb_con_orient = QCheckBox("Orient")
+        self.cb_lb_con_scale = QCheckBox("Scale")
+        self.cb_lb_con_parent.setChecked(True)
+        self.cb_lb_con_parent.setToolTip("parentConstraint (translate + rotate). Cannot be combined with Point / Orient.")
+        self.cb_lb_con_point.setToolTip("pointConstraint (translate). Needs Translate baked.")
+        self.cb_lb_con_orient.setToolTip("orientConstraint (rotate). Needs Rotate baked.")
+        self.cb_lb_con_scale.setToolTip("scaleConstraint. Needs Scale baked (Channels > Scale).")
+        for cb in (self.cb_lb_con_parent, self.cb_lb_con_point, self.cb_lb_con_orient, self.cb_lb_con_scale):
+            con_row.addWidget(cb)
+        con_row.addStretch(1)
+        self.cb_lb_con_parent.toggled.connect(self._on_lb_con_parent_toggled)
+        self.cb_lb_con_point.toggled.connect(self._on_lb_con_part_toggled)
+        self.cb_lb_con_orient.toggled.connect(self._on_lb_con_part_toggled)
+        tab_layout.addWidget(self.grp_lb_constrain)
+
+        # -------------------------
+        # 실행
+        # -------------------------
+
+        self.btn_lb_bake = QPushButton("LOC + Anim")
+        self.btn_lb_bake.setToolTip(
+            "Create a locator for every listed object and bake its world motion onto it\n"
+            "between Start and End. A progress popup shows the bake. One undo step.")
+        self.btn_lb_bake.clicked.connect(self.on_locator_bake)
+        tab_layout.addWidget(self.btn_lb_bake)
+
+        tab_layout.addStretch(1)
+        return tab
+
+    # ---------------- Bake > Fix Sliding (v02.48) ----------------
+
+    FS_OPTVAR = "JUN_A00110_fixSliding_"
+
+    def _build_fix_sliding_tab(self):
+        """리스트 오브젝트의 정지 구간마다 Shift+A(Hold + Layer Blend Key)를 하는 탭 (Bake > Fix Sliding, v02.48).
+
+        로직은 FixSlidingManager. 계획서 docs/plans/a00110_fix_sliding_plan.md.
+        v02.49 - 본문 전체를 공용 Expand 패널에 담아 **별도 창**으로 뺄 수 있다(View > Layers 와 같은 방식, 늘 위).
+        """
+        tab = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
+        outer = QVBoxLayout(tab)
+        self.fs_panel = JUN_mod_expand_qt.JUN_mod_expand_qt_v01(
+            title="Fix Sliding",
+            placeholder="Fix Sliding is shown in the expanded window.",
+            object_name=FIX_SLIDING_WINDOW_OBJECT_NAME,
+            size=(460, 900),
+            stay_on_top=True)
+        self.fs_panel.expanded_changed.connect(lambda *_: self._fit_window_later())
+        outer.addWidget(self.fs_panel)
+        tab_layout = self.fs_panel.body
+
+        self.fs_tsl = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+            title="Fix Sliding List", select_label="Select Objects",
+            list_min_height=110, log_callback=self.log)
+        self.fs_tsl.setToolTip(
+            "Objects to fix (e.g. IK feet). Each one is measured on its own: its still spans are found\n"
+            "from its world speed. Their translate / rotate keys must be on their own channels\n"
+            "(a moving parent is not compensated - use Counter Layer for that).")
+        tab_layout.addWidget(self.fs_tsl)
+
+        range_grp = QGroupBox("Frame Range")
+        range_box = QVBoxLayout(range_grp)
+        self.fs_range = JUN_mod_timeRange_qt.JUN_mod_timeRange_qt_v01(
+            start_value=int(cmds.playbackOptions(query=True, minTime=True)),
+            end_value=int(cmds.playbackOptions(query=True, maxTime=True)),
+            log_callback=self.log)
+        range_box.addWidget(self.fs_range)
+        timeline_row = QHBoxLayout()
+        self.btn_fs_timeline = QPushButton("Get Timeline")
+        self.btn_fs_timeline.setToolTip("Fill Start / End with the current timeline (playback) range.")
+        self.btn_fs_timeline.clicked.connect(self.on_fs_get_timeline)
+        timeline_row.addWidget(self.btn_fs_timeline)
+        timeline_row.addStretch(1)
+        range_box.addLayout(timeline_row)
+        tab_layout.addWidget(range_grp)
+
+        # ---- Speed ----
+        speed_grp = QGroupBox("Speed")
+        speed_form = QGridLayout(speed_grp)
+        speed_form.addWidget(QLabel("Components"), 0, 0)
+        comp_row = QHBoxLayout()
+        self.cb_fs_x, self.cb_fs_y, self.cb_fs_z = QCheckBox("X"), QCheckBox("Y"), QCheckBox("Z")
+        for cb in (self.cb_fs_x, self.cb_fs_y, self.cb_fs_z):
+            cb.setChecked(True)
+            cb.setToolTip("World axes used for the speed. Turn the vertical axis off to use the horizontal speed only.")
+            comp_row.addWidget(cb)
+        comp_row.addStretch(1)
+        speed_form.addLayout(comp_row, 0, 1)
+        speed_form.addWidget(QLabel("Smooth interval"), 1, 0)
+        self.sp_fs_smooth = QSpinBox()
+        self.sp_fs_smooth.setRange(1, 200)
+        self.sp_fs_smooth.setValue(FixSlidingManager.DEFAULT_SMOOTH)
+        self.sp_fs_smooth.setSuffix(" f")
+        self.sp_fs_smooth.setToolTip(
+            "Moving average over this many frames before the threshold test (1 = no smoothing).\n"
+            "Noisy mocap gives false steps without it.")
+        speed_form.addWidget(self.sp_fs_smooth, 1, 1)
+        speed_form.addWidget(QLabel("Threshold"), 2, 0)
+        self.sp_fs_threshold = QDoubleSpinBox()
+        self.sp_fs_threshold.setRange(0.01, 100.0)
+        self.sp_fs_threshold.setDecimals(2)
+        self.sp_fs_threshold.setValue(FixSlidingManager.DEFAULT_THRESHOLD_PCT)
+        self.sp_fs_threshold.setSuffix(" % of max speed")
+        self.sp_fs_threshold.setToolTip(
+            "A frame is 'still' when the smoothed speed is below this % of the object's max smoothed speed.\n"
+            "Good mocap: 1-2 %, noisy data: 15 % or more.")
+        speed_form.addWidget(self.sp_fs_threshold, 2, 1)
+        speed_form.setColumnStretch(1, 1)
+        tab_layout.addWidget(speed_grp)
+
+        # ---- Spans ----
+        span_grp = QGroupBox("Spans")
+        span_form = QGridLayout(span_grp)
+        span_form.addWidget(QLabel("Merge gap (G)"), 0, 0)
+        self.sp_fs_merge_gap = QSpinBox()
+        self.sp_fs_merge_gap.setRange(0, 1000)
+        self.sp_fs_merge_gap.setValue(FixSlidingManager.DEFAULT_MERGE_GAP)
+        self.sp_fs_merge_gap.setSuffix(" f")
+        self.sp_fs_merge_gap.setToolTip(
+            "Two still spans with at most this many moving frames between them are treated as one span\n"
+            "(checked before Min span). 0 = never merge.")
+        span_form.addWidget(self.sp_fs_merge_gap, 0, 1)
+        span_form.addWidget(QLabel("Min span (M)"), 1, 0)
+        self.sp_fs_min_span = QSpinBox()
+        self.sp_fs_min_span.setRange(1, 10000)
+        self.sp_fs_min_span.setValue(FixSlidingManager.DEFAULT_MIN_SPAN)
+        self.sp_fs_min_span.setSuffix(" f")
+        self.sp_fs_min_span.setToolTip(
+            "Only still spans longer than this many frames are fixed.\n"
+            "Shorter ones are treated as noise and left alone.")
+        span_form.addWidget(self.sp_fs_min_span, 1, 1)
+        span_form.setColumnStretch(1, 1)
+        tab_layout.addWidget(span_grp)
+
+        # ---- Keys ----
+        keys_grp = QGroupBox("Keys")
+        keys_box = QVBoxLayout(keys_grp)
+        tr_row = QHBoxLayout()
+        self.cb_fs_t, self.cb_fs_r = QCheckBox("Translate"), QCheckBox("Rotate")
+        for cb in (self.cb_fs_t, self.cb_fs_r):
+            cb.setChecked(True)
+            cb.setToolTip("Channels whose keys are held inside each still span (like selecting them before Shift+A).")
+            tr_row.addWidget(cb)
+        tr_row.addStretch(1)
+        keys_box.addLayout(tr_row)
+        self.cb_fs_layer_blend = QCheckBox("Layer Blend Key")
+        self.cb_fs_layer_blend.setChecked(True)
+        self.cb_fs_layer_blend.setToolTip(
+            "For each fixed span [a, b] also key the layer below at a and a - N\n"
+            "(Key > Pose Key axes / Current), exactly like Shift+A with Layer Blend Key on.\n"
+            "Hot Key > Main's own Layer Blend Key checkbox and 'Run only when viewing' are not needed here.")
+        keys_box.addWidget(self.cb_fs_layer_blend)
+        # v02.49 : 레이어 · N 을 이 탭에서 고른다 (처음엔 Hot Key > Main 값)
+        self.w_fs_layer = QWidget()
+        lay_form = QGridLayout(self.w_fs_layer)
+        lay_form.setContentsMargins(20, 0, 0, 0)
+        lay_form.addWidget(QLabel("Layer"), 0, 0)
+        self.cmb_fs_layer = _PopupRefreshCombo(on_popup=lambda: self._fs_layer_refresh())
+        self.cmb_fs_layer.setToolTip("Animation layer that gets the keys at a - N and a (BaseAnimation is not listed).")
+        lay_form.addWidget(self.cmb_fs_layer, 0, 1)
+        self.btn_fs_layer_refresh = QPushButton("Refresh")
+        self.btn_fs_layer_refresh.setToolTip("Reload the animation layer list from the scene.")
+        lay_form.addWidget(self.btn_fs_layer_refresh, 0, 2)
+        lay_form.addWidget(QLabel("Frames before (N)"), 1, 0)
+        self.sp_fs_offset = QSpinBox()
+        self.sp_fs_offset.setRange(1, 1000)
+        self.sp_fs_offset.setSuffix(" f")
+        self.sp_fs_offset.setToolTip("N : the layer value is keyed at (a - N) - the blend into the span starts there.")
+        lay_form.addWidget(self.sp_fs_offset, 1, 1)
+        note = QLabel("Axes / values: Key > Pose Key (incl. Current).")
+        note.setEnabled(False)
+        lay_form.addWidget(note, 2, 0, 1, 3)
+        lay_form.setColumnStretch(1, 1)
+        keys_box.addWidget(self.w_fs_layer)
+        self.cb_fs_clamp = QCheckBox("Clamp blend start to the previous span")
+        self.cb_fs_clamp.setChecked(True)
+        self.cb_fs_clamp.setToolTip(
+            "Start each blend (a - N) no earlier than the end of the previous fixed span, so the layer never\n"
+            "starts moving inside a span that is already fixed.")
+        self.cb_fs_lock = QCheckBox("Lock the layer through each span (key at b)")
+        self.cb_fs_lock.setChecked(True)
+        self.cb_fs_lock.setToolTip(
+            "Also key the layer at the span end b with the same value as at a (flat tangents), so the layer\n"
+            "stays constant through the whole span.")
+        for cb in (self.cb_fs_clamp, self.cb_fs_lock):
+            cb.setContentsMargins(20, 0, 0, 0)
+            row = QHBoxLayout()
+            row.addSpacing(20)
+            row.addWidget(cb)
+            row.addStretch(1)
+            keys_box.addLayout(row)
+        self.cb_fs_debug = QCheckBox("Debug speed curves (<object>{0})".format(FixSlidingManager.DEBUG_SUFFIX))
+        self.cb_fs_debug.setChecked(True)
+        self.cb_fs_debug.setToolTip(
+            "Rebuild one '<object>{0}' node per listed object with 4 curves: speed (white),\n"
+            "smoothed speed (light blue), threshold (red) and result (green - measured again after\n"
+            "Fix Sliding, predicted for Preview). Select it to see the curves in the Graph Editor.\n"
+            "Not part of the undo.".format(FixSlidingManager.DEBUG_SUFFIX))
+        keys_box.addWidget(self.cb_fs_debug)
+        tab_layout.addWidget(keys_grp)
+
+        # ---- Buttons ----
+        btn_row = QHBoxLayout()
+        self.btn_fs_preview = QPushButton("Preview Spans")
+        self.btn_fs_preview.setToolTip("Find and log the still spans without changing any key.")
+        self.btn_fs_run = QPushButton("Fix Sliding")
+        self.btn_fs_run.setToolTip(
+            "For each still span longer than Min span: Hold the translate / rotate keys inside it\n"
+            "(the curves of the Hot Key > Main 'Run only when viewing' layer) and Layer Blend Key. One undo.")
+        btn_row.addWidget(self.btn_fs_preview)
+        btn_row.addWidget(self.btn_fs_run)
+        tab_layout.addLayout(btn_row)
+        tab_layout.addStretch(1)
+        outer.addStretch(1)
+
+        self.btn_fs_preview.clicked.connect(self.on_fs_preview)
+        self.btn_fs_run.clicked.connect(self.on_fs_run)
+        self.cb_fs_layer_blend.toggled.connect(self._fs_layer_blend_toggled)
+        self.btn_fs_layer_refresh.clicked.connect(lambda: self._fs_layer_refresh(log=True))
+
+        # 레이어 · N 첫 값 = 저장값 -> 없으면 Hot Key > Main 값
+        hk = HoldLayerManager.load_settings()
+        self.sp_fs_offset.setValue(int(hk.get("offset", 10)))
+        saved_layer = (cmds.optionVar(q=self.FS_OPTVAR + "layer")
+                       if cmds.optionVar(exists=self.FS_OPTVAR + "layer") else hk.get("layer", ""))
+        self._fs_layer_refresh(prefer=str(saved_layer or ""))
+        self._fs_load_settings()
+        for w in (self.cb_fs_x, self.cb_fs_y, self.cb_fs_z, self.cb_fs_t, self.cb_fs_r,
+                  self.cb_fs_layer_blend, self.cb_fs_clamp, self.cb_fs_lock, self.cb_fs_debug):
+            w.toggled.connect(self._fs_save_settings)
+        for w in (self.sp_fs_smooth, self.sp_fs_threshold, self.sp_fs_merge_gap, self.sp_fs_min_span,
+                  self.sp_fs_offset):
+            w.valueChanged.connect(self._fs_save_settings)
+        self.cmb_fs_layer.currentIndexChanged.connect(self._fs_save_settings)
+        self._fs_layer_blend_toggled()
+        return tab
+
     def _build_counter_layer_tab(self):
         """상위 레이어가 바꾼 자식의 **월드** 위치·회전을 되돌리는 보정 레이어 탭 (Bake > Counter Layer).
 
@@ -3078,7 +3501,7 @@ class MainWindow(QWidget):
             title="Animation Layers",
             placeholder="Animation Layers are shown in the expanded window.",
             object_name=LAYERS_WINDOW_OBJECT_NAME,
-            size=(380, 460),
+            size=(440, 600),         # v02.38 : 행이 커져서(기본 150%) 창도 키운다
             stay_on_top=True)       # v02.33 : 그래프 에디터를 클릭해도 뒤로 숨지 않게 늘 위에(Pin 과 무관)
         self.al_panel.expanded_changed.connect(lambda *_: self._fit_window_later())
         tab_layout.addWidget(self.al_panel)
@@ -3101,14 +3524,24 @@ class MainWindow(QWidget):
         self.tw_al_layers.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.tw_al_layers.setRootIsDecorated(True)
         self.tw_al_layers.setAlternatingRowColors(True)
-        self.tw_al_layers.setMinimumHeight(170)
+        self.tw_al_layers.setMinimumHeight(240)
         self.tw_al_layers.setToolTip(
             "Top row = topmost layer (evaluated last). Child layers sit under their parent.\n"
             "Bold = active (preferred) layer, highlighted = selected in the Animation Layer Editor.\n"
-            "Shift / Ctrl click selects several layers. BaseAnimation can only be locked.")
+            "Shift / Ctrl click selects several layers. BaseAnimation can only be locked.\n"
+            "Click anywhere in a Mute / Solo / Lock cell to toggle it. Ctrl + Mouse Wheel = zoom.")
         self.tw_al_layers.itemSelectionChanged.connect(self.on_al_selection)
         self.tw_al_layers.itemChanged.connect(self.on_al_item_changed)
+        # v02.38 : 공용 확대 / 축소 - 행 높이 · 글자 · 체크박스를 함께 키운다(기본 150%, 배율은 기억).
+        #          Mute / Solo / Lock 칸은 칸 어디를 눌러도 체크가 바뀐다(행 선택은 바뀌지 않음).
+        self.al_zoom = JUN_mod_viewZoom_qt.JUN_mod_viewZoom_qt_v01(
+            self.tw_al_layers, key="A00110_animTool_V02/layers", default=1.5, minimum=0.8, maximum=3.0)
         layout.addWidget(self.tw_al_layers)
+
+        zoom_row = QHBoxLayout()
+        zoom_row.addStretch(1)
+        zoom_row.addWidget(self.al_zoom.controls())
+        layout.addLayout(zoom_row)
 
         row = QHBoxLayout()
         self.btn_al_refresh = QPushButton("Refresh")
@@ -3562,21 +3995,16 @@ class MainWindow(QWidget):
     def on_set_pose(self):
 
         # 체크된 축만 모은다. 체크됐는데 값이 비어 있으면 경고 후 중단.
-        axis_values = {}
-        for attr, (cb, le) in self.pose_rows.items():
-            if not cb.isChecked():
-                continue
-            txt = le.text().strip()
-            if txt == "":
-                self.log(f"[Warning] {attr} is checked but empty.")
-                return
-            axis_values[attr] = float(txt)
+        axis_values = self._collect_pose_axis_values(warn=True)
+        if axis_values is None:
+            return
 
         if not axis_values:
             self.log("[Warning] No axis checked.")
             return
 
-        count, msg = PoseKeyManager.set_pose_keys(axis_values)
+        count, msg = PoseKeyManager.set_pose_keys(
+            axis_values, current_axes=self._pose_current_axes())
         self.log(msg)
 
     # --------------------------------------------------
@@ -4624,6 +5052,270 @@ class MainWindow(QWidget):
         self.log(msg)
 
     # --------------------------------------------------
+    # Handlers : Bake > Locator (LOC + Anim, v02.36)
+    # --------------------------------------------------
+
+    def on_lb_get_timeline(self, *_args):
+        start = int(cmds.playbackOptions(q=True, minTime=True))
+        end = int(cmds.playbackOptions(q=True, maxTime=True))
+        self.lb_range.set_range(start, end)
+        self.log("Range = timeline {0} - {1}".format(start, end))
+
+    def _on_lb_con_parent_toggled(self, checked):
+        """Parent 를 켜면 Point / Orient 를 끈다(같은 채널을 다툰다)."""
+        if checked:
+            for cb in (self.cb_lb_con_point, self.cb_lb_con_orient):
+                cb.blockSignals(True)
+                cb.setChecked(False)
+                cb.blockSignals(False)
+
+    def _on_lb_con_part_toggled(self, checked):
+        """Point / Orient 를 켜면 Parent 를 끈다."""
+        if checked:
+            self.cb_lb_con_parent.blockSignals(True)
+            self.cb_lb_con_parent.setChecked(False)
+            self.cb_lb_con_parent.blockSignals(False)
+
+    def lb_constrain_types(self):
+        """Constrain Objects 그룹에서 고른 종류 (그룹이 꺼져 있으면 빈 목록)."""
+        if not self.grp_lb_constrain.isChecked():
+            return []
+        return [name for name, cb in (("parent", self.cb_lb_con_parent), ("point", self.cb_lb_con_point),
+                                      ("orient", self.cb_lb_con_orient), ("scale", self.cb_lb_con_scale))
+                if cb.isChecked()]
+
+    def on_locator_bake(self, *_args):
+        items = self.lb_tsl.get_all_items()
+        if not items:
+            self.log("[Warning] Add objects to the Locator List first.")
+            return
+        # UUID 로 현재 이름을 되찾는다 (담은 뒤 리네임돼도 맞는 노드). 씬에서 사라진 항목은 빠진다.
+        nodes = self.lb_tsl.get_all_nodes() or items
+        if len(nodes) < len(items):
+            self.log("[Warning] {0} listed item(s) no longer exist in the scene - skipped.".format(
+                len(items) - len(nodes)))
+
+        values = self.lb_range.values()
+        if values is None:
+            self.log("[Warning] Enter Start / End.")
+            return
+        start, end = values
+        if start > end:
+            self.log("[Warning] Start ({0}) is greater than End ({1}).".format(start, end))
+            return
+        translate, rotate, scale = (self.cb_lb_t.isChecked(), self.cb_lb_r.isChecked(),
+                                    self.cb_lb_s.isChecked())
+        if not (translate or rotate or scale):
+            self.log("[Warning] Enable at least one channel group.")
+            return
+        constrain = self.lb_constrain_types()
+        if self.grp_lb_constrain.isChecked() and not constrain:
+            self.log("[Warning] Constrain Objects is on - pick at least one constraint type.")
+            return
+        # 굽지 않은 채널의 컨스트레인트는 걸 수 없다 - 반쯤 걸린 결과 대신 미리 막는다.
+        need = {"parent": translate or rotate, "point": translate, "orient": rotate, "scale": scale}
+        missing = [c for c in constrain if not need[c]]
+        if missing:
+            self.log("[Warning] Constraint {0} needs its channel baked - enable {1} under Channels.".format(
+                " / ".join(c.capitalize() for c in missing),
+                " / ".join({"parent": "Translate or Rotate", "point": "Translate", "orient": "Rotate",
+                            "scale": "Scale"}[c] for c in missing)))
+            return
+
+        phases = [(LocatorBakeManager.PHASE_CREATE, 5),
+                  (LocatorBakeManager.PHASE_BAKE, 85 if constrain else 90),
+                  (LocatorBakeManager.PHASE_CLEANUP, 5)]
+        if constrain:
+            phases.append((LocatorBakeManager.PHASE_CONSTRAIN, 5))
+        dlg = JUN_mod_progress_qt.JUN_mod_progress_qt_v01(self, title="LOC + Anim", phases=phases)
+        step = dlg.callback()
+
+        def progress(done, total, message=None):
+            step(done, total, message)
+
+        progress.phase = lambda name: dlg.begin_phase(name)
+
+        dlg.start()
+        elapsed = None
+        try:
+            locators, msg = LocatorBakeManager.bake(
+                nodes, start, end, translate=translate, rotate=rotate, scale=scale,
+                euler_filter=self.cb_lb_euler.isChecked(),
+                select_result=self.cb_lb_select.isChecked(),
+                progress=progress, constrain=constrain)
+        finally:
+            elapsed = dlg.elapsed()
+            dlg.finish()
+        if locators and elapsed is not None:
+            msg += "  ({0:.1f}s)".format(elapsed)
+        self.log(msg)
+
+    # --------------------------------------------------
+    # Handlers : Bake > Fix Sliding (v02.48)
+    # --------------------------------------------------
+
+    FS_SETTINGS = (
+        # (optionVar 키, 위젯 속성 이름, 종류)
+        ("x", "cb_fs_x", "bool"), ("y", "cb_fs_y", "bool"), ("z", "cb_fs_z", "bool"),
+        ("smooth", "sp_fs_smooth", "int"), ("threshold", "sp_fs_threshold", "float"),
+        ("merge_gap", "sp_fs_merge_gap", "int"), ("min_span", "sp_fs_min_span", "int"),
+        ("t", "cb_fs_t", "bool"), ("r", "cb_fs_r", "bool"), ("layer_blend", "cb_fs_layer_blend", "bool"),
+        ("clamp", "cb_fs_clamp", "bool"), ("lock", "cb_fs_lock", "bool"), ("debug", "cb_fs_debug", "bool"),
+        ("offset", "sp_fs_offset", "int"),                  # v02.49 (레이어 이름은 _fs_save_settings 가 따로)
+    )
+
+    def _fs_load_settings(self):
+        for key, name, kind in self.FS_SETTINGS:
+            ov = self.FS_OPTVAR + key
+            if not cmds.optionVar(exists=ov):
+                continue
+            w = getattr(self, name)
+            v = cmds.optionVar(q=ov)
+            try:
+                if kind == "bool":
+                    w.setChecked(bool(v))
+                elif kind == "int":
+                    w.setValue(int(v))
+                else:
+                    w.setValue(float(v))
+            except (TypeError, ValueError):
+                pass
+
+    def _fs_save_settings(self, *_args):
+        for key, name, kind in self.FS_SETTINGS:
+            w = getattr(self, name)
+            ov = self.FS_OPTVAR + key
+            if kind == "bool":
+                cmds.optionVar(intValue=(ov, int(w.isChecked())))
+            elif kind == "int":
+                cmds.optionVar(intValue=(ov, int(w.value())))
+            else:
+                cmds.optionVar(floatValue=(ov, float(w.value())))
+        cmds.optionVar(stringValue=(self.FS_OPTVAR + "layer", self._fs_layer_name()))
+
+    def _fs_layer_blend_toggled(self, *_args):
+        on = self.cb_fs_layer_blend.isChecked()
+        for w in (self.cb_fs_clamp, self.cb_fs_lock, self.w_fs_layer):
+            w.setEnabled(on)
+
+    def _fs_layer_name(self):
+        """Fix Sliding 레이어 콤보 값 ('(missing)' 꼬리 제외)."""
+        data = self.cmb_fs_layer.currentData()
+        return str(data) if data else ""
+
+    def _fs_layer_refresh(self, prefer=None, log=False):
+        """레이어 콤보를 씬의 레이어(BaseAnimation 제외)로 다시 채운다. 고르던 이름이 없으면 '(missing)'."""
+        want = self._fs_layer_name() if prefer is None else prefer
+        layers = HoldLayerManager.list_layers()
+        cmb = self.cmb_fs_layer
+        cmb.blockSignals(True)
+        try:
+            cmb.clear()
+            for name in layers:
+                cmb.addItem(name, name)
+            if want and want not in layers:
+                cmb.addItem("{0} (missing)".format(want), want)
+            idx = cmb.findData(want) if want else -1
+            cmb.setCurrentIndex(idx if idx >= 0 else (0 if cmb.count() else -1))
+        finally:
+            cmb.blockSignals(False)
+        if log:
+            self.log("Fix Sliding: {0} layer(s) listed.".format(len(layers)))
+
+    def on_fs_get_timeline(self, *_args):
+        start = int(cmds.playbackOptions(q=True, minTime=True))
+        end = int(cmds.playbackOptions(q=True, maxTime=True))
+        self.fs_range.set_range(start, end)
+        self.log("Range = timeline {0} - {1}".format(start, end))
+
+    def _fs_inputs(self):
+        """(nodes, start, end, opts) 또는 None (경고는 로그에)."""
+        items = self.fs_tsl.get_all_items()
+        if not items:
+            self.log("[Warning] Add objects to the Fix Sliding List first.")
+            return None
+        nodes = self.fs_tsl.get_all_nodes() or items
+        if len(nodes) < len(items):
+            self.log("[Warning] {0} listed item(s) no longer exist in the scene - skipped.".format(
+                len(items) - len(nodes)))
+        values = self.fs_range.values()
+        if values is None:
+            self.log("[Warning] Enter Start / End.")
+            return None
+        start, end = values
+        if start >= end:
+            self.log("[Warning] Start ({0}) must be before End ({1}).".format(start, end))
+            return None
+        opts = dict(axes=(self.cb_fs_x.isChecked(), self.cb_fs_y.isChecked(), self.cb_fs_z.isChecked()),
+                    smooth=self.sp_fs_smooth.value(), threshold_pct=self.sp_fs_threshold.value(),
+                    merge_gap=self.sp_fs_merge_gap.value(), min_span=self.sp_fs_min_span.value())
+        return nodes, start, end, opts
+
+    def _fs_progress(self, title, phases):
+        dlg = JUN_mod_progress_qt.JUN_mod_progress_qt_v01(self, title=title, phases=phases)
+        step = dlg.callback()
+
+        def progress(done, total, message=None):
+            step(done, total, message)
+
+        progress.phase = lambda name: dlg.begin_phase(name)
+        return dlg, progress
+
+    def _fs_log_lines(self, lines, elapsed=None):
+        for line in lines:
+            if line:
+                self.log(line)
+        if elapsed is not None:
+            self.log("  ({0:.1f}s)".format(elapsed))
+
+    def on_fs_preview(self, *_args):
+        got = self._fs_inputs()
+        if not got:
+            return
+        nodes, start, end, opts = got
+        debug = self.cb_fs_debug.isChecked()
+        phases = [("Sampling", 90 if debug else 100)] + ([("Debug", 10)] if debug else [])
+        dlg, progress = self._fs_progress("Fix Sliding - Preview", phases)
+        dlg.start()
+        try:
+            _res, lines = FixSlidingManager.preview(nodes, start, end, debug=debug, progress=progress, **opts)
+        finally:
+            elapsed = dlg.elapsed()
+            dlg.finish()
+        self._fs_log_lines(lines, elapsed)
+
+    def on_fs_run(self, *_args):
+        got = self._fs_inputs()
+        if not got:
+            return
+        nodes, start, end, opts = got
+        translate, rotate = self.cb_fs_t.isChecked(), self.cb_fs_r.isChecked()
+        if not (translate or rotate):
+            self.log("[Warning] Check Translate and/or Rotate.")
+            return
+        layer_blend = self.cb_fs_layer_blend.isChecked()
+        if layer_blend and not self._fs_layer_name():
+            self.log("[Warning] Fix Sliding: choose a Layer for Layer Blend Key (or turn it off).")
+            return
+        debug = self.cb_fs_debug.isChecked()
+        phases = [("Sampling", 45 if debug else 60), ("Applying", 40)] + ([("Debug", 15)] if debug else [])
+        dlg, progress = self._fs_progress("Fix Sliding", phases)
+        dlg.start()
+        try:
+            _count, lines = FixSlidingManager.run(
+                nodes, start, end, translate=translate, rotate=rotate, layer_blend=layer_blend,
+                clamp_blend=self.cb_fs_clamp.isChecked(), lock_end=self.cb_fs_lock.isChecked(),
+                debug=debug, progress=progress, layer=self._fs_layer_name(),
+                offset=self.sp_fs_offset.value(), **opts)
+        finally:
+            elapsed = dlg.elapsed()
+            dlg.finish()
+        self._fs_log_lines(lines, elapsed)
+        # View > Layers 목록도 바로 (레이어 커브가 생겼을 수 있다)
+        if getattr(self, "tw_al_layers", None) is not None:
+            self.on_al_refresh(quiet=True)
+
+    # --------------------------------------------------
     # Handlers : Bake > Counter Layer
     # --------------------------------------------------
 
@@ -5556,6 +6248,141 @@ class MainWindow(QWidget):
         # View > Layers 목록도 바로 비운다(폴링을 기다리지 않게).
         if getattr(self, "tw_al_layers", None) is not None:
             self.on_al_refresh(quiet=True)
+
+    # ---------------- Shift+A Layer Blend Key (v02.39) ----------------
+    # 핫키(run_hold)는 UI 를 못 읽으므로 값이 바뀔 때마다 HoldLayerManager.update 로 밀어 넣는다.
+    # 설정의 원본은 optionVar(JUN_A00110_holdLayer_*) - update 가 쓰고 핫키가 읽는다(v02.40, 리로드에 안전).
+
+    def _init_hold_layer(self):
+        saved = HoldLayerManager.load_settings()
+        self._hold_layer_loading = True
+        try:
+            self.cb_hold_layer.setChecked(bool(saved["enabled"]))
+            self.sp_hold_layer_offset.setValue(int(saved["offset"]))
+            for attr, cur in self.pose_current.items():
+                cur.setChecked(attr in saved["current_axes"])
+            self._pose_current_changed()
+            self._hold_layer_refresh(prefer=saved["layer"])
+            self._hold_view_layer_refresh(prefer=saved["view_layer"])
+        finally:
+            self._hold_layer_loading = False
+
+        self.cb_hold_layer.toggled.connect(self._push_hold_layer_settings)
+        self.cmb_hold_layer.currentIndexChanged.connect(self._push_hold_layer_settings)
+        self.cmb_hold_view_layer.currentIndexChanged.connect(self._push_hold_layer_settings)
+        self.sp_hold_layer_offset.valueChanged.connect(self._push_hold_layer_settings)
+        self.btn_hold_layer_refresh.clicked.connect(lambda: self._hold_layer_refresh())
+        for cb, le in self.pose_rows.values():
+            cb.toggled.connect(self._push_hold_layer_settings)
+            le.textChanged.connect(self._push_hold_layer_settings)
+        for cur in self.pose_current.values():
+            cur.toggled.connect(self._pose_current_changed)
+            cur.toggled.connect(self._push_hold_layer_settings)
+
+        self._push_hold_layer_settings()
+
+    def _hold_layer_name(self):
+        """콤보에서 고른 레이어 이름 ('(missing)' 꼬리 제외)."""
+        data = self.cmb_hold_layer.currentData()
+        return str(data) if data else ""
+
+    def _hold_layer_refresh(self, prefer=None, quiet=False):
+        """씬의 레이어(BaseAnimation 제외)로 콤보를 다시 채운다. 고르던 이름이 없으면 '(missing)' 으로 남긴다.
+
+        prefer=None 이면 지금 고른 이름을 유지하고, 바뀐 결과를 핫키 쪽에 push 한다(Refresh 버튼 · 콤보 펼치기).
+        """
+        want = self._hold_layer_name() if prefer is None else prefer
+        layers = HoldLayerManager.list_layers()
+        self.cmb_hold_layer.blockSignals(True)
+        try:
+            self.cmb_hold_layer.clear()
+            for name in layers:
+                self.cmb_hold_layer.addItem(name, name)
+            if want and want not in layers:
+                self.cmb_hold_layer.addItem("{0} (missing)".format(want), want)
+            idx = self.cmb_hold_layer.findData(want) if want else -1
+            self.cmb_hold_layer.setCurrentIndex(idx if idx >= 0 else (0 if self.cmb_hold_layer.count() else -1))
+        finally:
+            self.cmb_hold_layer.blockSignals(False)
+        if prefer is None:
+            self._push_hold_layer_settings()
+            if not quiet:
+                self.log("Layer Blend: {0} layer(s) listed.".format(len(layers)))
+
+    def _pose_current_axes(self):
+        """`Current` 가 켜진 축 목록 (축 체크와 무관하게 - 상태 기억용. 실제로는 체크된 축과 겹치는 것만 쓰인다)."""
+        return [attr for attr, cur in self.pose_current.items() if cur.isChecked()]
+
+    def _pose_current_changed(self, *_args):
+        """`Current` 가 켜진 행은 값 칸이 쓰이지 않으므로 비활성 (축 체크박스는 그대로)."""
+        for attr, (_cb, le) in self.pose_rows.items():
+            le.setEnabled(not self.pose_current[attr].isChecked())
+
+    def _hold_view_layer_name(self):
+        """보기 게이트 콤보 값. "" = 루트(BaseAnimation)."""
+        data = self.cmb_hold_view_layer.currentData()
+        return str(data) if data else ""
+
+    def _hold_view_layer_refresh(self, prefer=None):
+        """보기 게이트 콤보 = 루트(데이터 "") + 다른 레이어. 저장 이름이 없으면 '(missing)'.
+
+        prefer=None 이면 지금 값을 유지하고 핫키 쪽에 push 한다(콤보 펼치기).
+        """
+        want = self._hold_view_layer_name() if prefer is None else (prefer or "")
+        root = _root_layer_name()
+        layers = HoldLayerManager.list_layers()
+        cmb = self.cmb_hold_view_layer
+        cmb.blockSignals(True)
+        try:
+            cmb.clear()
+            cmb.addItem(root, "")
+            for name in layers:
+                cmb.addItem(name, name)
+            if want and want not in layers:
+                cmb.addItem("{0} (missing)".format(want), want)
+            idx = cmb.findData(want) if want else 0
+            cmb.setCurrentIndex(idx if idx >= 0 else 0)
+        finally:
+            cmb.blockSignals(False)
+        if prefer is None:
+            self._push_hold_layer_settings()
+
+    def _collect_pose_axis_values(self, warn=True):
+        """Pose Key 탭에서 체크된 축 {attr: float}. 빈 칸 · 숫자 아님은 warn 이면 None(중단), 아니면 그 축만 뺀다.
+
+        `Current` 가 켜진 축은 값 칸을 안 쓰므로 비어 있어도 넣는다(값 0.0 자리표시).
+        v02.46 - `Current` 가 켜진 축은 축 체크가 꺼져 있어도 넣는다(키 축 = 체크 ∪ Current).
+        """
+        current = set(self._pose_current_axes()) if getattr(self, "pose_current", None) else set()
+        axis_values = {}
+        for attr, (cb, le) in self.pose_rows.items():
+            if not cb.isChecked() and attr not in current:
+                continue
+            txt = le.text().strip()
+            try:
+                axis_values[attr] = float(txt)
+            except ValueError:
+                if attr in current:
+                    axis_values[attr] = 0.0
+                    continue
+                if warn:
+                    self.log(f"[Warning] {attr} is checked but empty." if txt == ""
+                             else f"[Warning] {attr} is not a number: {txt}")
+                    return None
+        return axis_values
+
+    def _push_hold_layer_settings(self, *_args):
+        on = self.cb_hold_layer.isChecked()
+        self.w_hold_layer.setEnabled(on)
+        if getattr(self, "_hold_layer_loading", False):
+            return
+        layer = self._hold_layer_name()
+        offset = int(self.sp_hold_layer_offset.value())
+        # optionVar 에 저장된다(원본) - 핫키는 그걸 읽는다
+        HoldLayerManager.update(enabled=on, layer=layer, offset=offset,
+                                axis_values=self._collect_pose_axis_values(warn=False),
+                                current_axes=self._pose_current_axes(),
+                                view_layer=self._hold_view_layer_name())
 
     def on_toggle_hotkey(self, checked):
         self._enable_hotkey(checked)

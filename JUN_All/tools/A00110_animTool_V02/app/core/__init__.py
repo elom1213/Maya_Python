@@ -1,5 +1,6 @@
 from .keyframe_manager import KeyframeManager
 from .hotkey_manager import HotkeyManager
+from .hold_layer_manager import HoldLayerManager
 from .manip_space_manager import ManipSpaceManager
 from .pose_key_manager import PoseKeyManager
 from .attr_key_manager import AttrKeyManager
@@ -16,6 +17,8 @@ from .graph_focus_manager import GraphFocusManager
 from .fill_key_manager import FillKeyManager, CURRENT_LAYER
 from .layer_key_manager import LayerKeyManager
 from .counter_layer_manager import CounterLayerManager
+from .fix_sliding_manager import FixSlidingManager
+from .locator_bake_manager import LocatorBakeManager
 from .layer_merge_manager import LayerMergeManager
 from .anim_layer_manager import AnimLayerManager
 from .noise_node_manager import NoiseNodeManager, NoiseSession
@@ -28,11 +31,11 @@ from .curve_filter_manager import (
 )
 
 __all__ = [
-    "KeyframeManager", "HotkeyManager", "ManipSpaceManager", "PoseKeyManager", "AttrKeyManager", "CopyKeyManager",
+    "KeyframeManager", "HotkeyManager", "HoldLayerManager", "ManipSpaceManager", "PoseKeyManager", "AttrKeyManager", "CopyKeyManager",
     "MirrorKeyManager", "MirrorTokenStore", "BakeManager", "FollowMatchManager",
     "OffsetHoldManager", "StaggerOffsetSession", "EulerFilterManager",
     "GraphViewManager", "GraphFocusManager", "FillKeyManager", "CURRENT_LAYER",
-    "LayerKeyManager", "CounterLayerManager", "LayerMergeManager", "AnimLayerManager",
+    "LayerKeyManager", "CounterLayerManager", "FixSlidingManager", "LocatorBakeManager", "LayerMergeManager", "AnimLayerManager",
     "CurveFilterSession", "CF_EASE_IN", "CF_EASE_OUT", "CF_LINEAR",
     "CF_EASE_IN_OUT", "cf_selected_channel_attrs",
     "NoiseNodeManager", "NoiseSession", "noise_generator",

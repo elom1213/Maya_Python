@@ -75,6 +75,9 @@
    **Bake**(v01.05~): **리스트업한 컨트롤러/오브젝트**의 키를 구간 전체에 **정수 프레임 단위로**
    굽는다. 구간은 **현재 타임라인(플레이백)** 또는 **직접 입력(Custom)** 중 선택. Maya 네이티브
    `bakeResults`(C++)를 써서 **6000+프레임 × 50~100 컨트롤러** 같은 대규모도 빠르다.
+   **Locator**(v02.36~, `LOC + Anim`): 리스트의 오브젝트마다 **로케이터 `<이름>_LOC`** 를 월드에 만들어 Start ~ End
+   동안 그 오브젝트의 **월드 위치 · 회전**(선택 Scale)을 굽는다. 마야에서 쓰던 `_SmartLayer` 의 같은 버튼을 새로 만든 것 —
+   대상은 리스트, 구간은 Start / End(`Get Current` · `Get Sel Range` · `Get Timeline`), 베이크 중 **진행 팝업(게이지)**.
    **Counter Layer**(v02.26~): `global_ctl > foot_l/r_ctl` 에서 **`global_ctl` 만 든 레이어**(예: `lyr_glo`)에
    키를 찍어 발의 **월드** 위치·회전이 바뀌었을 때, 그 레이어는 그대로 두고 발의 월드가 **그 레이어가 없을 때와
    같아지도록** 키를 찍은 **보정 additive 레이어**를 새로 만든다. 레이어를 뮤트해 `worldMatrix` 를 재고
@@ -96,7 +99,8 @@
    새로 선택할 때만** 자동으로 프레이밍하고(v01.30~), margin 값은 **스핀박스로 사용자가 지정**한다.
    애니메이션 레이어가 있으면 **`Layer curves`**(v02.25~)로 선택/활성 레이어의 커브만 보이고 그 범위에 맞춘다.
 8. **Hot Key** (v02.19~) — 툴이 **열려 있는 동안만** 거는 키보드 단축키. 창을 닫으면 원래 바인딩으로 돌아간다.
-   **Main**: **Hold**(옛 Timing > Hold — 그래프 에디터에서 고른 키 구간을 평평하게, `Shift+A`) +
+   **Main**: **Hold**(옛 Timing > Hold — 그래프 에디터에서 고른 키 구간을 평평하게, `Shift+A`.
+   v02.39~ 옵션 **Layer Blend Key** — Shift+A 가 고른 레이어에 (현재 − N) 레이어 값 키 + 현재 프레임 Pose Key 키도 찍는다) +
    **Manipulator Space**(`Tab` 또는 버튼으로 Move / Rotate / Scale 매니퓰레이터 공간을 **Object ↔ World** 토글) +
    **Animation Layers**(v02.35~, `Delete BaseAnimation` — MEL `delete BaseAnimation;` 과 같은 결과, 단축키 없이 버튼만).
 
@@ -676,6 +680,7 @@ A00110_animTool_V02/
     ├── core/              # 로직 (UI 비의존, maya.cmds)
     │   ├── keyframe_manager.py   # 키 이동 / 구간삭제 / 전체삭제 / Hold (Timing · Key 탭)
     │   ├── hotkey_manager.py     # 툴 전용 핫키 설치 / 복원 (Shift+A → Hold, Tab → 공간 토글)
+    │   ├── hold_layer_manager.py # Shift+A Layer Blend Key (레이어에 현재-N 레이어 값 + 현재 Pose 키, v02.39)
     │   ├── manip_space_manager.py # 매니퓰레이터 공간 Object ↔ World 토글 (Hot Key > Main)
     │   ├── pose_key_manager.py   # 현재 프레임 6축 pose 키 (Pose Key 탭)
     │   ├── copykey_manager.py    # Base→Target 키 복사 + 축 Reverse (Copy Key 탭)
@@ -684,6 +689,8 @@ A00110_animTool_V02/
     │   ├── mirror_token_store.py # Framework.core.mirror_tokens 재노출(경로 호환용)
     │   ├── bake_manager.py       # 리스트 노드 구간 bake (Bake 탭, native bakeResults)
     │   ├── counter_layer_manager.py # 상위 레이어가 바꾼 자식의 월드 T/R 을 되돌리는 보정 레이어 (Bake > Counter Layer)
+    │   ├── fix_sliding_manager.py # 정지 구간마다 Hold + Layer Blend Key, _debug_speed (Bake > Fix Sliding, v02.48)
+    │   ├── locator_bake_manager.py  # 오브젝트마다 로케이터를 만들어 구간 월드 베이크 (Bake > Locator, v02.36)
     │   ├── layer_merge_manager.py # 애님 레이어 구간 한정 병합 = bakeResults -rwl + 소스 중화 (Bake > Merge Layers)
     │   ├── follow_match_manager.py # follower→target 월드 매치 베이크 (Follow 탭, OpenMaya + blend, maintain offset, 1<-n)
     │   ├── offset_hold_manager.py # 키를 hold+offset 구조로 재배치 (Timing > Offset)
@@ -742,7 +749,7 @@ A00110_animTool_V02.run(True)   # True = reload
 | **Timing** | 키의 **시점** | Move · Offset · Stagger |
 | **Curve** | 커브의 **값·형태** | Euler · Filters(Smooth · Intensity · Interp) |
 | **Transfer** | **다른 오브젝트로** 옮기기 | Copy Key · Mirror Key · Follow |
-| **Bake** | 결과를 **키로 굽기** | Bake · Counter Layer(v02.26~, Stationary 모드 v02.29~) · Merge Layers(v02.27~) |
+| **Bake** | 결과를 **키로 굽기** | Bake · **Locator**(v02.36~, LOC + Anim) · Counter Layer(v02.26~, Stationary 모드 v02.29~) · **Fix Sliding**(v02.48~) · Merge Layers(v02.27~) |
 | **View** | **보기**(씬 불변) | Graph Focus · **Layers**(v02.31~, Expand 가능) |
 | **Hot Key** (v02.19~) | 툴이 열린 동안의 **단축키** | Main(Hold · Manipulator Space · Animation Layers v02.35~) |
 
@@ -800,12 +807,12 @@ A00110_animTool_V02.run(True)   # True = reload
 
 ```
 ┌ Set Pose Key (current frame) ─────────────────────┐
-│ [v] rotate X     [ 0 ]                            │
-│ [ ] rotate Y     [ 0 ]                            │
-│ [v] rotate Z     [ 0 ]                            │
-│ [ ] translate X  [ 0 ]                            │
-│ [v] translate Y  [ 0 ]                            │
-│ [ ] translate Z  [ 0 ]                            │
+│ [v] rotate X     [ 0 ]  [ ] Current               │
+│ [ ] rotate Y     [ 0 ]  [v] Current               │
+│ [v] rotate Z     [ 0 ]  [ ] Current               │  ← Current : v02.44 축마다, v02.45 기본 ry · tx · tz
+│ [ ] translate X  [ 0 ]  [v] Current               │
+│ [v] translate Y  [ 0 ]  [ ] Current               │
+│ [ ] translate Z  [ 0 ]  [v] Current               │
 └───────────────────────────────────────────────────┘
 [ Set Pose Key ]
 ```
@@ -814,6 +821,13 @@ A00110_animTool_V02.run(True)   # True = reload
 - **기본 체크 축**: rotate X / rotate Z / translate Y (원본 A00030 의 3축).
 - **Set Pose Key**: 선택 오브젝트(들)의 **현재 타임라인 프레임**에 **체크된 축만** 입력값으로
   `setKeyframe`. 체크됐는데 값이 비어 있으면 경고 후 중단.
+- **Current**(축마다, v02.44~ · v02.41~43 은 전역 `Use current values` 하나. **기본 켜짐 = rotate Y · translate X · translate Z**(v02.45~), 나머지 끔): 그 행을 켜면 **그 축만** 입력 값 대신
+  **지금 프레임의 현재 값**으로 키를 찍는다(키 없이 움직여 둔 값도 그대로 키). 켠 행의 값 칸은 비활성이고 비어 있어도 된다.
+  나머지 축은 입력 값 그대로. 활성 애니메이션 레이어에서는 최종 값이 지금 값 그대로 남는다.
+  v02.46~ **Current 를 켠 축은 앞쪽 축 체크가 꺼져 있어도 키를 찍는다** — 키를 찍는 축 = 축 체크 ∪ Current
+  (기본값이면 rx · rz · ty 는 입력 값, ry · tx · tz 는 현재 값 = 6축 전부).
+  **Hot Key > Main > Layer Blend Key** 의 현재 프레임 키도 축마다 같은 방식이다. 체크 상태는 창을 다시 열어도 기억된다
+  (v02.41 의 전역 설정을 쓰던 경우 처음 열 때 체크된 축 전부가 Current 로 옮겨진다).
 
 #### Fill Keys — 구간의 모든 프레임에 키 채우기 (v01.40~)
 
@@ -1610,6 +1624,43 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
   의존 리그에 안전). 순수 FK 라면 꺼서 가속할 수 있다.
 - **Bake List**: 베이크 실행. 결과(개수 / 구간 / 프레임 수 / 컨스트레인트 kept·baked down)가 로그에 출력.
 
+#### Locator — LOC + Anim, 오브젝트를 따라가는 로케이터 베이크 (v02.36~)
+
+마야에서 `_SmartLayer` 패키지로 쓰던 **`LOC + Anim`** 버튼(선택한 오브젝트마다 로케이터를 만들어 현재 타임라인 구간을
+베이크)을 새로 만든 것이다. 원래 버튼이 가끔 답답하거나 오류가 나서 다시 만들었다(사용자 요청 2026-11-03).
+
+```
+┌──────────────────────────────────────────────────────────┐
+│ [Locator List]  Select Objects / Add / Del / Up / Down / Sort │  ← 공용 TSL. 대상은 이 리스트(씬 선택 아님)
+│ ┌ Frame Range ──────────────────────────────────────────┐│
+│ │ Start [ 1 ][Get Current]  End [ 120 ][Get Current] [Get Sel Range] ││  ← 공용 timeRange, 처음 값 = 타임라인
+│ │ [Get Timeline]                                        ││  ← Start / End = 재생 구간
+│ └───────────────────────────────────────────────────────┘│
+│ Channels [v] Translate [v] Rotate [ ] Scale               │
+│ [v] Euler Filter  [v] Select Locators                     │
+│ [ ] Constrain Objects to Locators ────────────────────────┐│  ← v02.37, 그룹 체크 = 켜기(기본 끔)
+│ │ [v] Parent  [ ] Point  [ ] Orient  [ ] Scale            ││
+│ └─────────────────────────────────────────────────────────┘│
+│ [ LOC + Anim ]                                            │
+└──────────────────────────────────────────────────────────┘
+```
+
+- **Locator List**: `Select Objects` 로 씬 선택을 담는다. 셰이프가 담겨 있으면 그 부모 트랜스폼, 같은 노드는 한 번만,
+  씬에 없는 항목은 건너뛰고 로그에 적는다. 담은 뒤 리네임돼도 UUID 로 맞는 노드를 찾는다.
+- **Frame Range**: `Get Current` = 그 칸에 현재 프레임, `Get Sel Range` = 그래프 에디터 등에서 **고른 키의 첫 · 마지막 프레임**을
+  두 칸에, `Get Timeline` = 재생 구간. 처음 열 때 값은 타임라인.
+- **Channels**: Translate · Rotate(기본) · Scale. Scale 은 월드 스케일을 따라간다(부모 스케일 포함).
+- **LOC + Anim**: 오브젝트마다 로케이터 **`<이름>_LOC`**(네임스페이스 · 경로를 뺀 이름, 이미 있으면 마야가 끝 숫자) 를
+  **월드 최상위**에 만들고 회전 순서를 원본과 맞춘 뒤 구간을 굽는다. 베이크 동안 **진행 팝업** — `Creating locators` →
+  `Baking`(프레임마다 `Frame n / End`) → `Cleaning up`. 끝나면 로그에 개수 · 구간 · 걸린 시간. **Undo 한 번**에 전부 사라진다.
+- **Constrain Objects to Locators**(v02.37~, 기본 끔): 베이크가 끝나면 거꾸로 **각 로케이터가 자기 오브젝트를 구동**하도록
+  컨스트레인트를 건다(`Constraining` 단계가 팝업에 추가). 로케이터를 움직여 원본을 조종하는 용도.
+  - 종류: **Parent**(기본) · Point · Orient · Scale. Parent 와 Point / Orient 는 같은 채널을 다투므로 하나를 켜면 다른 쪽이 꺼진다. Scale 은 함께 쓸 수 있다.
+  - **오프셋 없음** — 로케이터 월드 = 오브젝트 월드라 구간 안에서 오브젝트 자세가 그대로다. 오브젝트의 원래 키는 지우지 않는다(translate · rotate 는 pairBlend 를 거쳐 컨스트레인트가 덮는다).
+  - 굽지 않은 채널의 종류는 실행 전에 막는다(Point = Translate, Orient = Rotate, Scale = Scale 을 Channels 에서 켜야 한다).
+  - **축 단위 건너뛰기**: 잠긴 축, 키가 아닌 것(다른 컨스트레인트 · 연결)이 구동하는 축은 그 축만 빼고 걸고 로그에 `[Warning]`.
+    ★ **Scale 은 키가 있는 축도 건너뛴다** — scale 에는 pairBlend 가 없어 키 있는 채널에 scaleConstraint 가 실패한다(마야 Constrain > Scale 도 같다).
+
 #### Counter Layer — 상위 레이어가 바꾼 월드 위치·회전 되돌리기 (v02.26~)
 
 ```
@@ -1692,6 +1743,57 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 > (실제 씬 실측) · 회귀 시험 `tests/test_counter_layer.py`(mayapy, 92 항목). `_SmartLayer` 는 코어가 컴파일 `.pyc` 라 디컴파일 없이
 > 사용자 노출 설명문만 참고했다 — "레이어 켜고/끄고 비교" 원리와 World Space 개념.
 
+#### Fix Sliding — 정지 구간마다 Shift+A (Hold + Layer Blend Key) (v02.48~)
+
+발 IK 처럼 모캡이 구워진 컨트롤에서 **땅을 짚는 동안의 미끄러짐**을 없앤다. 구간을 손으로 고르고 Shift+A 를 누르던 일을
+정지 구간마다 자동으로 한다. 계획서 [a00110_fix_sliding_plan.md](plans/a00110_fix_sliding_plan.md).
+
+```
+                                                  [ Expand ]   ← v02.49 별도 창 (늘 위)
+[Fix Sliding List  (TSL)                    ]
+Frame Range  [Start][End]  Get Current · Get Sel Range · [Get Timeline]
+Speed   Components [x]X [x]Y [x]Z   Smooth interval [5 f]   Threshold [2.00 % of max speed]
+Spans   Merge gap (G) [4 f]   Min span (M) [3 f]
+Keys    [x]Translate [x]Rotate
+        [x] Layer Blend Key
+            Layer [AnimLayer1  v] [Refresh]            ← v02.49 이 탭에서 고른다
+            Frames before (N) [5 f]
+            Axes / values: Key > Pose Key (incl. Current).
+            [x] Clamp blend start to the previous span
+            [x] Lock the layer through each span (key at b)
+        [x] Debug speed curves (<object>_debug_speed)
+[ Preview Spans ]  [ Fix Sliding ]
+```
+
+1. **속도** — 오브젝트마다 [Start, End] 의 **월드 위치** 프레임당 이동 거리(체크한 축만, 세로축을 끄면 수평 속도). 시간을 실제로 옮기며 잰다
+   (레이어가 있으면 `getAttr -time` 은 Base 값만 준다).
+2. **스무딩** — Smooth interval 프레임 중심 이동 평균(1 = 안 함).
+3. **정지** — 스무딩 속도 < **Threshold % × 그 오브젝트의 최대 스무딩 속도** 인 연속 프레임 = 구간 [a, b]. 좋은 모캡 1~2 %, 나쁜 데이터 15 %+.
+4. **Merge gap (G)** — 이웃 구간 사이 움직인 프레임이 G 이하면 한 구간(노이즈로 접지가 잠깐 끊긴 경우). 0 = 안 합침.
+5. **Min span (M)** — 길이 `b − a + 1` 이 **M 보다 긴** 구간만 고친다. 짧은 건 노이즈로 보고 둔다.
+6. **구간마다 (시간순)** — "그 구간의 translate / rotate 키를 고르고 Layer Blend Key 를 켠 채 Shift+A" 와 같다:
+   - **Hold**: Hot Key > Main `Run only when viewing` 레이어(기본 BaseAnimation)의 T/R 커브에서 [a, b] 안 키를 첫 키 값으로 평평하게.
+   - **Layer Blend Key**: 이 탭의 **Layer · Frames before (N)**(v02.49~, 처음 값 = Hot Key > Main, 콤보를 펼치면 목록 갱신 —
+     여기서 바꿔도 Hot Key > Main 설정은 그대로), 축 · 값은 **Key > Pose Key(Current 포함)**, 기준 a = 구간 안 첫 키.
+     Hot Key > Main 의 `Layer Blend Key` 체크와 보기 조건은 **필요 없다**(이 탭의 체크가 정한다).
+   - **Clamp**(대안 A): 블렌드 시작(a − N)을 **앞 구간 끝보다 앞으로 가지 않게** — 고정된 앞 구간 안에서 레이어가 움직이기 시작하지 않는다.
+   - **Lock**(대안 D): 구간 끝 b 에도 a 와 **같은 레이어 값** + flat 탄젠트 — 구간 내내 레이어 값이 상수. 구간 안에 원래 레이어 키가 있으면
+     지우지 않고 메시지로 알린다.
+   - G=0 · Clamp 끔 · Lock 끔이면 **순수 Shift+A** 결과와 같다(시험으로 키 값 1e-9 대조).
+7. **Debug** — v02.49~ **리스트의 오브젝트마다 노드 하나** `<이름>_debug_speed`(이름의 `:` 등은 `_`, 예: `origin_KANA_Cage_CH_l_foot_xx_ctl_debug_speed`)를
+   새로 만들고 커브 넷: `speed`(원래, **흰색**) · `smooth`(스무딩, **밝은 하늘색**) · `threshold`(**빨간색**) · `result`(결과, **초록색**).
+   노드를 선택하면 그래프 에디터에 그 색으로 보인다(`source` 어트리뷰트 = 원본 오브젝트, `info` = 설정).
+   `result` 는 Fix Sliding 뒤 **다시 잰 실제 속도**(Preview 는 예측). 노드는 undo 에 안 들어간다(Ctrl+Z 뒤에도 비교용으로 남음).
+   v02.48 의 단일 `_debug_speed` 노드는 다음 실행 때 지운다.
+8. **Expand**(v02.49~) — 탭 오른쪽 위 `Expand` 로 본문 전체를 별도 창으로 뺀다(View > Layers 와 같은 공용 위젯, 늘 위). 창을 닫으면 탭으로 돌아온다.
+- **Preview Spans** 는 키를 바꾸지 않고 오브젝트마다 최대 속도 · Threshold · 합친 구간 · 고칠 구간 · 건너뛸 짧은 구간을 로그에 쓴다.
+- **Fix Sliding** 은 진행 팝업(Sampling → Applying → Debug), **Ctrl+Z 한 번**에 전부 되돌아간다.
+- 설정은 창을 다시 열어도 기억된다.
+- **주의**: 오브젝트 **자기 채널**의 키를 고정한다. 부모(글로벌 컨트롤)가 그 구간에 움직이면 월드는 여전히 움직인다 → 그 경우는 Counter Layer(Stationary).
+- 실측: KANA 씬(6830 f) 발 IK 두 개, 기본값으로 191 구간 · 34 초, 고친 구간 안 월드 속도 0(전: 최대 0.69 / 0.82 per frame).
+  기본 M=3 은 4~5 프레임짜리 접지도 잡는다 — 너무 많으면 M 을 키운다.
+- 시험 `tests/test_fix_sliding.py` 36/36 · `tests/test_fix_sliding_ui.py` 15/15(v02.49 노드 개수 · 색 · 레이어 콤보 · Expand). **마야 GUI 확인 아직.**
+
 #### Merge Layers — 마야 Merge Layers 를 프레임 구간 안에서만 (v02.27~)
 
 ```
@@ -1765,6 +1867,7 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 │ ▾ L1             [ ]   [ ]   [ ]        (굵게 = 활성)    │
 │     L3           [x]   [ ]   [ ]                        │  ← 자식 레이어는 부모 아래 들여쓰기
 │ BaseAnimation                [ ]                        │  ← Lock 만
+│                                    Zoom [-] 150% [+]    │  ← v02.38 확대 / 축소 (Ctrl + 휠)
 │ [Refresh] [Graph Editor: Selected Only] [Graph Editor: All Layers] │
 │ [x] Auto refresh while visible                          │
 └─────────────────────────────────────────────────────────┘
@@ -1781,6 +1884,10 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
   **`Graph Editor: Selected Only`** 가 열린 그래프 에디터 전부의 `View > Animation Layer Filter` 를 그렇게 바꾼다,
   **`Graph Editor: All Layers`** 는 되돌린다(그래프 에디터가 없으면 `[WARN] No Graph Editor is open.`).
 - **Mute / Solo / Lock** 체크 = `animLayer -e -mute/-solo/-lock`. `BaseAnimation` 은 Lock 만(체크박스가 Lock 열에만 있다).
+  v02.38~ **칸 어디를 눌러도** 체크가 바뀐다(체크박스를 정확히 노리지 않아도 됨), 이 누름은 행 선택(= 활성 레이어)을 바꾸지 않는다.
+- **확대 / 축소**(v02.38~) — 목록 아래 **`Zoom [-] 150% [+]`**, 또는 목록 위에서 **Ctrl + 마우스 휠**. 글자 · 행 높이 · 체크박스 ·
+  들여쓰기가 함께 커진다. 기본 **150%**(예전 크기 = 100%), 퍼센트 글자를 누르면 150% 로. 고른 배율은 다음 실행 때도 그대로.
+  공용 위젯 [`MOD_viewZoom_qt`](Framework_MOD_viewZoom_qt.md) — 다른 툴의 리스트에도 같은 한 줄로 붙는다.
 - **Auto refresh while visible**(기본 ON) — 마야에는 레이어 변경 이벤트가 없어, 목록이 보이는 동안 1.5 초마다 상태를 비교해
   레이어 에디터에서 바꾼 것(새 레이어 · 삭제 · 선택 · Mute 등)을 따라간다. `Refresh` 는 지금 바로.
 - **Expand 창은 늘 다른 창 위에**(v02.33) — Expand 로 뺀 이 창(과 Curve > Filters 의 Expand 창)은 툴의 `Pin` 과 무관하게 항상 다른
@@ -1796,7 +1903,7 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 
 ```
 ┌ Focus Graph Editor around Current Frame ──────────┐
-│ [ Auto-Focus on Selection : OFF ]                 │  ← 체크형 토글 버튼 (ON 이면 연한 빨강, v02.34)
+│ [ Auto-Focus on Selection : ON ]                  │  ← 체크형 토글 버튼 (ON 이면 연한 빨강, v02.34 · 툴을 열면 ON, v02.46)
 │ Frame margin (±) [ 30 f ]                         │  ← 스핀박스 (기본 30, v02.30~)
 │ [x] Fit value (vertical) axis too                 │
 │ Value margin (%) [ 10 % ]                         │  ← 세로 위/아래 여백 (v01.29~)
@@ -1808,7 +1915,7 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 컨트롤러를 선택했을 때, 그 컨트롤러에 걸린 **전체 키 구간**(예: 0~6000f)을 다 보여주는 마야 기본
 동작 대신 **현재 프레임 ± margin 프레임**만 그래프 에디터에 확대해서 보여준다.
 
-- **Auto-Focus on Selection**(토글): 켜면 `SelectionChanged` 를 감시하다가 **컨트롤러(오브젝트)
+- **Auto-Focus on Selection**(토글, v02.46~ **툴을 열면 기본 ON**): 켜면 `SelectionChanged` 를 감시하다가 **컨트롤러(오브젝트)
   선택이 실제로 바뀔 때마다** 그래프 에디터를 `[현재프레임 - margin, 현재프레임 + margin]` 구간으로
   프레이밍한다. 켠 순간의 현재 선택에도 즉시 1회 적용된다. 끄면 감시(scriptJob)를 중단한다. 창을
   닫으면 자동 정리된다. (v01.30~) 그래프 에디터의 **키프레임 선택/해제나 undo(`z`)** 로도
@@ -1863,6 +1970,53 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 - **Shift+A hotkey** 체크박스(기본 켬): 켜면 Shift+A 를 Hold 에 바인딩, 끄면 원래 바인딩으로 복원.
   옆 라벨에 `Shift+A : ON / OFF / unavailable` 상태를 표시한다.
 
+#### Main > Hold > Layer Blend Key (v02.39~)
+
+Shift+A 를 누르면 Hold 에 더해, **고른 애니메이션 레이어 안에서 N 프레임 동안 원래 값 → Pose 값으로 바뀌게** 키 두 줄을 찍는다.
+
+```
+[x] Shift+A hotkey   Shift+A : ON
+[x] Layer Blend Key
+    Layer          [Layer_01        v] [Refresh]
+    Frames before  [ 10 ]
+    Run only when viewing [BaseAnimation  v]      ← v02.43
+    Uses Key > Pose Key axes/values (or current values).
+```
+
+- **Layer Blend Key** 체크(기본 끔)로 켜고 끈다. 끄면 아래 칸이 비활성, Shift+A 는 예전처럼 Hold 만.
+- **Layer**: BaseAnimation 을 뺀 씬의 레이어. `Refresh` 로 다시 읽고, v02.40~ **콤보를 펼칠 때도** 다시 읽는다(창을 연 뒤 만든 레이어).
+  고르지 않았으면 Shift+A 때 `no layer chosen` 경고. 저장된 레이어가 씬에 없으면 `<이름> (missing)` 으로 남고,
+  실행 때 경고 후 건너뛴다.
+- **Frames before** = N (1~1000).
+- **기준 프레임 a**(v02.47~): 그래프 에디터에서 고른 키 구간 **[a, b] 의 a**(고른 키의 최소 시간). Shift+A 는 Hold 와 함께
+  **a**(Pose / Current)와 **a − N**(레이어 값)에 키를 찍는다 — 시간 슬라이더가 어디 있든 상관없다. 고른 키가 없으면 예전처럼 현재 프레임.
+  a 는 Hold 가 (a, b] 키를 지우기 **전에** 읽는다. `Current` 값도 a 시점의 값이며, 현재 시간이 a 가 아니면 잠깐 a 로 옮겨 읽고
+  되돌린다(undo 에 남지 않음). 이때 지금 프레임에서 키 없이 움직여 둔 값은 시간 이동으로 사라진다.
+- **Run only when viewing**(v02.43~, 기본 **BaseAnimation**): 지금 **보고 있는 레이어**가 정확히 이 레이어 하나일 때만 Layer Blend 가 돈다.
+  예: AnimLayer1 을 보면서 그 커브의 구간 키를 골라 Shift+A 를 누르면 **AnimLayer1 Hold 만** 되고 Layer Blend 는
+  `Layer Blend: skipped - viewing 'AnimLayer1' (runs only when viewing 'BaseAnimation').` 한 줄과 함께 건너뛴다.
+  보고 있는 레이어 = Animation Layer Editor 에서 **선택된** 레이어 → 선택이 없으면 활성(preferred) 레이어 → 그것도 없으면 BaseAnimation.
+  여러 레이어를 같이 고르고 있으면 건너뛴다. 콤보는 펼칠 때 목록을 다시 읽고, 첫 항목은 씬의 루트 레이어(이름이 달라도 루트를 뜻한다).
+- 대상 = **마야에서 지금 선택한 오브젝트만**(Pose Key 와 같다. 그래프 에디터 키 선택과 무관). 레이어에 다른 오브젝트가 들어 있어도
+  그 오브젝트들에는 키를 찍지 않는다. v02.42~ 선택에 섞인 animLayer · 세트 · 캐릭터 세트 노드는 대상에서 뺀다(세트에 키를 찍으면
+  멤버 전체로 퍼지므로). 뷰포트 메시지 끝에 키를 찍은 오브젝트 이름이 나온다(`... (f90 -> f100): ctl_A.`).
+- **(현재 − N)**: 오브젝트의 keyable 채널 중 **그 레이어 멤버인 것 전부**에, 그 시점의 **레이어 값 그대로** 키
+  (레이어 커브 평가값, 커브가 없으면 그 레이어 blend 입력의 정적값 — additive 는 보통 0). 이미 키가 있으면 덮어쓴다.
+- **(현재 프레임)**: Key > **Pose Key** 탭에서 체크된 축에 그 값으로 키. Pose Key 버튼과 **같은 호출**이라 그 프레임의
+  **최종 값이 Pose 값**이 된다(additive 레이어면 마야가 레이어 값을 역산). Pose 축이 아닌 채널은 현재 프레임에 키를 찍지 않는다.
+  Pose Key 행의 **Current** 가 켜진 축(v02.44~ 축마다)은 Pose 값 대신 **지금 값**(최종 값이 그대로 남는다). 값은 **Hold 전에** 읽으므로
+  Hold 가 커브를 바꿔도 Shift+A 를 누르던 순간의 값이 키가 된다. 메시지에 `current: tx, ...` 처럼 그 축이 붙는다.
+- **레이어를 만들거나 멤버로 넣지 않는다** — 레이어가 없거나 잠겼으면 경고 후 건너뜀, 멤버 채널이 없는 오브젝트는
+  `Skipped: ...`, 멤버가 아닌 Pose 축은 `Pose axes not in layer: ...`. 뮤트된 레이어는 키는 찍고 `(layer muted)` 를 붙인다.
+- Hold 와 **독립**(Hold 할 키 선택이 없어도 레이어 키는 찍는다). 뷰포트 메시지는 두 줄, **Ctrl+Z 한 번에 둘 다** 되돌아간다.
+- 값은 바뀔 때마다 `optionVar`(`JUN_A00110_holdLayer_*`)에 저장되고 핫키는 **그 optionVar 를 읽는다**(v02.40~). 창을 다시 열어도 복원된다.
+  v02.39 는 클래스 변수에 두어, DEV 리로드 순서에 따라 핫키가 옛 클래스(꺼짐)를 읽고 **레이어 키를 조용히 건너뛰는** 버그가 있었다.
+  Layer Blend 에서 에러가 나면 Hold 메시지 아래에 `[Error] Layer Blend: ...` 한 줄.
+- **Hold Selected Range 버튼**은 예전처럼 Hold 만 한다 — Layer Blend 는 Shift+A 전용.
+- 시험 `tests/test_hold_layer_blend.py` 70/70(v02.45 기본 Current UC9, v02.44 축마다 Current UC1b · UC-ADD/OVR 3 · 옛 설정 옮기기 UC7~8, v02.43 보기 게이트 VG0~11, v02.42 SEL: 멤버 셋 중 하나만 선택 · 레이어/세트/캐릭터 섞임, v02.41 Use current values UC1~5, v02.40 optionVar · 리로드 순서 회귀 RL1 포함, Additive · Override, 덮어쓰기, 최종값 = Pose, Base 불변, 비멤버 · 없는 레이어 · 잠김 · 뮤트,
+  run_hold 한 번 undo), `tests/test_hold_layer_blend_ui.py` 19/19(보기 게이트 콤보 기본 · push · 복원, 행마다 Current · 그 행 값 칸만 비활성 · 축마다 키 · 복원, 콤보 · 펼칠 때 갱신 · push · Pose 행 · optionVar 복원 · missing). **마야 GUI 확인 아직.**
+  계획서 [a00110_hold_layer_blend_plan.md](plans/a00110_hold_layer_blend_plan.md).
+
 #### Main > Manipulator Space
 
 - **Toggle Manipulator Space (Object / World)**: Move / Rotate / Scale 매니퓰레이터의 공간을 토글한다.
@@ -1905,6 +2059,8 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 ### Hot Key > Main — Hold
 1. 그래프 에디터에서 평평하게 만들 **키 구간을 선택**(커브마다 2개 이상).
 2. **Hold Selected Range** 클릭(또는 Shift+A) → 각 커브가 시작 값으로 평평하게 유지된다.
+3. (v02.39~, 선택) **Layer Blend Key** 를 켜고 레이어 · N 을 고른 뒤, 오브젝트를 선택하고 Shift+A →
+   그 레이어에 (현재 − N) 레이어 값 키 + 현재 프레임 Pose Key 키.
 
 ### Key > Delete All — 모든 키 삭제
 1. **Delete All Keys** 섹션을 펼친다(기본 접힘).
@@ -1914,6 +2070,7 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 ### Key > Pose Key
 1. 대상 오브젝트(들) 선택 → 타임라인을 키를 찍을 프레임으로 이동.
 2. 적용할 축 체크 + 값 입력 → **Set Pose Key**.
+   (어떤 축을 지금 값 그대로 찍으려면 그 행의 **Current** 를 켠다 — 축마다 따로. → **Set Pose Key**.)
 
 ### Transfer > Copy Key
 1. 복사 **원본** 오브젝트들을 선택 → Base 의 **Select Base**.
@@ -1970,6 +2127,12 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 3. **Channels**(기본 T·R) / **Keep constraints**(기본 ON=유지) / **Simulation**(기본 ON) 확인.
 4. **Bake List** → 리스트의 노드만 해당 구간에 정수 프레임 키로 구워진다(단일 Undo).
 
+### Bake > Locator (v02.36~)
+1. 따라갈 오브젝트(컨트롤러 · 조인트 등)를 씬에서 선택 → **Select Objects** 로 **Locator List** 에 채운다.
+2. **Frame Range**: 기본은 타임라인. 키 구간만 굽고 싶으면 그래프 에디터에서 키를 고르고 **Get Sel Range**.
+3. **LOC + Anim** → 진행 팝업이 끝나면 `<이름>_LOC` 로케이터들이 선택된 채로 남는다.
+4. (v02.37~) 로케이터로 원본을 조종하려면 굽기 전에 **Constrain Objects to Locators** 를 켜고 종류(기본 Parent)를 고른다.
+
 ### Bake > Counter Layer (v02.26~)
 1. 글로벌 컨트롤만 든 레이어(예: `lyr_glo`)에 키를 찍은 뒤, 월드를 유지시킬 컨트롤(발 IK 등)을 선택 →
    **Select Objects** 로 **Counter List** 에 채운다(글로벌 컨트롤은 넣지 않는다).
@@ -1980,6 +2143,13 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 5. **발 미끄럼만 없애고 글로벌 이동은 살리려면**(v02.29~): **Hold → Stationary spans only**. `Preview Spans` 로 정지
    구간이 뜻대로 잡혔는지 보고(안 잡히면 Still tolerance 를 키운다) → **Create Counter Layer** → `lyr_glo_plant`.
    정지 구간에서는 발이 서 있고, 사이에서 글로벌을 따라가며, End 에서는 글로벌 결과와 같다.
+
+### Bake > Fix Sliding (v02.48~)
+1. 탭의 **Layer** · **Frames before (N)** 를 고르고(v02.49~), Key > Pose Key 에서 축 / Current 를 정한다.
+2. 발 IK 등을 선택 → **Select Objects** 로 Fix Sliding List 에 채우고 Frame Range 를 정한다.
+3. **Preview Spans** 로 구간을 본다(`<오브젝트>_debug_speed` 노드를 선택하면 그래프 에디터에 색 커브).
+   그래프 에디터를 크게 쓰려면 **Expand** 로 탭을 별도 창으로. 구간이 너무 많으면 Threshold ↓ 또는 M ↑, 끊기면 G ↑.
+4. **Fix Sliding** → 구간마다 Hold + Layer Blend Key. `_debug_speed` 의 `_result` 가 구간에서 0 인지 본다. 마음에 안 들면 Ctrl+Z 한 번.
 
 ### Bake > Merge Layers (v02.27~)
 1. 레이어 에디터에서 합칠 레이어를 선택(또는 탭에서 체크)하고 **Refresh** — 선택된 레이어가 체크돼 있다.
@@ -2171,6 +2341,24 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
   `pairBlend` 가 삽입되어 **컨스트레인트가 남고 키와 공존**한다(`blendParent1` 로 전환). OFF → `True`:
   구동을 끊고 키만 남기는 **bake down**. (이 툴은 컨스트레인트를 만들거나 `delete` 하지 않는다.)
 - **Channels**: 체크한 그룹만(T=tx/ty/tz, R=rx/ry/rz, S=sx/sy/sz). 모두 끄면 경고.
+
+### Bake > Locator (`locator_bake_manager.LocatorBakeManager.bake`)
+- **방식**: 로케이터 + 임시 `parentConstraint`(오프셋 없음, 끈 채널은 skip) (+ Scale 이면 `scaleConstraint`) →
+  **`bakeResults` 한 번**(`simulation=True`, 전 로케이터 · 전 구간, `disableImplicitControl=True`) → 임시 컨스트레인트 삭제 →
+  (옵션) 회전 커브 `filterCurve -f euler`. 리프레시 정지 · undo 한 덩어리 · 현재 시간 복원.
+- **게이지**: `bakeResults` 한 번은 진행률을 알려 주지 않는다. `simulation` 베이크가 프레임마다 시간을 옮길 때
+  `MDGMessage.addTimeChangeCallback` 이 불리는 것을 쓴다(mayapy 2024 실측: 1 ~ 200 → 201 회).
+  ★ 구간을 쪼개 여러 번 부르지 않는 이유: 첫 호출의 `disableImplicitControl` 이 컨스트레인트를 끊어 다음 구간이 안 따라온다.
+  그래서 **Cancel 은 없다**(C++ 베이크 한 번을 중간에 끊을 수 없다).
+- **실패 정리**: 중간에 예외가 나면 이번에 만든 로케이터 · 컨스트레인트를 지우고 `[Error]` 를 로그에 — 반쯤 만든 결과를 남기지 않는다.
+- **정확도**(시험 `tests/test_locator_bake.py` 25/25): 네임스페이스 + 키 있는 부모(회전 · 이동 · 스케일 2) 아래 zxy 컨트롤,
+  jointOrient 있는 조인트 모두 **월드 T/R 오차 1e-13**, Scale 켜면 월드 행렬 전체 1e-13. UI 시험 `tests/test_locator_bake_ui.py` 20/20
+  (탭 · Get Current / Get Sel Range / Get Timeline · 진행 팝업 3단계 · 게이지 100% · 리네임 뒤 UUID).
+- **Constrain Objects**(v02.37, `LocatorBakeManager.constrain_objects`): 베이크 · 정리 뒤 같은 undo 덩어리 안에서 `mo=False` 로
+  로케이터 -> 오브젝트. 막힌 축 판정 `_blocked_axes` = 잠김 · 부모 compound 연결 · animCurve 아닌 소스(scale 은 animCurve 도).
+  종류 하나가 실패해도 경고만 남기고 나머지는 계속. 시험 `tests/test_locator_bake_constrain.py` **34/34**: Parent · Point+Orient ·
+  Parent+Scale(스케일 2 부모) 모두 **오브젝트 월드 오차 1e-15**, 로케이터 이동 → 오브젝트 따라옴, 잠김 tz · multiplyDivide 가 구동하는 ry 축 skip,
+  키 있는 sx skip, undo, 부분 실패. UI 시험 31/31(기본 끔 · Parent 기본 · 배타 · 굽지 않은 채널 거부 · 4단계 팝업).
 
 ### Bake > Counter Layer
 - **엔진**(`counter_layer_manager.CounterLayerManager.create`): 두 번 훑기. ① 체크한 레이어(+ 새 보정 레이어)를

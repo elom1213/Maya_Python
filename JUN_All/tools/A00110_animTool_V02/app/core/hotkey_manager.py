@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-16
+# last Update date : 2026-11-04
 # A00110_animTool_V02 - 툴 전용 핫키 라이프사이클 (maya.cmds, UI 비의존)
 #
 # 툴이 열려 있는 동안 키 하나를 툴 명령에 바인딩하고,
@@ -18,6 +18,14 @@
 #      MTK 가 없으면(플러그인 미로드) 가로채는 쪽도 없으므로 예전처럼 핫키로 건다.
 #   nexOpt -e 는 메모리 값만 바꾼다(-save 해야 저장) - 마야가 죽어도 다음 세션은 원래 Tab 이다.
 #
+# v02.39 - run_hold() 가 Hold 뒤에 HoldLayerManager.apply()(Layer Blend Key, 옵션)도 수행한다.
+#   둘은 독립(Hold 키 선택이 없어도 레이어 키는 찍는다)이고 undo 한 번으로 함께 되돌아간다.
+# v02.40 - HoldLayerManager 는 **호출할 때 모듈 속성으로** 찾는다(`_hold_layer.HoldLayerManager`). 이름을 import 해 두면
+#   DEV 리로드 순서에 따라 옛 클래스를 붙잡는다. 설정 자체도 optionVar 가 원본(hold_layer_manager 머리말).
+#   Layer Blend 에서 예외가 나도 Hold 결과와 함께 뷰포트에 에러 한 줄을 띄운다.
+# v02.41 - Pose Key `Use current values` 가 켜져 있으면 Hold 전에 capture_current() 로 지금 값을 읽어 apply 에 넘긴다.
+# v02.47 - Layer Blend 기준 프레임 = 그래프 에디터에서 고른 키 구간의 a (Hold 전에 range_start). 없으면 현재 프레임.
+#
 # 주의:
 #  - keyShortcut 은 소문자 'a' + shiftModifier=True 로 지정한다 (.mhk 의 "s" -sht 관례).
 #  - 현재 핫키 세트만(메모리) 수정하며 .mhk 원본 파일은 건드리지 않는다.
@@ -30,6 +38,9 @@ import maya.mel as mel
 
 from .keyframe_manager import KeyframeManager
 from .manip_space_manager import ManipSpaceManager
+from . import hold_layer_manager as _hold_layer
+
+from Framework.core.maya_undo import undo_chunk
 
 
 # nameCommand 는 핫키 실행 시 MEL 로 돌기 때문에, python 코드를 MEL 의 python("...") 으로
@@ -161,8 +172,31 @@ class HotkeyManager:
 
     @staticmethod
     def run_hold():
-        """nameCommand 가 호출. hold 실행 후 결과를 뷰포트 메시지로 표시."""
-        count, msg = KeyframeManager.hold_selected_keys()
+        """nameCommand 가 호출. hold 실행 (+ 옵션이면 Layer Blend Key) 후 결과를 뷰포트 메시지로 표시.
+
+        Hold 와 Layer Blend 는 서로 독립이고, undo 한 번에 함께 되돌아가도록 한 청크로 묶는다
+        (hold_selected_keys 안의 청크는 중첩 - 마야 openChunk 는 중첩을 허용한다).
+        """
+        # v02.41 Use current values : Hold 가 커브를 바꾸기 전에 지금 값을 읽어 둔다
+        # v02.42 누른 순간의 선택을 한 번만 읽어 둘 다 같은 목록을 쓴다 (선택한 오브젝트에만 레이어 키)
+        try:
+            targets = _hold_layer.HoldLayerManager.selected_objects()
+            # v02.47 고른 키 구간 [a, b] 의 a - Hold 가 (a, b] 를 지우기 전에 읽는다
+            frame = _hold_layer.HoldLayerManager.range_start()
+            current = _hold_layer.HoldLayerManager.capture_current(targets, frame=frame)
+        except Exception:                                   # noqa: BLE001
+            targets, current, frame = None, None, None
+        with undo_chunk():
+            count, msg = KeyframeManager.hold_selected_keys()
+            try:
+                # targets 가 비면 apply 가 선택을 다시 읽어도 비어 있다 -> 'no objects selected' 경고
+                _lcount, lmsg = _hold_layer.HoldLayerManager.apply(
+                    objects=targets or None, frame=frame, current_values=current)
+            except Exception as exc:                        # noqa: BLE001
+                lmsg = "[Error] Layer Blend: {0}".format(exc)
+                cmds.warning(lmsg)
+        if lmsg:
+            msg = "{0}<br>{1}".format(msg, lmsg)
         cmds.inViewMessage(amg=msg, pos="topCenter", fade=True)
         return count
 

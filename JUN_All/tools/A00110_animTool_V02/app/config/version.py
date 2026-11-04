@@ -71,5 +71,86 @@
 #        AnimLayerManager.delete_root() : 루트(animLayer -q -root)를 cmds.delete - 자식 레이어 · blend 노드 ·
 #        레이어 커브 삭제, Base 커브 재연결. undo 로 레이어가 안 돌아와서(mayapy 실측) 확인 팝업, 지운 뒤 View > Layers 갱신.
 
-VERSION = "02.35"
-LAST_UPDATE = "2026-11-03"
+# 02.36  Bake > Locator (새 하위 탭) - `LOC + Anim`: 리스트(TSL)의 오브젝트마다 로케이터 `<이름>_LOC` 를 월드에 만들고
+#        Start ~ End 동안 월드 위치 · 회전(+ 선택 Scale)을 베이크. 마야에서 쓰던 `_SmartLayer` 의 LOC + Anim 을 새로 만든 것.
+#        구간 = 공용 timeRange(Get Current · Get Sel Range) + Get Timeline. 진행 팝업(공용 progress) - bakeResults 한 번 +
+#        MDGMessage 시간 변경 콜백으로 프레임마다 게이지. 임시 컨스트레인트 삭제 · 오일러 필터 · 실패 시 정리 · undo 한 번.
+
+# 02.37  Bake > Locator - `Constrain Objects to Locators` 그룹(기본 끔): 베이크 뒤 각 로케이터 -> 원본 오브젝트 컨스트레인트.
+#        Parent(기본) · Point · Orient · Scale, Parent 와 Point/Orient 는 서로 배타. 오프셋 없음(구간 안 월드 그대로, 실측 1e-15).
+#        잠긴 축 · 키 아닌 구동 축은 그 축만 skip, scale 은 pairBlend 가 없어 키 있는 축도 skip(마야 Constrain > Scale 과 같음).
+
+# 02.38  View > Layers - 공용 확대 / 축소(Framework MOD_viewZoom_qt_v01) 적용: 기본 150%, 글자 · 행 높이 · 체크박스가 함께 커진다.
+#        `Zoom [-] 150% [+]` + Ctrl + 휠, 배율 기억. Mute / Solo / Lock 은 칸 어디를 눌러도 토글(행 선택은 안 바뀜). Expand 창 440x600.
+
+# 02.39  Hot Key > Main > Hold 에 `Layer Blend Key` 옵션(기본 끔) - Shift+A 가 Hold 에 더해 고른 레이어에
+#        (현재 - N) 레이어 멤버 keyable 채널 전부 = 그 시점 레이어 값(커브 평가 / blend inputB 정적값, 커브에 직접 써서 덮어쓰기),
+#        현재 프레임 = Pose Key 탭 체크 축(Pose Key 와 같은 setKeyframe -animLayer -> 최종 값이 Pose 값) 키.
+#        레이어를 만들거나 멤버로 넣지 않는다(없음 · 잠김 · 비멤버는 경고 후 건너뜀). Hold 와 독립, undo 한 번.
+#        UI 값은 HoldLayerManager.settings 로 push(핫키는 UI 를 못 읽는다) + optionVar 복원.
+#        core/hold_layer_manager.py, 계획서 docs/plans/a00110_hold_layer_blend_plan.md,
+#        회귀 tests/test_hold_layer_blend.py 29/29 · test_hold_layer_blend_ui.py 11/11.
+
+# 02.40  Layer Blend Key 버그 수정 - 컨트롤러가 레이어에 있어도 Shift+A 가 레이어 키를 **조용히** 안 찍던 문제.
+#        원인: DEV 리로드는 같은 깊이 모듈을 sys.modules 등록 순서로 reload 한다. v02.38 이 로드된 세션에서 툴을 다시 열면
+#        hotkey_manager 가 hold_layer_manager 보다 먼저 reload 되어 옛 HoldLayerManager 를 붙잡음 -> UI 는 새 클래스에 설정,
+#        핫키는 옛 클래스(enabled=False)를 읽어 아무 메시지 없이 건너뜀(mayapy 재현). 수정: 설정 원본을 optionVar 로
+#        (update 가 쓰고 apply 가 읽음), run_hold 는 호출 때 모듈 속성으로 클래스 조회, Layer Blend 예외는 뷰포트에 에러 한 줄,
+#        레이어 미선택은 'no layer chosen' 경고, 레이어 콤보는 펼칠 때 목록 새로 읽기(창을 연 뒤 만든 레이어).
+#        회귀 test_hold_layer_blend 33/33(RL1 리로드 순서) · _ui 12/12.
+
+# 02.41  Key > Pose Key `Use current values` 체크박스(기본 끔) - 체크된 축에 입력 값 대신 **지금 프레임의 현재 값**으로 키
+#        (키 없이 움직여 둔 값도 그대로 키, 켜면 값 칸 비활성). 켜져 있으면 Shift+A Layer Blend Key 의 현재 프레임 키도
+#        Pose 값 대신 현재 값(최종 값이 그대로 남게 setKeyframe -animLayer). 값은 run_hold 가 **Hold 전에** 읽는다
+#        (Hold 가 커브를 바꾸면 움직여 둔 값이 사라지므로). 설정은 optionVar use_current 로 기억.
+#        회귀 test_hold_layer_blend 41/41 · _ui 16/16.
+
+# 02.42  Layer Blend Key 대상 = **마야에서 지금 선택한 오브젝트만** 명시(사용자 요구 - 레이어에 든 다른 오브젝트엔 키 금지).
+#        HoldLayerManager.selected_objects(): ls -sl -objectsOnly 에서 animLayer · objectSet · character 노드 제외
+#        (세트 · 캐릭터에 setKeyframe 하면 멤버 전체로 퍼진다). run_hold 는 누른 순간 선택을 한 번 읽어 capture / apply 에 같은 목록.
+#        뷰포트 메시지에 키를 찍은 오브젝트 이름. mayapy 에서는 v02.41 도 선택 오브젝트에만 찍혔다(재현 안 됨) - 방어 + 확인용.
+#        회귀 test_hold_layer_blend 51/51(SEL: 멤버 3개 중 A 만 선택 x 레이어 · 세트 · 캐릭터 섞임) · _ui 16/16.
+
+# 02.43  Layer Blend Key 보기 게이트 `Run only when viewing`(기본 BaseAnimation) - 지금 보고 있는 레이어가 정확히 그 레이어
+#        하나일 때만 Layer Blend 가 돈다. AnimLayer1 을 보며 그 커브 구간 키를 골라 Shift+A(= AnimLayer1 Hold) 할 때 끼어들지
+#        않게(사용자 요구). 보고 있는 레이어 = 레이어 에디터 선택 -> 없으면 preferred -> 없으면 루트. 여럿 보면 건너뜀.
+#        Hold 는 그대로, Layer Blend 는 `skipped - viewing '...'` 한 줄. 저장값 "" = 루트, optionVar view_layer.
+#        회귀 test_hold_layer_blend 63/63(VG) · _ui 19/19.
+
+# 02.44  Pose Key `Use current values` 를 **축마다** (사용자 요구) - 전역 체크박스 대신 행마다 `Current` 체크박스.
+#        켠 축만 지금 값, 나머지 축은 입력 값(켠 행은 값 칸 비활성). Layer Blend Key 도 축마다 따른다(capture 도 그 축만).
+#        설정 use_current(bool) -> current_axes(축 목록, optionVar JSON). 옛 use_current=1 은 체크된 축 전부 current 로 옮겨 읽음.
+#        회귀 test_hold_layer_blend 69/69(UC1b · UC-ADD/OVR 3 · UC6~8) · _ui 19/19.
+
+# 02.45  Pose Key `Current` 기본 켜짐 = rotate Y · translate X · translate Z (사용자 요구, 저장값이 없을 때).
+#        hold_layer_manager.DEFAULT_CURRENT_AXES 하나로 UI 초기값 · load_settings 기본을 맞춤. 회귀 70/70 · _ui 19/19.
+
+# 02.46  ① Pose Key `Current` 를 켠 축은 **축 체크가 꺼져 있어도 키를 찍는다**(키 축 = 체크 ∪ Current). 사용자 보고:
+#        Layer Blend Key 로 AnimLayer1 에 찍힌 키를 보면 Current 축에 키가 없다 - v02.44~45 는 체크 ∩ Current 만 current 로
+#        다뤄 기본값(체크 rx rz ty / Current ry tx tz)에서 Current 축이 대상에서 빠졌다. Pose Key 버튼 · capture · apply 모두.
+#        ② 툴을 열면 View > Graph Focus `Auto-Focus on Selection` 기본 ON(사용자 요청).
+#        회귀 test_hold_layer_blend 73/73(UC6 · UC10~12) · _ui 21/21(U20 · U21), 창 띄우는 기존 시험 5개 통과.
+
+# 02.47  Layer Blend Key 기준 프레임 = **그래프 에디터에서 고른 키 구간 [a, b] 의 a** (사용자 요구). 키는 a(Pose / Current) 와
+#        a - N(레이어 값). a 는 Hold 전에 읽는다(range_start - Hold 가 (a, b] 를 지우므로), 고른 키가 없으면 현재 프레임.
+#        Current 값 = a 시점 값: 현재 시간이 a 가 아니면 undo 기록을 끈 채 시간을 a 로 옮겨 읽고 되돌린다(values_at).
+#        mayapy 실측 - 레이어가 있으면 getAttr -time · MDGContext 는 Base 값만, currentTime -update false 는 옛 값.
+#        setKeyframe -animLayer -v 의 additive 역산은 키 시간 기준이라 그대로 a 에 찍는다. 회귀 81/81(RA0~7) · _ui 21/21.
+
+# 02.48  Bake > Fix Sliding 탭 신설 - 리스트 오브젝트마다 월드 속도(선택 축) -> 스무딩 -> Threshold(최대 속도의 %) 아래 연속 프레임 =
+#        정지 구간 [a, b]. 이웃 구간 틈 <= G(기본 4) 면 합치고(대안 B), 길이 > M 인 구간만, 구간마다 시간순으로 "그 구간 T/R 키를 고르고
+#        Layer Blend Key 켠 채 Shift+A" 를 한다(Hold = 보기 레이어 커브, Layer Blend = Hot Key > Main 설정, force). 블렌드 시작은 앞 구간 끝에서
+#        자르고(대안 A), 구간 끝 b 에도 같은 레이어 값 + flat(대안 D). 셋 다 끄면 순수 Shift+A 재현(시험으로 1e-9 대조).
+#        `_debug_speed` 노드에 speed / smooth / threshold / result(적용 뒤 재샘플) 커브, undo 밖. Preview Spans, 진행 팝업, optionVar 기억.
+#        KeyframeManager._hold_curve / hold_range, HoldLayerManager.apply(force, ramp_start, hold_end). _SmartLayer 는 툴팁만 참고.
+#        실측: KANA 씬(6830 f) 발 IK 둘, 191 구간, 34 s, 구간 안 월드 속도 0. 계획서 docs/plans/a00110_fix_sliding_plan.md,
+#        회귀 tests/test_fix_sliding.py 30/30 · test_fix_sliding_ui.py 11/11.
+
+# 02.49  Bake > Fix Sliding 업데이트(사용자 요청 4건) - ① 디버그 노드를 TSL 오브젝트마다 하나 `<이름>_debug_speed`
+#        (어트리뷰트 speed / smooth / threshold / result + source / info, v02.48 단일 `_debug_speed` 는 지움) ② 그래프 에디터 커브 색
+#        흰 / 밝은 하늘 / 빨강 / 초록 (animCurve.useCurveColor + curveColor) ③ [a-N, a] 키를 찍을 Layer 콤보 + Frames before (N) 를
+#        탭에서 고른다(처음 값 = Hot Key > Main, 펼칠 때 목록 갱신, Hot Key 설정은 안 바뀜) ④ 공용 Expand 로 별도 창(늘 위).
+#        FixSlidingManager.run(layer=, offset=), HoldLayerManager.apply(layer=, offset=). 회귀 test_fix_sliding 36/36 · _ui 15/15.
+
+VERSION = "02.49"
+LAST_UPDATE = "2026-11-04"

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-26
+# last Update date : 2026-11-03
 # A00210_FileManager / Maya 탭 > Export - 파일 표 (QTableWidget)  (v01.41)
 #
 #   ☑ │ File │ Set │ Start │ End │ FPS │ Ver │ Output │ Status
@@ -29,6 +29,7 @@ from Framework.core import log_levels
 
 from ..core import export_jobs
 from ..core import export_naming
+from ...core.paths import ui_path
 
 COLUMNS = ("", "File", "Set", "Start", "End", "FPS", "Ver", "Output", "Status")
 COL_CHECK, COL_FILE, COL_SET, COL_START, COL_END, COL_FPS, COL_VER, COL_OUT, COL_STATUS = range(len(COLUMNS))
@@ -48,6 +49,14 @@ class ExportTable(QTableWidget):
 
     rangeEdited = Signal()
 
+    #: sizeHint 높이 (v01.43) - Qt 기본 192px 은 Export 하위탭을 화면보다 길게 만든다. 창을 키우면 늘어난다.
+    HINT_HEIGHT = 120
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        hint.setHeight(self.HINT_HEIGHT)
+        return hint
+
     def __init__(self, parent=None):
         super().__init__(0, len(COLUMNS), parent)
         self.setHorizontalHeaderLabels(COLUMNS)
@@ -60,7 +69,7 @@ class ExportTable(QTableWidget):
         header.setSectionResizeMode(COL_FILE, QHeaderView.Stretch)
         header.setSectionResizeMode(COL_OUT, QHeaderView.Stretch)
         header.setSectionResizeMode(COL_SET, QHeaderView.Interactive)
-        self.setMinimumHeight(110)
+        self.setMinimumHeight(80)
         self.setToolTip(
             "One row per Maya file. Check Sets fills Set / Start / End / FPS / Ver.\n"
             "Start and End can be edited. Output is the FBX name from the Naming rule.\n"
@@ -107,7 +116,7 @@ class ExportTable(QTableWidget):
                 self.setItem(r, COL_CHECK, chk)
                 f = QTableWidgetItem(os.path.basename(path))
                 f.setData(Qt.UserRole, path)
-                f.setToolTip(path)
+                f.setToolTip(ui_path(path))
                 self.setItem(r, COL_FILE, f)
                 for c in (COL_SET, COL_FPS, COL_VER, COL_OUT, COL_STATUS):
                     self.setItem(r, c, self._ro("-"))
@@ -207,7 +216,7 @@ class ExportTable(QTableWidget):
                     continue
                 it = self.item(r, COL_OUT)
                 it.setText(row.out_name)
-                it.setToolTip(row.out_path + ("\n" + "\n".join(row.notes) if row.notes else ""))
+                it.setToolTip(ui_path(row.out_path) + ("\n" + "\n".join(row.notes) if row.notes else ""))
                 self._paint(r, COL_OUT, "ERROR" if not row.ok else None)
         finally:
             self._block = False
