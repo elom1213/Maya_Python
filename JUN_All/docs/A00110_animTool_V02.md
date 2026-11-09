@@ -1583,8 +1583,9 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 - **애니메이션 레이어**: 현재 **선택된 애니 레이어**가 있으면 그 레이어에 키가 들어간다(override/additive
   자동 판별). 선택된 레이어가 없거나 BaseAnimation 이면 베이스 커브에 키를 굽는다. blend 는 항상 **키
   값에 베이크**되며(레이어 weight 는 1 유지), follower/프레임마다 독립적이다.
-- **Match Follow**: 실행. 결과(매치한 follower 수 / 구간 / 프레임 수 / blend / 사용 레이어 / skip)가
-  로그에 출력.
+- **Match Follow**: 실행. 도는 동안 **진행 팝업**(v02.54)이 뜬다 — 게이지(follower × 프레임) + 세부 줄
+  `Follower k/N : 이름` + 경과 시간. 닫기 버튼이 없고 끝나면 저절로 닫힌다. 결과(매치한 follower 수 / 구간 /
+  프레임 수 / blend / 사용 레이어 / skip)와 걸린 시간 `(3.4s)` 가 로그에 출력.
 
 ### 5.7 Bake 탭 — 결과를 키로 굽는다
 
@@ -1623,6 +1624,17 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 - **Simulation** (기본 ON): `bakeResults(simulation=True)` — 프레임 순차 평가(컨스트레인트/익스프레션
   의존 리그에 안전). 순수 FK 라면 꺼서 가속할 수 있다.
 - **Bake List**: 베이크 실행. 결과(개수 / 구간 / 프레임 수 / 컨스트레인트 kept·baked down)가 로그에 출력.
+- **구간 밖 키 보존**(v02.51~): [Start, End] 만 구워도 **그 밖의 기존 키는 그대로**다 — 애니메이션 레이어에 든 오브젝트도.
+  - 레이어에 든 오브젝트는 `bakeResults` 를 쓰지 않는다(마야가 Base 커브를 구간 키만 남기고 바꾸고, 합성값을 Base 에 써서 위 레이어를
+    이중 계산했다). 대신 컨스트레인트가 켜진 채 매 프레임 값을 재고, 채널마다 **그 채널을 정하는 레이어**(덮는 맨 위 override 레이어,
+    없으면 BaseAnimation)에 구간 안만 다시 키를 찍는다(마야가 위 레이어를 빼서 역산). 다른 레이어 커브 · 구간 밖 키는 건드리지 않는다.
+    로그에 `N in animation layers: baked through the layers, keys outside [s-e] kept.`
+  - 잠긴 레이어가 정하는 채널은 건너뛰고 경고한다.
+  - **Smart bake** 는 매 프레임 구운 뒤 **구간 안 키만** 직선으로 대신할 수 있는 만큼 지운다(Tolerance = 채널 단위 — 이동은 씬 단위,
+    회전은 도). 예전(마야 `-smart`)은 구간 밖 값까지 바꿨다.
+  - **키가 없던 채널**은 마야 기본대로 구간 안에만 키가 생기고, 구간 밖에서는 구운 끝값을 잇는다(컨스트레인트를 거는 순간 원래 값이
+    pairBlend 에서 0 이 되어 되살릴 수 없다). 원래 값을 지키려면 컨스트레인트 전에 그 채널에 키를 하나 찍어 둔다.
+  - 시험 `tests/test_bake_layers.py` 19/19.
 
 #### Locator — LOC + Anim, 오브젝트를 따라가는 로케이터 베이크 (v02.36~)
 
@@ -1779,7 +1791,7 @@ Keys    [x]Translate [x]Rotate
    - **Clamp**(대안 A): 블렌드 시작(a − N)을 **앞 구간 끝보다 앞으로 가지 않게** — 고정된 앞 구간 안에서 레이어가 움직이기 시작하지 않는다.
    - **Lock**(대안 D): 구간 끝 b 에도 a 와 **같은 레이어 값** + flat 탄젠트 — 구간 내내 레이어 값이 상수. 구간 안에 원래 레이어 키가 있으면
      지우지 않고 메시지로 알린다.
-   - G=0 · Clamp 끔 · Lock 끔이면 **순수 Shift+A** 결과와 같다(시험으로 키 값 1e-9 대조).
+   - G=0 · Clamp 끔 · **Lock 켬**이면 **순수 Shift+A** 결과와 같다(시험으로 키 값 1e-9 대조). v02.52 부터 Shift+A 도 b 에 키를 찍으므로(= Lock).
 7. **Debug** — v02.49~ **리스트의 오브젝트마다 노드 하나** `<이름>_debug_speed`(이름의 `:` 등은 `_`, 예: `origin_KANA_Cage_CH_l_foot_xx_ctl_debug_speed`)를
    새로 만들고 커브 넷: `speed`(원래, **흰색**) · `smooth`(스무딩, **밝은 하늘색**) · `threshold`(**빨간색**) · `result`(결과, **초록색**).
    노드를 선택하면 그래프 에디터에 그 색으로 보인다(`source` 어트리뷰트 = 원본 오브젝트, `info` = 설정).
@@ -1997,6 +2009,10 @@ Shift+A 를 누르면 Hold 에 더해, **고른 애니메이션 레이어 안에
   **a**(Pose / Current)와 **a − N**(레이어 값)에 키를 찍는다 — 시간 슬라이더가 어디 있든 상관없다. 고른 키가 없으면 예전처럼 현재 프레임.
   a 는 Hold 가 (a, b] 키를 지우기 **전에** 읽는다. `Current` 값도 a 시점의 값이며, 현재 시간이 a 가 아니면 잠깐 a 로 옮겨 읽고
   되돌린다(undo 에 남지 않음). 이때 지금 프레임에서 키 없이 움직여 둔 값은 시간 이동으로 사라진다.
+- **구간 끝 b 에도 키**(v02.52~): 고른 구간의 **b**(고른 키의 최대 시간)에도 레이어 키를 찍는다. 값은 a − N · a 를 찍은 **뒤** 정해진
+  **a 의 레이어 값과 같다**(키를 찍은 모든 레이어 채널), a 의 out · b 의 in 탄젠트는 flat → [a, b] 동안 레이어 값이 일정하다.
+  메시지 `(f<a−N> -> f<a> -> f<b>)`. 구간 안에 레이어 키가 원래 있던 채널은 지우지 않고 `not locked flat` 으로 알린다.
+  고른 키가 없으면(현재 프레임 기준) b 키는 없다.
 - **Run only when viewing**(v02.43~, 기본 **BaseAnimation**): 지금 **보고 있는 레이어**가 정확히 이 레이어 하나일 때만 Layer Blend 가 돈다.
   예: AnimLayer1 을 보면서 그 커브의 구간 키를 골라 Shift+A 를 누르면 **AnimLayer1 Hold 만** 되고 Layer Blend 는
   `Layer Blend: skipped - viewing 'AnimLayer1' (runs only when viewing 'BaseAnimation').` 한 줄과 함께 건너뛴다.

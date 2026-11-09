@@ -2,13 +2,13 @@
 title: Portfolio — Work Summary (2026-05-06 ~ 2026-10-12)
 aliases: [Portfolio EN]
 tags: [portfolio, technical-artist, pipeline, unreal, metahuman]
-updated: 2026-10-29
+updated: 2026-11-09
 ---
 
 # Technical Artist / Pipeline TD — Work Summary (EN)
 
 > **Author**: Ji Hun Park (Junny)
-> **Period**: 2026-05-06 – 2026-10-29 (~25 weeks)
+> **Period**: 2026-05-06 – 2026-11-09 (~27 weeks)
 > **Scope**: Autodesk Maya tool development · Unreal Engine bridging · MetaHuman facial · pipeline infrastructure
 > **Volume**: 50+ in-house tools (64 tool folders) · one shared framework powering all of them · 299 commits counted through 2026-07-15
 > **Stack**: Python 3, `maya.cmds` / OpenMaya, PySide2 & PySide6 (Qt), PyInstaller, Unreal Engine (Control Rig / KawaiiPhysics / RBF Pose Driver), Houdini Alembic caches
@@ -615,6 +615,17 @@ Default Distance attribute (driver signal x)
   fixed this feature only bought 1.3x, so it is **positioned as a workflow convenience -
   "let only the chain I am looking at move" - rather than as a performance fix**.
 
+- **Porting a Blender wind add-on into Maya nodes, verified against Blender itself** (`A00390_WindTool_V03` Flow tab).
+  The free Blender add-on Waves Gen (GPL) gives chains a lean, a travelling wave, sideways loops and gusts, plus "Tip Follow"
+  (every bone turns toward a tip control) and three presets with a live Option 1 -> 2 Mix. Copying the preset numbers alone
+  would not reproduce it - its amplitude accumulates bone by bone and a tracking constraint then pulls most of it back - so the
+  motion was rewritten from its maths (no code copied) as a pure Python model, then **checked against data captured by running
+  the add-on headless in Blender**: 12/12 cases, worst error 0.013% of the chain length. The Maya version is a live node network
+  (exact sines via `eulerToQuat`, quaternion wind on two axes, Damped-Track-style minimal rotation with `angleBetween` +
+  `quatSlerp`) that matches Blender to the same 12/12, and it goes beyond the original: **Mix, speed and time scale are
+  keyable** because one scene expression integrates the keyed curves exactly (Simpson per key interval), so the wind can
+  ramp from calm to gusty during playback without ever running backward. 30 chains of 12 bones play at 4.8 ms per frame.
+
 
 ---
 
@@ -643,6 +654,18 @@ Default Distance attribute (driver signal x)
 - **`A00400_CurveTool`** — **curve work across three categories of tabs** (Create / Edit / Display). Builds a
   curve along the **selected mesh edges** (one curve per connected run of edges, direction unified across them)
   and adjusts curve **line width** live (one undo step per drag). Several tabs were added on top.
+  - **From Hair** — **replaced a Houdini step in the hair-rigging pipeline.** Strand curves used to come from a
+    Houdini graph (SideFX Labs `straight_skeleton_3d`, which shrinks each strand through a VDB) and travel to Maya
+    as Alembic. I analysed the .hip (unpacked the cpio, opened the locked HDA in hython, cooked it: **71.5 s** for
+    149 strands, 3 strands with no curve, 2 split into noise fragments) and measured the input instead: every
+    strand is a quad tube open at the root and fan-closed at the tip. So the centerline is just the centroid of
+    each **edge ring counted from the open border** — the root is known, so `cv[0] = root` for free. A
+    surface-distance (Dijkstra) slicing fallback covers irregular or closed meshes. Result on the same 149 strands:
+    **~1 s, 148 curves + 1 degenerate piece filtered, mean distance to the Houdini curves 0.11 cm**, size / length
+    filters, and a hand-off that puts each joint exactly on a CV. Two measured traps: a two-vertex tip read as a
+    false branch (fixed with a minimum branch length), and edge-only distances on a quad grid over-estimate the
+    path around the tube, so the far "end" of a closed strand landed on a ring vertex instead of the pole (fixed
+    by measuring across face diagonals). 66 mayapy checks including a golden comparison against the Houdini output.
   - **Ribbon** — builds the flat NURBS surface riggers call a ribbon along each listed curve: the curve's own
     CVs, degree and knots become U, and rows offset by ±width/2 become V, so the result is **CV-for-CV identical
     to lofting two offset copies** (checked against a hand-made sample). `Auto` direction takes the normal of
@@ -781,6 +804,16 @@ Default Distance attribute (driver signal x)
   exception**, so the tool had been reporting those as assigned — it now blocks up front and **reads the
   connection back** to judge every assignment.
 - **`A00050_uvTool`**, **`A00030_quickTool_V02`** (PySide rewrite of the legacy `maya.cmds` quick tool - same buttons and behaviour, but results go to a log panel inside the window instead of the script editor, and the logic moved into `core`), **`A00330_NamingTool`** (legacy naming tool port + Quick Rename. **Insert** puts text at the **n-th position** of every listed name (negative counts from the end); a **preview table** that never touches the scene shows the inserted text in green, and nothing is renamed until Apply. Names Maya would silently alter (leading digit, spaces) and clashes under the same parent are flagged up front, and parents and children can be listed together - the **deepest node is renamed first**, so no stored path goes stale), **`A00310_SearchTool`** (select by **type, name or state in the scene** - the state rules live in a registry as data, so a new rule is **one function plus one line of registration** and the UI is untouched), **`A00360_SortTool`** (sort by world X/Y/Z, name, type or **selection order** and reorder the Outliner).
+- **`A00610_PmxImporter`** — imports MMD models (**PMX**) **straight into Maya**, with no Blender / CATS / FBX round trip — skinned mesh, 436 joints, 52 blendShape targets, materials and textures in 1.4 s.
+  The PMX binary is parsed directly (2.0/2.1, physics sections included), and the coordinate, UV and winding conversions were **not guessed but matched numerically against the existing pipeline's output (CATS → FBX)**
+  (positions within 2.8e-5 cm, UVs and all 33,528 faces identical, morph deltas within 1e-4, and a posed elbow matches deformation computed directly from the PMX weights to 7.6e-6).
+  Measuring also exposed two Maya traps that the tool works around: **textures whose path has characters outside the system code page (cp949) do not load** (copied under reversible FBXASC names), and
+  **`.ma` files turn those characters into `?`** (original names and data are stored as ASCII). Node names are the PMX's own names, encoded with the same rule as FBX so they decode back to the original text,
+  and the whole import is undone with **one Ctrl+Z**.
+  It then rebuilds **MMD append (fuyo) bones** (leg D bones, twist bones, waist cancel - 30 bones; this model carries all its leg weights on them, so without them the legs do not deform) as a quatNodes network.
+  The "append first, own rotation second" order was confirmed in the three.js MMD source, and the append goes into the joint's `rotateAxis`, so **the `rotate` channels stay free for animators**.
+  As ground truth, **Blender + mmd_tools runs headless and the same MMD pose is compared vertex by vertex** (legs and waist cancel match to 6.7e-4 cm);
+  this also showed that mmd_tools itself approximates append with Euler channels (0.3 cm off when axes mix), so those cases are checked against the MMD rule directly. IK (approximate), MMD local-axis joint orientation and display-frame sets come with it.
 
 ---
 
@@ -804,7 +837,7 @@ I designed the common foundation alongside the tools, not as an afterthought.
   - **A release that opens on someone else's PC.** On a PC that cloned the release repo, tools failed with `No module named 'config'`. It was not one tool's bug - entry files had been copied around, so **8 of the 11 released tools** shared the trap. All **61 entry files** now stop assuming a layout and **detect it themselves** (is a bundled `Framework` next to the tool?). With the dev tree removed from `sys.path`, every tool was released to a temp folder and imported cleanly (**62/62**). The same hunt found an install that **silently did nothing**: to avoid overwriting, the setup script numbered its file `userSetup_001.py`, but Maya only runs `userSetup.py` (now it swaps a marked block instead). Also fixed: 55 drop installers dying on shelf **separators** (never reproducible on a shelf without one), and git output (UTF-8) vs console (cp949) encoding.
   - **PyInstaller `.exe` builds**, a release builder (tool + framework + docs packaged automatically), and Windows taskbar icon handling.
 - **Standalone pipeline utilities**
-  - `A00210_FileManager` — file/version manager that **visualises file reference relationships as a node graph (Lineage)**, switches between Remote (Git) and Local (NAS) source modes, **captures and recreates folder structures** (files included, restored as **0-byte placeholders** with a marker appended to the name so they can never be mistaken for the real scene — the tool never shares actual scene files), and records thumbnails and logs. (`A00211_RefLineage` exports a Maya scene's reference graph straight into it.) Its **Maya > Reference** tab (v01.35) batch-processes scene files on disk: pick Maya files in a folder tree, list the references they use (nested references fold under their parent), check the ones to bake in and the tool **opens each file, imports those references (nested ones too), merges namespaces, backs the original up and saves it in place**. The app runs outside Maya, so that work is handed to a small worker started with **`mayapy`** in the background and followed through a line protocol on its stdout (log / progress / result, cancel through a flag file at a file boundary). Two Maya facts shaped it and were measured in mayapy rather than assumed: an unloaded reference cannot be imported (load first), and a scene opened with `loadReferenceDepth none` saves its untouched references **as unloaded** - so scanning opens files that way for speed, but importing opens them normally to keep the saved load state. The **Maya > Export** tab (v01.41) takes the same file list through a **set rule** (one json per rule - e.g. the set `Bake` that holds the avatar's root bone, matched by leaf name so it is found at the top level or inside another set, even in a reference), shows each file's playback range / fps / Maya version, and then **bakes translate · rotate · scale of the set's members and all descendants with one `bakeResults` call and exports one FBX per file** (or exports without baking). Before baking it imports loaded references and removes namespaces (measured: FBX keeps `CHN:root` otherwise), and a top bone that sits under a group is **moved to the scene root with its world motion baked through a temporary locator** - exact even when the group is animated. Output names come from a Find / Replace + Insert rule with a live preview, existing FBX files are confirmed with Overwrite / Cancel, and the Maya files themselves are never saved.
+  - `A00210_FileManager` — file/version manager that **visualises file reference relationships as a node graph (Lineage)**, switches between Remote (Git) and Local (NAS) source modes, **captures and recreates folder structures** (files included, restored as **0-byte placeholders** with a marker appended to the name so they can never be mistaken for the real scene — the tool never shares actual scene files), and records thumbnails and logs. (`A00211_RefLineage` exports a Maya scene's reference graph straight into it.) Its **Maya > Reference** tab (v01.35) batch-processes scene files on disk: pick Maya files in a folder tree, list the references they use (nested references fold under their parent), check the ones to bake in and the tool **opens each file, imports those references (nested ones too), merges namespaces, backs the original up and saves it in place**. The app runs outside Maya, so that work is handed to a small worker started with **`mayapy`** in the background and followed through a line protocol on its stdout (log / progress / result, cancel through a flag file at a file boundary). Two Maya facts shaped it and were measured in mayapy rather than assumed: an unloaded reference cannot be imported (load first), and a scene opened with `loadReferenceDepth none` saves its untouched references **as unloaded** - so scanning opens files that way for speed, but importing opens them normally to keep the saved load state. The **Maya > Export** tab (v01.41) takes the same file list through a **set rule** (one json per rule - e.g. the set `Bake` that holds the avatar's root bone, matched by leaf name so it is found at the top level or inside another set, even in a reference), shows each file's playback range / fps / Maya version, and then **bakes translate · rotate · scale of the set's members and all descendants with one `bakeResults` call and exports one FBX per file** (or exports without baking). Before baking it imports loaded references and removes namespaces (measured: FBX keeps `CHN:root` otherwise), and a top bone that sits under a group is **moved to the scene root with its world motion baked through a temporary locator** - exact even when the group is animated. Output names come from a Find / Replace + Insert rule with a live preview, existing FBX files are confirmed with Overwrite / Cancel, and the Maya files themselves are never saved. The **Sync** tab (v01.47) tracks which PC holds the latest copy of each work file when several PCs share one project path through a junction (files move by hand, e.g. via Google Drive): every PC writes only its own **manifest** (path · size · time · SHA-256 · a short hash history) to the data repo, so git never conflicts, and the tab marks each file **Missing / Outdated / Ahead / Only here / Conflict** per PC. The verdict comes from hashes and history rather than timestamps (a Drive download resets the modified time); unchanged files are not re-hashed (320 files / 13.9 GB rescanned in 0.03 s), and multiple roots with per-PC paths, shared or per-PC excluded folders and shared friendly PC names (the manifest keeps the computer name, so renaming never breaks history) are supported.
   - `A00220_BackupTool` — periodic and on-save **automatic backup** of watched files (crash insurance); targets are picked with a dialog or dragged in from File Explorer.
   - `A00240_PathTool` · `A00370_ToolLauncher` · `A00230_StartupTool` — launch frequently used folders/tools from buttons and profiles, auto-start them on Windows login, and **re-map paths automatically when the workstation changes**. PathTool also carries a **path tree** (filter by name or path, `Shift` to expand/collapse a whole branch, copy the absolute path, **Omit** to fold the first N fixed levels into one `...` row, junctions drawn in light red) that **reads a folder only when it is opened** and reads one level ahead on background threads, so huge or deep trees show and open instantly. A **Junction** tab wraps `mklink /J`: list source folders and target folders (n -> 1 or n -> n, drag & drop), preview every row with the reason it cannot be made, and remove junctions **without touching the original folders**.
 - **Documentation** — every tool carries a usage guide, a CHANGELOG and a version file, backed by a daily WORKLOG.

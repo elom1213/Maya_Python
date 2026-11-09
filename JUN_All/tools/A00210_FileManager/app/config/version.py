@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-03
+# last Update date : 2026-11-09
 # A00210_FileManager - version info
 
 # 01.41  Maya > Export sub tab: set rule (json) -> Check Sets (set · playback range · fps · version per file) -> Bake & Export / Export Only
@@ -28,5 +28,32 @@
 #        새 app/core/paths.py(ui_path · ui_text): 프로파일 읽기(경로 키 8개) · 입력 칸(입력 마침 · Browse) · 로그(모든 탭) · 툴팁 · 안내창,
 #        Maya 탭(mayapy · Export Folder 는 예전엔 normpath 로 \ 였다).
 
-VERSION = "01.46"
-LAST_UPDATE = "2026-11-03"
+# 01.47  Sync 탭 (Sync Tracker) - PC 간 작업 파일 동기화 추적. PC 마다 가진 파일 목록(매니페스트: 경로 · 크기 · 시각 · SHA-256 · 해시 이력)을
+#        <데이터 폴더>/manifests/<root>/<PC>.json 으로 주고받아 Missing / Outdated / Ahead / Only here / Conflict 판정.
+#        하위 탭 Status · Roots(추적 루트 여러 개, PC 별 경로) · Excluded(루트별 제외 경로 - 공유 / 이 PC 만, 무시 패턴).
+#        새 app/core/sync_settings · sync_manifest · sync_compare, app/ui/sync_tab. 계획 docs/plans/A00210_FileManager_sync_tracker_plan.md
+
+# 01.48  트리 펼치기 - 화살표로 펼치면 한 단계만, Shift + 펼치기/접기 = 아래 전부 (Sync > Status · File Manager 파일 목록 · Path Structure 미리보기 · Maya > Reference 트리).
+#        공용 Framework/qt/MOD_treeExpand_qt_v01
+#        Sync: PCs 줄을 한 줄로 - 줄바꿈 라벨 때문에 탭 높이 맞춤이 Status 페이지를 16px 잘랐다.
+
+# 01.49  Sync > Status: Show 기본 전부 체크(OK · Excluded, 키 sync_show_filters / sync_show_excluded) · 처음엔 전부 접힘(펼친 상태는 다시 그려도 유지) · Status 열을 경로 바로 옆으로 · 폴더 줄 = 아래 모든 파일의 상태
+#        (Missing (1) · Ahead (2), 다 같으면 OK) · 색 Missing 연한 빨강 / Outdated 노랑 / Conflict 하늘 / OK 초록 · 창 세로 2.2 배(트리 힌트 1075).
+#        Sync > Excluded: 왼쪽에 이 PC 루트 폴더 트리(체크박스, 게으른 읽기) - Exclude Checked (All PCs / This PC).
+#        Framework tabFit: 스크롤 칸 안의 중첩 탭도 hfw 경로 - 긴 Status 페이지를 두 번 빼 창이 246px 로 쪼그라들던 것.
+
+# 01.50  Sync: PC 표시 이름 - 위쪽 `PC Names...` 창에서 PC 마다 툴 안 이름(예: Office / Home)을 붙인다. 빈 칸 = 컴퓨터 이름(COMPUTERNAME).
+#        _sync_settings.json 의 pc_names 로 모든 PC 공유(푸시하면 다른 PC 에도). This PC 라벨 · PCs 줄 · PC 열 머리 · 상태 글자(get from / send to) ·
+#        요약 열 · 툴팁 · Export List 에 이름. 매니페스트 파일 이름은 컴퓨터 이름 그대로(이름을 바꿔도 이력이 끊기지 않는다).
+
+# 01.51  Sync > Status: 빈 폴더도 트리에(예: scenes/1999_=== - 복사본). 스캔이 가장 안쪽 빈 폴더를 매니페스트 empty_dirs 에 적고,
+#        PC 마다 있음 / 없음으로 Empty folder(OK) · Missing · Only here. 위 폴더 줄 상태에도 센다. 옛 매니페스트(키 없음)는 판정에서 뺀다 - 다시 스캔하면 들어간다.
+
+# 01.52  Sync > Status: File Types - File Manager 탭과 같은 확장자 체크 메뉴(눌러도 닫히지 않음, All, 확장자별 개수). 끈 확장자는 prefs sync_types_off
+#        (새 확장자는 켜진 채). 고르는 중엔 빈 폴더 숨김, 폴더 줄 상태는 아래 모든 파일로. 메뉴 클래스는 app/ui/checkable_menu.py 로 옮겨 두 탭이 같이 쓴다.
+
+# 01.53  Sync > Status: 트리 이름 순 - 단계마다 추적 폴더 -> 추적 파일 -> 제외 폴더 -> 제외 파일, 각 무리 안은 이름(대소문자 무시) 순.
+#        예전엔 비교 결과 순서 · 폴더가 처음 생긴 순서라 섞여 보였다. 제외 항목(흐린 색)은 그대로 추적 항목 아래.
+
+VERSION = "01.53"
+LAST_UPDATE = "2026-11-09"

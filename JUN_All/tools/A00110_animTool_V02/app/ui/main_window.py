@@ -3,6 +3,7 @@
 # last Update date : 2026-11-04
 # A00110_animTool_V02 - Qt UI
 
+from Framework.qt.MOD_treeExpand_qt_v01 import JUN_mod_treeExpand_qt_v01
 from Framework.qt.qt import *
 from Framework.qt import JUN_mod_tsl_qt
 from Framework.qt import JUN_mod_collapsible_qt
@@ -693,6 +694,7 @@ class MainWindow(QWidget):
         tip = ("Shift+A also keys the chosen layer at the start 'a' of the key range [a, b] selected\n"
                "in the Graph Editor (no keys selected: the current frame):\n"
                "all layer attributes at (a - N) with their layer value, and Pose Key axes at a.\n"
+               "With a key range, the end 'b' gets the same layer value as a (flat), so the layer holds on [a, b].\n"
                "Objects / attributes that are not in the layer are skipped (nothing is added to the layer).")
         self.cb_hold_layer = QCheckBox("Layer Blend Key")
         self.cb_hold_layer.setToolTip(tip)
@@ -2165,6 +2167,10 @@ class MainWindow(QWidget):
 
         self.cb_bake_smart = QCheckBox("Smart bake (reduce keys)")
         self.cb_bake_smart.setChecked(False)
+        self.cb_bake_smart.setToolTip(
+            "Bake every frame, then remove the keys inside the range that a straight line can replace\n"
+            "within Tolerance (channel units: scene units for translate, degrees for rotate).\n"
+            "Keys outside the range are never touched.")
         tab_layout.addWidget(self.cb_bake_smart)
 
         smart_row = QHBoxLayout()
@@ -3075,6 +3081,8 @@ class MainWindow(QWidget):
         # -------------------------
 
         self.btn_follow = QPushButton("Match Follow")
+        self.btn_follow.setToolTip("Bake each follower onto its target between Start and End.\n"
+                                   "A progress popup shows the bake (follower k/N). One undo step.")
         tab_layout.addWidget(self.btn_follow)
 
         tab_layout.addStretch(1)
@@ -3515,6 +3523,7 @@ class MainWindow(QWidget):
         layout.addWidget(hint)
 
         self.tw_al_layers = QTreeWidget()
+        JUN_mod_treeExpand_qt_v01(self.tw_al_layers)  # 펼치기 = 한 단계, Shift = 아래 전부 (공용)
         self.tw_al_layers.setColumnCount(4)
         self.tw_al_layers.setHeaderLabels(["Layer", "Mute", "Solo", "Lock"])
         header = self.tw_al_layers.header()
@@ -5718,11 +5727,22 @@ class MainWindow(QWidget):
             self.log("[Warning] Invalid Blend value.")
             return
 
-        count, msg = FollowMatchManager.match_follow(
-            targets, followers, start, end, blend,
-            do_translate=do_t, do_rotate=do_r, do_scale=do_s,
-            maintain_offset=maintain_offset, one_to_many=one_to_many,
-            point_translate=self.cb_follow_point.isEnabled() and self.cb_follow_point.isChecked())
+        # v02.54 진행 팝업(공용 progress) - 페어 x 프레임 단위로 게이지 + "Follower k/N : 이름".
+        dlg = JUN_mod_progress_qt.JUN_mod_progress_qt_v01(self, title="Match Follow", message="Matching followers")
+        dlg.start()
+        elapsed = None
+        try:
+            count, msg = FollowMatchManager.match_follow(
+                targets, followers, start, end, blend,
+                do_translate=do_t, do_rotate=do_r, do_scale=do_s,
+                maintain_offset=maintain_offset, one_to_many=one_to_many,
+                point_translate=self.cb_follow_point.isEnabled() and self.cb_follow_point.isChecked(),
+                progress=dlg.callback())
+        finally:
+            elapsed = dlg.elapsed()
+            dlg.finish()
+        if count and elapsed is not None:
+            msg += "  ({0:.1f}s)".format(elapsed)
         self.log(msg)
 
     # --------------------------------------------------

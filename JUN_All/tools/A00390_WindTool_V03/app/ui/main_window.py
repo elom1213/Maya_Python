@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-29
+# last Update date : 2026-11-05
 # A00390_WindTool_V03 - Qt UI
 #
 # TSL 에 본 체인을 리스트업하고, 회전(또는 이동) 축에 싸인 주기함수 키프레임을 찍어
@@ -24,6 +24,7 @@ from tools.A00390_WindTool_V03.app.config.version import VERSION, LAST_UPDATE
 from tools.A00390_WindTool_V03.app.core import wind_manager as wind_mgr
 from tools.A00390_WindTool_V03.app.core import wave_manager as wave_mgr
 from tools.A00390_WindTool_V03.app.core import wave_lite_manager as lite_mgr
+from tools.A00390_WindTool_V03.app.ui.flow_tab import FlowTab
 
 
 WINDOW_OBJECT_NAME = "JUN_A00390_WindTool_V03_window"
@@ -246,6 +247,14 @@ class MainWindow(QWidget):
         self.tabs.setTabToolTip(
             1, "Chain Wave - the chain follows a travelling sine wave using "
                "ROTATION ONLY (bone lengths kept, each joint aims at its child).")
+
+        # Flow (v03.04) - Waves Gen(블렌더) 식 바람: 기울기 + 두 축 진행파 + 돌풍 + 끝 따라가기, 프리셋 3 x 2 + Mix (라이브 · 키)
+        self.flow_tab = FlowTab(get_nodes=self.tsl.get_all_nodes, is_root_mode=self.rb_root.isChecked, log=self.log)
+        fi = self.tabs.addTab(self.flow_tab, "Flow")
+        self.tabs.setTabToolTip(
+            fi, "Waves Gen style wind: lean + travelling wave + sideways sway + gusts + Tip Follow.@"
+                "Presets Slow Flow / Breeze / Fast Flutter with Option 1 / 2 and a live, keyable Mix."
+                .replace("@", chr(10)))
 
         pb = self.tabs.addTab(self._build_playback_tab(), "Playback")
         self.tabs.setTabToolTip(
@@ -635,7 +644,55 @@ class MainWindow(QWidget):
             "Set or key windEnvelope afterwards to fade the wind in and out\n"
             "without touching the swing angle.")
 
+        # Flutter (v03.05) - Flow 탭(Waves Gen)의 Flutter: 노드마다 **쌓이는** 펄럭임. 0 = 예전 Lite 그대로.
+        flut_row = QHBoxLayout()
+        self.chk_lite_flutter = QCheckBox()
+        self.chk_lite_flutter.setChecked(True)
+        self.chk_lite_flutter.setToolTip(
+            "On (default): the driver gets windFlutter / windFlutterStiffness (live, keyable)\n"
+            "and 4 extra nodes per chain node. Off: no Flutter nodes at all (lightest).")
+        self.sb_lite_flutter = self._wave_spin(0.0, 0.0, 120.0, 0.5)
+        self.sb_lite_flutter.setToolTip(
+            "Flutter - the Flow tab's (Waves Gen) Flutter: a wave added to every node's LOCAL\n"
+            "rotation, so it ADDS UP toward the tip and the end flaps (degrees per bone, for a\n"
+            "12-bone chain - other bone counts get the same shape).\n"
+            "Swing Angle bends the chain by WORLD angle; Flutter piles up on top of it.\n"
+            "0 = exactly the old Lite motion. Same wavelength / period / speed as the swing.")
+        self.sb_lite_flutter_stiff = self._wave_spin(0.0, 0.0, 4.0, 0.1)
+        self.sb_lite_flutter_stiff.setToolTip(
+            "windFlutterStiffness: 0 = every node flutters the same (Waves Gen presets),\n"
+            "high = only the end flutters.")
+        self.chk_lite_flutter.toggled.connect(self.sb_lite_flutter.setEnabled)
+        self.chk_lite_flutter.toggled.connect(self.sb_lite_flutter_stiff.setEnabled)
+        flut_row.addWidget(self.chk_lite_flutter)
+        flut_row.addWidget(self.sb_lite_flutter, 1)
+        flut_row.addWidget(QLabel("Stiffness"))
+        flut_row.addWidget(self.sb_lite_flutter_stiff, 1)
+
+        # Tip Follow (v03.06) - Flow 탭(Waves Gen)의 끝 따라가기: 체인이 Tip 로케이터를 쫓는다. 기본 꺼짐(노드가 늘어난다).
+        tip_row = QHBoxLayout()
+        self.chk_lite_tip = QCheckBox()
+        self.chk_lite_tip.setChecked(False)
+        self.chk_lite_tip.setToolTip(
+            "On: build a Tip locator past each chain end ('*_liteTip', under the root's parent)\n"
+            "and make every node turn toward it - the Flow tab's Tip Follow, same node network.\n"
+            "Move or key the Tip and the chain follows (secondary motion); the wind keeps waving on top.\n"
+            "All three rotate channels get driven (also with Rotate Axis (object)).\n"
+            "Off (default): no Tip, no extra nodes - the old Lite.")
+        self.sb_lite_tip = self._wave_spin(0.6, 0.0, 0.99, 0.05, decimals=3)
+        self.sb_lite_tip.setToolTip(
+            "windTipFollow on the driver [0 - 0.99] (live, keyable): how strongly the chain turns\n"
+            "toward the Tip - more at the root, a little less toward the end (Flow tab rule).\n"
+            "The swing is boosted by 1 / (1 - 0.7 * value) so the wave does not die out.\n"
+            "0 = exactly the Lite motion without Tip Follow.")
+        self.sb_lite_tip.setEnabled(False)
+        self.chk_lite_tip.toggled.connect(self.sb_lite_tip.setEnabled)
+        tip_row.addWidget(self.chk_lite_tip)
+        tip_row.addWidget(self.sb_lite_tip, 1)
+
         rows = (("Swing Angle", self.sb_lite_swing),
+                ("Flutter", flut_row),
+                ("Tip Follow", tip_row),
                 ("Wavelength", len_row),
                 ("Period", self.sb_lite_period),
                 ("Speed", self.sb_lite_speed),
@@ -644,7 +701,10 @@ class MainWindow(QWidget):
                 ("Chain Offset", self.sb_lite_node_offset))
         for r, (label, widget) in enumerate(rows):
             grid.addWidget(QLabel(label), r, 0)
-            grid.addWidget(widget, r, 1)
+            if isinstance(widget, QHBoxLayout):
+                grid.addLayout(widget, r, 1)
+            else:
+                grid.addWidget(widget, r, 1)
         lite.addLayout(grid)
 
         # 흔들림을 눈으로 확인하는 커브. Chain Wave 탭이 만드는 커브와 같은 방식이지만
@@ -908,6 +968,9 @@ class MainWindow(QWidget):
                     driver_at_root=self.chk_lite_driver_root.isChecked(),
                     debug_curve=self.chk_lite_debug.isChecked(),
                     auto_period=self.chk_lite_auto_period.isChecked(),
+                    flutter=(self.sb_lite_flutter.value() if self.chk_lite_flutter.isChecked() else None),
+                    flutter_stiffness=self.sb_lite_flutter_stiff.value(),
+                    tip_follow=(self.sb_lite_tip.value() if self.chk_lite_tip.isChecked() else None),
                     output=(wind_mgr.OUTPUT_NODE if node
                             else wind_mgr.OUTPUT_CURVE),
                     start=start, end=end)
@@ -1023,4 +1086,7 @@ class MainWindow(QWidget):
             "Every driver also carries windEnvelope [0-1] - 0 = the node has no\n"
             "effect, 0.5 = half, 1 = full. Set or key it to fade the wind in/out.\n"
             "Bone Chain -> 1 driver; Bone Root -> one driver per root.\n"
+            "\nFlow tab: wind after the Blender add-on Waves Gen (Guillaume Bissieres,\n"
+            "GPL-3.0) - presets Slow Flow / Breeze / Fast Flutter, Option 1 / 2 + Mix,\n"
+            "Tip Follow. Re-implemented as Maya nodes, for personal use.\n"
             "by Ji Hun Park".format(VERSION, LAST_UPDATE))

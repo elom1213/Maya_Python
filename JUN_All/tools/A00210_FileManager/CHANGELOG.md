@@ -2,6 +2,93 @@
 
 All notable changes to this tool are documented here.
 
+## [01.53] - 2026-11-09
+
+- **[Sync > Status] 트리 이름 순.** 경로 · 파일이 비교 결과 순서(폴더는 처음 나온 파일 때 생긴 순서)로 섞여 보이던 것을 단계마다 정렬한다.
+  - 순서: **추적 폴더 → 추적 파일 → 제외 폴더 → 제외 파일**, 각 무리 안은 이름(대소문자 무시) 순.
+  - 제외 항목(흐린 색)은 예전처럼 추적 항목 아래 — 그 안에서도 이름 순.
+- 시험 UI 108/108(+2), core 65/65. **GUI 확인 아직.**
+
+## [01.52] - 2026-11-06
+
+- **[Sync > Status] `File Types` 확장자 필터.** `Filter` 줄 오른쪽에 File Manager 탭과 같은 `File Types` 버튼 — 비교한 파일들의 확장자를
+  `.mb (120)` 처럼 개수와 함께 체크 메뉴로(눌러도 닫히지 않음, `All` 로 한 번에). 버튼 글자 `File Types: mb, ma +2`.
+  - 끈 확장자는 이 PC 프로파일(`sync_types_off`)에 기억 — 나중에 생긴 확장자는 켜진 채로 보인다.
+  - 고르는 중에는 빈 폴더 줄(파일 없음)을 숨긴다. 폴더 줄 상태는 그대로 **아래 모든 파일**로 센다(`Show` 와 같은 규칙).
+  - 메뉴 클래스 `_CheckableMenu` 를 `app/ui/checkable_menu.py`(`CheckableMenu`)로 옮겨 두 탭이 같이 쓴다(main_window 에는 별칭).
+- 시험 UI 106/106(+10), File Manager 쪽 시험 그대로 통과.
+
+## [01.51] - 2026-11-06
+
+- **[Sync > Status] 빈 폴더도 트리에.** 파일이 하나도 없는 폴더(예: `scenes/1999_=================================== - 복사본`)는 파일 목록으로는 안 생겨 보이지 않았다.
+  - 스캔이 **가장 안쪽 빈 폴더**를 매니페스트 `empty_dirs` 에 적는다(`a/` 와 `a/b/` 가 다 비면 `a/b` 만 — 위 폴더는 경로로 따라 나온다).
+    제외 · 무시된 파일만 있는 폴더도 빈 폴더. 실측 JUN_MUE: 폴더 277 중 빈 폴더 181(복사본 구분 폴더 5개 포함).
+  - 상태: 모든 PC 에 있으면 `Empty folder`(OK 색), 이 PC 에 없으면 `Missing (empty folder - create it; on …)`, 다른 PC 에 없으면 `Only here (…)`.
+    `All PCs` 비교에서는 `Missing: <PC> (empty folder)`. PC 열 = `folder` / `—`. 위 폴더 줄의 상태 개수에도 들어간다.
+  - `Show` · `Filter` 는 파일 줄과 같은 규칙. 다른 PC 에 파일이 있는 폴더는 빈 폴더 줄로 만들지 않는다.
+  - v01.50 이전에 스캔한 매니페스트(`empty_dirs` 없음)는 '모름' — Missing 으로 치지 않는다. **각 PC 에서 한 번 다시 스캔하면** 들어간다.
+- 시험 core 65/65(+8) · UI 96/96(+5).
+
+## [01.50] - 2026-11-06
+
+- **[Sync] PC 표시 이름.** 위쪽 `This PC:` 옆 **`PC Names...`** 창에서 PC 마다 툴 안에서 부를 이름(예: `P4T7MBN` → `Office`)을 붙인다.
+  표에는 매니페스트에 나온 모든 PC(이 PC 먼저) · 스캔한 루트가 보이고, 이름 칸을 비우면 컴퓨터 이름으로 돌아간다.
+  - 화면 전부 이름으로: `This PC:` 라벨(툴팁 = 컴퓨터 이름) · `PCs:` 줄 · PC 열 머리 · 상태 글자(`get from Home` · `send to Home` · `Missing: Home`) · 요약 열 · 셀 툴팁 · Export List 머리.
+  - 이름은 `_sync_settings.json` 의 `pc_names` — **모든 PC 가 공유**(Scan && Push 등으로 푸시하면 다른 PC 에도 같은 이름).
+  - 매니페스트 파일 이름 · 판정 키는 **컴퓨터 이름 그대로** — 이름을 바꿔도 이력이 끊기지 않는다.
+- 시험 `test_sync_ui.py` 91/91(+13: 저장 · 라벨 · 열 머리 · 상태 글자 · 새로 읽어도 유지 · 창 미리 채움 · 비우기 · 취소), core 57/57. **GUI 확인 아직.**
+
+## [01.49] - 2026-11-05
+
+- **[Sync > Status] `Show` 기본 = 전부 체크(OK · Excluded 포함, 사용자 지정).** 설정 키를 `sync_show` → `sync_show_filters` · `sync_show_excluded` 로 바꿔
+  예전 프로파일에 저장된 'OK 꺼짐' 대신 새 기본으로 시작한다(그 뒤 바꾼 체크는 다시 기억).
+- **[Sync > Status] 처음엔 전부 접힌 트리.** 다시 그려도(필터 · Show · Compare 를 바꿔도) 사용자가 펼쳐 둔 폴더는 그대로, 필터 글자가 있으면 맞는 곳까지 펼친다.
+- **[Sync > Status] 폴더 줄에 아래 파일들의 상태.** `Status` 열을 **경로 바로 옆(2번째 열)** 으로 옮기고, 폴더 줄은 그 아래 **모든** 파일의 상태를
+  가장 급한 것부터 `Missing (1) · Ahead (2)` 처럼, 다 같으면 `OK` 로 — 위로 재귀(`00_04_02_ANI_00_PJ_010` → `scenes` → `5040_cleanup_BCM_KANA`).
+  `Show` 로 OK 행을 숨겨도 폴더 줄은 실제 상태로 센다. 툴팁에 상태별 개수. `All PCs` 비교에서는 행마다 PC 들 중 가장 급한 상태로 센다.
+- **[Sync] 상태 색(사용자 지정).** Missing 연한 빨강 `#ff8a8a` · Outdated 노랑 `#f2d64b` · Conflict 밝은 하늘색 `#7fd8ff` · OK 초록 `#6fcf6f`
+  (Ahead / Only here 는 지정이 없어 보라 `#c39bf0`).
+- **[Sync > Status] 창 세로 2.2 배.** 트리 세로 힌트 1075(오프스크린 · `slate_mid` 실측: 창 717 → 1600, 2.23 배). 모니터보다 길면 화면 높이에서 멈춘다.
+- **[Sync > Excluded] 왼쪽에 폴더 트리 + 체크박스.** 이 PC 루트 아래 폴더 · 파일을 펼쳐 가며(한 겹씩 읽음) 체크하고 `Exclude Checked (All PCs)` /
+  `Exclude Checked (This PC)`. 체크한 폴더 아래의 체크는 폴더 하나로 합친다. 이미 제외 · 무시 패턴에 걸린 항목은 회색 기울임 + 툴팁.
+  여러 행을 골라 체크 하나로 전부(공용 `checkTree`), 펼치기 규칙은 공용 `treeExpand`. `Add Folder...` / `Add File...` 도 그대로 있다.
+- **[Framework tabFit] 중첩 탭 높이 보정 수정** — 스크롤 칸 안이라도 중첩 탭은 부모 레이아웃의 heightForWidth 경로로 높이가 정해지는데 보정은 아니라고 봐서,
+  형제보다 훨씬 긴 Status 페이지를 **두 번** 빼 Roots · Excluded 로 가면 창이 246px 로 쪼그라들었다. 롤아웃 시험 31툴 0 fail.
+- 시험 `test_sync_ui.py` 78/78(기본 체크 · 폴더 상태 재귀 · 색 · 처음 접힘 · 펼침 유지 · 2.2 배 · Excluded 트리 체크 → 제외), core 53 · 기존 43 · 32 · 28. **GUI 확인 아직.**
+
+## [01.48] - 2026-11-05
+
+- **[UI] 트리 펼치기 규칙.** 화살표(더블클릭 · `→` 키)로 펼치면 **한 단계만** 보인다 — 접었다 다시 펼쳐도
+  예전에 열어 둔 아래 단계가 한꺼번에 열리지 않는다. **Shift + 펼치기 = 아래 전부 펼침, Shift + 접기 = 아래 전부 접음**
+  (`*` 키 = 아래 전부). 툴이 처음 펼쳐 보여 주는 동작은 그대로. 적용: Sync > Status · File Manager 파일 목록 · Path Structure 미리보기 · Maya > Reference 트리.
+  공용 `JUN_mod_treeExpand_qt_v01` (`docs/Framework_MOD_treeExpand_qt.md`). **GUI 확인 아직.**
+- **[Sync] 탭 높이 16px 모자람 수정.** `PCs:` 줄이 줄바꿈 라벨이라 탭 높이 맞춤(tabFit)이 Status 페이지를 368 < 384 로 잘랐다
+  (Framework tabFit 롤아웃 시험에서 발견). 한 줄 + 가로 크기 무시(PC 가 많아도 창 폭을 밀지 않음), 전체 내용은 툴팁.
+
+## [01.47] - 2026-11-05
+
+- **[Sync] 새 탭 — PC 간 작업 파일 동기화 추적(Sync Tracker).** 여러 PC 가 같은 경로(예: 정션 `C:\JUN\JUN_MUE`)로 작업할 때
+  **어느 PC 의 파일이 최신이고 어느 PC 에 없거나 옛것인지** 를 파일마다 보여 준다. 파일 자체는 옮기지 않는다(전송은 지금처럼 구글 드라이브 등).
+  - PC 마다 **매니페스트**(경로 · 크기 · 수정 시각 · SHA-256 · 해시 이력)를 `<데이터 폴더>/manifests/<root>/<PC 이름>.json` 에 쓰고
+    기존 Git Sync 로 주고받는다. PC 마다 자기 파일만 써서 git 충돌이 없다. Local(Shared) 모드는 공유 폴더에 바로 쓴다.
+  - 상태: `Missing`(다른 PC 에만 있음) · `Outdated`(내 해시가 다른 PC 이력 안에 있음) · `Ahead` / `Only here`(내 것이 최신 — 보내야 함) ·
+    `Conflict`(양쪽이 따로 고침) · `OK`. **판정은 해시 + 이력** — 구글 드라이브에서 받은 파일은 수정 시각이 바뀌기 때문.
+    처음 보는 파일인데 내용이 다르면 시각으로 '아마' 를 정하고 `?` 를 붙인다.
+  - **Status**: `Scan & Push` · `Scan Only` · `Pull & Compare` · `Refresh`, 해시는 백그라운드(진행 막대 · `Cancel`) — 크기 · 시각이 같은 파일은 다시 해시하지 않는다.
+    PC 열은 매니페스트 수만큼(이 PC 먼저), **5대 이상이면 요약 열**(Latest on / Missing on / Outdated on). `Compare: This PC / All PCs`,
+    `Show` 필터, 경로 필터, 폴더 뱃지(`1 Missing · 2 Ahead`), PC 별 마지막 스캔 시각(24시간 넘으면 `stale`).
+    `Copy Paths` · `Export List...` · `Reveal in Explorer`, 우클릭 `Exclude from Sync (All PCs)` / `Exclude on This PC Only` / `Include Again`.
+  - **Roots**: 추적 루트 여러 개. 루트 = 이름(id) + 공유 기본 경로, **PC 마다 다른 경로**는 `Set Path on This PC...`(프로파일에 저장).
+    겹치는 루트는 안쪽을 바깥 루트의 제외 경로로 넣을지 묻는다. 루트 안의 정션은 기본으로 따라가지 않는다(`Follow junctions` 옵션).
+    처음엔 File Manager 의 Project Root 를 첫 루트로 제안한다.
+  - **Excluded**: 루트별 제외 경로(폴더 = 그 아래 전부) — `All PCs (shared)` / `This PC only`. 스캔과 비교 둘 다 적용.
+    무시 패턴(glob, 기본 `**/backup/**` · `.mayaSwatches` · `Thumbs.db` …).
+- 새 `app/core/sync_settings.py` · `sync_manifest.py` · `sync_compare.py`(UI 비의존), `app/ui/sync_tab.py`.
+  계획 `JUN_All/docs/plans/A00210_FileManager_sync_tracker_plan.md` 의 1차 범위. 지운 파일 추적 · 시작 시 자동 스캔 · 전송 보조는 다음 단계.
+- 시험 `tests/test_sync_core.py` 53/53(제외 경계 · 해시 캐시 · 저장 중 파일 · 되돌림 · 루트 안 정션 · PC 2/3/5대 판정),
+  `tests/test_sync_ui.py` 52/52(오프스크린, 가짜 PC · 가짜 git). 기존 43/43 · 28/28 · 50/50 · 32/32.
+  실제 `C:/JUN/JUN_MUE`: 320 파일 · 13.9 GB 첫 스캔 10.9 s(디스크 캐시 상태), 재스캔 0.03 s, 매니페스트 106 KB. **GUI 확인 아직.**
+
 ## [01.46] - 2026-11-04
 
 - **[UI] 경로 표기 하나로.** 같은 경로가 `C:\Users\...\JUN_FileManager_data` 와 `C:/Users/.../JUN_FileManager_data` 처럼 섞여 보이던 것을
