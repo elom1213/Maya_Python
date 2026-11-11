@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-11-09
+updated: 2026-11-11
 ---
 
 # 작업 일지 (WORKLOG)
@@ -31,7 +31,72 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-11-09 (오늘)
+## 2026-11-11 (오늘)
+
+> [!summary] A00620_NameDecoder **v01.06 Sync 는 조상을 펼치지 않고 옅게 칠함** · 로그 · Raw 칸 기본 접힘 `#A00620_NameDecoder`
+- 요청: Sync with Selection 으로 자식을 고르면 최상위 부모부터 전부 펼쳐지던 것 → 마야 아웃라이너처럼 펼치지 않고 조상 행 색만 약하게. 로그 기본 접힘, Raw Column 기본 해제.
+- `_reveal_items(expand=False)` + `_mark_out_ancestors`(선택 바뀔 때마다, 트리 클릭 포함) - 팔레트 선택색 알파 60. **★ `scrollToItem` 은 접힌 조상을 펼친다(QTreeView.scrollTo)** → 가장 바깥 접힌 조상으로 스크롤. Raw 기본 끔은 optionVar 키를 바꿔 옛 '켬' 이 덮지 않게. 로그는 공용 `set_shrunk(True)`.
+- 시험 128/128, 테마(purple_dark) 오프스크린 렌더에서 조상 행 색 확인(43,43,43 → 44,66,80). **GUI 확인 아직.**
+
+> [!summary] A00620_NameDecoder **v01.05 Outliner Raw Column 토글** `#A00620_NameDecoder`
+- 요청: Outliner 의 Raw 칸을 접었다 펴서 안 보이게. 헤더 우클릭 메뉴에만 있던 기능을 아래 줄 `Raw Column` 체크박스로 꺼냄(두 경로 같은 상태, optionVar 기억, 숨기면 Name 칸이 폭을 다 씀).
+- 시험 122/122. **GUI 확인 아직.**
+
+> [!summary] A00620_NameDecoder **v01.04 창 가로 크기 자유 조절** `#A00620_NameDecoder`
+- 제보: 창 가로를 일정 길이보다 줄일 수 없다. 실측(오프스크린, 테마 적용): 창 최소 폭 1029 = **Outliner 윗줄 985**(v01.02 에서 Names 752 보다 넓어짐) — QTabWidget 최소 폭은 숨은 탭까지 가장 넓은 줄, `Scope` 콤보도 가장 긴 항목 폭 268 을 요구.
+- 수정: 탭을 `tabs_scroll`(QScrollArea, NoFrame, 최소 폭 안 걸기)에 담음 → 창 최소 폭 266, 좁히면 가로 스크롤바. 여는 크기는 `fit_to_content` 로 내용 폭(화면까지), tabFit 은 그 뒤에 켬. Scope 콤보 2 개 `AdjustToMinimumContentsLengthWithIcon`.
+- 시험 118/118. **GUI 확인 아직.**
+
+> [!summary] A00620_NameDecoder **v01.03 Outliner Alt + 가운데 버튼 드래그** · Framework `MOD_altPan_qt_v01` `#A00620_NameDecoder`
+- 요청: 마야 아웃라이너처럼 Alt + 휠 클릭 드래그로 뷰를 위아래로 이동.
+- 구현: 공용 `MOD_altPan_qt_v01(view)` 한 줄 - 뷰포트 이벤트 필터, 잡아 끄는 방향(내용이 마우스를 따라감), 항목 단위 스크롤이면 픽셀을 행 높이로 나눔(뷰의 스크롤 모드 · 휠 동작은 그대로), 그 클릭은 뷰에 안 넘겨 선택이 안 바뀜, 드래그 중 Alt 를 떼도 계속.
+- 시험 113/113(Alt 드래그 3 개 추가). **GUI 확인 아직**, PySide6(마야 2025+) 경로는 시험 안 함.
+
+> [!summary] A00620_NameDecoder **v01.02 Outliner 탭** · Framework `maya_icons` · `MOD_filter` **tree_recursive** `#A00620_NameDecoder`
+- 요청: 풀린 이름을 마야 아웃라이너처럼 아이콘 + 계층으로. 새 탭 vs Names 탭 업데이트 판단 → **새 탭 `Outliner`**(첫 탭) + Names 엔 아이콘 · `Show in Outliner` 만(계획서 `plans/A00620_NameDecoder_outliner_plan.md`).
+- 실측: 마야 리소스 `:/out_<type>.png` 는 transform · mesh · joint 등 있음, blendShape · network 없음 → 공용 `Framework/qt/maya_icons.py`(상속 타입 → out_dagNode → out_default 대체, 캐시) + 툴 svg 2 개. `ls -dag -allPaths` 는 인스턴스 셰이프가 조상보다 먼저 나온다 → 경로로 부모 찾기.
+- 구현: `app/core/outline.py`(Scope 3 종 · Shapes · Blend Shapes 자식 행 · Encoded branches only · 숨김 상속 · 인스턴스 경로별 행), Refresh 는 UUID 로 펼침 · 선택 유지, Sync scriptJob 은 Names 와 하나 공유, 공용 필터 계층 모드(맞는 행 + 조상, 비우면 필터가 펼친 것만 접기).
+- 작업 중 PC 가 꺼져 재개 · 점검: 시험 1 실패는 **mayapy standalone 의 `scriptJob` 이 에러 없이 None** 이라서(시험을 가짜 scriptJob 으로 교체). 점검에서 찾은 결함 2 개 수정 — 필터가 펼친 채 Refresh 하면 비워도 펼침이 남음(`is_auto_expanded`), Sync 켠 채 타겟 행 클릭 시 선택이 부모 blendShape 행으로 튐.
+- 시험 110/110(기존 61 포함), 합성 1 만 노드 Refresh 0.41 s. **GUI 확인 아직**(일본어 글꼴 · 아이콘 · 들여쓰기).
+
+> [!summary] A00110_animTool_V02 **v02.57 Copy Key 잠긴 채널** · A00500_reloader **v01.01 옛 클래스 다시 잡기** `#A00110_animTool` `#A00500_reloader`
+- 제보: `Transfer > Copy Key` 에서 `AttributeError: type object 'CopyKeyManager' has no attribute 'copies_rotation'`, 잠긴 채널이 있을 때 나는 것 같다.
+- 원인 조사: 메서드는 코드에 있다(v02.55). 잠금과 무관 — DEV 리로드가 깊은 모듈부터 돌면서 `app/ui/main_window` 가 `app/core` 패키지보다 먼저 리로드돼 **패키지가 재노출한 옛 클래스**를 잡았다. 마야를 켠 채 코드를 받고 셸프를 처음 누를 때만 나고, 두 번째엔 풀린다. 일반 python 으로 재현.
+- 수정 1 (A00500 v01.01): 첫 패스 뒤 교체된 클래스/함수를 가리키는 모듈만 다시 리로드(`stale_refs`, 최대 4번). 시험 5/5(v01.00 은 2 실패), 실제 A00110 패키지로도 mayapy 확인.
+- 수정 2 (A00110 v02.57): 잠금 동작을 mayapy 로 재 보니 노드 단위 `pasteKey` 는 **잠긴 채널에 커브가 이미 있으면 잠금을 무시하고 붙여넣고**, 전부 잠겨도 "성공". → Target 에 잠긴 채널이 있으면 채널 단위 경로, 명시 경로도 잠긴 채널 사전 제외, 로그 `Locked on Target (skipped)`, 회전 전부 잠긴 짝은 rotate order 경고 제외. 시험 23/23 · 기존 15/15. **GUI 확인 아직.**
+
+## 2026-11-10
+
+> [!summary] A00110_animTool_V02 **v02.56 Bake > Locator `Fast - parents don't move`** `#A00110_animTool`
+- 요청: 그룹 아래 ctl_01 의 월드 움직임을 월드의 로케이터에 옮길 때 O(n) 베이크 대신 키 변환으로 빠르게. 논의 결과: 매 프레임 키면 정수 프레임은 정확(검증 샘플링 불필요), **부모가 안 움직인다는 조건은 사용자가 고른다**(연결이 있어도 안 움직이는 그룹이 있다).
+- 구현: 부모 쪽 행렬은 Start 에서 한 번, 프레임마다 자기 `matrix` 만 `getAttr -time` → 분해(closestCut) → 임시 커브 + `copyKey`/`pasteKey`(undo · redo 됨, `ktv` 는 setAttr 불가). 씬 시간을 옮기지 않는다. 움직이는 부모를 프레임마다 읽는 방식은 깊은 계층에서 더 느려 뺐다(0.91 s vs 0.17 s).
+- 발견 · 수정: 일반 경로가 원본 **rotateAxis 를 무시**해 로케이터가 매 프레임 23.26° 어긋났다 → 원본 자세에 놓고 `maintainOffset`.
+- 측정: 변형 메시 4개 씬 · 컨트롤 5 × 300f 일반 0.87 s / Fast 0.14 s. 시험 fast 18/18 · 기존 25 · 34 · UI 36. **GUI 확인 아직.**
+
+> [!summary] A00410_SecondaryMotion **v01.12 Solver: Physics Asset** `#A00410_SecondaryMotion`
+- 요청: KawaiiPhysics(원래 회전값 유지)와 달리 **원래 회전값을 지키지 않는** 언리얼 Physics Asset 움직임 재현 — 계획서 → 추천대로 + 충돌 None / Ground 선택.
+- 계획서 `docs/plans/A00410_PhysicsAsset_plan.md`. 구현: 순수 파이썬 `physics_solver`(점 + 노드 월드 회전, 기준 포즈 상대 회전 × 최소 스윙, Swing1/2 타원 콘, 중력 cm/s², 감쇠 1/s, Settled, Ground), 월드 회전 → 로컬 키 `build_rotations_from_world`, UI `Solver` 라디오 + Physics Asset 박스(Kawaii 전용 값은 숨김). 첫 노드 Kinematic 옵션 기본 켬.
+- 핵심 판정: 자식 회전 키 유무와 결과 차 **7e-14°**(Kawaii 대조 43°), 정지 체인 매달림. 시험 core 18 · maya 15 · UI 18. 0단계 측정 20본×300f 서브스텝 4 = 0.12 s. **GUI 확인 아직.**
+
+## 2026-11-09
+
+> [!summary] A00110_animTool_V02 **v02.55 Copy Key rotate order 경고** `#A00110_animTool`
+- 요청: Copy Key 의 Base / Target 끼리 rotate order 가 다르면 팝업으로 알리고 Continue / Cancel 로 고르게.
+- 구현: core `build_pairs`(copy_keys 와 같은 짝) · `rotate_order_mismatches` · `copies_rotation`, UI `_confirm_rotate_order_mismatch`(Cancel 기본 · 로그에도 목록). 회전 채널을 복사할 때만 묻는다.
+- 시험 `tests/test_copykey_rotate_order.py` 15/15(mayapy). **GUI 확인 아직.**
+
+> [!summary] A00130_ControlRig_V02 **v02.33 팔 A2 = `-Z` 가 폴 타깃을 향한다** `#A00130_ControlRig`
+- 요청: Keep 대신 A2 를 `-Z` → 폴로 바꾸는 안 검토. 사용자 전제: **팔 폴 타깃은 늘 팔 뒤(월드 -Z)**, **다리는 +Z → 폴이 맞다**.
+- 실측: 팔 폴이 팔꿈치보다 27 cm 뒤 → 예전 `+Z` → 폴 규칙이 팔을 매번 180° 굴린 게 진짜 원인(v02.32 의 '거의 일자인 팔' 설명 정정). `-Z` → 폴이면 손으로 맞춘 왼팔과 0.006° 이내.
+- 구현: json `arm_l` `up` · `expect_up_world` = `-Z`(코드 변경 없음, `basis_matrix` 가 원래 `-Z` 지원). 다리 `+Z` 그대로. Keep 기본값 다시 끔(UI 는 json 기본값을 따름).
+- 시험 13/13: 왼팔 재현 · 오른팔 = 미러 · 다리 불변(+Z 0.32°) · Keep 켬/끔 차이 0.0064°. **GUI 확인 아직.**
+
+> [!summary] A00130_ControlRig_V02 **v02.32 Orient & Place `Keep the left arm as it is`** `#A00130_ControlRig`
+- 요청: Orient & Place 를 누르면 왼팔은 가만히, 오른팔은 왼팔의 미러가 되길 기대했는데 왼팔이 바뀌고 오른팔은 그대로(`1010_IVI_ctl_AGF_0030_tmp.mb`).
+- 진단: A2 `arm_l` 이 왼팔을 폴 타깃 쪽으로 다시 겨누는데 팔이 거의 일자(팔꿈치가 선보다 0.15 cm 뒤)라 **롤이 180° 뒤집힘** → 늦은 미러가 그걸 복사해 오른팔이 원래 값 그대로.
+  오른팔 forward 는 원래 로컬 `-X`(X · 자식 방향 = -1.000) - 틀린 건 롤(`+Y` · `+Z` 가 월드 +로, 미러면 -).
+- 구현: json `keep_options.left_arm`(기본 켬) + 규칙 태그 `keep_option`(clavicle_l · arm_l · fingers_l) → 켜져 있으면 그 규칙을 건너뛰고 표에 `preserved`. UI 체크박스.
+- 시험 `tests/test_orient_keep_left_arm.py` 8/8: 왼팔 로컬 값 불변 · 오른팔 = 왼팔 미러 · 켬/끔 차이는 양팔 6개뿐. **GUI 확인 아직.**
 
 > [!summary] **A00610_PmxImporter v01.01 - 2차 1단계: 부여 본 · IK · 로컬축 · 표시 프레임** `#A00610_PmxImporter`
 - 요청: 2차 항목 중 물리를 뺀 13개 진단 → 결정(IK 근사 기본 켬 · 로컬축 기본 켬 · 외곽선/툰/스피어 보류) → 1단계 진행.

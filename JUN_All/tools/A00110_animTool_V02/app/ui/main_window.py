@@ -2270,6 +2270,18 @@ class MainWindow(QWidget):
         opt_row.addStretch(1)
         tab_layout.addLayout(opt_row)
 
+        # (v02.56) 빠른 경로 - 부모가 움직이지 않는다는 것은 사용자가 정한다(연결만 보고 툴이 판단하지 않는다).
+        self.cb_lb_fast = QCheckBox("Fast - parents don't move")
+        self.cb_lb_fast.setChecked(False)
+        self.cb_lb_fast.setToolTip(
+            "Bake without playing the scene: the parent side of each object is read ONCE at Start,\n"
+            "then only the object's own matrix is read per frame - the rest of the scene is not\n"
+            "evaluated, so heavy scenes bake much faster. Still a key on every frame.\n"
+            "Turn it on only when the object's parents (all groups above it) do not move in the\n"
+            "range - even if they have constraints or other connections. If a parent does move,\n"
+            "the result is only right on the Start frame; leave this off then.")
+        tab_layout.addWidget(self.cb_lb_fast)
+
         # -------------------------
         # (v02.37) 베이크 뒤 로케이터 -> 오브젝트 컨스트레인트. 그룹 체크 = 켜기(기본 끔), 종류 기본 Parent.
         # Parent 와 Point / Orient 는 같은 채널을 다투므로 하나를 켜면 다른 쪽이 꺼진다. Scale 은 함께 쓸 수 있다.
@@ -4605,11 +4617,43 @@ class MainWindow(QWidget):
 
         one_to_many = self.cb_copy_one_to_many.isChecked()
 
+        # rotate order 가 다른 짝이 있으면 묻는다(회전 채널을 복사할 때만 - 오일러 값이
+        # 같아도 rotate order 가 다르면 다른 자세가 된다).
+        if CopyKeyManager.copies_rotation(
+                CopyKeyManager.resolve_attrs(attr_flags, custom_attrs)):
+            mismatches = CopyKeyManager.rotate_order_mismatches(base, tgt, one_to_many)
+            if mismatches and not self._confirm_rotate_order_mismatch(mismatches):
+                self.log("[Info] Copy Key cancelled (rotate order mismatch).")
+                return
+
         count, msg = CopyKeyManager.copy_keys(
             base, tgt, start, end, reverse_flags, paste_option,
             one_to_many=one_to_many, attr_flags=attr_flags,
             custom_attrs=custom_attrs)
         self.log(msg)
+
+    def _confirm_rotate_order_mismatch(self, mismatches, limit=10):
+        """rotate order 가 다른 짝을 팝업으로 알리고 Continue 면 True, Cancel 이면 False."""
+        lines = ["{0} ({1})  ->  {2} ({3})".format(b, bo, t, to)
+                 for b, t, bo, to in mismatches[:limit]]
+        if len(mismatches) > limit:
+            lines.append("... and {0} more".format(len(mismatches) - limit))
+        for line in lines:
+            self.log("[Warning] Rotate order differs: " + line)
+
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle("Rotate Order Mismatch")
+        box.setText("{0} pair(s) have a different rotate order.\n"
+                    "Copied rotation keys may give a different pose.".format(
+                        len(mismatches)))
+        box.setInformativeText("\n".join(lines))
+        btn_continue = box.addButton("Continue", QMessageBox.AcceptRole)
+        btn_cancel = box.addButton("Cancel", QMessageBox.RejectRole)
+        box.setDefaultButton(btn_cancel)
+        box.setEscapeButton(btn_cancel)
+        box.exec_()
+        return box.clickedButton() is btn_continue
 
     # --------------------------------------------------
     # Handlers : Transfer > Layer (레이어 사이 키 복사 / 이동)
@@ -5151,7 +5195,7 @@ class MainWindow(QWidget):
                 nodes, start, end, translate=translate, rotate=rotate, scale=scale,
                 euler_filter=self.cb_lb_euler.isChecked(),
                 select_result=self.cb_lb_select.isChecked(),
-                progress=progress, constrain=constrain)
+                progress=progress, constrain=constrain, fast=self.cb_lb_fast.isChecked())
         finally:
             elapsed = dlg.elapsed()
             dlg.finish()
