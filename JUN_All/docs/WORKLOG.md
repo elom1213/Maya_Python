@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-11-11
+updated: 2026-11-19
 ---
 
 # 작업 일지 (WORKLOG)
@@ -31,7 +31,119 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-11-12 (오늘)
+## 2026-11-19 (오늘)
+
+> [!summary] **`A00380_MeshTool` v01.21 — Quad Patch 탭 (구멍을 쿼드 그리드로)** `#A00380_MeshTool`
+- 요청: `.ref/quadPatcher_v1.0.py` 를 분석해 새 탭으로 이식. 원본 헤더가 **복사 · 수정 금지** 라이선스라 사용자 결정으로 **독자 구현**(코드 미사용, 아이디어만), Face · Extrude 모드까지.
+- 모드 3종: **Edge Border**(보더 엣지 하나만 골라도 그 구멍 전체) · **Faces**(고른 면을 지우고 원래 면 위에 그리드, UV 도 원래 면에서 읽어 꿰맴) · **Extrude**(보더 일부 사슬에서 `Rows` 줄).
+- 방식: 보더 루프를 이웃 감김 반대로 세워 네 변 분할 → **Coons 패치** → numpy 라플라시안 Relax(Faces 는 매 반복 투영). Rotation · Proportion · **Auto Corners**(모서리 각 · 대변 길이 · 칸 비율 점수) · Inset 링 · Smooth Border.
+- 미리보기는 API 로 만든 초록 와이어(undo 큐 밖), **Patch It = `polyAppendVertex` 로 원본 메시에 직접** — 트랜스폼 · 셰이프 · UUID 유지, 히스토리 없던 메시는 끝에 굽기, Ctrl+Z 한 번. 원본 스크립트의 `polyUnite` + `DeleteHistory`(노드 · 스킨 소실) · undo 끄고 안 켜기 · 와일드카드 세트 삭제를 피했다.
+- 실측으로 버린 길: `outMesh → inMesh` 잇고 끊기는 undo 해도 원래 형상이 안 돌아온다. 확정 뒤 `cmds.select` 는 undo 큐에 들어가 Ctrl+Z 한 번을 깨서 뺐다.
+- 시험 `tools/A00380_MeshTool/tests/test_quad_patch.py` 40/40(mayapy · 오프스크린 탭 UI 포함). 9만 버텍스 구 400면 5.7초 → 60면 넘으면 진행 팝업. GUI 확인 아직. 가이드 §3-7, 포트폴리오 EN/KR.
+
+> [!summary] **`A00275_skinTool_V01` v01.40 — Weights > Flood (Kangaroo SkinCluster > Flood 이식, 같은 이름 조인트 대응)** `#A00275_skinTool_V01`
+- 요청: Kangaroo 의 `SkinCluster > Flood` 를 그대로 이식하되, **씬에 같은 이름 조인트가 있으면 에러**나는 원본 문제를 고친 버전으로.
+- 원인: 원본은 인플루언스를 `fullPathName().split('|')[-1]` 짧은 이름으로 다룬다 → 인플루언스 dict 가 겹치고 `cmds.xform('dup')` 이 `More than one object matches name` (mayapy 에서 원본으로 재현). 인플루언스 검사 · 추가 · `skinParent` 도 짧은 이름.
+- 이식: 조인트 리스트는 **UUID 로 푼 풀패스**(`get_all_nodes`), 인플루언스 열 · 최근접 뼈 계산 · 인플루언스 추가 · `skinParent` 전부 풀패스. 이름으로 들어와 애매하면 고르지 않고 `[WARN]`. 리네임 · 리페어런트 후에도 따라간다.
+- Operation 6종(Replace/Add Closest · Replace/Add All · Scale All · Distribute) + Value · Smooth Steps · Blend · Joint Lines · Locks · Border · 소프트. Move 탭 공용 함수 재사용, Distribute = Move(From = To).
+- 원본 버그 둘도 찾아 고침: **Blend 무시**(`fBlend` 를 `setSkinClusterWeights` 에 안 넘김) · **Scale All 이 `Value / 조인트 수`**(조인트 2 개 Scale 1 = 둘 다 반 + 나머지 0). 남은 몫을 받을 인플루언스가 없는 버텍스의 합 < 1 은 원본과 같게 두고 경고.
+- Move 도 같은 이름 대비(`_resolve_joints` 애매 → 건너뜀, `skinParent` 풀패스). 회귀 45/45.
+- 시험 `tests/test_weight_flood.py` 51/51(Kangaroo 대조 19 케이스 차이 0 ~ 1.1e-16, 같은 이름 씬에서 원본 실패 · 이식 성공) · `test_flood_ui.py` 16/16 · `test_tab_fit_ui.py` 기대 페이지 수 갱신 35/35. GUI 확인 아직.
+- **v01.41** — 요청: 메시를 고르면 바인드된 조인트가 Joints 리스트에 올라와야 한다. → 리스트 버튼 줄 맨 앞에 `Get Bound Joints` : 메시 = skinCluster 조인트 전부, 컴포넌트 = 그 버텍스에 웨이트 있는 조인트만, 같은 이름은 부분 경로로 구별. `test_flood_ui.py` 21/21.
+- **v01.42** — 요청: Get Bound Joints 뒤 다른 조인트를 골라 그 메시 skinCluster 에 추가하는 기능(마야 Add Influence). → `Add Influence` 버튼 : Get Bound Joints 가 메시를 UUID 로 기억(`Mesh :` 라벨), 고른 조인트를 웨이트 0 으로 추가 + 리스트에 붙임, 이미 바인드면 건너뜀, 같은 이름 풀패스, undo 한 스텝. `test_flood_ui.py` 29/29.
+- **v01.43** — 요청: Weights > Classic 탭을 없애고 Transfer 로 옮겨, Target mode 에 Classic 모드를 추가. → Classic 패널(예전 탭 위젯 · 핸들러 그대로)을 Transfer 안에 두고 Classic 모드에서만 보이게, 소스 전이 위젯은 숨김, 모드 전환 때 tabFit 재맞춤. Weights 하위 탭 8 → 7(첫 페이지 Transfer). 시험 `test_transfer_classic_ui.py` 9/9(모드별 표시 · Native Joints to Joints / Meshes to Meshes 실제 실행 · 창 높이) · `test_move_ui` 15 · `test_tab_fit_ui` 34(숨은 페이지 수 12 → 11) · `test_flood_ui` 29.
+
+> [!summary] **공용 TSL 이름 표시 모드 + `A00275_skinTool_V01` v01.44 — 리스트 이름을 아웃라이너처럼** `#Framework` `#A00275_skinTool_V01`
+- 요청: 같은 이름 오브젝트가 리스트에서 `A|dup` 처럼 보인다 → Full Path / Outliner Name 모드. 진단 → 계획서(`docs/plans/Framework_MOD_tsl_qt_name_display_plan.md`) → 구현.
+  결정: 같은 이름은 **툴팁만**으로 구별, 1단계는 **A00275 만**, 기본 **Outliner Name**, 나중에 전 툴.
+- 핵심: 항목 글자는 그대로(툴들이 글자를 노드 이름으로 씀 - `get_all_items` 44개 파일), **그리는 글자만** 바꾸는 델리게이트(`displayText`) + 툴팁(`helpEvent`, UUID 로 지금 경로).
+- TSL 옵션 `name_display`(기본 False = 다른 툴 불변), 전역 모드 QSettings `JUN/tsl`, 우클릭 `Show Names`, Sort 보이는 이름 순. 공용 필터는 보이는 글자로(델리게이트 없는 리스트는 같은 결과).
+- 시험 `Framework/tests/test_tsl_name_display.py` 28/28(+ PySide6 확인) · A00275 `test_flood_ui` 33/33(리스트 11개 옵트인 · 같은 이름 표시 · Flood 풀패스) · 회귀 전부 통과. `test_tab_fit_rollout` 의 A00620 3건은 기존 실패(이번 변경 전에도 같음). GUI 확인 아직.
+
+> [!summary] **공용 슬라이더 색 위젯 + `A00275_skinTool_V01` v01.45 — Flood 슬라이더가 보이게** `#Framework` `#A00275_skinTool_V01`
+- 요청: Flood Options 슬라이더가 세로 막대(손잡이)밖에 안 보인다 + 앞으로 만드는 슬라이더도 색이 잘 보이게.
+- 원인: 테마 qss 25개 어디에도 `QSlider` 규칙이 없다 → 어두운 배경에 기본 홈이 묻힌다. 툴 7곳이 각자 비슷한 스타일을 복사해 쓰던 상태.
+- 새 공용 `Framework/qt/MOD_sliderStyle_qt_v01` : `JUN_mod_sliderStyle_qt_v01(self)` 한 줄, **보일 때** 테마 qss 에서 색(버튼 테두리 = 강조, 입력칸 = 홈 바탕)을 읽어 칠한다(launch.py 가 테마를 창 생성 뒤 입히므로). 가로 · 세로 · 비활성, `fill`, 자기 스타일 있는 슬라이더는 그대로, 무채색 `dark` 대응. 가이드 `docs/Framework_MOD_sliderStyle_qt.md`.
+- 시험 `Framework/tests/test_slider_style.py` 12/12(PySide6 · mayapy, 실제 픽셀로 홈이 배경과 구별) · A00275 `test_flood_ui` 35/35 · 회귀 통과. 렌더 이미지로 모양 확인. GUI 확인 아직.
+- **v01.46** — 요청: Transfer 에서 Classic 모드를 고르면 설명 글 때문에 라디오 버튼 위치가 바뀐다. 원인: Classic 에서 위 설명을 숨기고 패널 설명이 버튼 아래에 생김(버튼 줄 148 → 88px). → 설명을 위 한 자리에 두고 글만 바꿈(두 글 같은 4줄, 최소 높이 = 큰 쪽), 패널 안 설명 제거. `test_transfer_classic_ui` 12/12(세 모드 버튼 y 같음, 예전 코드로는 실패 확인) · 회귀 통과.
+
+---
+
+## 2026-11-17
+
+> [!summary] **`A00110_animTool_V02` v02.64 — Counter Layer 진행 팝업 항상** `#A00110_animTool_V02`
+- 요청: Bake > Counter Layer 에서 Create Counter Layer 를 누르면 팝업창의 게이지로 진행도를 알려 줄 것.
+- 팝업은 있었지만 오브젝트 × 프레임 > 2000 일 때만 떴다 → 임계(`PROGRESS_THRESHOLD`) 제거, 늘 공용 progress 팝업. 메시지는 core 그대로(Detecting still spans · Sampling · Keying frame), 로그에 걸린 시간.
+- 시험 `tests/test_counter_layer_progress_ui.py` 11/11(작은 작업 2 × 40 프레임에서 Everywhere · Stationary 팝업 1회 · 게이지 100% · 결과 동일 · 빈 목록이면 팝업 없음) · `test_counter_layer.py` 92/92. GUI 확인 아직.
+
+---
+
+## 2026-11-16
+
+> [!summary] **공용 진행 팝업 Cancel = 실행 전으로 자동 되돌리기 · `A00120_FKIK` v01.13** `#Framework` `#A00120_FKIK`
+- 요청: 공용 게이지(A00120_FKIK 등)에 Cancel 을 만들어 진행 중인 작업을 멈추고 실행 전으로(Ctrl+Z 또는 자동으로) 되돌릴 수 없나.
+- `MOD_progress_qt_v01`: Cancel 뒤 다음 진행 보고가 `ProgressCancelled`(BaseException) 를 던지고, 새 `run_undoable(fn)` 이 작업을 undo 덩어리 하나로 감싸 취소면 `cmds.undo()` + 시간 복원. 빈 덩어리는 마야가 기록하지 않아(실측) 표식 노드를 만들었다 지운다. `bakeResults` 같은 C++ 한 번 호출은 중간에 못 끊는다(콜백 예외를 마야가 삼킴) → 끝난 직후 멈추고 되돌림.
+- A00120_FKIK v01.13: Bake IK / Bake FK 팝업에 Cancel. A00110 Bake / Locator 의 시간 콜백이 취소 예외를 마야로 흘리지 않게.
+- 시험 `Framework/tests/test_progress_cancel.py` 21/21 · A00110 bake progress 12 · locator UI 39 · locator 25. GUI 확인 아직.
+
+> [!summary] **`A00110_animTool_V02` v02.63 — Bake > Bake 진행 팝업** `#A00110_animTool_V02`
+- 요청: Bake 탭의 Bake List 를 누르면 팝업 게이지로 베이크 진행도를 보여 줄 것.
+- `BakeManager.bake(progress=)` — 실제로 도는 단계만 `set_phases` 로 넘김(Baking = bakeResults 의 시간 변경 콜백, 레이어 · 구간 블렌드 = 프레임 샘플링 + 키 쓰기, Smart = Simplifying). UI 는 Locator 탭과 같은 공용 progress 팝업, 로그에 걸린 시간.
+- 시험 `tests/test_bake_progress_ui.py` 12/12(팝업 1회 · 단계 · 게이지 100% · 결과 동일) · 기존 Bake / Locator 시험 통과. GUI 확인 아직.
+
+> [!summary] **`A00110_animTool_V02` v02.62 — Locator > Constrain 어긋남 수정** `#A00110_animTool_V02`
+- 제보: Bake > Locator 에서 Constrain Objects to Locators(Parent) + Blend only in Frame Range 로 구우면, 다른 레이어에도 키가 있고 부모 그룹도 움직이는 컨트롤러가 어떤 경우엔 구간 안에서 원래 월드 위치 · 회전과 달라진다.
+- 원인 실측(mayapy, 변형별): 레이어 · 움직이는 부모만으론 0. **Freeze 한 컨트롤러 6.06 · 옮긴 피벗 5.20 · rotateAxis 0.36 · 부모 비균일 스케일 0.47** — 로케이터 -> 오브젝트 컨스트레인트가 `mo=False` 라 회전 피벗을 로케이터에 붙이고 rotateAxis 를 무시했다.
+- 수정: Start 로 시간을 옮겨 `maintainOffset=True`(구간 밖에서 실행해도 같음) · 로케이터 위치를 worldMatrix 원점 대신 **회전 피벗**에(Fast 경로 포함, 씬 단위 m 환산). 비균일 스케일 부모는 shear 라 한계로 남김.
+- 시험 `test_locator_bake_layers.py` 43/43(+15) · 기존 Locator · Bake 시험 전부 통과. GUI 확인 아직.
+
+> [!summary] **`A00380_MeshTool` v01.20 — LOD 탭 (재생용 저폴리 프록시 메시)** `#A00380_MeshTool`
+- 요청: 모션캡처 클린업 중 고폴리 아바타 재생이 가끔 끊기고 저폴리 바인딩 아바타는 안 끊긴다 → LOD 메시(1~5개)를 마야 기본 기능보다 빠르게 만드는 기능. UV 는 대충이어도 되고 바인딩은 필요 없음. 계획서 작성 → 푸시 → 계획서대로 구현.
+- 계획서 `docs/plans/A00380_MeshTool_LOD_plan.md` + 실측 스크립트(bench · test).
+- 코어 `lod_manager.py`: Fast = numpy 그리드 클러스터링 + 셀마다 QEM 대표점(노멀 6 버킷으로 얇은 부위 보호, 버텍스당 UV, 셰이딩 그룹 순 재배열), Quality = `polyReduce`. 스킨 · 블렌드셰이프 메시는 orig 셰이프(바인드 포즈) 에서. Combine per LOD · Overwrite · Min triangles · 기록 어트리뷰트 `junLodSource`(UUID). 전체 undo 한 번.
+- 탭 `lod_tab.py`: Sources(공용 TSL) · Levels · Options · Build · LOD 선택 · Delete · 결과 표, optionVar 기억, 진행률 팝업, Help > LOD Notes.
+- 실측: 실제 아바타(CHOEUN, 메시 5개 27.6만 삼각형) LOD 3개 Fast **1.6 s** vs Quality 18.9 s · 구 32만 LOD 5개 2.1 s vs 34.4 s. ★ 해상도 탐색은 중복 삼각형을 뺀 뒤 세야 한다(양면 헤어 카드 LOD3 이 목표의 36% → 93%).
+- 시험: mayapy 19/19 · 오프스크린 UI(빌드 · 선택 · 모드 전환 · 삭제, 창 폭 그대로 748). **마야 GUI 실기 · 재바인딩 후 재생 끊김 확인은 아직.**
+
+## 2026-11-13
+
+> [!summary] **`A00590_SwingTwistNative` v01.01 — Convert(원본 노드 → 망) · Restore · Container** `#A00590_SwingTwistNative`
+- 요청: 계획서 다음 단계 §9 · §10 진행(작업 중 PC 가 꺼져 다른 세션에서 재개 — 코드 · 시험은 미커밋으로 남아 있었고, 시험 재실행 후 문서 · 커밋).
+- 코어 `maya_swing_twist.py`: `read_original` · `convert`(망을 출력 미연결로 만들어 원본과 무작위 포즈 대조 → 1e-6° 넘으면 원래대로) · `restore`(MetaHuman 방식으로 원본 재생성) · `wrap_container` / `unwrap_container` / `set_black_box` · `load/unload_original_plugin`. 전부 undo 한 번.
+- 툴: **Convert 탭**(원본 목록 · Convert Selected/All · Verify · Load/Unload Plugin) · Rigs 탭에 Wrap · Unwrap · Black Box · Restore Original · `Container` · `Source` 칸. Build · Convert 의 `Wrap in Container` 기본 켬.
+- ★ 실측 함정: 원본에만 연결된 블렌드 animCurve 는 원본 삭제 때 같이 지워진다(→ 삭제 전에 홀더로 이동) · 출력 연결만 끊으면 unitConversion 이 남는다(→ 원본째 삭제) · 지운 원본이 undo 큐에 남아 `unloadPlugin` 거부(→ flushUndo + 확인 창) · 원본은 affects 가 비어 MetaHuman 식 `twists[i]` 0 setAttr 뒤 0 이 남는다(→ Restore 끝 dgdirty).
+- 시험: convert 50/50(변환 41 포즈 2e-13° · undo/redo · Restore 왕복 · container · 플러그인 내리고 저장 · 재열기 `requires` 확인 · 레퍼런스 거부) · tool 59/59 · golden 16/16. **GUI · 실제 MetaHuman 씬 · Maya 2023 · 레퍼런스 container 는 아직.**
+
+> [!summary] **`A00590_SwingTwistNative` 신규 v01.00 — MetaHuman `SwingTwistEvaluatorNode` 를 quatNodes 망으로 만들기** `#A00590_SwingTwistNative`
+- 요청: 계획서(11-03) 대로 툴 제작. 기존 노드 변환(Convert) · container 로 한 노드처럼 다루기는 "급하지 않음" → 계획서 §9 · §10 에 기록, v1 = 대체 노드망 생성만.
+- 번호: `tools/` 에 A00580 다음이 A00600 → 590 은 계획서가 잡아 둔 빈 번호 그대로.
+- 코어 공용 `Framework/core/maya_swing_twist.py` — `build()`(MetaHuman `create_swing_twist_evaluator` 와 같은 인자) · 홀더 network(`swingBlend` · `twistBlend[]` · 조인트 message · 멤버 `nodes[]`) · `read_holder` · `delete_rig`, 입력 검사(이미 구동 중 · 잠김 · 순환 · 중복), undo 한 번.
+- 툴: Build 탭(Start/End/Swing + Twist 표 + From End) · Rigs 탭(목록 · Select Holder/Nodes/Joints · Load to Build · Delete), 아이콘 · `__dragDrop_A00590` · 문서 `A00590_SwingTwistNative.md`.
+- ★ 정정: 계획서 §2 의 "blend 1 = 영향 없음" 은 **twist 만** 맞다 — swing 은 1 에서 **트위스트만 상쇄**(invTwist). UI · 문서 · 계획서 고침.
+- 시험: 골든(원본 플러그인과 나란히, 1500 × 6 구성 + 특이 44) 16/16, 최대 오일러 2.1e-13° · 행렬 3.8e-15 · 툴(검사 · 홀더 · undo/redo · 저장 · 재열기 · UI 오프스크린) 46/46. **GUI 확인 아직.**
+
+## 2026-11-12
+
+> [!summary] A00110_animTool_V02 **v02.61 Locator > Constrain 을 레이어 없이 · Bake 탭으로 굽기** `#A00110_animTool_V02`
+- 요청: LOC_Constraint 레이어를 만들지 말고, 컨스트레인트 웨이트를 구간만 1 · 밖 0 으로 → Bake 탭으로 구우면 되지 않나. 검증 후 "그대로 구현".
+- 검증(mayapy): ① 타깃 웨이트 0 은 rest 자세로 감 ✗ ② pairBlend `blendParent1` 0/1 키 ✓(레이어 유무 무관) ③ 그대로 Bake 탭 → 구간 밖 1~7 f 어긋남 ✗
+  (레이어: 커브 없는 override 채널 / 레이어 없음: bakeResults 가 듬성한 auto 탄젠트 커브 모양을 바꿈) ④ edge_keys + pairBlend 뒤 커브 찾기 → 0 f ✓.
+- 구현: 레이어 채널도 걸 수 있는 축, blendParent1 / blendPoint1 / blendOrient1 step 키, 키 없는 오브젝트는 지금 값 키 먼저, scale 은 경고.
+  Bake 탭은 블렌드 키 있는 오브젝트를 경계 처리 경로로. v02.58 레이어 · v02.59 Bake to Keys 제거.
+- 시험 test_locator_bake_layers 28/28(컨스트레인트 → Bake 탭 → 로케이터 삭제 = 전 프레임 같은 움직임) · UI 39 · bake_layers 19 · counter 92 · merge 111. **GUI 확인 아직.**
+
+> [!summary] A00110_animTool_V02 **v02.60 View > Layers: 고른 오브젝트가 든 레이어 표시** `#A00110_animTool_V02`
+- 요청: 씬에서 오브젝트를 고르면 그 오브젝트가 있는 레이어에 라이브로 표시 — 마야 레이어 에디터처럼 주황 타원, 레이어를 선택하면 초록.
+- 판정 = `animLayer -q -affectedLayers`(mayapy 실측: **현재 선택 기준만, 오브젝트 인자 불가**, 멤버면 BaseAnimation 도 함께, 셰이프 · 컴포넌트 선택은 None).
+- 라이브: SelectionChanged scriptJob(보일 때만, closeEvent 에서 kill) + 기존 1.5 s 폴링에 표시 비교(멤버 변경). 표시 칸 = 논리 열 4 를 `moveSection` 으로 Layer 옆 — Mute/Solo/Lock 열 번호 그대로. 델리게이트가 행 높이 비례로 그려 viewZoom 배율을 따름.
+- 시험 test_anim_layers 57/57(렌더 픽셀로 주황 / 초록 확인) · graph_focus_layers 37 · locator_bake_ui 41 · hold_layer_blend_ui 21. **GUI 확인 아직.**
+
+> [!summary] A00110_animTool_V02 **v02.59 Locator > Bake to Keys** `#A00110_animTool_V02`
+- 요청: LOC_Constraint 로 로케이터에 맞춘 움직임을 레이어 없이 컨트롤러 키로만 간직하게. Bake 탭으로 구워도 의도대로 안 됨.
+- 원인: Bake 탭은 레이어 오브젝트 키를 "채널을 덮는 맨 위 override 레이어" 에 찍는다 = LOC_Constraint 자신 → 레이어 삭제 시 키도 사라짐(mayapy 재현).
+- 해법: `Bake to Keys` 버튼 — 값 샘플 → 컨스트레인트 · LOC_Constraint 정리 → 그 아래 레이어에 역산 키(`bake_layered` 의 before_write). 구간 = 레이어 weight 키. `Delete Locators` 기본 켬.
+- ★ addSelectedObjects override 레이어는 커브 없는 채널이 많다 → 구간 안만 키를 찍으면 구간 밖이 바뀜 → edge_keys(Start-1 / End+1 원래 값). Bake 탭엔 끔(컨스트레인트가 남아 경계 값이 섞인다 - 켜면 bake_layers 6개 실패).
+- 시험 test_locator_bake_to_keys 18/18 · UI 41/41 · bake_layers 19/19 · counter 92 · merge 111 · Locator 시험 전부. **GUI 확인 아직.**
 
 > [!summary] A00110_animTool_V02 **v02.58 Locator > Constrain: 애니메이션 레이어 컨트롤러 · Blend only in Frame Range** `#A00110_animTool_V02`
 - 요청: Constrain Objects to Locators 를 켜도 BaseAnimation + 다른 레이어에 키가 있는 컨트롤러엔 안 걸림 → 걸리게. 그리고 Start ~ End 만 blend 1(로케이터에 매칭), 나머지는 원래 움직임이 되는 체크박스(기본 켬).

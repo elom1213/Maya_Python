@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-04
+# last Update date : 2026-11-12
 # A00110_animTool_V02 - Qt UI
 
 from Framework.qt.MOD_treeExpand_qt_v01 import JUN_mod_treeExpand_qt_v01
@@ -71,6 +71,49 @@ LAYERS_WINDOW_OBJECT_NAME = "JUN_A00110_animTool_V02_layers_window"
 FIX_SLIDING_WINDOW_OBJECT_NAME = "JUN_A00110_animTool_V02_fixSliding_window"
 # View > Layers 자동 새로고침 주기(ms) - 레이어 에디터에서 바꾼 것을 따라간다(마야에 레이어 변경 이벤트가 없다).
 LAYERS_POLL_MS = 1500
+# View > Layers 의 '선택 오브젝트가 이 레이어에 있다' 표시 칸 (v02.60). 논리 열은 맨 끝(4)이고 화면에서는 Layer 바로 옆으로 옮긴다
+# (moveSection) - Mute / Solo / Lock 의 열 번호(1~3)는 그대로.
+AL_MARK_COLUMN = 4
+# 마야 Animation Layer Editor 의 타원 색 - 레이어에 있으면 주황, 그 레이어가 선택돼 있으면 초록.
+AL_MARK_ORANGE = (236, 146, 40)
+AL_MARK_GREEN = (92, 200, 84)
+
+
+class _LayerMarkDelegate(QStyledItemDelegate):
+    """View > Layers 표시 칸 - 씬에서 고른 오브젝트가 그 레이어에 있으면 타원을 그린다 (v02.60).
+
+    마야 레이어 에디터처럼 주황 타원, 그 행(레이어)이 선택돼 있으면 초록. 값은 항목의 Qt.UserRole(bool).
+    크기는 행 높이를 따라가므로 공용 viewZoom 배율과 함께 커진다(행 높이는 다른 칸의 zoom 델리게이트가 정한다).
+    """
+
+    def __init__(self, zoom=None, parent=None):
+        super().__init__(parent)
+        self._zoom = zoom
+
+    def sizeHint(self, option, index):
+        scale = self._zoom.scale() if self._zoom is not None else 1.0
+        return QSize(int(round(28 * scale)), int(round(14 * scale)))
+
+    def paint(self, painter, option, index):
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        opt.text = ""
+        style = opt.widget.style() if opt.widget else QApplication.style()
+        style.drawControl(QStyle.CE_ItemViewItem, opt, painter, opt.widget)   # 배경 · 선택 하이라이트
+        if not index.data(Qt.UserRole):
+            return
+        selected = bool(option.state & QStyle.State_Selected)
+        color = QColor(*(AL_MARK_GREEN if selected else AL_MARK_ORANGE))
+        r = option.rect
+        h = max(5.0, r.height() * 0.40)
+        w = min(r.width() - 4.0, h * 1.75)
+        ellipse = QRectF(r.center().x() - w / 2.0 + 0.5, r.center().y() - h / 2.0 + 0.5, w, h)
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setPen(QPen(color.darker(150), max(1.0, h / 9.0)))
+        painter.setBrush(color)
+        painter.drawEllipse(ellipse)
+        painter.restore()
 
 
 # Stagger Offset 슬라이더가 담당하는 프레임 범위(±). 더 큰 값은 옆 스핀박스로 넣는다.
@@ -2186,6 +2229,8 @@ class MainWindow(QWidget):
         # -------------------------
 
         self.btn_bake = QPushButton("Bake List")
+        self.btn_bake.setToolTip("Bake the listed objects between Start and End.\n"
+                                 "A progress popup shows the bake. One undo step.")
         tab_layout.addWidget(self.btn_bake)
 
         tab_layout.addStretch(1)
@@ -2292,9 +2337,10 @@ class MainWindow(QWidget):
         self.grp_lb_constrain.setChecked(False)
         self.grp_lb_constrain.setToolTip(
             "After the bake, constrain every listed object to its locator\n"
-            "(the locator drives the object). No offset - the locator already matches the object.\n"
+            "(the locator drives the object). Offset kept at Start, so the object stays exactly\n"
+            "where it was (frozen controllers, moved pivots, rotate axis).\n"
             "Locked channels and channels driven by something other than keys are skipped per axis.\n"
-            "Objects in animation layers are constrained in a new override layer 'LOC_Constraint'.")
+            "Objects with keys in animation layers are constrained too (no new layer).")
         con_box = QVBoxLayout(self.grp_lb_constrain)
         con_row = QHBoxLayout()
         con_box.addLayout(con_row)
@@ -2313,14 +2359,15 @@ class MainWindow(QWidget):
         self.cb_lb_con_parent.toggled.connect(self._on_lb_con_parent_toggled)
         self.cb_lb_con_point.toggled.connect(self._on_lb_con_part_toggled)
         self.cb_lb_con_orient.toggled.connect(self._on_lb_con_part_toggled)
-        # (v02.58) 구간 블렌드 - 기본 켬. 컨스트레인트를 override 레이어에 넣고 레이어 weight 를 Start ~ End 만 1(밖 0).
+        # (v02.58 -> v02.61) 구간 블렌드 - 기본 켬. pairBlend 웨이트(blendParent1 등)를 Start ~ End 만 1(밖 0), 레이어 없음.
         self.cb_lb_con_range = QCheckBox("Blend only in Frame Range")
         self.cb_lb_con_range.setChecked(True)
         self.cb_lb_con_range.setToolTip(
             "The constraint drives the object only from Start to End (blend 1 there).\n"
             "Outside the range the object keeps its own motion (blend 0).\n"
-            "Done with a new override animation layer 'LOC_Constraint' whose weight is keyed\n"
-            "1 from Start to End and 0 outside (stepped). Delete the layer to remove the constraint effect.\n"
+            "The blend attribute (blendParent1 / blendPoint1 / blendOrient1) is keyed 1 from Start to End\n"
+            "and 0 outside (stepped). Bake > Bake then keeps it: delete the constraints / locators after it.\n"
+            "Scale constraints have no blend attribute - they drive every frame.\n"
             "Off: the constraint drives every frame.")
         con_box.addWidget(self.cb_lb_con_range)
         tab_layout.addWidget(self.grp_lb_constrain)
@@ -2797,8 +2844,8 @@ class MainWindow(QWidget):
         self.btn_cl_create.setToolTip(
             "Sample the listed objects' world matrix with the checked layers muted, "
             "then key a new\nadditive layer so they land there again with the layers "
-            "on. One undo step.\nLong ranges are sampled in chunks of {0} frames, so "
-            "memory stays flat.".format(CounterLayerManager.CHUNK_FRAMES))
+            "on. One undo step.\nA progress popup shows the work. Long ranges are sampled "
+            "in chunks of {0} frames, so memory stays flat.".format(CounterLayerManager.CHUNK_FRAMES))
         tab_layout.addWidget(self.btn_cl_create)
 
         tab_layout.addStretch(1)
@@ -3543,18 +3590,24 @@ class MainWindow(QWidget):
         hint = QLabel(
             "Animation layers of the current scene, top first like the Animation Layer Editor.\n"
             "Click a row to make it the selected layer (one row = also the active layer) - the Graph\n"
-            "Editor then shows that layer's curves when its filter is 'Selected'. Tick Mute / Solo / Lock.")
+            "Editor then shows that layer's curves when its filter is 'Selected'. Tick Mute / Solo / Lock.\n"
+            "A dot next to a layer = the objects selected in the scene are in that layer\n"
+            "(orange, green when the layer is selected) - like Maya's Animation Layer Editor.")
         hint.setWordWrap(True)
         layout.addWidget(hint)
 
         self.tw_al_layers = QTreeWidget()
         JUN_mod_treeExpand_qt_v01(self.tw_al_layers)  # 펼치기 = 한 단계, Shift = 아래 전부 (공용)
-        self.tw_al_layers.setColumnCount(4)
-        self.tw_al_layers.setHeaderLabels(["Layer", "Mute", "Solo", "Lock"])
+        self.tw_al_layers.setColumnCount(5)
+        self.tw_al_layers.setHeaderLabels(["Layer", "Mute", "Solo", "Lock", ""])
         header = self.tw_al_layers.header()
         header.setSectionResizeMode(0, QHeaderView.Stretch)
-        for col in (1, 2, 3):
+        for col in (1, 2, 3, AL_MARK_COLUMN):
             header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        # v02.60 : 표시 칸(논리 4)을 화면에서 Layer 바로 옆으로 - 마야 레이어 에디터처럼 이름 오른쪽.
+        header.moveSection(header.visualIndex(AL_MARK_COLUMN), 1)
+        self.tw_al_layers.headerItem().setToolTip(
+            AL_MARK_COLUMN, "Selected objects are in this layer (green = the layer is selected).")
         self.tw_al_layers.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.tw_al_layers.setRootIsDecorated(True)
         self.tw_al_layers.setAlternatingRowColors(True)
@@ -3563,13 +3616,17 @@ class MainWindow(QWidget):
             "Top row = topmost layer (evaluated last). Child layers sit under their parent.\n"
             "Bold = active (preferred) layer, highlighted = selected in the Animation Layer Editor.\n"
             "Shift / Ctrl click selects several layers. BaseAnimation can only be locked.\n"
-            "Click anywhere in a Mute / Solo / Lock cell to toggle it. Ctrl + Mouse Wheel = zoom.")
+            "Click anywhere in a Mute / Solo / Lock cell to toggle it. Ctrl + Mouse Wheel = zoom.\n"
+            "Orange dot = the objects selected in the scene are in that layer (green when the layer is selected).")
         self.tw_al_layers.itemSelectionChanged.connect(self.on_al_selection)
         self.tw_al_layers.itemChanged.connect(self.on_al_item_changed)
         # v02.38 : 공용 확대 / 축소 - 행 높이 · 글자 · 체크박스를 함께 키운다(기본 150%, 배율은 기억).
         #          Mute / Solo / Lock 칸은 칸 어디를 눌러도 체크가 바뀐다(행 선택은 바뀌지 않음).
         self.al_zoom = JUN_mod_viewZoom_qt.JUN_mod_viewZoom_qt_v01(
             self.tw_al_layers, key="A00110_animTool_V02/layers", default=1.5, minimum=0.8, maximum=3.0)
+        # v02.60 : 표시 칸은 체크박스가 없으므로 zoom 델리게이트 대신 타원 델리게이트(크기는 같은 배율).
+        self._al_mark_delegate = _LayerMarkDelegate(self.al_zoom, self.tw_al_layers)
+        self.tw_al_layers.setItemDelegateForColumn(AL_MARK_COLUMN, self._al_mark_delegate)
         layout.addWidget(self.tw_al_layers)
 
         zoom_row = QHBoxLayout()
@@ -3604,13 +3661,65 @@ class MainWindow(QWidget):
 
         self._al_updating = False
         self._al_snapshot = None
+        self._al_marks = None          # v02.60 : 마지막으로 그린 표시(선택 오브젝트가 든 레이어 집합)
+        self._al_sel_job = None
         self._al_timer = QTimer(self)
         self._al_timer.setInterval(LAYERS_POLL_MS)
         self._al_timer.timeout.connect(self._al_poll)
         self._al_timer.start()
 
+        # v02.60 : 씬 선택이 바뀌면 바로 표시를 갱신(라이브). 레이어 멤버 변경은 위 폴링이 따라간다.
+        try:
+            self._al_sel_job = cmds.scriptJob(
+                event=["SelectionChanged", self._al_on_maya_selection], killWithScene=False)
+        except Exception:                                      # noqa: BLE001
+            self._al_sel_job = None
+
         self.on_al_refresh(quiet=True)
         return tab
+
+    def _al_update_marks(self, force=False):
+        """씬에서 고른 오브젝트가 든 레이어에 표시(타원)를 켠다 (v02.60). 바뀐 게 없으면 아무것도 안 한다."""
+        marks = AnimLayerManager.affected_layers()
+        if not force and marks == self._al_marks:
+            return
+        self._al_marks = marks
+        tree = self.tw_al_layers
+        self._al_updating = True
+        try:
+            stack = [tree.topLevelItem(i) for i in range(tree.topLevelItemCount())]
+            while stack:
+                item = stack.pop(0)
+                on = item.data(0, Qt.UserRole) in marks
+                item.setData(AL_MARK_COLUMN, Qt.UserRole, on)
+                item.setToolTip(AL_MARK_COLUMN, "Selected objects are in this layer." if on else "")
+                stack.extend(item.child(i) for i in range(item.childCount()))
+        finally:
+            self._al_updating = False
+        tree.viewport().update()
+
+    def _al_on_maya_selection(self):
+        """SelectionChanged scriptJob - 목록이 보일 때만 표시를 갱신(숨어 있으면 다음 폴링이 맞춘다)."""
+        try:
+            if self.tw_al_layers.isVisible():
+                self._al_update_marks()
+        except RuntimeError:
+            # 창의 C++ 객체가 이미 지워졌다(닫힘 없이 삭제) - 잡을 스스로 정리한다(콜백 안에서 바로 kill 하지 않음).
+            job, self._al_sel_job = self._al_sel_job, None
+            if job is not None:
+                cmds.evalDeferred(lambda j=job: cmds.scriptJob(kill=j, force=True)
+                                  if cmds.scriptJob(exists=j) else None)
+
+    def _al_kill_selection_job(self):
+        """View > Layers 표시용 SelectionChanged scriptJob 정리(멱등)."""
+        job, self._al_sel_job = getattr(self, "_al_sel_job", None), None
+        if job is None:
+            return
+        try:
+            if cmds.scriptJob(exists=job):
+                cmds.scriptJob(kill=job, force=True)
+        except Exception:                                      # noqa: BLE001
+            pass
 
     def al_selected_names(self):
         """트리에서 고른 레이어 이름들(트리 순서)."""
@@ -3638,7 +3747,7 @@ class MainWindow(QWidget):
 
             def add(node, parent_item):
                 info = node["info"]
-                item = QTreeWidgetItem([info["name"], "", "", ""])
+                item = QTreeWidgetItem([info["name"], "", "", "", ""])
                 item.setData(0, Qt.UserRole, info["name"])
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
                 for col, flag, key in self.AL_FLAG_COLUMNS:
@@ -3660,7 +3769,7 @@ class MainWindow(QWidget):
                 if info["selected"]:
                     tags.append("selected")
                 tip = "{0} - {1}".format(info["name"], ", ".join(tags))
-                for col in range(4):
+                for col in range(4):                              # 표시 칸(4) 툴팁은 _al_update_marks
                     item.setToolTip(col, tip)
                 if parent_item is None:
                     tree.addTopLevelItem(item)
@@ -3679,6 +3788,7 @@ class MainWindow(QWidget):
             self._al_snapshot = AnimLayerManager.snapshot(rows)
         finally:
             self._al_updating = False
+        self._al_update_marks(force=True)                      # 새 항목에 표시 다시 (v02.60)
         if not quiet:
             if not rows:
                 self.log("[Info] No animation layers in the current scene.")
@@ -3751,6 +3861,8 @@ class MainWindow(QWidget):
             return
         if snap != self._al_snapshot:
             self.on_al_refresh(quiet=True)
+        else:
+            self._al_update_marks()        # v02.60 : 레이어에 넣고 뺀 것 · 숨어 있던 동안 바뀐 선택
 
     # --------------------------------------------------
     # Helper
@@ -5108,13 +5220,32 @@ class MainWindow(QWidget):
             except ValueError:
                 self.log("[Warning] Invalid Tolerance, using {0}.".format(smart_tol))
 
-        count, msg = BakeManager.bake(
-            objs, start, end, channels=channels,
-            simulation=self.cb_bake_sim.isChecked(),
-            disable_implicit=not self.cb_bake_keep_con.isChecked(),  # 체크=유지 -> False
-            smart=smart,
-            smart_tolerance=smart_tol,
-        )
+        # v02.63 진행 팝업 - 단계(Baking / Baking layered objects / ... / Simplifying)는 core 가 실제로 도는 것만 정한다.
+        dlg = JUN_mod_progress_qt.JUN_mod_progress_qt_v01(self, title="Bake List", message="Baking")
+        step = dlg.callback()
+
+        def progress(done, total, message=None):
+            step(done, total, message)
+
+        progress.set_phases = dlg.set_phases
+        progress.phase = lambda name: dlg.begin_phase(name)
+
+        dlg.start()
+        elapsed = None
+        try:
+            count, msg = BakeManager.bake(
+                objs, start, end, channels=channels,
+                simulation=self.cb_bake_sim.isChecked(),
+                disable_implicit=not self.cb_bake_keep_con.isChecked(),  # 체크=유지 -> False
+                smart=smart,
+                smart_tolerance=smart_tol,
+                progress=progress,
+            )
+        finally:
+            elapsed = dlg.elapsed()
+            dlg.finish()
+        if count and elapsed is not None:
+            msg += "  ({0:.1f}s)".format(elapsed)
         self.log(msg)
 
     # --------------------------------------------------
@@ -5506,17 +5637,15 @@ class MainWindow(QWidget):
         hold = self._cl_hold()
         stationary = (hold == CounterLayerManager.HOLD_STATIONARY)
         step = 1 if stationary else self.sb_cl_step.value()
-        frames = len(range(start, end + 1, step)) + (1 if (end - start) % step else 0)
 
-        # 오브젝트 x 프레임이 크면 진행 팝업 (실측 0.9 ms / 단위 -> 2000 이면 약 2 초).
-        dlg = None
-        if len(objs) * frames > CounterLayerManager.PROGRESS_THRESHOLD:
-            dlg = JUN_mod_progress_qt.JUN_mod_progress_qt_v01(
-                self, title="Counter Layer",
-                phases=[("Detecting + sampling + keying" if stationary
-                         else "Sampling + keying", 1)])
-            dlg.start()
-            dlg.begin_phase()
+        # v02.64 진행 팝업은 늘 띄운다(예전엔 오브젝트 x 프레임 > 2000 일 때만 - 작은 작업은 아무 표시 없이 멈춘 듯 보였다).
+        # 단계 하나 + core 의 메시지(Detecting still spans / Sampling / Keying frame)로 지금 하는 일을 보여 준다.
+        dlg = JUN_mod_progress_qt.JUN_mod_progress_qt_v01(
+            self, title="Counter Layer",
+            phases=[("Detecting + sampling + keying" if stationary
+                     else "Sampling + keying", 1)])
+        dlg.start()
+        dlg.begin_phase()
 
         elapsed = None
         try:
@@ -5526,15 +5655,14 @@ class MainWindow(QWidget):
                 zero_outside=self.cb_cl_zero.isChecked(),
                 skip_unchanged=self.cb_cl_skip.isChecked(),
                 select_new=self.cb_cl_select.isChecked(),
-                progress=dlg.callback() if dlg else None,
+                progress=dlg.callback(),
                 hold=hold, tol_t=self.dsb_cl_tol_t.value(),
                 tol_r=self.dsb_cl_tol_r.value(),
                 min_span=self.sb_cl_min_span.value(),
                 anchor=self._cl_anchor(), blend=self._cl_blend())
         finally:
-            if dlg:
-                elapsed = dlg.elapsed()
-                dlg.finish()
+            elapsed = dlg.elapsed()
+            dlg.finish()
 
         if elapsed is not None:
             msg += "  ({0:.1f}s)".format(elapsed)
@@ -6562,6 +6690,8 @@ class MainWindow(QWidget):
                 self.space_hotkey_mgr.restore()
             if getattr(self, "graph_focus_mgr", None):
                 self.graph_focus_mgr.uninstall()
+            # View > Layers 표시용 SelectionChanged scriptJob (v02.60)
+            self._al_kill_selection_job()
             # 아직 기록되지 않은 Stagger 미리보기가 남아 있으면 마지막으로 기록해 둔다.
             # (미리보기는 undo 큐에 없어서, 그냥 두면 Ctrl+Z 로도 못 되돌린다.)
             session = getattr(self, "_stagger_session", None)

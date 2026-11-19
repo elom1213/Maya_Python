@@ -4,7 +4,7 @@
 독립 실행(standalone) Qt 앱을 직접 설계·개발한 포트폴리오 저장소입니다.
 
 > 작성자: **Ji Hun Park (Junny)** · Technical Artist / Rigging & Pipeline Tools Developer
-> 최근 갱신: 2026-11-12 · 툴 폴더 **75개**(템플릿·구버전 포함, **현행 60종**) · 공용 프레임워크 1개
+> 최근 갱신: 2026-11-19 · 툴 폴더 **76개**(템플릿·구버전 포함, **현행 61종**) · 공용 프레임워크 1개
 
 ---
 
@@ -102,11 +102,12 @@ A narrative work summary lives in
 - **`A00170_driverTool`** — 드라이버 셋업 통합 툴. **Remap Value · Spherical Eye · AttachCrv · Stretch ·
   Seal** 탭. 엣지 루프에서 커브·널·컨트롤러·조인트를 한 번에 만드는 **Edge Loop 드라이버 셋업**,
   함수(선형/시그모이드) 기반 **Stretch**, 입술을 끝에서 중앙으로 다무는 **Seal(지퍼)** 를 포함.
-- **`A00275_skinTool_V01`** — 스킨 범용 툴(**Weights / Bind / Edit** 3카테고리 · 기능 8).
+- **`A00275_skinTool_V01`** — 스킨 범용 툴(**Weights / Bind / Edit / Select** 4카테고리 · 기능 12).
   **Expand Bind**(엣지 루프 기준 측지 거리 균등 바인드) · **Move Joints** ·
-  **Edit Mesh**(웨이트를 그대로 둔 채 바인드된 메시를 수정) · **Transfer** · **Update Bind Pose** ·
+  **Edit Mesh**(웨이트를 그대로 둔 채 바인드된 메시를 수정) · **Transfer**(Target mode 에 예전 Classic 2버튼 UI 포함) · **Update Bind Pose** ·
   **Copy Weights**(같은 메시 안에서 버텍스 → 버텍스, `Blend` 0~1 로 실리는 정도 조절) ·
-  **Smooth**(Kangaroo SkinCluster>Smooth 를 플러그인 없이 이식).
+  **Smooth**(Kangaroo SkinCluster>Smooth 를 플러그인 없이 이식) ·
+  **Flood**(Kangaroo SkinCluster>Flood 이식, 같은 이름 조인트가 있어도 동작, Get Bound Joints · Add Influence).
 - **`A00460_ControllerTool`** — 조인트 체인에서 `zro > con > ctl > tgt` **FK 컨트롤러 계층**을 만들고
   조인트를 그 계층에 컨스트레인트(Bone Chain / Bone Root 모드).
 - **`A00270_skinMigrate` / `A00020_move_skineWeightTool`** — 스킨 웨이트 이동·전이(토폴로지 다른 메시).
@@ -140,7 +141,7 @@ A narrative work summary lives in
 - **`A00180_abSymMesh`** — 메쉬 대칭/블렌드셰이프(OpenMaya 재구현).
 - **`A00300_meshDoctor`** — 메시 **읽기전용 진단 + 안전 원클릭 수정**(배치 진단 요약 테이블, JSON/TXT 로그).
 - **`A00380_MeshTool`** — **MeshDoctor**(A00300 이식) · **Peak**(노말 방향 팽창/수축, 후디니 peak 노드 개념) ·
-  **Match**(좌 Source / 우 Targets · **By Weight** 스킨 웨이트 마스크) 탭.
+  **Match**(좌 Source / 우 Targets · **By Weight** 스킨 웨이트 마스크) · **Quad Patch**(구멍을 쿼드 그리드로) · **LOD**(재생용 저폴리 프록시, polyReduce 대비 ~12배) 탭.
 - **`A00400_CurveTool`** — 커브 생성·편집·표시(**Create / Edit / Display**). 엣지 덩어리마다 커브 ·
   월드 위치를 순서대로 잇는 **From Points** · 커브를 따라 납작한 NURBS 서피스를 만드는 **Ribbon** ·
   CV 수가 달라도 모양을 따라가는 **Wrap** · 고른 CV 실시간 **Smooth** · 컨트롤 셰이프 편집(피벗 기준
@@ -187,7 +188,11 @@ A narrative work summary lives in
 
 | 시기 | 내용 |
 |------|------|
-| 2026-11-12 | **`A00110_animTool_V02` v02.58 Bake > Locator > Constrain** — 애니메이션 레이어(BaseAnimation + 다른 레이어)에 키가 있는 컨트롤러에도 컨스트레인트(override 레이어 `LOC_Constraint` 에 `-layer`), **Blend only in Frame Range**(기본 켬) — Start ~ End 만 로케이터, 밖은 원래 움직임 |
+| 2026-11-19 | **`A00380_MeshTool` v01.21 Quad Patch 탭** — 구멍을 쿼드 그리드로 메운다(블렌더 Grid Fill 류, 라이선스 때문에 참고 스크립트 코드 없이 독자 구현): Edge Border(보더 엣지 하나로 구멍 전체) · Faces(고른 면을 원래 면 위 그리드로 다시 짜고 UV 유지) · Extrude(보더 일부에서 Rows 줄), Coons 패치 + Relax · Auto Corners, `polyAppendVertex` 로 원본 메시에 직접(노드 · UUID 유지, Ctrl+Z 한 번) · **`A00275_skinTool_V01` v01.40 Weights > Flood** — Kangaroo `SkinCluster > Flood` 이식(조인트에 웨이트 채우기, 뼈 기준 최근접 · 소프트 셀렉션 · 여러 조인트 동시), 원본이 **같은 이름 조인트에서 죽던 것**을 풀패스로 해결 + 원본 버그 2개(Blend 무시 · Scale All) 수정, Kangaroo 대조 19 케이스 일치 → v01.41 `Get Bound Joints`(메시의 바인드 조인트로 리스트) · v01.42 `Add Influence`(고른 조인트를 그 skinCluster 에 웨이트 0 으로) · **v01.43 Weights > Classic 탭을 Transfer 의 Target mode `Classic` 으로 합침** · **공용 TSL 이름 표시 모드**(A00275 v01.44 첫 적용) — 같은 이름 노드가 리스트에 `A|dup` 대신 아웃라이너처럼 `dup` 으로, 마우스를 올리면 전체 경로 툴팁, 우클릭 `Show Names` 로 Outliner Name / Full Path(툴이 쓰는 이름은 그대로, 나중에 전 툴) · **공용 슬라이더 색 위젯 `JUN_mod_sliderStyle_qt_v01`**(A00275 v01.45 Flood 첫 적용) — 테마에 슬라이더 규칙이 없어 어두운 배경에서 손잡이만 보이던 것을, 보일 때 테마 색으로 홈 · 찬 쪽 · 손잡이를 칠한다(한 줄, 앞으로 새 슬라이더 공통) · A00275 v01.46 Transfer 의 Target mode 를 바꿔도 라디오 버튼이 제자리(설명은 위 한 자리에서 글만 바뀜) |
+| 2026-11-17 | **`A00110_animTool_V02` v02.64** Bake > Counter Layer — Create Counter Layer 를 누르면 작업 크기와 상관없이 늘 진행 팝업(게이지 + 지금 단계, 로그에 걸린 시간) |
+| 2026-11-16 | **`A00380_MeshTool` v01.20 LOD 탭** — 모캡 클린업 재생 끊김 대응용 저폴리 프록시(LOD1~5)를 한 번에, numpy 그리드 클러스터링 + QEM 대표점으로 실제 아바타(27.6만 삼각형) LOD 3개 1.6초(`polyReduce` 18.9초), 스킨 메시는 바인드 포즈에서 · 원본 재질 · 대략 UV · 원본 UUID 기록 · **`A00110_animTool_V02` v02.62** Bake > Locator > Constrain 이 Freeze 한 컨트롤러 · 옮긴 피벗 · rotateAxis 에서 구간 안 월드가 어긋나던 문제 수정(Start 에서 오프셋 유지, 로케이터는 회전 피벗에) · **v02.63** Bake > Bake 의 Bake List 에 진행 팝업(실제로 도는 단계만, 프레임마다 게이지) · **공용 진행 팝업 Cancel** = 실행 전으로 자동 되돌리기(`run_undoable`), `A00120_FKIK` v01.13 Bake IK / FK 에 적용 |
+| 2026-11-13 | **`A00590_SwingTwistNative` 신규 v01.00 → v01.01** — MetaHuman `SwingTwistEvaluatorNode`(Epic 플러그인)를 마야 동봉 `quatNodes` 망으로 생성(공용 `Framework/core/maya_swing_twist.py`, `create_swing_twist_evaluator` 와 같은 인자), 원본과 나란히 놓은 골든 시험에서 오일러 값까지 최대 2e-13° · Build / Rigs 탭 · **v01.01** 기존 원본 노드 Convert(무작위 포즈 대조 후 교체, 블렌드 키 이동) · Restore(DNA export 용) · 원본 이름으로 공개한 black box container |
+| 2026-11-12 | **`A00110_animTool_V02` v02.58~61 Bake > Locator > Constrain** — 애니메이션 레이어(BaseAnimation + 다른 레이어)에 키가 있는 컨트롤러에도 컨스트레인트, **Blend only in Frame Range**(기본 켬) — `blendParent1` step 키로 Start ~ End 만 로케이터 · 밖은 원래 움직임, 레이어 없이 → Bake > Bake 로 굽고 로케이터를 지우면 키만으로 같은 움직임(Bake 탭이 구간 밖 키 모양 보존) · v02.60 View > Layers — 고른 오브젝트가 든 레이어에 타원 표시 |
 | 2026-11-11 | **`A00620_NameDecoder` v01.02~06 Outliner 탭** — 마야 아웃라이너가 못 그리는 일본어 · 중국어(FBXASC) 이름을 노드 타입 아이콘 + DAG 계층으로, Scope · Shapes · blendShape 타겟 자식 행 · 계층 필터(맞는 행 + 조상) · Sync, Alt + 가운데 버튼 드래그로 위아래 이동(공용 `maya_icons` · `MOD_altPan`), Raw 칸 접기 · 창 가로 크기 자유 조절 · Sync 는 부모를 펼치지 않고 부모 행을 옅게(마야처럼) · `A00110_animTool_V02` v02.57 Copy Key — Target 잠긴 채널은 건너뛰기 · `A00500_reloader` v01.01 패키지 재노출 옛 클래스 다시 잡기(첫 셸프 클릭 AttributeError) |
 | 2026-11-10 | **`A00410_SecondaryMotion` v01.12 Solver: Physics Asset** — 언리얼 Physics Asset 흉내: 체인 루트만 애니메이션을 따르고 나머지는 중력 · 관성 · Swing 1/2 한계로만 움직인다(자식 회전 키 무시 — KawaiiPhysics 와 반대), Start From animation / Settled · Collision None / Ground · `A00110_animTool_V02` v02.56 Bake > Locator `Fast - parents don't move` — 씬 재생 없이 굽기(무거운 씬 0.87 s → 0.14 s), 일반 경로 rotateAxis 어긋남 수정 |
 | 2026-11-09 | **`A00400_CurveTool` v01.32 Create > From Hair** — 헤어 메시 가닥마다 중심선 커브(열린 끝에서 링 BFS → 링 중심점, cv[0] = 뿌리), Houdini hairShrink(Labs 스켈레톤, 149 가닥 71.5 초)를 **약 1 초**로 대체 · 크기 · 길이 필터 · `Send to Joints` 로 조인트 = CV · **`A00145_RigConnect` v01.70** — Constraint `Swap` + Targets / Followers **`Rules`**(세트 멤버를 네임스페이스와 무관하게, 세트 안 원본 순서로) = **Framework 공용 TSL `show_rules`** · **`A00610_PmxImporter` 신규 → v01.01** — PMX(MMD) 직접 임포트(스킨 메시 · 조인트 · blendShape · 텍스처), v01.01 부여(付与) 본 · IK(근사) · 로컬축 · 표시 프레임(Blender mmd_tools 대조) · **`A00620_NameDecoder` 신규** — FBXASC 이름을 원래 글자로 읽기(v01.01 Blend Shapes 게이지) · `A00290_BSTool_V02` v02.06 타겟 이름 Decoded / Raw · `A00210_FileManager` v01.53 Sync Status 이름 순 · **`A00130_ControlRig_V02` v02.33 Orient & Place** — 팔 A2 는 `-Z` 가 폴 타깃(늘 팔 뒤)을 향한다(다리는 `+Z`) - 팔이 180° 구르던 것 수정, v02.32 `Keep the left arm as it is` 옵션 · `A00110_animTool_V02` v02.55 Copy Key — Base / Target rotate order 가 다르면 경고 팝업(Continue / Cancel) |

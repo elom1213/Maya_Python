@@ -207,5 +207,54 @@
 #        밖은 원래 움직임. 켜면 레이어 없는 오브젝트도 같은 레이어 경로. 끄면 레이어 오브젝트만 레이어(weight 1), 나머지는 pairBlend.
 #        시험 tests/test_locator_bake_layers.py 26/26 · 기존 25/25 · 34/34 · 18/18 · UI 38/38.
 
-VERSION = "02.58"
-LAST_UPDATE = "2026-11-12"
+# 02.59  Bake > Locator > `Bake to Keys` 버튼(+ Delete Locators 기본 켬) - 로케이터 컨스트레인트 결과를 오브젝트 자기 키로 굽고
+#        컨스트레인트 · LOC_Constraint 레이어(· 로케이터)를 지운다(사용자: 레이어 없이 키로만 움직이게, Bake 탭으로는 안 됨).
+#        ★ Bake 탭이 안 되는 이유: 레이어 오브젝트는 "채널을 덮는 맨 위 override 레이어" 에 키를 찍는데 그게 LOC_Constraint 자신
+#        -> 레이어를 지우면 구운 키도 사라진다. 해법: 값을 먼저 읽고 -> 정리 -> 그 아래 레이어에 역산 키
+#        (BakeManager.bake_layered 에 before_write · unwrap_rotation · edge_keys 옵션, 기본값이면 Bake 탭 동작 그대로).
+#        ★ addSelectedObjects 로 만든 override 레이어는 모든 채널이 멤버인데 커브가 없다 -> 구간 안만 키를 찍으면 구간 밖이
+#        끝 키 값으로 늘어난다(실측) -> edge_keys = 바깥 키가 없는 쪽 Start-1 / End+1 에 원래 값 키.
+#        구간 = LOC_Constraint weight 키(값 > 0) 첫 ~ 끝, 없으면 Start / End. 회전은 Start-1 부터 ±360 이어 붙임.
+#        시험 tests/test_locator_bake_to_keys.py 18/18 · UI 41/41 · bake_layers 19/19 · 기존 Locator 시험 전부.
+
+# 02.60  View > Layers - 씬에서 고른 오브젝트가 들어 있는 레이어 옆에 타원 표시(주황, 그 레이어가 선택돼 있으면 초록) - 마야
+#        Animation Layer Editor 와 같은 모양 (사용자 요청). 판정 = `animLayer -q -affectedLayers`(현재 선택 기준, BaseAnimation 포함).
+#        라이브: SelectionChanged scriptJob(목록이 보일 때만, 창 닫을 때 정리) + 1.5 s 폴링이 레이어 멤버 변경 · 숨어 있던 동안의 선택을 따라감.
+#        표시 칸 = 논리 열 4 를 화면에서 Layer 옆으로(moveSection) - Mute / Solo / Lock 열 번호 그대로, 크기는 viewZoom 배율을 따름.
+#        시험 tests/test_anim_layers.py 57/57(M0~M10, 실제 렌더 픽셀 색 확인).
+
+# 02.61  Locator > Constrain 을 **레이어 없이** (사용자 제안): v02.58 의 LOC_Constraint override 레이어 · v02.59 Bake to Keys 를 뺐다.
+#        - 레이어 채널(animBlendNode 구동)에도 그냥 건다 - 마야가 레이어 결과 뒤에 pairBlend 를 끼운다(실측, v02.57 판정이 틀렸다).
+#        - Blend only in Frame Range = 컨스트레인트가 만든 blendParent1 / blendPoint1 / blendOrient1 에 step 키 0/1/1/0.
+#          ★ 컨스트레인트 타깃 웨이트 0 은 원래 움직임이 아니라 rest 자세 -> 웨이트가 아니라 pairBlend 블렌드 attr.
+#          키 없는 오브젝트는 지금 값 키 먼저(pairBlend 가 안 생긴다). scale 은 블렌드 attr 이 없어 전 프레임 + 경고.
+#        - Bake > Bake: 블렌드 attr 에 키가 있는 오브젝트는 레이어가 없어도 bake_layered(edge_keys · unwrap) 경로 -> 구운 뒤
+#          로케이터를 지워도 키만으로 같은 움직임. bakeResults 는 듬성한 auto 탄젠트 커브의 구간 밖 모양을 바꿨다(2~7 f, 실측).
+#          pairBlend 뒤 원래 커브는 `pairblend_curve` 로 찾는다(직결 커브가 없다).
+#        시험 test_locator_bake_layers 28/28 · UI 39/39 · bake_layers 19/19 · 기존 Locator 시험 전부 · counter 92 · merge 111.
+
+# 02.62  Locator > Constrain 버그 수정 (사용자 제보): Parent + Blend only in Frame Range 로 구우면 어떤 컨트롤러는 구간 안에서
+#        원래 월드 위치 · 회전에서 어긋났다. 원인 = 로케이터 -> 오브젝트 컨스트레인트가 mo=False 였다 - parentConstraint 는
+#        오브젝트의 **회전 피벗**을 로케이터에 붙이고 **rotateAxis** 를 무시한다. Freeze Transformations 한 컨트롤러(피벗 ≠ 원점)는
+#        6.06, 옮긴 피벗 5.20, rotateAxis 0.36 어긋났다(레이어 · 움직이는 부모는 원인이 아니었다 - 그것만으론 0).
+#        - 컨스트레인트를 **Start 프레임에서 maintainOffset=True** 로 (Start 에선 로케이터 = 오브젝트 월드). 구간 밖에서 실행해도 같다.
+#        - 로케이터 위치 = 컨트롤러의 **회전 피벗**(예전엔 worldMatrix 원점 = Freeze 한 자리, 보통 월드 원점). 회전은 그대로 월드 회전.
+#          Fast 경로도 같은 자리(피벗을 오브젝트 공간 점으로 한 번 읽어 프레임마다 행렬 앞에 곱함, 씬 단위 m 에서도 cm 로 환산).
+#        - 남는 한계: 부모 그룹이 **비균일 스케일**(예 1, 2, 0.5)이면 월드 행렬에 shear 가 생겨 로케이터(직교)로 다 못 옮긴다(0.3 정도).
+#        시험 test_locator_bake_layers 43/43(+15: frozen · pivot · rotaxis · joint · all × 2단 부모 키 + 레이어 2개 + 구간 밖 실행) ·
+#        locator_bake 25 · constrain 34 · fast 18 · UI 39 · bake_layers 19.
+
+# 02.63  Bake > Bake 의 `Bake List` 에 **진행 팝업**(사용자 요청) - Locator 탭과 같은 공용 progress 게이지.
+#        단계는 실제로 도는 것만 core 가 정한다(progress.set_phases): Baking(레이어 없는 오브젝트, bakeResults 의 프레임마다
+#        시간 변경 콜백) · Baking layered objects · Baking range blend objects(프레임 샘플링 + 채널별 키 쓰기) · Simplifying(Smart).
+#        로그 끝에 걸린 시간. 굽는 결과는 그대로(팝업 없이 core 로 구운 것과 1e-6 동일). 시험 tests/test_bake_progress_ui.py 12/12 ·
+#        bake_layers 19 · locator_bake_layers 43 · locator UI 39.
+
+# 02.64  Bake > Counter Layer 의 `Create Counter Layer` 를 누르면 **늘 진행 팝업**(사용자 요청). 예전엔 오브젝트 x 프레임 > 2000
+#        일 때만 떠서 작은 작업은 표시 없이 멈춘 듯 보였다(`CounterLayerManager.PROGRESS_THRESHOLD` 제거). 게이지 + core 메시지
+#        (Detecting still spans / Sampling / Keying frame) + 로그에 걸린 시간. 결과는 그대로.
+#        시험 tests/test_counter_layer_progress_ui.py 11/11(Everywhere · Stationary 팝업 1회 · 100% · 결과 동일 · 입력 오류면 팝업 없음) ·
+#        test_counter_layer 92/92.
+
+VERSION = "02.64"
+LAST_UPDATE = "2026-11-17"

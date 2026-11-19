@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-12
+# last Update date : 2026-11-16
 # A00110_animTool_V02 - Bake > Locator : 리스트의 오브젝트마다 로케이터를 만들어 그 월드 움직임을 구간 베이크 (maya.cmds, UI 비의존)
 #
 # 사용자가 마야에서 쓰던 `_SmartLayer` 패키지의 `LOC + Anim` 버튼을 새로 만든 것 (v02.36, 2026-11-03).
@@ -10,20 +10,26 @@
 #
 # 흐름 (오브젝트 N 개, 한 번의 undo):
 #   1. 로케이터 `<이름>_LOC` 를 월드에 만들고 회전 순서를 원본과 맞춘다(네임스페이스 · 경로는 뺀 잎 이름).
-#   2. 임시 parentConstraint(원본 -> 로케이터, 오프셋 없음) (+ Scale 이면 scaleConstraint).
+#   2. 로케이터를 원본의 **회전 피벗** · 월드 회전에 놓고(v02.62) 임시 parentConstraint(원본 -> 로케이터, 오프셋 유지)
+#      (+ Scale 이면 scaleConstraint).
 #   3. **bakeResults 한 번**(simulation, 전 로케이터 · 전 구간) - C++ 베이커라 빠르다.
 #      진행률은 `MDGMessage.addTimeChangeCallback` 으로 받는다: simulation 베이크는 프레임마다 시간을 옮기며
 #      콜백을 부른다(mayapy 2024 실측: 1~200 -> 201 회). 구간을 쪼개 여러 번 부르면 첫 호출이 컨스트레인트를
 #      끊어(disableImplicitControl) 다음 구간이 안 따라오므로 쪼개지 않는다.
 #   4. 임시 컨스트레인트 삭제 -> (옵션) 회전 커브 오일러 필터 -> 현재 시간 복원 -> 로케이터 선택.
 #   5. (옵션, v02.37) 거꾸로 **로케이터 -> 원본 오브젝트** 컨스트레인트(parent 기본 · point · orient · scale).
-#      로케이터를 움직여 원본을 조종하는 용도. 오프셋 없음(로케이터 월드 = 원본 월드라 구간 안에서 원본이 그대로).
+#      로케이터를 움직여 원본을 조종하는 용도. v02.62 부터 Start 에서 오프셋 유지(mo=True) - 피벗 · rotateAxis ·
+#      부모 비균일 스케일 차이를 흡수해 구간 안에서 원본 월드가 그대로다(v02.61 까지 mo=False 라 Freeze 한 컨트롤러가 어긋났다).
 #      잠긴 채널 · 키 말고 다른 것이 구동하는 채널은 그 축만 건너뛴다. 굽지 않은 채널 묶음의 컨스트레인트는 걸지 않는다.
-#   6. (v02.58) **애니메이션 레이어** 경로 - 오브젝트가 레이어에 들어 있거나(채널을 animBlendNode 가 구동) `Blend only in
-#      Frame Range` 가 켜져 있으면, 컨스트레인트를 새 **override 레이어 `LOC_Constraint`** 에 넣는다(`-layer`).
-#      레이어 weight 를 Start ~ End 만 1, 밖은 0(step 키)으로 두면 구간 안은 로케이터, 밖은 원래 움직임(아래 레이어들).
-#      ★ 옛 경로는 레이어 채널(animBlendNode 구동)을 "다른 것이 구동" 으로 보고 전 축을 건너뛰었다 - 컨스트레인트 0 개.
-#      ★ 레이어 경로에선 키 있는 scale 축에도 scaleConstraint 가 걸린다(레이어 블렌드 노드 입력으로 들어간다, mayapy 2024 실측).
+#   6. (v02.61) **구간 블렌드** `Blend only in Frame Range`(기본 켬) - 컨스트레인트가 끼운 pairBlend 의 웨이트 attr
+#      (`blendParent1` · `blendPoint1` · `blendOrient1`) 를 Start ~ End 만 1, 밖은 0(step 키) -> 구간 안은 로케이터, 밖은 원래 움직임.
+#      애니메이션 레이어도 만들지 않는다. Bake 탭으로 구우면(BakeManager 가 이 오브젝트를 경계 처리 경로로) 컨스트레인트를 지워도 남는다.
+#      ★ 컨스트레인트 **타깃 웨이트**를 0 으로 두면 원래 움직임이 아니라 rest 자세로 간다(mayapy 실측) - 그래서 pairBlend 웨이트.
+#      ★ **애니메이션 레이어 채널**(animBlendNode 구동)에도 그냥 걸린다 - 마야가 레이어 결과 뒤에 pairBlend 를 끼운다(실측).
+#        v02.57 까지는 이 채널을 "키가 아닌 구동" 으로 보고 전 축을 건너뛰어 컨스트레인트가 0 개였다(사용자 제보).
+#      ★ 키가 하나도 없는 채널 묶음엔 pairBlend 가 안 생긴다 -> 구간 블렌드면 먼저 지금 값으로 키를 하나 넣는다.
+#      ★ scale 은 pairBlend 가 없어 구간 블렌드를 못 한다 -> 전 프레임 + 경고.
+#      (v02.58 의 LOC_Constraint override 레이어 방식 · v02.59 Bake to Keys 는 이 방식으로 바꾸며 뺐다.)
 # 중간에 실패하면 이번에 만든 로케이터 · 컨스트레인트를 지우고 끝낸다(반쯤 만든 결과를 남기지 않는다).
 
 import maya.cmds as cmds
@@ -47,9 +53,6 @@ class LocatorBakeManager:
 
     # 로케이터 -> 오브젝트 컨스트레인트 종류 (UI 체크박스와 같은 키). parent 는 point / orient 와 함께 쓸 수 없다.
     CONSTRAINT_TYPES = ("parent", "point", "orient", "scale")
-
-    # 레이어 경로의 컨스트레인트를 담는 override 레이어 이름 (v02.58, 같은 이름이 있으면 마야가 끝 숫자를 붙인다)
-    CONSTRAINT_LAYER = "LOC_Constraint"
 
     # ------------------------------------------------------------------ 대상
 
@@ -87,30 +90,25 @@ class LocatorBakeManager:
     # ------------------------------------------------------------------ 컨스트레인트 (로케이터 -> 오브젝트)
 
     @staticmethod
-    def _is_key_source(node, layered):
-        """키에서 오는 연결인가 - animCurve, 레이어 경로면 animBlendNode(애니메이션 레이어 블렌드)도."""
+    def _is_key_source(node):
+        """키에서 오는 연결인가 - animCurve, 또는 애니메이션 레이어 블렌드 노드(animBlendNodeBase) (v02.61)."""
         types = cmds.nodeType(node, inherited=True) or []
-        if "animCurve" in types:
-            return True
-        return layered and "animBlendNodeBase" in types
+        return "animCurve" in types or "animBlendNodeBase" in types
 
     @staticmethod
-    def _blocked_axes(node, channel, layered=False):
+    def _blocked_axes(node, channel):
         """node 의 channel('translate' / 'rotate' / 'scale') 축 중 컨스트레인트를 걸 수 없는 축 ['x', ...].
 
         잠긴 축, 그리고 키(animCurve) 가 아닌 무언가가 이미 구동하는 축(다른 컨스트레인트 · 익스프레션 · 연결).
         translate / rotate 는 키가 있어도 걸 수 있다 - 마야가 pairBlend 를 끼워 컨스트레인트가 이긴다(blendParent = 1).
         ★ scale 은 pairBlend 가 없어 키 있는 축에 scaleConstraint 가 실패한다("Destination attribute must be writable",
         마야 Constrain > Scale 도 같다) -> scale 은 키 있는 축도 막힌 축으로 센다.
-        layered=True (v02.58, 레이어 경로): 애니메이션 레이어 블렌드 노드 구동도 키로 보고, 키 있는 scale 도 걸 수 있다
-        (컨스트레인트가 레이어 블렌드 노드로 들어간다)."""
+        v02.61: 애니메이션 레이어 블렌드 노드 구동도 키로 본다(translate / rotate 는 마야가 pairBlend 를 끼운다)."""
         short = {"translate": "t", "rotate": "r", "scale": "s"}[channel]
         parent_src = cmds.listConnections(node + "." + channel, source=True, destination=False,
                                           skipConversionNodes=True) or []
-        if layered:
-            parent_blocked = any(not LocatorBakeManager._is_key_source(x, True) for x in parent_src)
-        else:
-            parent_blocked = bool(parent_src)
+        parent_blocked = any(not LocatorBakeManager._is_key_source(x) for x in parent_src) \
+            or (channel == "scale" and parent_src)
         blocked = []
         for ax in "xyz":
             plug = node + "." + short + ax
@@ -118,52 +116,64 @@ class LocatorBakeManager:
                 blocked.append(ax)
                 continue
             srcs = cmds.listConnections(plug, source=True, destination=False, skipConversionNodes=True) or []
-            if srcs and channel == "scale" and not layered:
+            if srcs and channel == "scale":
                 blocked.append(ax)
-            elif any(not LocatorBakeManager._is_key_source(x, layered) for x in srcs):
+            elif any(not LocatorBakeManager._is_key_source(x) for x in srcs):
                 blocked.append(ax)
         return blocked
 
-    # ------------------------------------------------------------------ 레이어 경로 (v02.58)
+    @staticmethod
+    def _ensure_keyed(obj, channel, free_axes):
+        """구간 블렌드용 - 채널 묶음의 축이 하나도 연결돼 있지 않으면(키 없음) 지금 값으로 키를 넣는다.
+
+        pairBlend 는 키(또는 레이어) 가 있는 채널에만 생긴다 - 없으면 blendParent 가 없어 구간을 못 나눈다.
+        정적 값 키라 움직임은 그대로다."""
+        short = {"translate": "t", "rotate": "r"}[channel]
+        plugs = [obj + "." + short + ax for ax in "xyz"]
+        if cmds.listConnections(obj + "." + channel, source=True, destination=False):
+            return
+        if any(cmds.listConnections(p, source=True, destination=False) for p in plugs):
+            return
+        attrs = [short + ax for ax in free_axes]
+        if attrs:
+            cmds.setKeyframe(obj, attribute=attrs)
 
     @staticmethod
-    def in_anim_layers(node):
-        """node 가 애니메이션 레이어에 들어 있나."""
-        try:
-            layers = cmds.animLayer([node], query=True, affectedLayers=True) or []
-        except RuntimeError:
-            return False
-        return bool(layers)
+    def blend_plugs(constraint):
+        """컨스트레인트가 끼운 pairBlend 들의 웨이트를 구동하는 plug (`obj.blendParent1` 등). 없으면 pairBlend.weight."""
+        out = []
+        for pb in set(cmds.listConnections(constraint, source=False, destination=True, type="pairBlend") or []):
+            src = cmds.listConnections(pb + ".weight", source=True, destination=False, plugs=True) or []
+            plug = src[0] if src else pb + ".weight"
+            if "animCurve" in (cmds.nodeType(plug.split(".")[0], inherited=True) or []):
+                # 이미 키가 꽂혀 있으면 그 키가 구동하는 쪽(오브젝트 attr)을 찾는다
+                dst = cmds.listConnections(plug.split(".")[0], source=False, destination=True, plugs=True) or []
+                plug = dst[0] if dst else pb + ".weight"
+            if plug not in out:
+                out.append(plug)
+        return out
 
     @staticmethod
-    def create_constraint_layer(start=None, end=None):
-        """컨스트레인트용 override 레이어를 만든다. start / end 가 있으면 weight = 구간 안 1, 밖 0 (step 키).
-
-        start / end 가 None 이면 weight 1 그대로(키 없음 = 전 구간에서 컨스트레인트)."""
-        layer = cmds.animLayer(LocatorBakeManager.CONSTRAINT_LAYER, override=True)
-        if start is not None and end is not None:
-            start, end = int(start), int(end)
+    def key_blend_range(plugs, start, end):
+        """웨이트 plug 들에 step 키 Start-1 = 0 · Start = 1 · End = 1 · End+1 = 0."""
+        start, end = int(start), int(end)
+        for plug in plugs:
+            node, attr = plug.split(".", 1)
+            cmds.cutKey(node, attribute=attr, clear=True)
             for frame, value in ((start - 1, 0.0), (start, 1.0), (end, 1.0), (end + 1, 0.0)):
-                cmds.setKeyframe(layer, attribute="weight", time=frame, value=value, outTangentType="step")
-        return layer
+                cmds.setKeyframe(node, attribute=attr, time=frame, value=value, outTangentType="step")
 
     @staticmethod
-    def constrain_objects(pairs, types, translate=True, rotate=True, scale=False, layer=None):
+    def constrain_objects(pairs, types, translate=True, rotate=True, scale=False, blend_range=None):
         """pairs = [(로케이터, 오브젝트)] 마다 로케이터 -> 오브젝트 컨스트레인트. 반환 (만든 컨스트레인트, 경고 목록).
 
         types : CONSTRAINT_TYPES 중 고른 것. 굽지 않은 채널 묶음은 건너뛴다(translate=False 면 point 없음 ·
         parent 는 이동 축 skip). 축 단위로 잠김 / 다른 구동을 건너뛰고, 오브젝트 하나가 실패해도 나머지는 계속한다.
-        layer : 애니메이션 레이어 이름이면 레이어 경로(v02.58) - 거는 축을 그 레이어에 넣고 `-layer` 로 건다."""
-        layered = bool(layer)
-        short_of = {"translate": "t", "rotate": "r", "scale": "s"}
+        blend_range : (start, end) 면 구간 블렌드(v02.61) - pairBlend 웨이트를 구간에만 1. scale 은 못 한다(경고).
 
-        def _add_to_layer(obj, channel, blocked):
-            if layered:
-                plugs = [obj + "." + short_of[channel] + ax for ax in "xyz" if ax not in blocked]
-                if plugs:
-                    cmds.animLayer(layer, edit=True, attribute=plugs)
-
-        extra = {"layer": layer} if layered else {}
+        ★ v02.62 `maintainOffset=True` - **현재 시간에 로케이터 = 오브젝트 월드** 여야 한다(bake 는 Start 로 옮겨서 부른다).
+        mo=False 는 오브젝트의 회전 피벗을 로케이터에 붙이고 rotateAxis · 부모의 비균일 스케일을 무시해서, Freeze 한
+        컨트롤러(피벗 ≠ 원점) 는 구간 안에서 수 cm 어긋났다(사용자 제보). 그 차이는 오브젝트 공간에서 일정해 오프셋이 흡수한다."""
         chosen = set(types or ())
         types = [t for t in LocatorBakeManager.CONSTRAINT_TYPES if t in chosen]
         baked = {"translate": translate, "rotate": rotate, "scale": scale}
@@ -177,20 +187,23 @@ class LocatorBakeManager:
                         if not (translate or rotate):
                             warnings.append("{0}: parent skipped (Translate / Rotate not baked)".format(short))
                             continue
-                        blk_t = LocatorBakeManager._blocked_axes(obj, "translate", layered) if translate else []
-                        blk_r = LocatorBakeManager._blocked_axes(obj, "rotate", layered) if rotate else []
+                        blk_t = LocatorBakeManager._blocked_axes(obj, "translate") if translate else []
+                        blk_r = LocatorBakeManager._blocked_axes(obj, "rotate") if rotate else []
                         skip_t = blk_t if translate else ["x", "y", "z"]
                         skip_r = blk_r if rotate else ["x", "y", "z"]
                         if len(skip_t) == 3 and len(skip_r) == 3:
                             warnings.append("{0}: parent skipped (no free translate / rotate channel)".format(short))
                             continue
-                        if translate:
-                            _add_to_layer(obj, "translate", skip_t)
-                        if rotate:
-                            _add_to_layer(obj, "rotate", skip_r)
-                        made += cmds.parentConstraint(loc, obj, maintainOffset=False,
-                                                      skipTranslate=skip_t or "none", skipRotate=skip_r or "none",
-                                                      **extra)
+                        if blend_range:
+                            if len(skip_t) < 3:
+                                LocatorBakeManager._ensure_keyed(obj, "translate", [a for a in "xyz" if a not in skip_t])
+                            if len(skip_r) < 3:
+                                LocatorBakeManager._ensure_keyed(obj, "rotate", [a for a in "xyz" if a not in skip_r])
+                        con = cmds.parentConstraint(loc, obj, maintainOffset=True,
+                                                    skipTranslate=skip_t or "none", skipRotate=skip_r or "none")
+                        made += con
+                        if blend_range:
+                            LocatorBakeManager.key_blend_range(LocatorBakeManager.blend_plugs(con[0]), *blend_range)
                         if blk_t or blk_r:
                             warnings.append("{0}: parent skipped axes T[{1}] R[{2}] (locked / driven)".format(
                                 short, "".join(blk_t), "".join(blk_r)))
@@ -199,19 +212,26 @@ class LocatorBakeManager:
                     if not baked[need]:
                         warnings.append("{0}: {1} skipped ({2} not baked)".format(short, ctype, need.capitalize()))
                         continue
-                    skip = LocatorBakeManager._blocked_axes(obj, need, layered)
-                    keyed_note = " / keyed" if need == "scale" and not layered else ""
+                    skip = LocatorBakeManager._blocked_axes(obj, need)
                     if len(skip) == 3:
-                        warnings.append("{0}: {1} skipped (all {2} channels locked / driven{3})".format(
-                            short, ctype, need, keyed_note))
+                        warnings.append("{0}: {1} skipped (all {2} channels locked / driven{3})".format(short, ctype, need,
+                                                                                       " / keyed" if need == "scale" else ""))
                         continue
                     fn = {"point": cmds.pointConstraint, "orient": cmds.orientConstraint,
                           "scale": cmds.scaleConstraint}[ctype]
-                    _add_to_layer(obj, need, skip)
-                    made += fn(loc, obj, maintainOffset=False, skip=skip or "none", **extra)
+                    if blend_range and need != "scale":
+                        LocatorBakeManager._ensure_keyed(obj, need, [a for a in "xyz" if a not in skip])
+                    con = fn(loc, obj, maintainOffset=True, skip=skip or "none")
+                    made += con
+                    if blend_range:
+                        if need == "scale":
+                            warnings.append("{0}: scale constraint drives every frame (scale has no blend attribute)".format(
+                                short))
+                        else:
+                            LocatorBakeManager.key_blend_range(LocatorBakeManager.blend_plugs(con[0]), *blend_range)
                     if skip:
                         warnings.append("{0}: {1} skipped axes [{2}] (locked / driven{3})".format(
-                            short, ctype, "".join(skip), keyed_note))
+                            short, ctype, "".join(skip), " / keyed" if need == "scale" else ""))
                 except RuntimeError as exc:
                     warnings.append("{0}: {1} failed - {2}".format(short, ctype, str(exc).strip()))
         return made, warnings
@@ -235,9 +255,27 @@ class LocatorBakeManager:
     _CURVE_TYPE = {"t": "animCurveTL", "r": "animCurveTA", "s": "animCurveTU"}
 
     @staticmethod
-    def _snap_to(loc, src):
-        """로케이터(월드 루트)의 이동 · 회전을 src 의 현재 월드 자세로. 스케일은 1 그대로."""
+    def pivot_local(src):
+        """src 의 회전 피벗(rotatePivot) 위치를 src 오브젝트 공간 점으로 (MPoint) - v02.62.
+
+        ★ worldMatrix 의 원점은 Freeze Transformations 한 컨트롤러에선 컨트롤러가 아니라 얼린 자리(보통 월드 원점)다.
+        로케이터는 컨트롤러가 실제로 도는 자리 = 회전 피벗에 둔다. 피벗이 오브젝트 공간에서 고정이면 프레임마다
+        `pivot_local * worldMatrix` 가 그 프레임의 피벗 월드 위치다."""
+        ws = cmds.xform(src, q=True, worldSpace=True, rotatePivot=True)       # UI 단위
+        ws = [om.MDistance(v, om.MDistance.uiUnit()).asCentimeters() for v in ws]   # 행렬은 내부 단위(cm)
         m = om.MMatrix(cmds.getAttr(src + ".worldMatrix[0]"))
+        return om.MPoint(ws[0], ws[1], ws[2]) * m.inverse()
+
+    @staticmethod
+    def pivot_matrix(src):
+        """worldMatrix 앞에 곱하면 원점이 회전 피벗으로 가는 이동 행렬 (회전 · 스케일은 그대로)."""
+        p = LocatorBakeManager.pivot_local(src)
+        return om.MMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, p.x, p.y, p.z, 1])
+
+    @staticmethod
+    def _snap_to(loc, src):
+        """로케이터(월드 루트)를 src 의 현재 월드 자세로 - 위치 = 회전 피벗(v02.62), 회전 = 월드 회전. 스케일은 1 그대로."""
+        m = LocatorBakeManager.pivot_matrix(src) * om.MMatrix(cmds.getAttr(src + ".worldMatrix[0]"))
         vals = LocatorBakeManager.decompose([m], cmds.getAttr(loc + ".rotateOrder"))
         cmds.setAttr(loc + ".translate", *[om.MDistance(vals[k][0]).asUnits(om.MDistance.uiUnit())
                                            for k in ("tx", "ty", "tz")])
@@ -249,16 +287,18 @@ class LocatorBakeManager:
         return om.MMatrix(cmds.getAttr("{0}.{1}".format(node, attr), time=frame))
 
     @staticmethod
-    def sample_world(node, start, end, step=None):
+    def sample_world(node, start, end, step=None, pivot=False):
         """[start, end] 프레임마다 node 의 월드 행렬(MMatrix 목록) - **부모가 움직이지 않는다는 가정**.
 
-        씬 시간은 옮기지 않는다. 부모 쪽 행렬은 start 에서 한 번, 프레임마다는 로컬 matrix 만 읽는다."""
+        씬 시간은 옮기지 않는다. 부모 쪽 행렬은 start 에서 한 번, 프레임마다는 로컬 matrix 만 읽는다.
+        pivot=True 면 행렬 원점을 회전 피벗으로 옮긴다(v02.62 - 일반 경로의 로케이터 위치와 같게)."""
         local0 = LocatorBakeManager._matrix_at(node, "matrix", start)
         world0 = LocatorBakeManager._matrix_at(node, "worldMatrix[0]", start)
         pm = local0.inverse() * world0          # world = local * Pm (행벡터 규약)
+        pv = LocatorBakeManager.pivot_matrix(node) if pivot else om.MMatrix()
         out = []
         for i, f in enumerate(range(int(start), int(end) + 1)):
-            out.append(LocatorBakeManager._matrix_at(node, "matrix", f) * pm)
+            out.append(pv * LocatorBakeManager._matrix_at(node, "matrix", f) * pm)
             if step:
                 step(i + 1)
         return out
@@ -319,9 +359,7 @@ class LocatorBakeManager:
                    `progress.phase(name)` 이 있으면 먼저 부른다(UI 가 진행 팝업 단계를 넘긴다).
                    constrain 이 있으면 마지막에 PHASE_CONSTRAIN 단계가 하나 더 온다.
         constrain: 베이크 뒤 로케이터 -> 오브젝트 컨스트레인트 종류(CONSTRAINT_TYPES 의 부분집합). None / 빈 것 = 안 건다.
-        constrain_range : True 면 컨스트레인트가 Start ~ End 에만 영향(밖은 원래 움직임) - 모든 오브젝트를 레이어 경로로,
-                   `LOC_Constraint` 레이어 weight 를 구간에만 1 (v02.58). False 면 레이어에 든 오브젝트만 레이어 경로
-                   (weight 1, 전 구간), 나머지는 예전처럼 pairBlend.
+        constrain_range : True 면 컨스트레인트가 Start ~ End 에만 영향(밖은 원래 움직임) - pairBlend 웨이트 step 키 (v02.61).
         fast     : True 면 **부모가 움직이지 않는다고 보고** 씬 시간을 옮기지 않는 빠른 경로(위 `빠른 경로` 설명).
                    임시 컨스트레인트도 만들지 않는다. 부모가 움직이면 결과가 틀린다 - 사용자가 고른다.
         반환     : (만든 로케이터 이름 목록, msg)
@@ -362,7 +400,6 @@ class LocatorBakeManager:
         current = cmds.currentTime(q=True)
         locators, constraints = [], []
         made_constraints, constrain_warnings = [], []
-        con_layer = None
         n = len(targets)
 
         with undo_chunk():
@@ -408,7 +445,7 @@ class LocatorBakeManager:
                                     _step(_base + done, total, "{0}  frame {1} / {2}".format(
                                         _name, start + done - 1, end))
 
-                            worlds = LocatorBakeManager.sample_world(src, start, end, step=_fstep)
+                            worlds = LocatorBakeManager.sample_world(src, start, end, step=_fstep, pivot=True)
                             values = LocatorBakeManager.decompose(
                                 worlds, cmds.getAttr(loc + ".rotateOrder"))
                             LocatorBakeManager.write_curves(loc, start, values, attrs)
@@ -419,7 +456,7 @@ class LocatorBakeManager:
                             done = int(round(mtime.value)) - start + 1
                             if 0 < done <= frames:
                                 _step(done, frames, "Frame {0} / {1}".format(int(round(mtime.value)), end))
-                        except Exception:  # noqa: BLE001 - 콜백 예외가 베이크를 깨지 않게
+                        except BaseException:  # noqa: BLE001 - 콜백 예외(취소 포함)가 베이크를 깨지 않게
                             pass
 
                     if not fast:
@@ -449,29 +486,25 @@ class LocatorBakeManager:
                     _step(1, 1)
 
                     # 5. (옵션) 로케이터 -> 오브젝트 컨스트레인트. 원본 키는 그대로 두고 pairBlend 로 컨스트레인트가 덮는다.
-                    #    v02.58 레이어 경로: 레이어에 든 오브젝트 · 구간 블렌드면 override 레이어에 건다.
                     if constrain:
                         _phase(LocatorBakeManager.PHASE_CONSTRAIN)
+                        # ★ 오프셋을 재는 시각 = Start (구간 안이라 로케이터 = 오브젝트 월드. 구간 밖이면 로케이터가 끝 값에 멈춰 있다)
+                        cmds.currentTime(start, edit=True)
                         for i, pair in enumerate(zip(locators, targets)):
-                            use_layer = constrain_range or LocatorBakeManager.in_anim_layers(pair[1])
-                            if use_layer and con_layer is None:
-                                con_layer = LocatorBakeManager.create_constraint_layer(
-                                    *((start, end) if constrain_range else (None, None)))
                             made, warns = LocatorBakeManager.constrain_objects(
                                 [pair], constrain, translate=translate, rotate=rotate, scale=scale,
-                                layer=con_layer if use_layer else None)
+                                blend_range=(start, end) if constrain_range else None)
                             made_constraints += made
                             constrain_warnings += warns
                             _step(i + 1, n, pair[1].split("|")[-1])
             except Exception as exc:  # noqa: BLE001 - 반쯤 만든 결과를 남기지 않는다
-                leftovers = [x for x in constraints + made_constraints + locators + [con_layer]
-                             if x and cmds.objExists(x)]
+                leftovers = [x for x in constraints + made_constraints + locators if cmds.objExists(x)]
                 if leftovers:
                     cmds.delete(leftovers)
                 cmds.currentTime(current, edit=True)
                 return [], "[Error] Locator bake failed : {0}".format(str(exc).strip())
 
-            if not fast:      # 빠른 경로는 시간을 건드리지 않았다(되돌리는 것도 시간 변경이다)
+            if not fast or constrain:   # 빠른 경로 + 컨스트레인트 없음은 시간을 건드리지 않았다(되돌리는 것도 시간 변경이다)
                 cmds.currentTime(current, edit=True)
             if select_result:
                 cmds.select(locators, replace=True)
@@ -484,9 +517,8 @@ class LocatorBakeManager:
         if constrain:
             msg += "  Constrained objects ({0}): {1} constraint(s).".format(
                 " + ".join(c.capitalize() for c in constrain), len(made_constraints))
-            if con_layer:
-                msg += "  Layer '{0}'{1}.".format(con_layer, " (weight 1 only in {0} - {1})".format(
-                    start, end) if constrain_range else "")
+            if constrain_range:
+                msg += "  Blend 1 only in {0} - {1} (blendParent keys).".format(start, end)
             if constrain_warnings:
                 msg += "  [Warning] " + "; ".join(constrain_warnings)
         if skipped:

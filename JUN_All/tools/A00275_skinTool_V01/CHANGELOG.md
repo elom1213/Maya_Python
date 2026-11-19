@@ -1,5 +1,59 @@
 # Changelog — A00275_skinTool_V01
 
+## v01.46 (2026-11-19)
+
+- **[UI] Transfer 의 Target mode 를 바꿔도 라디오 버튼이 제자리에 있다.** 예전엔 Classic 을 고르면 맨 위 설명이 숨고 Classic 패널의 설명이
+  버튼 아래에 생겨서 라디오 버튼 줄이 60px 올라갔다. 이제 설명은 **라디오 버튼 위 한 자리**에 늘 있고 모드에 따라 **글만** 바뀐다
+  (두 글 모두 4줄, 높이는 큰 쪽으로 고정). 시험 `tests/test_transfer_classic_ui.py` 12 (세 모드에서 버튼 위치 같음 - 예전 코드는 실패 확인).
+  **마야 GUI 확인 아직.**
+
+## v01.45 (2026-11-19)
+
+- **[UI] Flood 의 Options 슬라이더가 보인다.** 테마 qss 에 `QSlider` 규칙이 없어 어두운 배경에서 홈(groove)이 묻히고
+  손잡이(세로 막대)만 보였다. 이제 값이 찬 쪽은 테마 초록, 나머지 홈은 초록 테두리, 손잡이는 밝게 그린다(비활성은 회색).
+  새 공용 위젯 `Framework/qt/MOD_sliderStyle_qt_v01` (`JUN_mod_sliderStyle_qt_v01(self)` 한 줄, 테마 qss 에서 색을 읽는다)의 첫 적용.
+  시험 `tests/test_flood_ui.py` 35 · `Framework/tests/test_slider_style.py` 12. **마야 GUI 확인 아직.**
+
+## v01.44 (2026-11-19)
+
+- **[UI] 리스트 이름을 아웃라이너처럼.** 씬에 같은 이름 노드가 있어도 리스트에 `A|dup` 대신 **`dup`** 이 보인다.
+  같은 이름 줄은 **마우스를 올리면 전체 경로**(`|A|dup`) 툴팁으로 구별한다(리네임 · 리페어런트 뒤에도 지금 경로).
+  리스트 **우클릭 `Show Names` → Outliner Name / Full Path** 로 바꾸고, 모든 리스트에 함께 적용 · 다음 실행에도 기억한다(기본 Outliner Name).
+  Sort 는 보이는 이름 순, By Weight 의 이름 필터도 보이는 이름으로 거른다. **툴이 쓰는 이름(풀패스 · UUID)은 그대로**라 동작은 바뀌지 않는다.
+  공용 TSL 의 새 옵션 `name_display` 를 리스트 11개에 켰다 — 이 툴이 첫 적용(나중에 전 툴). 시험 `tests/test_flood_ui.py` 33 ·
+  `Framework/tests/test_tsl_name_display.py` 28. **마야 GUI 확인 아직.**
+
+## v01.43 (2026-11-19)
+
+- **[UI] `Weights > Classic` 하위 탭을 없애고 `Weights > Transfer` 로 옮겼다.** Transfer 의 `Target mode` 에 **`Classic`** 이 생겼고,
+  고르면 예전 Classic 탭(Engine Kangaroo/Native · Transfer Mode · From/To 리스트 · `Joints to Joints (single mesh)` / `Meshes to Meshes`)이
+  그 자리에 보이고 소스 전이 위젯(Source Meshes · Options · TRANSFER 버튼)은 숨는다. 위젯 · 핸들러 · 동작은 그대로.
+  모드를 바꾸면 창 높이를 다시 맞춘다(공용 tabFit). Weights 하위 탭은 8 -> 7, 첫 페이지는 Transfer.
+  시험 `tests/test_transfer_classic_ui.py` 9 (모드별 표시 · Native 두 버튼 실제 실행 · 창 높이). **마야 GUI 확인 아직.**
+
+## v01.42 (2026-11-19)
+
+- **[Flood] `Add Influence` 버튼** (Get Bound Joints 옆). Get Bound Joints 로 읽은 메시를 기억하고(리스트 위 `Mesh :` 에 표시),
+  씬에서 고른 조인트를 그 메시 skinCluster 에 **웨이트 0** 인플루언스로 추가한 뒤 리스트에 붙인다 — 마야 `Skin > Add Influence` 와 같다.
+  메시는 그때 선택돼 있지 않아도 된다. 이미 바인드된 조인트는 건너뛰고 `[Info]`. 같은 이름 조인트도 풀패스로. 한 번 = undo 한 스텝.
+  시험 `test_flood_ui.py` 29. **마야 GUI 확인 아직.**
+
+## v01.41 (2026-11-19)
+
+- **[Flood] `Get Bound Joints` 버튼** (Joints 리스트 버튼 줄 맨 앞). 메시를 고르고 누르면 그 메시 skinCluster 에 바인드된
+  조인트 전부로, 버텍스 · 엣지 · 페이스를 고르면 **그 버텍스에 웨이트가 있는 조인트만**으로 리스트를 교체한다.
+  메시 여러 개면 합친다. 같은 이름 조인트는 `A|dup` 처럼 부분 경로로 담겨 구별된다. 시험 `test_flood_ui.py` 21. **마야 GUI 확인 아직.**
+
+## v01.40 (2026-11-19)
+
+- **[Feature] `Weights > Flood` 신규** — 리스트의 조인트(들)에 웨이트 채우기, Kangaroo `SkinCluster > Flood` 이식(플러그인 무의존).
+  Replace/Add Closest · Replace/Add All · Scale All · Distribute, Value · Smooth Steps · Blend · Joint Lines · Joint Locks · Border Edges · 소프트 셀렉션.
+- **[Fix vs Kangaroo] 같은 이름 조인트.** 원본은 인플루언스를 짧은 이름으로 다뤄 `More than one object matches name` 으로 죽는다 →
+  조인트(UUID → 풀패스) · 인플루언스 열 · 최근접 계산 · 인플루언스 추가 · `skinParent` 를 전부 풀패스로.
+- **[Fix vs Kangaroo]** Blend 가 Distribute 외에는 무시되던 것 · Scale All 이 `Value / 조인트 수` 를 곱하던 것.
+- **[Move]** 같은 이름 대비 — 애매한 조인트 이름은 건너뛰고 알림, `skinParent` 는 풀패스 하나로 풀릴 때만. 결과 불변(회귀 45/45).
+- 시험 `tests/test_weight_flood.py` 51 · `tests/test_flood_ui.py` 16. (자세한 내용은 `docs/A00275_skinTool_V01.md` Weights > Flood 절) **마야 GUI 확인 아직.**
+
 ## v01.39 (2026-11-05)
 
 - **[UI] 트리 펼치기 규칙.** 화살표(더블클릭 · `→` 키)로 펼치면 **한 단계만** 보인다 — 접었다 다시 펼쳐도

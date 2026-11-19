@@ -1634,7 +1634,10 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
   `disableImplicitControl` 에 반대로 매핑된다(ON → `False`).
 - **Simulation** (기본 ON): `bakeResults(simulation=True)` — 프레임 순차 평가(컨스트레인트/익스프레션
   의존 리그에 안전). 순수 FK 라면 꺼서 가속할 수 있다.
-- **Bake List**: 베이크 실행. 결과(개수 / 구간 / 프레임 수 / 컨스트레인트 kept·baked down)가 로그에 출력.
+- **Bake List**: 베이크 실행. 결과(개수 / 구간 / 프레임 수 / 컨스트레인트 kept·baked down · 걸린 시간)가 로그에 출력.
+  - **진행 팝업**(v02.63~): 굽는 동안 게이지가 프레임마다 움직인다. 단계는 실제로 도는 것만 보인다 —
+    `Baking`(레이어 없는 오브젝트) · `Baking layered objects`(애니메이션 레이어 오브젝트) · `Baking range blend objects`
+    (Locator 구간 블렌드 오브젝트) · `Simplifying`(Smart bake).
 - **구간 밖 키 보존**(v02.51~): [Start, End] 만 구워도 **그 밖의 기존 키는 그대로**다 — 애니메이션 레이어에 든 오브젝트도.
   - 레이어에 든 오브젝트는 `bakeResults` 를 쓰지 않는다(마야가 Base 커브를 구간 키만 남기고 바꾸고, 합성값을 Base 에 써서 위 레이어를
     이중 계산했다). 대신 컨스트레인트가 켜진 채 매 프레임 값을 재고, 채널마다 **그 채널을 정하는 레이어**(덮는 맨 위 override 레이어,
@@ -1664,7 +1667,7 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 │ [ ] Fast - parents don't move                             │  ← v02.56, 기본 끔
 │ [ ] Constrain Objects to Locators ────────────────────────┐│  ← v02.37, 그룹 체크 = 켜기(기본 끔)
 │ │ [v] Parent  [ ] Point  [ ] Orient  [ ] Scale            ││
-│ │ [v] Blend only in Frame Range                           ││  ← v02.58, 기본 켬
+│ │ [v] Blend only in Frame Range                           ││  ← v02.58 · v02.61, 기본 켬
 │ └─────────────────────────────────────────────────────────┘│
 │ [ LOC + Anim ]                                            │
 └──────────────────────────────────────────────────────────┘
@@ -1689,17 +1692,27 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
 - **Constrain Objects to Locators**(v02.37~, 기본 끔): 베이크가 끝나면 거꾸로 **각 로케이터가 자기 오브젝트를 구동**하도록
   컨스트레인트를 건다(`Constraining` 단계가 팝업에 추가). 로케이터를 움직여 원본을 조종하는 용도.
   - 종류: **Parent**(기본) · Point · Orient · Scale. Parent 와 Point / Orient 는 같은 채널을 다투므로 하나를 켜면 다른 쪽이 꺼진다. Scale 은 함께 쓸 수 있다.
-  - **오프셋 없음** — 로케이터 월드 = 오브젝트 월드라 구간 안에서 오브젝트 자세가 그대로다. 오브젝트의 원래 키는 지우지 않는다(translate · rotate 는 pairBlend 를 거쳐 컨스트레인트가 덮는다).
+  - **Start 에서 오프셋 유지**(v02.62~) — 구간 안에서 오브젝트 월드 위치 · 회전이 그대로다. 오브젝트의 원래 키는 지우지 않는다(translate · rotate 는 pairBlend 를 거쳐 컨스트레인트가 덮는다).
+    v02.61 까지는 오프셋 없음(`mo=False`)이라 **Freeze 한 컨트롤러(피벗 ≠ 원점) · 옮긴 피벗 · rotateAxis** 가 있으면 구간 안에서 어긋났다
+    (parentConstraint 는 오브젝트의 회전 피벗을 로케이터에 붙이고 rotateAxis 를 무시한다). 레이어 · 움직이는 부모 그룹만으로는 어긋나지 않는다.
+  - **로케이터 위치 = 컨트롤러의 회전 피벗**(v02.62~, Fast 포함). 예전엔 worldMatrix 원점이라 Freeze 한 컨트롤러는 로케이터가 월드 원점 쪽에 생겼다.
+  - 한계: 부모 그룹이 **비균일 스케일**이면 월드 행렬의 shear 를 로케이터로 옮길 수 없어 약간(0.3 정도) 어긋난다.
   - 굽지 않은 채널의 종류는 실행 전에 막는다(Point = Translate, Orient = Rotate, Scale = Scale 을 Channels 에서 켜야 한다).
   - **축 단위 건너뛰기**: 잠긴 축, 키가 아닌 것(다른 컨스트레인트 · 연결)이 구동하는 축은 그 축만 빼고 걸고 로그에 `[Warning]`.
     ★ **Scale 은 키가 있는 축도 건너뛴다** — scale 에는 pairBlend 가 없어 키 있는 채널에 scaleConstraint 가 실패한다(마야 Constrain > Scale 도 같다).
-    (레이어 경로에서는 키 있는 scale 도 걸린다 - 아래)
-  - **애니메이션 레이어**(v02.58~): BaseAnimation 말고 다른 레이어에도 키가 있는 컨트롤러도 걸린다(예전엔 레이어 채널을
-    "키가 아닌 구동" 으로 보고 전 축을 건너뛰어 컨스트레인트가 0 개였다). 이런 오브젝트는 컨스트레인트를 새 **override 레이어
-    `LOC_Constraint`** 안에 건다 — 레이어를 지우면 컨스트레인트 효과가 사라진다.
+  - **애니메이션 레이어**(v02.58~ · v02.61): BaseAnimation 말고 다른 레이어에도 키가 있는 컨트롤러도 걸린다 — 마야가 레이어 결과 뒤에
+    pairBlend 를 끼운다. v02.57 까지는 레이어 채널을 "키가 아닌 구동" 으로 보고 전 축을 건너뛰어 컨스트레인트가 0 개였다. **새 레이어는 만들지 않는다.**
   - **Blend only in Frame Range**(v02.58~, **기본 켬**): 컨스트레인트가 **Start ~ End 에만** 영향(blend 1), 밖은 **원래 움직임**.
-    `LOC_Constraint` 레이어 weight 에 step 키 `Start-1 = 0 · Start = 1 · End = 1 · End+1 = 0`. 켜면 레이어 없는 오브젝트도 같은 레이어에
-    들어간다(실행 한 번 = 레이어 하나). 끄면 전 프레임에서 컨스트레인트(레이어 오브젝트는 weight 1 레이어, 나머지는 예전 pairBlend).
+    컨스트레인트가 오브젝트에 만든 블렌드 attr(`blendParent1` · Point 는 `blendPoint1` · Orient 는 `blendOrient1`)에 step 키
+    `Start-1 = 0 · Start = 1 · End = 1 · End+1 = 0`.
+    - 컨스트레인트 **타깃 웨이트**가 아니라 이 attr 이다 — 타깃 웨이트 0 은 원래 움직임이 아니라 rest 자세로 간다(실측).
+    - 키가 하나도 없는 오브젝트는 pairBlend 가 안 생기므로, 먼저 **지금 값으로 키를 하나** 넣는다(움직임은 그대로).
+    - **Scale** 은 블렌드 attr 이 없어 구간을 못 나눈다 — 전 프레임 + `[Warning]`.
+    - 끄면 전 프레임에서 컨스트레인트(블렌드 키 없음).
+  - **로케이터 움직임을 키로 남기기**: 구간 블렌드 상태로 **Bake > Bake** 에서 같은 Start / End 를 굽고 → **로케이터를 지운다**(컨스트레인트도 같이 지워진다).
+    키만으로 같은 움직임이 남고, 구간 밖 키 · 다른 애니메이션 레이어는 그대로다(v02.61, 아래 Bake 의 "구간 블렌드 오브젝트").
+    (v02.58 의 `LOC_Constraint` override 레이어 방식과 v02.59 `Bake to Keys` 버튼은 이 방식으로 바꾸며 뺐다 — 레이어 오브젝트는
+    Bake 탭이 맨 위 override 레이어 = `LOC_Constraint` 에 키를 찍어, 레이어를 지우면 키도 사라졌다.)
 
 #### Counter Layer — 상위 레이어가 바꾼 월드 위치·회전 되돌리기 (v02.26~)
 
@@ -1758,7 +1771,8 @@ v02.04~ 이 동작은 **공용 위젯** `Framework.qt` 의 `JUN_mod_expand_qt_v0
     톨러런스 조정은 이걸 보고 한다.
   - 정지 구간이 없는 오브젝트(`No stationary span`) · 범위 전체가 정지인 오브젝트(`Stationary for the whole range`)는
     경고와 함께 건너뛴다(멤버에서 제외).
-- **Create Counter Layer**: 실행. **오브젝트 × 프레임 > 2000** 이면 진행 팝업이 뜬다(실측 0.9 ms/단위 → 50 컨트롤 ×
+- **Create Counter Layer**: 실행. **진행 팝업**이 늘 뜬다(v02.64~, 예전엔 오브젝트 × 프레임 > 2000 일 때만) — 게이지와
+  지금 하는 일(`Detecting still spans` · `Sampling` · `Keying frame`), 끝나면 로그에 걸린 시간(실측 0.9 ms/단위 → 50 컨트롤 ×
   1000 프레임 ≈ 44 s). **단일 Undo.** 실행 중 Auto Keyframe 을 잠깐 끈다(`xform` 이 setAttr 라 자체 키가 생기는 것을 막음).
 
 **정확도(Everywhere)**: 정수 프레임은 **모든 프레임에서 월드가 완전히 같다**(mayapy 실측 1e-14). 프레임 사이는 보간이라 1e-3
@@ -1907,11 +1921,11 @@ Keys    [x]Translate [x]Rotate
 ```
 ┌ Animation Layers ──────────────────────────── [Expand] ┐
 │ Animation layers of the current scene, top first ...    │
-│ Layer            Mute  Solo  Lock                       │
-│ L2               [ ]   [ ]   [ ]                        │  ← 맨 위 = 가장 위 레이어(마지막에 만든 것)
-│ ▾ L1             [ ]   [ ]   [ ]        (굵게 = 활성)    │
-│     L3           [x]   [ ]   [ ]                        │  ← 자식 레이어는 부모 아래 들여쓰기
-│ BaseAnimation                [ ]                        │  ← Lock 만
+│ Layer               Mute  Solo  Lock                    │
+│ L2                  [ ]   [ ]   [ ]                     │  ← 맨 위 = 가장 위 레이어(마지막에 만든 것)
+│ ▾ L1           (●)  [ ]   [ ]   [ ]     (굵게 = 활성)    │  ← (●) 고른 오브젝트가 이 레이어에 있다(주황 / 선택 레이어면 초록, v02.60)
+│     L3              [x]   [ ]   [ ]                     │  ← 자식 레이어는 부모 아래 들여쓰기
+│ BaseAnimation  (●)              [ ]                     │  ← Lock 만
 │                                    Zoom [-] 150% [+]    │  ← v02.38 확대 / 축소 (Ctrl + 휠)
 │ [Refresh] [Graph Editor: Selected Only] [Graph Editor: All Layers] │
 │ [x] Auto refresh while visible                          │
@@ -1928,6 +1942,10 @@ Keys    [x]Translate [x]Rotate
   있으면 바뀐 레이어로 즉시 다시 프레이밍된다. 그래프 에디터가 그 레이어의 커브만 보이게 하려면 필터가 `Selected` 여야 한다 →
   **`Graph Editor: Selected Only`** 가 열린 그래프 에디터 전부의 `View > Animation Layer Filter` 를 그렇게 바꾼다,
   **`Graph Editor: All Layers`** 는 되돌린다(그래프 에디터가 없으면 `[WARN] No Graph Editor is open.`).
+- **고른 오브젝트가 든 레이어 표시**(v02.60~) — 씬에서 오브젝트를 고르면 그 오브젝트가 멤버인 레이어 이름 옆에 **주황 타원**,
+  그 레이어가 선택(하이라이트)돼 있으면 **초록** — 마야 Animation Layer Editor 와 같은 모양. 레이어 멤버면 `BaseAnimation` 에도 붙는다
+  (마야와 같다). 셰이프 · 컴포넌트만 고르면 표시 없음(마야 질의 `animLayer -q -affectedLayers` 그대로). **라이브** — 씬 선택이 바뀌면
+  바로(SelectionChanged scriptJob, 목록이 보일 때만), 레이어에 넣고 빼는 것은 아래 Auto refresh 주기(1.5 초)로 따라간다.
 - **Mute / Solo / Lock** 체크 = `animLayer -e -mute/-solo/-lock`. `BaseAnimation` 은 Lock 만(체크박스가 Lock 열에만 있다).
   v02.38~ **칸 어디를 눌러도** 체크가 바뀐다(체크박스를 정확히 노리지 않아도 됨), 이 누름은 행 선택(= 활성 레이어)을 바꾸지 않는다.
 - **확대 / 축소**(v02.38~) — 목록 아래 **`Zoom [-] 150% [+]`**, 또는 목록 위에서 **Ctrl + 마우스 휠**. 글자 · 행 높이 · 체크박스 ·
@@ -1939,10 +1957,12 @@ Keys    [x]Translate [x]Rotate
   마야 창 위에 머문다. 그래프 에디터를 클릭해도 그 뒤로 숨지 않는다(v02.32 에서 Pin 을 따라가게 했을 때 뒤로 숨는다는 보고로 바꿈).
 - 로그: `Animation layers : 4 (selected : L2).` · `Layer selected : L1 (active)` · `L2 : mute on` · `Graph Editor filter : selected layers only (1 editor(s)).`
 
-> 구현: `app/core/anim_layer_manager.py` (`AnimLayerManager.tree / rows / set_selected / set_flag / graph_editor_filter / snapshot`),
+> 구현: `app/core/anim_layer_manager.py` (`AnimLayerManager.tree / rows / set_selected / set_flag / graph_editor_filter / snapshot /
+> affected_layers`(v02.60)), 표시 칸은 `main_window._LayerMarkDelegate`(논리 열 4 를 `moveSection` 으로 Layer 옆에),
 > 상태는 Merge Layers 의 `LayerMergeManager.layer_info` 를 재사용. 선택 질의는 전역 플래그가 없어 레이어마다 묻는다.
 > 시험 `tests/test_anim_layers.py` **33 항목**(순서 · 트리 · 선택/활성 하나만 · 플래그 · Base 제한 · 스냅샷 · UI 트리 · 행 클릭 →
-> 마야 선택 · 체크 → 플래그 · 폴링 따라가기 · Auto off · Expand 창 이동 / 복귀). **마야 GUI 확인 아직.**
+> 마야 선택 · 체크 → 플래그 · 폴링 따라가기 · Auto off · Expand 창 이동 / 복귀) → v02.60 **57 항목**(표시 M0~M10: 열 위치 · 멤버 판정 ·
+> 폴링 · 실제 렌더 주황 / 초록 픽셀 · 닫을 때 scriptJob 정리). **마야 GUI 확인 아직.**
 
 #### Graph Focus (v01.25~)
 
@@ -2427,15 +2447,17 @@ Shift+A 를 누르면 Hold 에 더해, **고른 애니메이션 레이어 안에
   jointOrient 있는 조인트 모두 **월드 T/R 오차 1e-13**, Scale 켜면 월드 행렬 전체 1e-13. UI 시험 `tests/test_locator_bake_ui.py` 20/20
   (탭 · Get Current / Get Sel Range / Get Timeline · 진행 팝업 3단계 · 게이지 100% · 리네임 뒤 UUID).
 - **Constrain Objects**(v02.37, `LocatorBakeManager.constrain_objects`): 베이크 · 정리 뒤 같은 undo 덩어리 안에서 `mo=False` 로
-  로케이터 -> 오브젝트. 막힌 축 판정 `_blocked_axes` = 잠김 · 부모 compound 연결 · animCurve 아닌 소스(scale 은 animCurve 도).
+  로케이터 -> 오브젝트(**v02.62 부터 Start 로 시간을 옮겨 `mo=True`** — 피벗 · rotateAxis 차이를 오프셋이 흡수. 로케이터는 `pivot_local` 로 회전 피벗에). 막힌 축 판정 `_blocked_axes` = 잠김 · 부모 compound 연결 · animCurve 아닌 소스(scale 은 animCurve 도).
   종류 하나가 실패해도 경고만 남기고 나머지는 계속. 시험 `tests/test_locator_bake_constrain.py` **34/34**: Parent · Point+Orient ·
   Parent+Scale(스케일 2 부모) 모두 **오브젝트 월드 오차 1e-15**, 로케이터 이동 → 오브젝트 따라옴, 잠김 tz · multiplyDivide 가 구동하는 ry 축 skip,
   키 있는 sx skip, undo, 부분 실패. UI 시험 31/31(기본 끔 · Parent 기본 · 배타 · 굽지 않은 채널 거부 · 4단계 팝업).
-- **레이어 경로**(v02.58): `constrain_range` 이거나 `in_anim_layers(obj)`(`animLayer -q -affectedLayers`) 면 실행마다 override 레이어 하나
-  (`create_constraint_layer`) → 거는 축을 `animLayer -e -attribute` 로 넣고 `parentConstraint ... -layer`. `_blocked_axes(layered=True)` 는
-  animBlendNode(`animBlendNodeBase`) 구동을 키로 본다. 시험 `tests/test_locator_bake_layers.py` **26/26**: Base + additive + override(weight 0.5)
-  레이어 컨트롤 → 걸림, 로케이터를 옮기면 구간 안은 따라오고 밖은 원래 월드(오차 1e-3), weight 0/1/1/0 step, 구간 끔 = 전 프레임,
-  레이어 없는 오브젝트(구간 끔 = pairBlend · 켬 = 레이어), 두 오브젝트 = 레이어 하나, point + orient + 키 있는 scale, 잠긴 축 skip, undo 한 번.
+- **구간 블렌드**(v02.61, `constrain_objects(blend_range=)`): `_blocked_axes` 는 animBlendNode(`animBlendNodeBase`) 구동도 키로 본다(scale 은 여전히 막힘).
+  컨스트레인트 뒤 `blend_plugs(con)` = 그 컨스트레인트가 끼운 pairBlend 의 `weight` 를 구동하는 plug(`obj.blendParent1` 등) → `key_blend_range` step 키.
+  키 없는 채널 묶음은 `_ensure_keyed` 로 지금 값 키 먼저. Bake 탭은 `BakeManager.range_blended_objects`(pairBlend 웨이트에 키) 오브젝트를
+  `bake_layered(unwrap_rotation=True, edge_keys=True)` 로 굽는다(레이어가 없어도). 대상 커브는 `pairblend_curve`(pairBlend 입력 1) 로도 찾는다.
+  시험 `tests/test_locator_bake_layers.py` **28/28**: 레이어 채널 판정 · Base + additive + override(weight 0.5) 컨트롤 → 걸림 · 새 레이어 없음 ·
+  blendParent1 0/1/1/0 step · 로케이터를 옮기면 구간 안 따라옴 / 밖 원래 월드 · **Bake 탭 → 로케이터 삭제 = 전 프레임 같은 움직임(1e-3)** · 레이어 그대로 ·
+  레이어 없는 / 키 없는 오브젝트 · 구간 끔 · Point + Orient(blendPoint1 / blendOrient1) · Scale 경고 · 큰 회전 경계 · 잠긴 축 · undo.
   ★ mayapy 에선 `currentTime` 도 undo 대기열에 쌓인다 — 시험에서 시간을 옮긴 뒤 undo 하면 그것만 되돌아간다.
 
 ### Bake > Counter Layer

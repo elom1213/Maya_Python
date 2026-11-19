@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-29
+# last Update date : 2026-11-19
 # A00275_skinTool_V01 - Qt UI
 #
 # 스킨 관련 범용 툴. **상위 탭 = 카테고리, 하위 탭 = 기능** 으로 통일돼 있다(v01.15~).
 # 분류는 아래 CATEGORIES 표 하나가 정한다 — 탭을 더할 때 그 표에만 줄을 넣는다.
 #
 #   Weights : 이미 있는 웨이트를 다른 곳으로 옮긴다
-#     - "Classic"        : 레거시 JUN_PY_move_skinWeightTool_v01_04 의 원본 2버튼 UI 이식.
-#                          From / To 리스트 + Engine(Kangaroo/Native) + Transfer Mode +
-#                          [Joints to Joints in single mesh] / [Meshes to Meshes].
+#     - (v01.43 에 Classic 하위 탭을 없애고 Transfer 의 Target mode = "Classic" 으로 옮겼다)
+#       Classic : 레거시 JUN_PY_move_skinWeightTool_v01_04 의 원본 2버튼 UI 이식.
+#                 From / To 리스트 + Engine(Kangaroo/Native) + Transfer Mode +
+#                 [Joints to Joints in single mesh] / [Meshes to Meshes].
 #     - "Transfer"       : 여러 소스 메시 → 현재 선택한 하나의 메시로 웨이트 전이(Kangaroo
 #                          무의존). 선택 버텍스에만/소프트 falloff 반영 (weight_transfer_manager).
 #     - "Migrate A -> B" : 토폴로지가 다른 두 메시 A,B 사이 Transfer + Move 를 한 번에 처리하는
@@ -21,6 +22,10 @@
 #     - "Move"           : 조인트 n 개(From) -> k 개(To) 웨이트 이동(Kangaroo SkinCluster > Move 이식, v01.37).
 #                          버텍스마다 최근접 To(뼈 선분) + 경계 스무딩 + Blend / Locks / Border
 #                          (core/weight_move_manager.py, ui/move_tab.py). 공용 헬퍼는 core/skin_weights_common.py.
+#     - "Flood"          : 고른 조인트(들)에 웨이트 채우기(Kangaroo SkinCluster > Flood 이식, v01.40).
+#                          Replace/Add Closest · Replace/Add All · Scale All · Distribute + 소프트 셀렉션.
+#                          **같은 이름 조인트가 있어도 동작**(원본은 짧은 이름이라 에러) - 전부 풀패스로
+#                          (core/weight_flood_manager.py, ui/flood_tab.py).
 #     - "Copy Weights"   : **한 메시 안에서** 버텍스 -> 버텍스로 웨이트를 그대로 복사.
 #                          목표마다 가장 가까운 소스 버텍스의 웨이트 행을 통째로 베낀다.
 #                          "가깝다" 의 기준은 Expand Bind 와 같은 세 가지
@@ -200,11 +205,11 @@ class MainWindow(QWidget):
 
     # (하위 탭 라벨, 툴팁 = 전체 이름/설명, 빌더 메서드 이름)
     WEIGHTS_PAGES = (
-        ("Classic", "Classic - the legacy two-button transfer UI "
-         "(joints to joints in one mesh / meshes to meshes)", "_build_classic_tab"),
+        # v01.43 - Classic 하위 탭은 없앴다. 같은 UI 가 Transfer > Target mode = Classic 에 있다.
         ("Transfer", "Transfer - weights from several source meshes onto the "
-         "selected mesh (selected vertices and soft-selection falloff supported)",
-         "_build_transfer_tab"),
+         "selected mesh (selected vertices and soft-selection falloff supported). "
+         "Target mode = Classic : the legacy two-button UI (joints to joints in one "
+         "mesh / meshes to meshes)", "_build_transfer_tab"),
         ("Migrate A -> B", "Migrate A -> B - transfer + bone move in one step "
          "between two meshes with different topology", "_build_migrate_tab"),
         ("Copy Weights", "Copy Weights - copy the weights of a stored vertex "
@@ -221,6 +226,9 @@ class MainWindow(QWidget):
         ("Move", "Move - move the skin weights of n joints (From) to k joints (To): each vertex "
          "goes to its closest To joint by bone and the seams are smoothed. Kangaroo SkinCluster > "
          "Move ported", "_build_move_tab"),
+        ("Flood", "Flood - fill the selected mesh / vertices with the listed joint(s): closest joint by "
+         "bone, soft selection, several joints at once. Kangaroo SkinCluster > Flood ported, and it works "
+         "when joints share the same name", "_build_flood_tab"),
     )
 
     BIND_PAGES = (
@@ -303,19 +311,19 @@ class MainWindow(QWidget):
         return scroll
 
     # --------------------------------------------------
-    # Weights > Classic (레거시 원본 2버튼 이식)
+    # Weights > Transfer > Target mode = Classic (레거시 원본 2버튼 이식)
+    #   v01.42 까지는 Weights > Classic 하위 탭이었다. 위젯 · 속성 이름 · 핸들러는 그대로이고,
+    #   v01.43 부터 Transfer 탭이 이 패널을 담아 Classic 모드에서만 보인다.
     # --------------------------------------------------
 
     def _build_classic_tab(self):
 
         tab = QWidget()
         layout = QVBoxLayout(tab)
+        layout.setContentsMargins(0, 0, 0, 0)
 
-        desc = QLabel(
-            "Classic move tool. From[i] / To[i] are paired by row order.\n"
-            "Pick the engine: Kangaroo (plugin) or Native (no plugin).")
-        desc.setAlignment(Qt.AlignCenter)
-        layout.addWidget(desc)
+        # v01.46 - 패널 안의 설명 글은 없앴다. Transfer 탭 맨 위 설명(lbl_transfer_desc)이 모드에 따라
+        # TRANSFER_DESC_CLASSIC 으로 바뀐다 - 설명이 라디오 버튼 위 · 아래로 오가며 버튼 줄을 움직이지 않게.
 
         # Engine (Kangaroo / Native) + Transfer Mode
         eng_grp = QGroupBox("Engine")
@@ -345,9 +353,9 @@ class MainWindow(QWidget):
 
         # From / To 리스트 (joints 또는 meshes, 동작 버튼에 따라 의미가 달라진다)
         self.tsl_classic_from = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
-            title="From", select_label="Select From", log_callback=self.log)
+            name_display=True, title="From", select_label="Select From", log_callback=self.log)
         self.tsl_classic_to = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
-            title="To", select_label="Select To", log_callback=self.log)
+            name_display=True, title="To", select_label="Select To", log_callback=self.log)
 
         lists_row = QHBoxLayout()
         lists_row.addWidget(self.tsl_classic_from)
@@ -386,13 +394,11 @@ class MainWindow(QWidget):
         tab = QWidget()
         layout = QVBoxLayout(tab)
 
-        desc = QLabel(
-            "Transfer skin weights from the SOURCE meshes (list below) to the\n"
-            "targets, by closest point. Target mode says how the targets are\n"
-            "picked - the scene selection (every source acts together on each\n"
-            "selected mesh), or a second list paired 1:1 with the sources.")
+        # 설명은 라디오 버튼 **위 한 자리**에 늘 보이고 글만 모드에 따라 바뀐다(_sync_transfer_mode, v01.46).
+        desc = QLabel(self.TRANSFER_DESC)
         desc.setAlignment(Qt.AlignCenter)
         layout.addWidget(desc)
+        self.lbl_transfer_desc = desc
 
         # 대상을 고르는 방식 (v01.32~). Scene selection 이 원래 동작이고 기본값이다.
         mode_row = QHBoxLayout()
@@ -410,22 +416,34 @@ class MainWindow(QWidget):
             "by row order - one source per target, the whole mesh. When the two\n"
             "lists differ in length, only the first N pairs run (N = the shorter).\n"
             "The scene selection is not used in this mode.")
+        # v01.43 - 예전 Weights > Classic 탭이 이 모드로 들어왔다.
+        self.rb_transfer_classic = QRadioButton("Classic")
+        self.rb_transfer_classic.setToolTip(
+            "The legacy two-button UI (was the Weights > Classic tab):\n"
+            "From / To lists paired by row order - Joints to Joints (single mesh)\n"
+            "or Meshes to Meshes, Kangaroo or Native engine.")
         self.transfer_mode_grp.addButton(self.rb_transfer_sel)
         self.transfer_mode_grp.addButton(self.rb_transfer_pairs)
+        self.transfer_mode_grp.addButton(self.rb_transfer_classic)
         mode_row.addWidget(self.rb_transfer_sel)
         mode_row.addWidget(self.rb_transfer_pairs)
+        mode_row.addWidget(self.rb_transfer_classic)
         mode_row.addStretch(1)
         layout.addLayout(mode_row)
+
+        # Classic 모드 패널 - 예전 Classic 탭 그대로(속성 이름 · 핸들러 불변). Classic 모드에서만 보인다.
+        self.transfer_classic_panel = self._build_classic_tab()
+        layout.addWidget(self.transfer_classic_panel)
 
         # 소스 / 타겟 메시 리스트를 나란히 (타겟은 1:1 모드에서만 보인다)
         lists_row = QHBoxLayout()
         self.tsl_transfer_src = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
-            title="Source Meshes", select_label="Select Source Meshes",
+            name_display=True, title="Source Meshes", select_label="Select Source Meshes",
             log_callback=self.log)
         lists_row.addWidget(self.tsl_transfer_src, 1)
 
         self.tsl_transfer_tgt = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
-            title="Target Meshes", select_label="Select Target Meshes",
+            name_display=True, title="Target Meshes", select_label="Select Target Meshes",
             log_callback=self.log)
         self.tsl_transfer_tgt.setToolTip(
             "Paired with Source Meshes by row order - the first source goes to\n"
@@ -438,6 +456,7 @@ class MainWindow(QWidget):
         # 옵션 (Engine + Mode + soft selection)
         opt_grp = QGroupBox("Options")
         opt_layout = QVBoxLayout(opt_grp)
+        self.grp_transfer_opts = opt_grp
 
         eng_row = QHBoxLayout()
         eng_row.addWidget(QLabel("Engine"))
@@ -496,8 +515,25 @@ class MainWindow(QWidget):
         layout.addStretch(1)
         return tab
 
+    #: Target mode = Classic (UI 전용 값 - core 의 MODE_* 와 겹치지 않는다)
+    TRANSFER_MODE_CLASSIC = "classic"
+
+    #: Transfer 탭 맨 위 설명 (v01.46). 두 글은 **같은 4줄**로 맞춘다 - 줄 수가 같아야 높이가 같다.
+    TRANSFER_DESC = (
+        "Transfer skin weights from the SOURCE meshes (list below) to the\n"
+        "targets, by closest point. Target mode says how the targets are\n"
+        "picked - the scene selection (every source acts together on each\n"
+        "selected mesh), or a second list paired 1:1 with the sources.")
+    TRANSFER_DESC_CLASSIC = (
+        "Classic move tool (was the Weights > Classic tab).\n"
+        "From[i] / To[i] are paired by row order - Joints to Joints moves\n"
+        "weights inside one mesh, Meshes to Meshes copies mesh to mesh.\n"
+        "Pick the engine: Kangaroo (plugin) or Native (no plugin).")
+
     def transfer_mode(self):
-        """Transfer 탭이 대상을 고르는 방식 (core 의 MODE_* 값)."""
+        """Transfer 탭이 대상을 고르는 방식 (core 의 MODE_* 값, 또는 TRANSFER_MODE_CLASSIC)."""
+        if self.rb_transfer_classic.isChecked():
+            return self.TRANSFER_MODE_CLASSIC
         if self.rb_transfer_pairs.isChecked():
             return wt_mgr.MODE_PAIRS
         return wt_mgr.MODE_SELECTION
@@ -508,9 +544,28 @@ class MainWindow(QWidget):
         소프트 falloff 체크는 **씬 선택 모드 + Native** 에서만 뜻이 있다 - 1:1 모드는
         메시 전체를 전이하므로(core `transfer_pairs` 주석) 함께 비활성한다.
         """
+        classic = self.transfer_mode() == self.TRANSFER_MODE_CLASSIC
         pairs = self.transfer_mode() == wt_mgr.MODE_PAIRS
 
+        # 맨 위 설명은 늘 보이고 글만 바꾼다. 높이는 두 글 중 큰 쪽으로 고정해, 모드를 바꿔도 아래 라디오 버튼 줄이
+        # 움직이지 않게 한다(v01.46 - 예전엔 Classic 에서 이 설명을 숨기고 패널 안 설명이 버튼 아래에 생겨 줄이 올라갔다).
+        desc = self.lbl_transfer_desc
+        desc.setText(self.TRANSFER_DESC_CLASSIC if classic else self.TRANSFER_DESC)
+        metrics = desc.fontMetrics()
+        desc.setMinimumHeight(max(
+            metrics.boundingRect(QRect(0, 0, 10000, 10000), int(Qt.AlignCenter), text).height()
+            for text in (self.TRANSFER_DESC, self.TRANSFER_DESC_CLASSIC)))
+
+        # Classic 모드 = 예전 Classic 탭 패널만 보이고, 소스 전이 위젯은 숨긴다.
+        self.transfer_classic_panel.setVisible(classic)
+        for widget in (self.tsl_transfer_src, self.grp_transfer_opts,
+                       self.lbl_transfer_hint, self.btn_transfer_run):
+            widget.setVisible(not classic)
         self.tsl_transfer_tgt.setVisible(pairs)
+        # 보이는 내용이 바뀌었으니 창 높이를 다시 맞춘다(창이 다 만들어진 뒤에만).
+        tab_fit = getattr(self, "tab_fit", None)
+        if tab_fit is not None:
+            tab_fit.fit_later()
         if pairs:
             self.lbl_transfer_hint.setText(
                 "Targets = the Target Meshes list, paired by row order "
@@ -860,10 +915,10 @@ class MainWindow(QWidget):
         # -------------------------
 
         self.tsl_joints_a = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
-            title="Joints A (From)", select_label="Select From-Joints",
+            name_display=True, title="Joints A (From)", select_label="Select From-Joints",
             log_callback=self.log)
         self.tsl_joints_b = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
-            title="Joints B (To)", select_label="Select To-Joints",
+            name_display=True, title="Joints B (To)", select_label="Select To-Joints",
             log_callback=self.log)
 
         joints_row = QHBoxLayout()
@@ -1633,7 +1688,7 @@ class MainWindow(QWidget):
 
         # ---------------- 조인트 집합 (개수가 적어 리스트로 보여도 가볍다)
         self.tsl_eb_joints = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
-            title="Joints to bind to", select_label="Store Joints from Selection",
+            name_display=True, title="Joints to bind to", select_label="Store Joints from Selection",
             list_min_height=90, log_callback=self.log)
         self.tsl_eb_joints.setToolTip(
             "Influences for the bind, in any order. Usually the joints sitting "
@@ -2070,6 +2125,17 @@ class MainWindow(QWidget):
         return self.move_tab
 
     # --------------------------------------------------
+    # Weights > Flood (조인트에 웨이트 채우기, Kangaroo SkinCluster > Flood 이식, v01.40)
+    # --------------------------------------------------
+
+    def _build_flood_tab(self):
+        """Move 탭처럼 app/ui/flood_tab.py 의 위젯 하나로 둔다."""
+        from tools.A00275_skinTool_V01.app.ui.flood_tab import FloodTab
+
+        self.flood_tab = FloodTab(log_callback=self.log)
+        return self.flood_tab
+
+    # --------------------------------------------------
     # Select > By Weight (웨이트 기준으로 버텍스 선택)
     # --------------------------------------------------
 
@@ -2085,10 +2151,13 @@ class MainWindow(QWidget):
             self,
             "About",
             f"Skin Tool v{VERSION}\n\n"
-            "Classic : joint/mesh weight move (Kangaroo or Native engine).\n"
             "Transfer : many source meshes -> selected mesh/vertices (no plugin).\n"
+            "           Target mode Classic : joint/mesh weight move (Kangaroo or Native).\n"
             "Migrate A->B : cross-topology transfer + bone remap.\n"
             "Smooth : average the weights of the selected vertices with their neighbours.\n"
+            "Move : move the weights of n joints to k joints (closest bone).\n"
+            "Flood : fill the selection with the listed joints (closest bone, soft\n"
+            "        selection) - works with joints that share the same name.\n"
             "Copy Weights : vertex -> vertex weight copy within one mesh.\n"
             "Layer : merge the weights of meshes with the same vertex order -\n"
             "        locked joints + Blend per mesh (upper layers are cut first\n"

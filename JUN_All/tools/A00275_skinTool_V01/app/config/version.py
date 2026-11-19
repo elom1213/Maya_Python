@@ -43,5 +43,34 @@
 # 01.39  트리 펼치기 - 화살표로 펼치면 한 단계만, Shift + 펼치기/접기 = 아래 전부 (Layer 탭 트리 · Lock 트리).
 #        공용 Framework/qt/MOD_treeExpand_qt_v01
 
-VERSION = "01.39"
-LAST_UPDATE = "2026-11-05"
+# 01.40  Weights > Flood 신규 - Kangaroo SkinCluster > Flood 이식(플러그인 무의존). 고른 조인트(들)에 웨이트 채우기 :
+#        Replace/Add Closest · Replace/Add All · Scale All · Distribute, Smooth Steps · Blend · 소프트 · Joint Lines ·
+#        Joint Locks · Border Edges. **씬에 같은 이름 조인트가 있어도 동작** - 원본은 인플루언스를 짧은 이름으로
+#        다뤄 "More than one object matches name" 으로 죽는다 -> 조인트 · 인플루언스 · skinParent 를 전부 풀패스로.
+#        원본 버그 둘 수정 : Blend 무시(Distribute 외) · Scale All 이 Value / 조인트 수로 곱함.
+#        Kangaroo 와 대조 시험 19 케이스 차이 0 ~ 1e-16 (tests/test_weight_flood.py).
+#        Move 도 같은 이름 대비 : 애매한 조인트 이름은 건너뛰고 알림, skinParent 는 풀패스로 풀릴 때만.
+
+# 01.41  Weights > Flood - Joints 리스트에 `Get Bound Joints` 버튼. 메시를 고르면 그 skinCluster 의 조인트 전부,
+#        버텍스 · 엣지 · 페이스를 고르면 거기에 웨이트가 있는 조인트만으로 리스트를 교체(같은 이름도 구별).
+
+# 01.42  Weights > Flood - `Add Influence` 버튼. Get Bound Joints 로 읽은 메시를 기억해 두고(UUID, 리스트 위 `Mesh :`),
+#        씬에서 고른 조인트를 그 skinCluster 에 웨이트 0 으로 추가 + 리스트에 붙인다(마야 Skin > Add Influence 와 같다).
+#        이미 바인드된 것은 건너뛰고 알림, 같은 이름 조인트도 풀패스로, 한 번 = undo 한 스텝.
+
+# 01.43  Weights > Classic 하위 탭 제거 -> Weights > Transfer 의 Target mode 에 `Classic` 추가. 고르면 예전 Classic 탭
+#        (Engine Kangaroo/Native · Transfer Mode · From/To · Joints to Joints / Meshes to Meshes) 이 그 자리에 보이고
+#        소스 전이 위젯은 숨는다. 위젯 · 핸들러 · 동작은 그대로, 모드를 바꾸면 창 높이를 다시 맞춘다.
+
+# 01.44  리스트 이름이 아웃라이너처럼 - 같은 이름 노드가 있어도 `A|dup` 대신 `dup` 으로 보이고, 마우스를 올리면
+#        전체 경로 툴팁. 리스트 우클릭 `Show Names` 로 Outliner Name / Full Path (전역, 기억). 툴이 쓰는 이름은 그대로.
+#        공용 TSL 의 `name_display` 옵션을 이 툴의 리스트 11개에 켰다(첫 적용, 계획서 Framework_MOD_tsl_qt_name_display_plan).
+
+# 01.45  Weights > Flood - Options 슬라이더(Value · Smooth Steps · Blend)가 보이게. 테마 qss 에 QSlider 규칙이 없어 어두운
+#        배경에서 홈이 묻히고 손잡이만 보였다 -> 공용 JUN_mod_sliderStyle_qt_v01 이 보일 때 테마 색(green_dark)으로 칠한다.
+
+# 01.46  Weights > Transfer - Target mode 를 바꿔도 라디오 버튼 줄이 움직이지 않는다. 예전엔 Classic 에서 위 설명을 숨기고
+#        Classic 패널 설명이 버튼 아래에 생겨 줄이 60px 올라갔다 -> 설명은 위 한 자리에서 글만 바뀌고(같은 4줄) 높이도 고정.
+
+VERSION = "01.46"
+LAST_UPDATE = "2026-11-19"
