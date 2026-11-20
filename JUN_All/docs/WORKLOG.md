@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-11-19
+updated: 2026-11-20
 ---
 
 # 작업 일지 (WORKLOG)
@@ -31,7 +31,168 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-11-19 (오늘)
+## 2026-11-20 (오늘)
+
+> [!summary] **`A00630_MotionPathEditor` v01.15 — Edit 묶음을 Speed 탭으로** `#A00630_MotionPathEditor`
+- 사용자 요청: Path 탭 Edit 묶음 전체를 Speed 탭 맨 아래로. Speed 탭 위쪽 Edit Path(v01.12)는 같은 탭 중복이라 숨김(동기화 코드 유지). 전체 497/497.
+- 이날 v01.12 ~ v01.14 푸시(`2a09f5b0`), v01.15 도 이어서 푸시.
+
+> [!summary] **`A00630_MotionPathEditor` v01.14 — 매니퓰레이터 호버 (굵게)** `#A00630_MotionPathEditor`
+- 버튼 없이 축 · 평면 · 고리 위에 마우스를 올리면 그 부분이 굵어진다. draggerContext 는 버튼 없는 움직임을 안 알려 줘 앱 이벤트 필터가 MouseMove 를 보고(먹지 않음) 활성 3D 뷰 픽셀로 바꿔 고른다. 플러그인 2.0. 전체 495/495.
+
+> [!summary] **`A00630_MotionPathEditor` v01.13 — Path 탭 `Drag in` 줄 숨김** `#A00630_MotionPathEditor`
+- 사용자: 필요 없다 → UI 만 숨김(코드 · 설정 그대로, `SHOW_DRAG_IN`). 숨긴 동안 끌기 평면은 View(예전 저장값이 안 보이게 먹지 않도록). 전체 485/485.
+
+> [!summary] **`A00630_MotionPathEditor` v01.12 — Speed 탭 Edit Path · 그래프 폴오프 띠 · 폴오프 범위 위치 Smooth (G4)** `#A00630_MotionPathEditor`
+- Speed 탭 Edit Path(Path 탭과 같은 툴, 두 버튼 늘 같은 상태), 끄는 동안 그래프 라이브(이미 manager.preview 로 그리고 있었다), 고른 점의 폴오프 [a, b] 를 그래프 배경 가중치 색 띠로,
+  Frames > Falloff, 고른 점이 있으면 Smooth Range = 폴오프 범위만 가중치만큼 위치 스무딩(Speed 브러시면 Shape 로 대신). 기즈모 굵기 1.5 배(사용자 요청).
+- 시험 `test_speed_falloff.py` 19, 전체 484/484. 이 앞 v01.08 ~ v01.11 은 이날 Dnable_repo dev 로 푸시함(`f66468f8`).
+
+> [!summary] **`A00630_MotionPathEditor` v01.11 — 이동 · 회전 매니퓰레이터 (G3) + 놓기 4배 빠름** `#A00630_MotionPathEditor`
+- 고른 점들의 무게중심에 기즈모(화면 크기 고정, 화면 2D 로 그려 메시에 안 가림): Move 화살표 · 평면 · 가운데(= Drag in), Rotate 축 고리 · 화면 고리,
+  폴오프 가중치(회전은 각도 x 가중치), Axes World / Path, 뷰포트 `w` / `e`(이벤트 필터로 마야 툴 전환 막음), Shift/Ctrl 클릭은 점.
+- refit 커브 평가 벡터화 — 매 프레임 키 6,000 개 커브 놓기 986 → 240 ms(실제 씬 0.8 초 지적분).
+- 시험 `test_gizmo.py` 46, 전체 465/465.
+
+> [!summary] **`A00630_MotionPathEditor` v01.10 — 프레임 점 · 폴오프 끌기 (G2) + 선이 메시에 가려지던 것** `#A00630_MotionPathEditor`
+- 사용자 GUI(v01.09): 점 · 반경 숫자 · 소프트 셀렉션 그대로는 OK, **선은 메시에 가려짐** → VP2 x-ray 는 점에만 먹는다(G0 프로브 셋째 줄이 선이 아니라 점이었다 — 판단 근거 오류).
+  선을 그릴 때마다 화면 2D 로 투영(`screen_strips`, 7,000 점 6 ms). 플러그인 1.7.
+- G2: `StrokeSession` deform 모드 + `set_state`, 프레임 점 · 폴오프 끌기 = 미리보기 → 놓을 때 refit, 경로 여럿 undo 한 번, 키만 + 폴오프 끔 = 예전 끌기.
+  끄는 기준을 누른 픽셀의 평면 교점으로(안 움직인 클릭이 키를 쓰던 것).
+- 시험 `test_deform_drag.py` 30, 전체 419/419.
+
+> [!summary] **`A00630_MotionPathEditor` v01.09 — 프레임 점 고르기 + 폴오프 (매니퓰레이터 · 폴오프 계획 G0 · G1)** `#A00630_MotionPathEditor`
+- G0 실측: 헤드리스 35/35 — 폴오프 이동 · 회전은 기존 `StrokeSession` 에 목표 경로를 넣는 것만으로 된다(오차 ≤ 0.11%, 범위 밖 불변, undo 한 번, 모캡 키 수 불변, 레이어 OK), 기즈모 수학.
+  GUI(사용자): 점마다 색 OK, **`mesh(kLineStrip)` 은 x-ray 안 됨** → 색마다 lineStrip, **앱 이벤트 필터로 `b` 핫키 막힘**(소프트 셀렉션 불변).
+- G1: Edit Path 에서 프레임 점도 고르기(키 우선 · 박스) · `Falloff` 줄(Radius = 경로를 따라 잰 프레임 · 공용 커브 팝업) · 가중치 색(점 · 굵은 선) ·
+  뷰포트 `b` 톡 = 켜기/끄기, `b`(또는 Ctrl+Shift) + 끌기 = 반경. 플러그인 1.6. 끌기(deform)는 G2.
+- 시험 `test_falloff.py` 59, 전체 390/390. 가짜 뷰 `tests/_fake_view.py` 로 분리.
+
+> [!summary] **`A00630_MotionPathEditor` 매니퓰레이터 · 폴오프 편집 계획서** `#A00630_MotionPathEditor`
+- 요청: Edit Path 에서 고른 점을 이동 · 회전하는 매니퓰레이터, `b`+끌기 폴오프(강도별 색), Speed 탭 Edit Path + 라이브 그래프, 그래프 [a, b] 색 + Smooth Range 위치 스무딩 — 작업 계획서.
+- 계획: 프레임 점도 고르기 · 폴오프 = 경로를 따라 잰 프레임 거리(월드 거리는 고리 경로에서 [a, b] 가 깨짐) · 쓰기는 기존 `StrokeSession` 에 `deform` 모드 하나(미리보기 · 차이만 쓰기 · refit · undo 하나 재사용) ·
+  기즈모는 플러그인이 직접 그림 · `b` 키는 마야 핫키와 겹쳐 G0 GUI 실측(Qt 이벤트 필터 / 핫키 교체) + 창 칸 · Ctrl+Shift 끌기 안전망 · G1~G4 = v01.09~v01.12.
+- 문서: `docs/plans/A00630_MotionPathEditor_manipulator_falloff_plan.md`(신규) · 상위 계획서 하위 계획 목록 · 가이드 링크.
+
+> [!summary] **`A00630_MotionPathEditor` v01.08 — Acceleration 그래프 스무딩 (브러시 Smooth Acceleration)** `#A00630_MotionPathEditor`
+- 요청: Speed 의 Acceleration 그래프도 스무딩할 수 있나, 안 되면 되게.
+- 진단: 칠하면 브러시는 돌지만 가속도용이 아니었다 — Smooth Speed 는 꺾인 곳을 더 빨리 지나가게 해 최대 가속도 0.057 → **0.197**(악화, 미리보기 단계에서 이미),
+  Smooth Shape 는 큰 호를 지키는 Taubin 이라 10% 감소 + refit 위치 오차(0.013 cm)의 2차 차분이 가속도 잡음.
+- 수정: `retime.AccelSmoother`(시간 축 가우스 평균 쪽으로 당김, 되밀지 않음) · 세션 `MODE_ACCEL`(refit 허용 오차 1/5) · Brush 콤보 `Smooth Acceleration`,
+  Show = Acceleration 이면 저절로 고르고 나오면 그 전 브러시로. 칠한 구간 최대 0.057 → 0.017, 평균 −67%, 브러시 밖 불변.
+- 시험 12항목 추가, A00630 전체 331항목 통과. **마야 GUI 확인 아직.**
+
+> [!summary] **`A00630_MotionPathEditor` v01.07 — 키 끌기가 `no attribute 'junMotionPathDirty'` 로 실패하던 것 (마야에 남은 옛 플러그인)** `#A00630_MotionPathEditor`
+- 보고: 00010_cleanup_CHOEUN_00130.mb 의 CH_r_knee_xx_ctl_LOC 경로를 고치면 `[FAIL] Drag : module 'maya.cmds' has no attribute 'junMotionPathDirty'`.
+- 원인: 씬과 무관. 마야를 켠 채 툴만 새 버전이 되면 처음 읽힌 **v01.00~02 플러그인(1.0)** 이 남는다 — `ensure_plugin` 이 "이미 읽힘" 이면 그대로 뒀고, 그 플러그인에는 v01.03 의 `junMotionPathDirty` 가 없다. 옛 플러그인 사본으로 같은 에러 재현.
+- 수정: 플러그인에 `PLUGIN_VERSION` · `COMMANDS`, 툴 창을 열 때 비교해 다르면 그리기 노드 삭제 → 다시 읽기. undo 큐에 옛 명령이 있으면 마야가 "still in use" 로 거부(실측) → 그때만 `flushUndo` 후 재시도, 로그로 알림.
+- 시험 `test_plugin_reload.py` + 사용자 씬의 `CH_r_foot_xx_ctl_LOC`(knee LOC 는 저장 파일에 없음 — 세션에서 만든 것)로 끌기 · undo 확인.
+- **보충**: 첫 판이 마야 GUI 에서 `Could not load the plugin` + 닫을 때 `'speed_panel'` 에러로 창을 못 열었다. 같은 경로에서 다시 읽으면 새 코드가 도는데도 `pluginInfo -version` 이 처음 값 "1.0" 을 돌려준다(실측 — 헤드리스 시험은 옛 플러그인을 다른 경로에서 읽어 못 잡았다).
+  → 읽힌 코드에 묻는 명령 `junMotionPathVersion`(PLUGIN_VERSION 1.5) · closeEvent 방어 · 시험을 같은 경로 시나리오로 바꿈(12항목). A00630 전체 319항목 통과.
+
+> [!summary] **`A00630_MotionPathEditor` v01.06 — Speed 그래프를 [Start, End] 구간만 보기 (Frames > Custom)** `#A00630_MotionPathEditor`
+- 요청: Speed 에서 Start, End, Get Sel Range 버튼으로 [Start, End] 구간만 그래프로.
+- Frames 라디오에 `Custom` + 공용 `MOD_timeRange_qt_v01`(Path 탭 Range 와 같은 위젯, Custom 일 때만 켜짐). 경로 범위로 자르고, 안 겹치면 그래프 자리에 안내.
+  Smooth Range 도 이 구간. 값은 optionVar.
+- 시험 8항목(켜고 끔 · 30-80 만 · 기억 · 경로 끝 자르기 · 경로 밖 안내 · Get Sel Range 20-60 · Whole Path 로 복귀). A00630 전체 307항목 통과. **마야 GUI 확인 아직.**
+
+> [!summary] **`A00630_MotionPathEditor` v01.05 — 그래프 조작 뒤 Ctrl+Z 가 그래프를 되돌리지 못하던 것 (스크럽이 undo 큐를 채움)** `#A00630_MotionPathEditor`
+- 보고: 속도 그래프 계획서 §1-2 조작(획 · 끌기)을 하고 Ctrl+Z / Z 를 누르면 undo 는 되는데 그래프는 그대로.
+- 진단(mayapy 오프스크린): 획 · 곡선 끌기 · 키 선 끌기 · Smooth Range 는 각각 **undo 하나**이고 undo · redo 뒤 그래프도 돌아온다.
+  범인은 **빈 곳 스크럽** — `cmds.currentTime` 을 마우스 이동마다 불렀는데 스크립트의 `currentTime` 은 **부를 때마다 undo 하나**가 쌓인다(실측).
+  획 뒤에 그래프를 조금만 훑어도 Ctrl+Z 가 시간만 한 프레임씩 되돌렸다(옛 코드 재현: 15 → 14, 획 그대로).
+- 수정: 스크럽 = API `MAnimControl.setCurrentTime`(undo 큐 밖, `timeChanged` 는 그대로), 같은 프레임이면 부르지 않음.
+- 시험 6항목 추가(획 → 스크럽 → undo 한 번 = 획 사라짐 · 시간 그대로 · 그래프 원래 곡선 · redo = 획 곡선, 옛 코드는 3개 실패).
+- 같은 버전에서 **그래프 키 선 끌기(키 시간 이동) 없앰** — 사용자 "필요 없는 조작". 키 선 위 왼쪽 드래그도 스크럽, `move_key_time` 삭제, 계획서 §1-2 · G4 · §10 에 표시.
+- A00630 전체 299항목 통과. **마야 GUI 확인 아직.**
+
+> [!summary] **`A00240_PathTool` v01.32~33 — ShortCut 탭의 Profile · Create · Color 를 접이식으로 (v01.33 하나로 함께 접기)** `#A00240_PathTool`
+- 요청: ShortCut 의 Profile, Create, Color 를 접을 수 있게. (하위 탭으로 옆에 나열하는 규칙과 달리, 이 셋은 경로 버튼과 **함께 보는** 보조 줄이라 접이식이 맞다.)
+- 세 QGroupBox → 공용 `JUN_mod_collapsible_qt_v01`. 접힘 상태 = `data/ui_state.json`(새 `prefs.get_ui_state / set_ui_state`, 프로파일과 무관), 접고 펼 때 `tab_fit.fit_later()`.
+- 오프스크린 확인 7항목(섹션 3 · 기본 펼침 · 접으면 본문 숨김 · 상태 저장 · 다시 열면 복원 · Color Select 동작). 사용자 ui_state 는 백업 후 복원, 프로파일은 임시 폴더로.
+- 측정: 페이지 높이는 302 → 188px 로 주는데, 버튼이 적으면 창은 거의 안 준다 — 공용 tabFit 이 다른 탭(Tree · Junction) 스크롤 칸 기본 높이(288) 밑으로 줄이지 않음.
+  버튼이 많아 화면 높이에 걸린 실제 프로파일에서는 접은 자리가 버튼 목록으로 간다(목적에 맞아 공용 위젯은 그대로). 가이드 3-1 절 · CHANGELOG. **GUI 확인 아직.**
+- **v01.33** — 사용자: 따로 접지 말고 셋을 하나로. 접이식 섹션 하나(`Option`) 안에 원래 QGroupBox 셋을 그대로 → 헤더 한 번에 함께 접힘(페이지 679 → 460px).
+  상태 키 `shortcut_settings_expanded` 하나. 오프스크린 7항목(섹션 하나에 상자 셋 · 함께 접힘 · 저장/복원 · Color Select). 사용자 GUI 에서 생긴 v01.32 ui_state 는 백업 · 복원 확인.
+
+> [!summary] **`A00640_AttrSlider` v01.00 신규 — 고른 노드의 채널박스 어트리뷰트를 슬라이더로 (blendShape = 타겟 웨이트, FBXASC 이름 풀기)** `#A00640_AttrSlider`
+- 요청: A00390 V03 Chain Wave Lite 의 `*_liteDriver` 어트리뷰트(Wind Swing Angle · Wavelength …)를 슬라이더로. 처음엔 A00620 에 탭으로 넣을지 물음 →
+  A00620 은 읽기 전용 이름 해독 툴이라 도메인이 다르고 A00145 는 무거워서 **새 툴**로 결정. 조건: 일반 노드 = 채널박스 어트리뷰트, blendShape = 타겟 웨이트, FBXASC(일본어 등) 풀기.
+- 계획서 `docs/plans/A00640_AttrSlider_plan.md` 먼저 → 구현. mayapy 실측으로 설계: 시간 커브 · 애님 레이어 = setAttr 되지만 시간 이동 시 복귀(Keyed),
+  드리븐 키(`animCurveU*`) = setAttr 가 에러 없이 들어가고 곧 덮어씀(Driven · 비활성), 하드 최소 아래 = 에러(넣기 전 자르기), FBXASC 어트리뷰트는 niceName 도 FBXASC.
+- 범위 규칙(`ranges.py`, 마야 비의존): 사용자(어트리뷰트 이름 기준 optionVar) > **소프트** > 하드 > 최소만 > 자동(각도 ±180). 처음엔 하드를 먼저 봤다가
+  blendShape weight(하드 -10~10 + 소프트 0~1)가 -10~10 슬라이더가 되는 걸 시험이 잡아 순서를 바꿈.
+- UI: 노드마다 섹션(+ 셰이프 · 히스토리 blendShape, View 메뉴), float/int 슬라이더 + 숫자 칸, bool 체크, enum 콤보(항목도 풀어서), 상태 색(분홍 · 노랑 · 회색),
+  Auto Key, 드래그 한 번 = undo 한 번, 선택 · 시간 · undo 따라 갱신, Lock List(pin_style), Filter, 행 우클릭 Set Range / Reset Range / Set Key. 공용 sliderStyle · log · menuBar.
+- 시험 `tests/test_attr_slider.py` 75항목(liteDriver 와 같은 어트리뷰트 · 범위의 로케이터). 아이콘 · 런처(UTIL > Scene, 처음 ANIM 에 넣었다가 범용 툴이라 옮김) 버튼 · 가이드 `docs/A00640_AttrSlider.md` · 포트폴리오 EN/KR 4-3. **마야 GUI 확인 아직.**
+
+> [!summary] **`A00210_FileManager` v01.54 — Maya > File Date: 체크한 .ma / .mb / .fbx 의 수정한 날짜만 바꾸기 (내용 그대로, 기본 오늘)** `#A00210_FileManager`
+- 요청: 경로를 탐색해 파일을 나열 · 체크하고(Maya > Reference 의 트리 재사용 가능), 체크한 파일의 저장 날짜만 바꾸기. 기본 오늘, 지금은 fbx · ma · mb.
+- 구현: Maya 탭 세 번째 하위탭 `File Date`. 위 = 공용 `JUN_mod_fileTree_qt_v01`(파일 체크, 기본 ma/mb/fbx) · 가운데 = 체크한 파일 표(지금 · 바뀔 날짜) ·
+  아래 = Date(기본 오늘, Today) · Time(각 파일 시각 유지 기본 / 지정) · Set Date(확인 창) · Undo Last.
+- 코어 `app/maya/core/file_dates.py`: `os.utime` 으로 수정 시각만(접근 시각 유지, 만든 날짜 안 건드림), 바뀐 값 재확인, 원래 시각 기록 → restore.
+- 시험 `tests/test_file_date.py` 24 항목(내용 해시 · 크기 불변, 대문자 `.FBX`, 읽기 전용, 미리보기, Undo, 메인 창 탭) + 기존 Export UI 32 · UI paths 28 · Sync UI 108 · Export core 50 통과.
+  `test_sync_ui` 는 cp949 콘솔에서 `—` 출력으로 죽는다(이번 변경 전에도 같음) → `PYTHONIOENCODING=utf-8` 로 돌린다. **GUI 확인 아직.**
+- 문서: 가이드 §4-G · CHANGELOG · version, 포트폴리오 EN/KR.
+
+> [!summary] **`A00630_MotionPathEditor` v01.04 — Speed 탭: 속도 그래프 + Smooth 브러시 (속도 그래프 계획서 G0 ~ G5)** `#A00630_MotionPathEditor`
+- 요청: 어제 쓴 [`plans/A00630_MotionPathEditor_speed_graph_plan.md`](plans/A00630_MotionPathEditor_speed_graph_plan.md) 대로 진행 (결정 Q1 ~ Q5 = 추천대로).
+- **G0 실측**: 마야 커브 = 핸들 (x·fps/3, y/3) Bezier · 비가중은 Hermite — 우리 평가가 `MFnAnimCurve.evaluate` 와 24/30/60 fps · cm/m · 가중/비가중 전부 1e-11 안.
+  조밀 경로는 부모 공간 보간으로 충분(회전하는 부모 0.03%, 서브프레임 굽기보다 80배 빠름). dab 0.1 ~ 0.5 ms, 놓기 5 ~ 10 ms(매 프레임 키 1,000 개 146 ms → 칠하는 동안 미리보기, 놓을 때 쓰기).
+- **엔진**: `arc_length`(속도 · 가속도) · `retime`(시간 왜곡 = 모양 유지, 정지에서 끊어 보존 → 정지는 같은 자리, 속도 바꾸기, Taubin 모양 Smooth) ·
+  `refit`(키 프레임 유지 · 값 = 목표 · 기울기 최소제곱 · 필요한 곳만 키 · 가중 탄젠트 de Casteljau 정확 분할 · 안 바뀐 구간 쪽 탄젠트 원래대로 · 경계 키 재시도) ·
+  `speed_session`(원래 경로 기준 목표, 커브에는 차이만 → 흘러가지 않음).
+- **설계 변경**: 계획서 "세션 끝에 undo 한 번" → **획 하나 = undo 하나**. 마야 Ctrl+Z 는 뷰포트로 가서 세션 중 누르면 그 전의 다른 작업이 되돌려진다.
+- **UI**: 툴 창 Path / Speed 탭(tabFit). Speed / Position / Acceleration, 범위 3종, 오른쪽 드래그 브러시(Smooth Speed / Smooth Shape), 곡선 끌기 = 빠르게 · 느리게(Reach),
+  키 선 끌기 = 키 시간 이동(포즈 전체), 스크럽, Whole Pose, Tolerance %, Smooth Range, Pop Out. 칠하는 동안 뷰포트에 원래 경로 회색 점선 + 새 프레임 점.
+- 실측으로 고친 것: 고정 0.01 cm 허용 오차(미터 씬 키 25 개 → 경로 크기 0.1%) · 흐림 σ r/3 → r/2 · Taubin 1 → 3 쌍 · 가중 키 넣기 비율 → 정확 분할(0.19 cm 안 줄던 것) ·
+  정지 0.02 어긋남 → 1e-14 · 키 둘뿐인 회전 Whole Pose 0.7° → 0.04°.
+- 시험: 새 3종 128 항목(`test_speed_engine` 40 · `test_speed_session` 46 · `test_speed_graph_ui` 42) + 기존 8종 170 항목 전부 통과. **마야 GUI 확인 아직.**
+- 문서: 가이드 §2-2 · CHANGELOG · 계획서 §9 실측 · §10 바꾼 것, 포트폴리오 EN/KR.
+
+---
+
+## 2026-11-19
+
+> [!summary] **`A00630_MotionPathEditor` — 속도 그래프 · Smooth 진단과 하위 계획서** `#A00630_MotionPathEditor`
+- 요청: 원본 블렌더 애드온의 "프레임 구간 [a, b] × 미분값/위치값 2D 그래프 + smooth" 를 그대로 · 더 낫게 만들 수 있는지 진단하고 계획서 작성.
+- 원본 MANUAL · API_GUIDE 확인: 그래프 = **Speed Graph**(세로축 = 프레임당 월드 이동 거리), 오른쪽 드래그 Smooth 는 **속도(타이밍)만** 고르게 — 경로 모양 · 키 프레임 유지, 정지 유지. 경로 모양 Smooth 는 별개 도구.
+- 판정: 구현 가능(경로 점 · solve · 레이어 β 재사용). 큰 일 = 목표 움직임 → 애님 커브 refit(Hermite 기울기 선형 최소제곱 + 필요한 곳만 키 추가).
+- 개선안: 툴 창 Qt 그래프 패널, Speed / Position / Acceleration 모드, Whole Pose 리타임(시간 왜곡을 회전에도), 획 중 미리보기, 범위 버튼 Smooth, refit 오차 보고. 단계 G0~G5(G5 = 경로 모양 Smooth).
+- 문서: [`plans/A00630_MotionPathEditor_speed_graph_plan.md`](plans/A00630_MotionPathEditor_speed_graph_plan.md), 상위 계획서 §5 에 링크. 코드 변경 없음.
+
+> [!summary] **`A00410_SecondaryMotion` v01.13 — Physics Asset 이 처음에 크게 튀던 것 수정 (DFTL 속도 보정)** `#A00410_SecondaryMotion`
+- 요청: `0001_tmp_01/SecondaryToolEx/test_01.mb`(option.png 설정 = Physics Asset 기본값, 조인트 20본 × 1.13cm, 루트 31° 기울임, 30fps)가 처음에 엄청 튄다 → 원인 분석 · 수정 또는 안내.
+- mayapy 로 씬을 열고 툴 코어로 같은 결과를 재현(파일 값과 일치) → 체인 입력을 덤프해 솔버만 반복 실험.
+- 원인: 길이 구속이 **Follow-The-Leader**(자식 점만 끌고 부모는 그대로 = 루트 쪽 질량 무한대) + 속도를 위치 차로 다시 재서 구속 변위가 자식 속도가 됨 → 운동량이 팁에 쌓여 **에너지 생성**.
+  루트가 가만히 있는데 흔들림 에너지가 놓은 순간의 **52배(Substeps 4) ~ 139배(32)**, 팁이 루트 위 +9.5cm. 감쇠 0 · 한계 Free 에서도 같음, **Substeps 를 올리면 더 심함**, Iterations 는 결과 동일.
+- 수정: Müller 2012 **DFTL 속도 보정** `v_i -= s·d_(i+1)/dt`, `s = 1.0`(0.9 는 Substeps 8+, 0.95 는 16+ 에서 여전히 주입 — 실측으로 고름). 대가 = 수치 감쇠, **Substeps 로 조절**(감쇠 0 · 1초 뒤 남는 흔들림: 4 → 3%, 16 → 36%, 32 → 61%).
+  질량 가중 PBD 를 앞에 붙이는 안도 쟀지만 비용 대비 개선이 작아 버림.
+- 같은 씬 다시 굽기: 팁 최고 -19.3(시작 높이), joint2 프레임 간 최대 변화 51.7° → 11.3°. 결과 `SecondaryToolEx/test_01_v0113.mb`(원본은 그대로).
+- 시험: core 23(V3 진자를 **에너지 기준**으로 고침 — 옛 판정은 에너지 주입으로 통과했던 것, V11 = 이 씬 모양 회귀 Substeps 1/4/16/32, 옛 솔버로 6항목 실패 확인) · maya 15 · UI 18.
+- 함정: 레이어를 지우면 레이어에만 커브가 있던 자식 조인트가 **지운 프레임의 값을 정적으로 들고 남는다**(툴의 `clear_preview` 도). 154 프레임에서 지우고 다시 구우면 휜 자세에서 출발 → 가이드 4.6 에 안내.
+- 가이드 `docs/A00410_SecondaryMotion.md` 4.6 신설(원인 · 전후 비교 · Substeps 표 · 설정 안내). **GUI 확인 아직.**
+
+> [!summary] **`A00630_MotionPathEditor` v01.00 신규 — 모션 경로를 그리고 키를 끌어 애니메이션 수정 (블렌더 Editable Motion Paths 독자 구현)** `#A00630_MotionPathEditor`
+- 요청: `D:\D__1020_Blender_PlugIn\0010_Editable_Motion_Paths`(블렌더 애드온) 분석 → 마야 새 툴 계획서 → 계획서대로 제작. 조건: 마야 Editable Motion Trail 보다 훨씬 빠를 것, 우선순위 = 프레임별 위치 경로 + 그것으로 애니메이션 수정.
+- 원본은 **GPL-3.0-or-later** → 사용자 결정으로 **독자 구현**(코드 미사용). 계획서 `docs/plans/A00630_MotionPathEditor_plan.md`, 결정 Q1~Q5 추천대로.
+- 원본 핵심 설계를 따름: 경로 = 부모 공간 × 자기 채널. **`parentMatrix[0]` plug 만 MDGContext.makeCurrent 로 한 번 굽고**, 자기 translate 는 `MFnAnimCurve.evaluate` → 끌 때 씬 재평가 없음.
+- 0단계 실측(1,000 프레임): 만들기 A 0.14~0.17초 ≈ Motion Trail 0.15~0.18초(기준 5배는 못 넘음 - 둘 다 리그 평가 필수), **편집 갱신 0.002초 대 Motion Trail 0.15초(70~90배)**. "시간만 옮겨 plug 읽기" 는 값이 틀려 버림(차이 20).
+- 1단계: 경로(선 · 프레임 점 · 키 · 현재 프레임, x-ray) VP2 draw override 플러그인, Edit Path(draggerContext: 클릭 · Shift/Ctrl · 박스 선택 · View/Ground/X/Y/Z 드래그 · 오른쪽 버튼 취소),
+  부분 키는 모양 유지하며 채움, **드래그 한 번 = undo 한 번**(누적 MAnimCurveChange 를 `junMotionPathSetKeys` 명령이 넘김 + 키 채움 cmds 를 같은 묶음), 잠금 이유(컨스트레인트 · 레이어 · lock), 감시(커브 편집 · undo · 시간 · 저장 · 새 씬).
+- 실측으로 고친 것: 피벗 항은 **상수 rp + rpt**(처음 rp·worldMatrix 는 스케일 ≠ 1 에서 0.43 어긋남) · 마야 `getAttr -time worldMatrix` 는 자기 커브가 바뀌어도 옛 값(시험 기준을 `xform -ws -rp` 로) ·
+  doNotWrite 노드도 있으면 파일에 플러그인 `requires` 가 써짐 → 저장 직전에 그리기 노드를 지우고 저장 뒤 다시.
+- 시험(mayapy) 106항목: path_math 19 · anim_channels 15 · edit_session 21(드래그 갱신 3.4 ms) · watcher 20 · ui 18 · picking 13. 아이콘 · 런처(ANIM) 버튼 · 가이드 `docs/A00630_MotionPathEditor.md` · 포트폴리오 EN/KR. **뷰포트 그리기 · 마우스 편집 GUI 확인 아직.**
+- **v01.01** — GUI 에서 끌면 `[FAIL] Drag : function takes exactly 4 arguments (2 given)`: 마야 2024 API 2.0 `M3dView.viewToWorld(x, y, worldPt, worldVector)` 는 OUT 인자를 채운다 - 2개로 불렀다.
+  고침 + `test_edit_context.py` 19(가짜 뷰가 마야와 같은 함수 모양, 누름 → 끌기 → 놓기 · 박스 · Shift/Ctrl · 축 · 취소 전체 흐름). 사용법 질문("박스로 고르고 끈다") → 가이드에 "먼저 고르고, 고른 점 위에서 눌러 끈다" 두 단계로 적음.
+  요청: Custom 범위에 A00110 의 Get Current · Get Sel Range → 공용 `JUN_mod_timeRange_qt_v01`(실제 범위가 바뀔 때만 다시 굽기). 요청: Edit Path 켜짐 = 연한 빨강 → 공용 `pin_style`, Q · 다른 툴로 나가면 버튼도 끔(`ToolChanged`). 시험 7종 126항목.
+- **v01.02** — 사용자: Edit Path 를 켜면 로그가 나오고 편집도 되는데 버튼이 연한 빨강이 안 된다. 원인: 켜는 순간의 `ToolChanged` 알림 때 `currentCtx()` 가 아직 이전 툴 → v01.01 의 즉시 판단이 방금 켠 버튼을 끔(GUI 순서).
+  고침: 알림은 `evalDeferred` 로 미루기만, 컨텍스트 이름은 마야가 붙인 실제 이름으로. `test_ui` 29(GUI 순서 재현, 옛 코드로 실패 확인 · mayapy 의 evalDeferred 는 즉시 실행이라 시험에서 큐 대역).
+- **v01.03 애니메이션 레이어** — 요청: 컨트롤이 Base 말고 다른 레이어에도 키가 있을 때, 레이어 목록에서 고른 레이어(예: animLayer_01)의 키만 끌어 고치기. 계획 그대로 구현(더 나은 대안 없음 - 마야 레이어 에디터의 선택 레이어를 전역으로 묻는 명령이 없어 목록 선택이 맞다).
+  실측: 레이어마다 `animBlendNodeAdditiveDL`, `output = wA·아래 + wB·레이어`(additive 1/w · override 1−w/w · 뮤트 1/0) → 최종 translate 는 편집 레이어 값에 1차식 → 정확한 역산(오차 1e-16). 가중치는 parentMatrix 와 같이 굽기.
+  경로 = 합친 실제 움직임, 키 = 고른 레이어. 잠금: 레이어에 없음 · lock · 효과 없음. override 의 커브 없던 축 = 원래 상수로 커브(마야 기본은 키마다 다른 값 → 0.54 어긋남, 고침).
+  **발견한 마야 함정**: 레이어 커브를 만든 편집을 undo 하면 데이터는 정확히 돌아오는데 블렌드 체인 아래가 다시 계산되지 않아 낡은 위치(0.77)가 남음 → 표시 명령 `junMotionPathDirty` 를 묶음 맨 앞에(undo 끝 · redo 끝에 dgdirty). 시험이 커브만 비교해서 처음엔 못 잡음 → 이제 실제 움직임도 비교.
+  툴 창 Animation Layer 목록 + Reload Layers. 시험 8종 179항목(`test_layers` 27 · `test_ui` 35).
 
 > [!summary] **`A00380_MeshTool` v01.21 — Quad Patch 탭 (구멍을 쿼드 그리드로)** `#A00380_MeshTool`
 - 요청: `.ref/quadPatcher_v1.0.py` 를 분석해 새 탭으로 이식. 원본 헤더가 **복사 · 수정 금지** 라이선스라 사용자 결정으로 **독자 구현**(코드 미사용, 아이디어만), Face · Extrude 모드까지.
@@ -66,8 +227,16 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 - 새 공용 `Framework/qt/MOD_sliderStyle_qt_v01` : `JUN_mod_sliderStyle_qt_v01(self)` 한 줄, **보일 때** 테마 qss 에서 색(버튼 테두리 = 강조, 입력칸 = 홈 바탕)을 읽어 칠한다(launch.py 가 테마를 창 생성 뒤 입히므로). 가로 · 세로 · 비활성, `fill`, 자기 스타일 있는 슬라이더는 그대로, 무채색 `dark` 대응. 가이드 `docs/Framework_MOD_sliderStyle_qt.md`.
 - 시험 `Framework/tests/test_slider_style.py` 12/12(PySide6 · mayapy, 실제 픽셀로 홈이 배경과 구별) · A00275 `test_flood_ui` 35/35 · 회귀 통과. 렌더 이미지로 모양 확인. GUI 확인 아직.
 - **v01.46** — 요청: Transfer 에서 Classic 모드를 고르면 설명 글 때문에 라디오 버튼 위치가 바뀐다. 원인: Classic 에서 위 설명을 숨기고 패널 설명이 버튼 아래에 생김(버튼 줄 148 → 88px). → 설명을 위 한 자리에 두고 글만 바꿈(두 글 같은 4줄, 최소 높이 = 큰 쪽), 패널 안 설명 제거. `test_transfer_classic_ui` 12/12(세 모드 버튼 y 같음, 예전 코드로는 실패 확인) · 회귀 통과.
+- **Dnable 최신화** — `dev` → `Dnable` 병합 · 푸시(`48ed9038..64b518f3`, 11-12 이후 34커밋, 병합 뒤 두 브랜치 내용 동일).
+- **v01.47** — 요청: Move · Smooth 탭 슬라이더도 같은 방식으로. → 두 탭에 `JUN_mod_sliderStyle_qt_v01(self)` 한 줄씩(모두 0 부터 한쪽 방향이라 fill 켬). `test_flood_ui` 39/39(탭마다 칠해짐 + 홈 픽셀) · 회귀 통과.
 
 ---
+
+> [!summary] **`A00210_FileManager` 데이터 저장소 정리 — 옛 클론 3개 · 옛 원격 브랜치 4개 삭제 (11-18 알림)** `#A00210_FileManager`
+- 11-07 데이터 폴더 구조 반영(v01.45, `main` + `profiles/<data_folder>/`) 뒤 1~2주 지나 남겨 둔 정리. 알림 날짜(11-18)가 지나 사용자에게 알리고, 사용자 답: 세 건 모두 진행.
+- 사전 점검: 옛 브랜치 4개 = `archive/*` 태그와 같은 커밋 · 11-04 뒤 새 커밋 없음, 클론 3개는 미커밋 · 미푸시 · stash 없음.
+- 실행: `JUN_FileManager_data_all\` 의 옛 클론 3개 + 폴더 삭제, `git push origin --delete master Dnable SA src_rig` → 원격엔 `main` 만, `archive/*` 태그 5개는 남김.
+- **남은 것**: 비공개 저장소 Archive — 이 PC 의 `gh` 가 로그인되어 있지 않다(`gh auth login` 필요). 백업 미러의 MUE · master · private 는 원격과 같은 커밋인 것을 확인해 둠.
 
 ## 2026-11-17
 
