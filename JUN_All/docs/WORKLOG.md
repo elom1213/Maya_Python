@@ -31,7 +31,31 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-11-20 (오늘)
+## 2026-11-23 (오늘)
+
+> [!summary] **`A00210_FileManager` v01.58 — Status 탭에도 Scan depth** `#A00210_FileManager`
+- Roots 칸과 같은 공유 설정, 서로 맞춰짐. 시험 `test_sync_depth.py` 22.
+
+> [!summary] **`A00210_FileManager` v01.57 — Sync > Status `Preview`** `#A00210_FileManager`
+- 스캔 전에 존재만 빠르게: A00240 Tree 와 같은 공용 fileTree 를 비모달 창으로(Adaptive · 정션 빨강), 해시 · 비교 없음 — 200 MB 0.01 s vs 스캔 0.94 s. 시험 `test_sync_preview.py` 11.
+
+> [!summary] **`A00210_FileManager` v01.56 — Sync 스캔 깊이** `#A00210_FileManager`
+- Roots 의 `Scan depth`(All · 1 · 2 …) — 루트마다 · 모든 PC 공유(`scan_depth`), 비교도 그 깊이로 걸러 거짓 Missing 없음, 경계 폴더는 빈 폴더로 안 적음, 매니페스트 `depth`.
+- 시험 `test_sync_depth.py` 19, 기존 sync 시험 그대로.
+
+> [!summary] **`A00210_FileManager` v01.55 — Sync 가 정션 폴더 · 그 안 파일을 스캔 + 정션 연한 빨강** `#A00210_FileManager`
+- 사용자: `C:\JUN` 을 Sync > Status 로 스캔하면 평범한 경로만 나오고 정션은 안 나온다. 원인 = 루트 안 정션을 기본으로 건너뜀(`Follow junctions` 기본 끔).
+- 기본으로 따라 들어가고 옵션은 `Skip junctions inside this root`(옛 follow 값은 무시). 실제 폴더 ID 로 순환 · 두 경로 중복을 한 번만, 얕은 경로 · 이름 순(PC 마다 같은 경로).
+- Status · Excluded 트리의 정션을 A00240 Tree 와 같은 연한 빨강 + `Junction -> 대상`(Framework `tree_scanner.junction_info` 추가).
+- 시험 `test_sync_junctions.py` 19(실제 mklink /J), `test_sync_core` 65 · `test_sync_ui` 108 · Framework tree 시험 그대로.
+
+> [!summary] **`A00240_PathTool` v01.34 — Tree 탭 글자 확대 / 축소** `#A00240_PathTool`
+- 요청: Tree 탭에 글자 확대 기능 — A00110 View > Layers 의 것을 참고.
+- 공용 `MOD_viewZoom_qt_v01`(A00110 v02.38 에서 만든 것)을 Framework `fileTree` 에 `zoom_key` 옵션으로 붙이고(기본 끔 → A00210 · Junction 팝업 그대로) A00240 만 켰다.
+  Ctrl + 휠 · Filter 줄 `[-] 100% [+]`, 배율 기억, Expand 창도 같은 배율.
+- 시험 `Framework/tests/test_file_tree_zoom.py` 12 (PySide6 · PySide2). 체크 트리는 setCheckState 로는 기록 안 됨(확대와 무관) → 실제 클릭으로 시험.
+
+## 2026-11-20
 
 > [!summary] **`A00630_MotionPathEditor` v01.15 — Edit 묶음을 Speed 탭으로** `#A00630_MotionPathEditor`
 - 사용자 요청: Path 탭 Edit 묶음 전체를 Speed 탭 맨 아래로. Speed 탭 위쪽 Edit Path(v01.12)는 같은 탭 중복이라 숨김(동기화 코드 유지). 전체 497/497.

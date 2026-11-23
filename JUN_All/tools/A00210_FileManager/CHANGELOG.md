@@ -2,6 +2,42 @@
 
 All notable changes to this tool are documented here.
 
+## [01.58] - 2026-11-23
+
+- **[Sync] Status 탭에도 `Scan depth`**(사용자) — 버튼 줄 오른쪽. Roots 탭의 칸과 **같은 설정**(루트의 공유 `scan_depth`)이라 한쪽을 바꾸면 다른 쪽도 바로 같아진다.
+- 시험 `test_sync_depth.py` +3(Status 칸 · Status 에서 바꾸면 저장 + Roots 칸 · Roots 에서 바꾸면 Status 칸) = 22.
+
+## [01.57] - 2026-11-23
+
+- **[Sync] `Preview` 버튼**(Status, Scan 앞 — 사용자). 스캔하기 전에 루트 아래에 **어떤 폴더 · 파일이 있는지만** 빠르게 본다.
+  - **상태 진단 없음**(해시 · 비교 · 매니페스트 없음) — A00240 PathTool > Tree 와 **같은 공용 트리**(`JUN_mod_fileTree_qt_v01`)를 비모달 창으로 띄운다.
+  - Adaptive(폴더를 펼칠 때 그 한 겹만 읽기)라 깊은 루트도 바로 열린다 — 200 MB 시험 루트에서 **0.01 초 vs 스캔 0.94 초**.
+  - 정션 연한 빨강 · Filter · File Types · 우클릭 Reveal / Copy path · Ctrl + 휠 글자 크기 · Expand 가 그대로. 창은 하나를 다시 쓰고, 다시 누르면 지금 루트로 다시 그린다.
+- 시험 `tests/test_sync_preview.py` 11항목(창 · 루트 내용 · Adaptive · 정션 빨강 · 정션 펼치기 · 스캔 안 함 · 스캔보다 빠름 · 창 재사용 · 함께 닫힘). 기존 Sync 시험 그대로.
+
+## [01.56] - 2026-11-23
+
+- **[Sync] 스캔 깊이**(사용자 — 지금은 모든 깊이를 스캔한다). Roots 에 **`Scan depth`**: `All`(기본) · 1 = 루트와 그 바로 아래 폴더의 파일 · 2 = 한 단계 더 · …
+  - **루트마다 정하고 모든 PC 가 공유**한다(`_sync_settings.json` 의 `scan_depth` — 제외 경로처럼). PC 마다 다르면 깊은 파일이 얕게 스캔한 PC 에서 Missing 으로 보이기 때문.
+  - **비교도 지금 깊이로 거른다** — 깊이를 줄이면 다른 PC 가 깊게 스캔해 둔 매니페스트가 있어도 그 밖 파일은 비교에서 빠진다(바로, 다시 스캔하기 전에도).
+    깊이를 늘렸으면 다시 스캔하지 않은 PC 에선 새로 들어온 깊은 파일이 Missing 으로 보인다(새 파일과 같다 - 그 PC 가 스캔하면 맞는다).
+  - 깊이 때문에 들어가지 않은 하위 폴더가 있는 폴더는 **빈 폴더로 적지 않는다**. 매니페스트에 `"depth"` 기록.
+- 시험 `tests/test_sync_depth.py` 19항목(깊이별 파일 · 경계 폴더 · 매니페스트 depth · 거짓 Missing 없음 · 빈 폴더 비교 · 설정 · UI 칸 · 저장 · 실제 스캔 · 트리 · 줄이면 바로 좁혀짐).
+  기존 sync_core 65 · sync_ui 108 · sync_junctions 19 그대로.
+
+## [01.55] - 2026-11-23
+
+- **[Sync] 정션 폴더도 스캔한다**(사용자 — `C:\JUN` 을 스캔하면 평범한 폴더만 나오고 정션 폴더 · 그 안 파일이 Status 에 안 나왔다).
+  - 원인: 스캔이 루트 **안의** 정션을 기본으로 건너뛰었다(`Follow junctions inside this root` 기본 끔). `C:\JUN` 은 하위가 거의 정션이라 거의 다 빠졌다.
+  - 이제 **기본으로 따라 들어간다.** 옵션은 반대 뜻 **`Skip junctions inside this root`**(기본 끔)로 바꿨다. 옛 `follow_junctions: false` 는 기본값 그대로 저장돼 있던 것이라 읽지 않는다.
+  - 옵션이 막던 위험은 그대로 막는다: 들어간 **실제 폴더**(장치 + 파일 ID — 정션은 대상의 ID)를 기억해 **순환 정션**(위를 가리킴)과
+    **같은 폴더를 두 경로로**(예: `JUN_Cage` 와 `JUN_Src_Rig\02_Cage_v02`) 두 번 세지 않는다. 어느 경로로 셀지는 **얕은 것 먼저 · 이름 순** — PC 마다 같은 경로로 기록돼야 비교가 맞는다.
+    건너뛴 것은 스캔 로그에 `... counted once: <건너뛴> = <먼저 센 경로>`.
+- **[Sync] 정션 표시** — Status · Excluded 트리의 정션 폴더를 **A00240 Tree 와 같은 연한 빨강**(아이콘 물들임 · 글자) + 툴팁 `Junction -> 대상`.
+  판별 · 색은 Framework 그대로(`tree_scanner.junction_info` 추가 · `MOD_fileTree_qt_v01.JUNCTION_COLOR`).
+- 시험 `tests/test_sync_junctions.py` 19항목(실제 `mklink /J` — 정션 안 파일 · 같은 대상 한 번 · 순환 · 빈 대상 · 같은 순서 · Skip = 예전 · 설정 · UI 스캔 · 빨강 · 로그 · Excluded 빨강).
+  `test_sync_core` 의 "정션은 기본으로 건너뜀" 은 새 기본으로 고쳤다(65/65). `test_sync_ui` 108/108.
+
 ## [01.54] - 2026-11-20
 
 - **[Maya > File Date] 새 하위탭 — 체크한 `.ma` · `.mb` · `.fbx` 의 수정한 날짜만 바꾼다(내용 그대로).**

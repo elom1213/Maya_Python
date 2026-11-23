@@ -19,6 +19,8 @@ import os
 import time
 
 from Framework.core.file_opener import open_path
+from Framework.core.tree_scanner import junction_info
+from Framework.qt.MOD_fileTree_qt_v01 import JUNCTION_COLOR, _tinted_icon, JUN_mod_fileTree_qt_v01
 from Framework.qt.MOD_treeExpand_qt_v01 import JUN_mod_treeExpand_qt_v01
 from Framework.qt.MOD_viewZoom_qt_v01 import JUN_mod_viewZoom_qt_v01
 from Framework.qt.MOD_checkTree_qt_v01 import JUN_mod_checkTree_qt_v01
@@ -35,6 +37,7 @@ from Framework.qt.qt import (
     QLineEdit,
     QPushButton,
     QCheckBox,
+    QSpinBox,
     QComboBox,
     QProgressBar,
     QTreeWidget,
@@ -88,6 +91,7 @@ SUMMARY_PC_LIMIT = 4            # PC 가 이보다 많으면 요약 열(Latest o
 
 ROLE_REL = Qt.UserRole
 ROLE_KIND = Qt.UserRole + 1     # "file" | "dir" | "excluded"
+ROLE_JUNCTION = Qt.UserRole + 20     # v01.55 정션이면 가리키는 경로 (아니면 None)
 ROLE_EXCL_SCOPE = Qt.UserRole + 2   # "shared" | "local"
 ROLE_LOADED = Qt.UserRole + 4       # Excluded 트리: 폴더 자식을 읽었는가
 
@@ -150,6 +154,8 @@ class SyncTab(QWidget):
         self._types_off = set()                    # File Types 에서 끈 확장자(점 없음 · 소문자, "" = 확장자 없음)
         self._type_actions = {}
         self._thread = None
+        self._preview = None             # v01.57 Preview 창 (처음 누를 때 만든다)
+        self._preview_tree = None
         self._push_after_scan = False
         self._populated_once = False
 
@@ -215,9 +221,27 @@ class SyncTab(QWidget):
         self.btn_refresh = QPushButton("Refresh")
         self.btn_refresh.setToolTip("Re-read manifests from the data folder and compare (no git).")
         self.btn_refresh.clicked.connect(self.on_refresh)
-        for b in (self.btn_scan_push, self.btn_scan, self.btn_pull, self.btn_refresh):
+        # v01.57 Preview - 스캔 전에 어떤 폴더 · 파일이 있는지만 빠르게 (A00240 Tree 와 같은 공용 트리, 해시 · 비교 없음)
+        self.btn_preview = QPushButton("Preview")
+        self.btn_preview.setToolTip(
+            "Quickly see which folders and files exist under the root - before scanning.\n"
+            "No hashing and no status: the same tree as A00240 PathTool > Tree (folders are read when you open them,\n"
+            "junctions in light red, Filter, File Types, right-click Reveal). Much faster than a scan.")
+        self.btn_preview.clicked.connect(self.on_preview)
+        for b in (self.btn_preview, self.btn_scan_push, self.btn_scan, self.btn_pull, self.btn_refresh):
             act.addWidget(b)
         act.addStretch(1)
+        # v01.58 Scan depth 를 Status 에서도 - Roots 의 칸과 같은 설정(루트의 공유 scan_depth), 한쪽을 바꾸면 다른 쪽도
+        act.addWidget(QLabel("Scan depth"))
+        self.spn_depth_status = QSpinBox()
+        self.spn_depth_status.setRange(0, 99)
+        self.spn_depth_status.setSpecialValueText("All")
+        self.spn_depth_status.setKeyboardTracking(False)
+        self.spn_depth_status.setToolTip(
+            "How many folder levels below the root to scan (All = every level) - the same setting as Roots > Scan depth.\n"
+            "Shared with the other PCs. Lowering it narrows the Status at once; scan again after raising it.")
+        self.spn_depth_status.valueChanged.connect(self._on_depth_changed)
+        act.addWidget(self.spn_depth_status)
         lay.addLayout(act)
 
         prog = QHBoxLayout()
@@ -296,6 +320,9 @@ class SyncTab(QWidget):
         self.tree_zoom = JUN_mod_viewZoom_qt_v01(self.tree, key="A00210_sync_tree")
         self._icon_dir = self.style().standardIcon(QStyle.SP_DirIcon)
         self._icon_file = self.style().standardIcon(QStyle.SP_FileIcon)
+        # v01.55 정션 = A00240 Tree 와 같은 연한 빨강 (아이콘 · 글자, 툴팁에 가리키는 경로)
+        self._icon_junction = _tinted_icon(self._icon_dir, JUNCTION_COLOR)
+        self._brush_junction = QBrush(QColor(JUNCTION_COLOR))
 
         self.lbl_summary = QLabel("")
         lay.addWidget(self.lbl_summary)
@@ -358,10 +385,13 @@ class SyncTab(QWidget):
         self.btn_rename_root.clicked.connect(self.on_rename_root)
         self.btn_remove_root = QPushButton("Remove")
         self.btn_remove_root.clicked.connect(self.on_remove_root)
-        self.chk_follow = QCheckBox("Follow junctions inside this root")
+        # v01.55 - 정션은 기본으로 따라 들어간다(C:/JUN 처럼 하위가 정션인 구조). 끄고 싶을 때만 체크.
+        self.chk_follow = QCheckBox("Skip junctions inside this root")
         self.chk_follow.setToolTip(
-            "Off (default): junctions / symlinked folders inside the root are skipped\n"
-            "(avoids loops and double tracking). The root itself may be a junction.")
+            "Off (default): junctions / symlinked folders inside the root are scanned like normal folders.\n"
+            "The same real folder is counted once even if two paths lead to it (no loops, no double tracking):\n"
+            "the shallower path wins, then by name - the same on every PC.\n"
+            "On: junctions inside the root are skipped. The root itself may always be a junction.")
         self.chk_follow.toggled.connect(self._on_follow_toggled)
         grid.addWidget(self.btn_add_root, 0, 0)
         grid.addWidget(self.btn_set_path, 0, 1)
@@ -369,6 +399,22 @@ class SyncTab(QWidget):
         grid.addWidget(self.btn_rename_root, 1, 0)
         grid.addWidget(self.btn_remove_root, 1, 1)
         grid.addWidget(self.chk_follow, 1, 2)
+        # v01.56 스캔 깊이 (루트마다, 모든 PC 공유 - 비교가 맞게)
+        depth_row = QHBoxLayout()
+        depth_row.addWidget(QLabel("Scan depth"))
+        self.spn_depth = QSpinBox()
+        self.spn_depth.setRange(0, 99)
+        self.spn_depth.setSpecialValueText("All")
+        self.spn_depth.setToolTip(
+            "How many folder levels below the root to scan (All = every level).\n"
+            "1 = the files in the root and in its folders, 2 = one level deeper, ...\n"
+            "Shared with the other PCs (like the excluded paths) so the comparison matches.\n"
+            "Files deeper than this are left out of the scan and of the comparison.")
+        self.spn_depth.setKeyboardTracking(False)
+        self.spn_depth.valueChanged.connect(self._on_depth_changed)
+        depth_row.addWidget(self.spn_depth)
+        depth_row.addStretch(1)
+        grid.addLayout(depth_row, 2, 0, 1, 3)
         lay.addLayout(grid)
         return page
 
@@ -475,6 +521,9 @@ class SyncTab(QWidget):
             if is_dir:
                 it.setChildIndicatorPolicy(QTreeWidgetItem.ShowIndicator)
                 it.setData(0, ROLE_LOADED, False)
+                is_j, target = junction_info(e.path)
+                if is_j:
+                    it.setData(0, ROLE_JUNCTION, target or "?")
             self._mark_excl_item(it)
             (parent.addChild(it) if parent is not None else self.excl_tree.addTopLevelItem(it))
 
@@ -504,9 +553,27 @@ class SyncTab(QWidget):
         if why:
             it.setForeground(0, QBrush(QColor(EXCLUDED_COLOR)))
             it.setToolTip(0, "{0}\n{1}".format(rel, why))
+        elif it.data(0, ROLE_JUNCTION):              # v01.55 정션 = 연한 빨강 (A00240 Tree 와 같다)
+            self._paint_junction(it, it.data(0, ROLE_JUNCTION), rel)
         else:
             it.setData(0, Qt.ForegroundRole, None)
             it.setToolTip(0, rel)
+
+    # ---------------------------------------------------------------- 정션 표시 (v01.55)
+
+    def _paint_if_junction(self, it, abs_path):
+        is_j, target = junction_info(abs_path)
+        if is_j:
+            self._paint_junction(it, target, it.data(0, ROLE_REL) or "")
+        return is_j
+
+    def _paint_junction(self, it, target, rel=""):
+        """정션 항목 - 아이콘 · 글자를 연한 빨강으로, 툴팁에 가리키는 경로 (A00240 Tree `_paint_junction` 과 같다)."""
+        it.setIcon(0, self._icon_junction)
+        it.setForeground(0, self._brush_junction)
+        it.setData(0, ROLE_JUNCTION, target or "?")
+        tip = "Junction -> {0}".format(target) if target and target != "?" else "Junction"
+        it.setToolTip(0, "{0}\n{1}".format(rel, tip) if rel else tip)
 
     def _excl_items(self):
         out = []
@@ -796,8 +863,10 @@ class SyncTab(QWidget):
     def _compare(self):
         root = self._current_root()
         ignore = self._settings.get("ignore_patterns") or []
-        self._rows = sc.compare(self._manifests, self._pc, self._excluded_for(root), ignore) if root else []
-        self._dirs = sc.empty_dirs(self._manifests, self._pc, self._excluded_for(root), ignore, self._rows) if root else []
+        depth = ss.clean_depth(root.get("scan_depth", 0)) if root else 0
+        self._rows = sc.compare(self._manifests, self._pc, self._excluded_for(root), ignore, depth=depth) if root else []
+        self._dirs = sc.empty_dirs(self._manifests, self._pc, self._excluded_for(root), ignore, self._rows,
+                                   depth=depth) if root else []
         self._update_pcs_label()
         self._rebuild_type_menu()
         self._populate_tree()
@@ -955,6 +1024,7 @@ class SyncTab(QWidget):
         status_col = 1
         # 다시 그려도 사용자가 펼쳐 둔 폴더는 그대로(처음엔 전부 접힘). 필터 글자가 있으면 맞는 것까지 펼친다.
         keep = self._expanded_rels() if self._populated_once else set()
+        base = self._root_abs()                       # v01.55 정션 판별은 이 PC 의 실제 경로로
         self.tree.clear()
         self.tree.setColumnCount(len(headers))
         self.tree.setHeaderLabels(headers)
@@ -986,6 +1056,8 @@ class SyncTab(QWidget):
             it.setIcon(0, self._icon_dir)
             it.setData(0, ROLE_REL, path + "/")
             it.setData(0, ROLE_KIND, "dir")
+            if base:
+                self._paint_if_junction(it, os.path.join(base, *path.split("/")))
             (parent.addChild(it) if parent else self.tree.addTopLevelItem(it))
             folders[path.lower()] = it
             return it
@@ -1197,6 +1269,40 @@ class SyncTab(QWidget):
 
     # ============================================================== scan
 
+    # ---------------------------------------------------------------- Preview (v01.57)
+
+    def on_preview(self):
+        """스캔 전 미리보기 - 지금 루트를 공용 폴더 트리(JUN_mod_fileTree_qt_v01)로. 상태 진단 없이 존재만.
+
+        Adaptive(펼치는 폴더만 그때 한 겹씩 읽기)라 깊은 루트도 바로 열린다 - 스캔(파일마다 해시)보다 훨씬 빠르다.
+        창은 하나를 다시 쓰고(비모달), 루트를 바꾸고 다시 누르면 그 루트로 다시 그린다."""
+        root = self._current_root()
+        path = self._root_abs(root) if root else ""
+        if not root or not path or not os.path.isdir(path):
+            QMessageBox.warning(self, "Preview", "The root folder is not available on this PC:\n{0}\n"
+                                                 "Use Roots > Set Path on This PC.".format(path or "(not set)"))
+            return
+        if self._preview is None:
+            dlg = QDialog(self.window())
+            dlg.setWindowFlags(dlg.windowFlags() | Qt.Window)
+            dlg.resize(720, 760)
+            lay = QVBoxLayout(dlg)
+            info = QLabel("Existence only - no hashing, no status. Folders are read when you open them.")
+            info.setWordWrap(True)
+            lay.addWidget(info)
+            self._preview_tree = JUN_mod_fileTree_qt_v01(dlg, zoom_key="A00210_FileManager/sync_preview")
+            lay.addWidget(self._preview_tree, 1)
+            self._preview = dlg
+        self._preview.setWindowTitle("Preview - {0}  ({1})".format(root["name"], ui_path(path)))
+        tree = self._preview_tree
+        tree.chk_adaptive.setChecked(True)            # 빠르게 - 펼치는 폴더만 읽는다
+        tree.ipf_path.setText(ui_path(path))
+        tree.on_build()
+        self._preview.show()
+        self._preview.raise_()
+        self._preview.activateWindow()
+        self._log("Sync: preview of '{0}' (existence only, no scan).".format(root["name"]))
+
     def _busy(self, on):
         for b in (self.btn_scan_push, self.btn_scan, self.btn_pull, self.btn_refresh, self.cmb_root):
             b.setEnabled(not on)
@@ -1223,7 +1329,8 @@ class SyncTab(QWidget):
         prev = sm.load_manifest(sm.manifest_path(data_dir, root["id"], self._pc))
         kw = dict(root_abs=path, root_id=root["id"], pc=self._pc, user=self._get_author() or "",
                   excluded=self._excluded_for(root), ignore=self._settings.get("ignore_patterns") or [],
-                  prev=prev, follow_junctions=bool(root.get("follow_junctions")))
+                  prev=prev, follow_junctions=not bool(root.get("skip_junctions")),
+                  max_depth=ss.clean_depth(root.get("scan_depth", 0)))
         self._push_after_scan = push
         self._scan_root_id = root["id"]
         self._scan_started = time.time()
@@ -1266,6 +1373,11 @@ class SyncTab(QWidget):
             report["files"], report["hashed"], report["reused"], time.time() - self._scan_started, ui_path(path)))
         if report["busy"]:
             self._log("Sync: changed while scanning (kept previous state, scan again later): " + ", ".join(report["busy"][:10]))
+        dups = report.get("duplicates") or []
+        if dups:                                   # v01.55 같은 실제 폴더를 두 경로로 - 한 번만 셌다
+            self._log("Sync: {0} folder(s) reach a folder already scanned (junction) - counted once: {1}".format(
+                len(dups), ", ".join("{0} = {1}".format(a, b or "(root)") for a, b in dups[:5]) +
+                (" ..." if len(dups) > 5 else "")))
         for err in report["errors"][:10]:
             self._log("Sync: [WARN] " + err)
         if self._push_after_scan:
@@ -1520,8 +1632,9 @@ class SyncTab(QWidget):
                 break
         root = self._current_root()
         self.chk_follow.blockSignals(True)
-        self.chk_follow.setChecked(bool(root and root.get("follow_junctions")))
+        self.chk_follow.setChecked(bool(root and root.get("skip_junctions")))
         self.chk_follow.setEnabled(root is not None)
+        self._show_depth(root)
         self.chk_follow.blockSignals(False)
 
     def _on_roots_selection(self):
@@ -1626,18 +1739,41 @@ class SyncTab(QWidget):
             self._log("Sync: removed root '{0}' - push to share.".format(root["name"]))
             self.on_refresh(quiet=True)
 
+    def _show_depth(self, root):
+        """두 Scan depth 칸(Roots · Status, v01.58)을 루트 값으로 - 신호 없이."""
+        value = ss.clean_depth(root.get("scan_depth", 0)) if root else 0
+        for spin in (self.spn_depth, self.spn_depth_status):
+            spin.blockSignals(True)
+            spin.setValue(value)
+            spin.setEnabled(root is not None)
+            spin.blockSignals(False)
+
+    def _on_depth_changed(self, value):
+        """v01.56 스캔 깊이 - 공유 설정에 저장, 비교는 바로 그 깊이로 다시(스캔은 다음 Scan 부터)."""
+        root = self._current_root()
+        if not root:
+            return
+        root["scan_depth"] = ss.clean_depth(value)
+        self._show_depth(root)                         # 다른 칸도 같은 값으로 (v01.58)
+        if self._save_settings():
+            self._log("Sync: '{0}' scan depth = {1} (shared with the other PCs; scan again to apply).".format(
+                root["name"], value or "All"))
+        self.on_refresh(quiet=True)
+
     def _on_follow_toggled(self, on):
         root = self._current_root()
         if not root:
             return
-        root["follow_junctions"] = bool(on)
+        root["skip_junctions"] = bool(on)
         if self._save_settings():
-            self._log("Sync: '{0}' follow junctions = {1} (applies from the next scan).".format(root["name"], bool(on)))
+            self._log("Sync: '{0}' skip junctions = {1} (applies from the next scan).".format(root["name"], bool(on)))
 
     # ============================================================== close
 
     def shutdown(self):
-        """창을 닫을 때 - 스캔 중이면 멈추고 기다린다."""
+        """창을 닫을 때 - 스캔 중이면 멈추고 기다린다. Preview 창도 닫는다."""
+        if self._preview is not None:
+            self._preview.close()
         if self._thread is not None:
             self._thread.cancel()
             self._thread.wait(5000)
