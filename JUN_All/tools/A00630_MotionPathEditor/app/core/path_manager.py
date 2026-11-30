@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-20
+# last Update date : 2026-11-30
 # A00630_MotionPathEditor - 경로들 · 키 선택 · 그리기 (툴 창 · 편집 컨텍스트 · 감시가 함께 쓴다)
 """
 PathManager 하나가 툴의 상태를 다 가진다:
@@ -59,6 +59,8 @@ DEFAULT_SETTINGS = {
     # v01.11 매니퓰레이터 (계획서 §3-4)
     "manip_mode": "move",          # move / rotate
     "manip_axes": "world",         # world / path (고른 점 자리의 접선 · 위 · 옆)
+    # v01.16 위쪽 컨트롤러 편집에 경로가 따라온다 (live upstream 계획서)
+    "follow_upstream": True,
 }
 
 
@@ -82,6 +84,7 @@ class PathManager(object):
         self.gizmo_hover = None         # v01.14 마우스가 올라간 부분 (굵게)
         self.gizmo_pivot = None         # 끄는 중 피벗 (이동하면 따라간다) - None 이면 고른 점의 무게중심
         self.gizmo_axes = None          # 끄는 중 축 고정 (Path 축이 끄는 동안 돌지 않게)
+        self.last_follow = (0, 0, 0)    # v01.16 마지막 refresh_all : (부분 굽기 경로 수, 굽은 행 수, 전부 굽기 경로 수)
 
     # ---------------------------------------------------------------- 범위
     def frame_range(self):
@@ -180,16 +183,35 @@ class PathManager(object):
         self._prune_selection()
         self.redraw()
 
-    def refresh_all(self):
-        """커브만 다시 읽는다 (그래프 에디터 편집 · undo 뒤). 다시 굽기가 필요한 경로는 굽는다."""
-        need = []
+    def refresh_all(self, edited=()):
+        """커브를 다시 읽는다 (그래프 에디터 편집 · undo 뒤). 다시 굽기가 필요한 경로는 굽는다.
+
+        edited (v01.16) - 위쪽(부모 공간) 커브 편집을 따라갈지:
+            ()    : 따라가지 않는다 - 자기 커브만 (편집 세션이 끝난 뒤처럼 상류가 안 바뀐 게 확실할 때)
+            None  : 무엇이 바뀌었는지 모른다 (undo / redo) - 상류 커브 전부를 비교
+            [MObject] : 바뀐 애님 커브들 - 그 커브만 비교
+        상류 커브가 바뀐 경로는 **값이 달라진 프레임만** 다시 굽는다 (전부 굽기 = 마야 Motion Trail 과 같은 비용, 계획서 §1-3).
+        """
+        follow = self.settings.get("follow_upstream", True) and edited != ()
+        full, partial = [], []
         for c in self.cache_list():
             if c.resolve() is None:
                 continue
+            state, rows = c.upstream_dirty(None if edited is None else list(edited)) if follow else ("none", [])
+            if state == "full":
+                c.dirty_bake = True
+                full.append(c)
+                continue
             if not c.refresh():
-                need.append(c)
-        if need:
-            pc.bake_many(need)
+                full.append(c)
+                continue
+            if rows:
+                partial.append((c, rows))
+        if partial:
+            pc.rebake_rows_many(partial)
+        if full:
+            pc.bake_many(full)
+        self.last_follow = (len(partial), sum(len(r) for _, r in partial), len(full))
         self._prune_selection()
         self.redraw()
 

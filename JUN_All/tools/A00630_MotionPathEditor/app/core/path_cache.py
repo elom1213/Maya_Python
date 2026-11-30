@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-19
+# last Update date : 2026-11-30
 # A00630_MotionPathEditor - 경로 하나 (계획서 §4-2)
 """
 PathCache = 대상 하나의 위치 경로.
@@ -29,6 +29,7 @@ import maya.cmds as cmds
 
 from . import anim_channels as ch
 from . import parent_space
+from . import upstream
 
 TIME_ROUND = ch.KEY_ROUND
 BETA_EPS = 1e-6          # 편집 레이어 값이 최종 translate 에 이보다 적게 곱해지면 그 축은 움직일 수 없다고 본다
@@ -65,6 +66,8 @@ class PathCache(object):
         self.channels = None
         self.lock_reason = ""
         self.dirty_bake = True
+        self.up = None                      # v01.16 PM 의 상류 (upstream.Upstream)
+        self.fp = None                      # v01.16 상류 커브 샘플 지문 (upstream.Fingerprint)
 
     # ---------------------------------------------------------------- 이름
     @property
@@ -119,7 +122,48 @@ class PathCache(object):
         self.PMinv = np.linalg.inv(self.PM)
         self.W = dict(weights)
         self.dirty_bake = False
+        self._watch_upstream()
         self._evaluate()
+
+    # ---------------------------------------------------------------- 상류 (v01.16, live upstream 계획서 §3-1 ~ §3-4)
+    def _watch_upstream(self):
+        """굽기 직후 상류 커브와 그 샘플을 기억한다 (실제 씬 739 노드 · 398 커브 : 걷기 4 ms + 샘플 4 ms)."""
+        try:
+            self.up = upstream.walk(self.node, self.channels.layers_used())
+            self.fp = upstream.Fingerprint(self.up, self.times)
+        except Exception:                                  # noqa: BLE001 - 상류를 모르면 자동 추종만 안 된다(Refresh 는 된다)
+            self.up = None
+            self.fp = None
+
+    def upstream_dirty(self, curves=None):
+        """(상태, 행). 상태 = "none" (PM 그대로) / "rows" (그 행만 다시 굽기) / "full" (다시 걷고 전부 굽기).
+        curves = 바뀐 애님 커브 MObject 목록, None 이면 상류 전부 비교 (undo / redo)."""
+        if self.fp is None or self.PM is None:
+            return "full", []
+        rows, rewalk = self.fp.dirty_rows(curves, node=self.node, layers=self.channels.layers_used())
+        if rewalk:
+            return "full", []
+        return ("rows", rows) if rows else ("none", [])
+
+    def take_rows(self, rows, pm, weights):
+        """부분 굽기 결과(rows 행의 PM · 레이어 가중치)를 넣고 다시 평가."""
+        rows = list(rows)
+        self.PM[rows] = pm
+        self.PMinv[rows] = np.linalg.inv(pm)
+        for L, (wa, wb) in weights.items():
+            if L in self.W:
+                self.W[L][0][rows] = wa
+                self.W[L][1][rows] = wb
+        self._evaluate()
+
+    def rebake_rows(self, rows, progress=None):
+        """rows 행만 다시 굽는다 (그 시간들만 시간 문맥 평가)."""
+        if not rows or self.resolve() is None:
+            return False
+        times = [self.times[r] for r in rows]
+        pms, weights = parent_space.bake([self.node], times, progress=progress, layers=list(self.W))
+        self.take_rows(rows, pms[self.node], weights)
+        return True
 
     def _evaluate(self):
         """커브 → 최종 translate · β · 점 · 키 (굽기 없음)."""
@@ -209,6 +253,27 @@ class PathCache(object):
         ok = np.abs(beta) >= BETA_EPS
         out[ok] = now[ok] + (wanted[ok] - self.T[row][ok]) / beta[ok]
         return out
+
+
+def rebake_rows_many(items, progress=None):
+    """[(cache, rows)] 의 부분 굽기를 한 번에 (같은 경로 시간끼리 프레임 바깥 루프 - 행은 합집합).
+    합집합이라 어떤 경로는 바뀌지 않은 행도 다시 굽는다 - 값이 같으니 상관없다."""
+    groups = {}
+    for c, rows in items:
+        if c.resolve() is None or not rows:
+            continue
+        g = groups.setdefault(tuple(c.times), ([], set(), []))
+        g[0].append(c)
+        g[1].update(rows)
+        for L in c.W:
+            if L not in g[2]:
+                g[2].append(L)
+    for times, (members, rows, layers) in groups.items():
+        rows = sorted(rows)
+        pms, weights = parent_space.bake([c.node for c in members], [times[r] for r in rows], progress=progress,
+                                         layers=layers)
+        for c in members:
+            c.take_rows(rows, pms[c.node], {L: weights[L] for L in c.W if L in weights})
 
 
 def bake_many(caches, progress=None):

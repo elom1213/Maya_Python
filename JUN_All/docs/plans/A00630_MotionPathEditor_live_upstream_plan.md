@@ -271,8 +271,8 @@ PM(대상, f) = L_k(f) · OPM_k · L_{k-1}(f) · OPM_{k-1} · … · L_1(f) · O
 | P1 | 재개 장치(이 절) | 이 절이 커밋됨 | ☑ 2026-11-30 |
 | G1-1 | `tests/bench_upstream.py` — 진단 프로브를 저장소로(실제 씬, 없으면 건너뜀) | 실행하면 §1-3 표의 숫자가 다시 나온다 | ☑ 2026-11-30 (걷기 0.004 s · 739 노드 · 398 커브, L2 오차 0.0) |
 | G1-2 | `app/core/upstream.py` — DAG 를 따라 올라가는 상류 걷기 · 커브 샘플 지문 · dirty 프레임 | 합성 씬 시험: 상위 커브 편집 → dirty ⊇ 실제 바뀐 프레임 | ☑ 2026-11-30 (실제 씬 dirty 28 = 실제 28, 합성 시험은 G1-4 시험에 함께) |
-| G1-3 | `PathCache` — 상류 정보 보관 · `rebake_rows()` 부분 굽기 · 새 상류 커브(정적 채널에 키) → 다시 걷기 + 전체 굽기 | 시험: 부분 굽기 결과 = 전 범위 굽기 결과 | ☐ |
-| G1-4 | `Watcher` 가 바뀐 커브 목록을 모아 넘김 · undo/redo 는 "전부 비교" · `PathManager.refresh_all(edited)` | 시험: 상위 키 편집 · undo · redo 뒤 경로 = 마야 실측 | ☐ |
+| G1-3 | `PathCache` — 상류 정보 보관 · `rebake_rows()` 부분 굽기 · 새 상류 커브(정적 채널에 키) → 다시 걷기 + 전체 굽기 | 시험: 부분 굽기 결과 = 전 범위 굽기 결과 | ☑ 2026-11-30 |
+| G1-4 | `Watcher` 가 바뀐 커브 목록을 모아 넘김 · undo/redo 는 "전부 비교" · `PathManager.refresh_all(edited)` | 시험: 상위 키 편집 · undo · redo 뒤 경로 = 마야 실측 | ☑ 2026-11-30 (`test_upstream_follow.py` 32/32, 회귀는 G1-5 에서) |
 | G1-5 | 창 `Follow upstream edits` 체크(Path 탭 Display, 설정 저장) · version 01.16 · 가이드 · WORKLOG | 기존 시험 전부 통과 + UI 시험 | ☐ |
 | G1-6 | 실제 씬 벤치(`spear_xx_ctl` 가중치 키 편집 갱신 시간) 기록 → §6 | 숫자 기록 | ☐ |
 | G1-GUI | 사용자 마야 GUI 확인 (§4 G0-3 콜백 항목 포함) | 사용자 확인 | ☐ 대기 |

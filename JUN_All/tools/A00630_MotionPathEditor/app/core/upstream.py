@@ -43,6 +43,27 @@ def _hash(obj):
     return om.MObjectHandle(obj).hashCode()
 
 
+MEMBER_ATTRS = ("dagSetMembers", "dnSetMembers", "blendNodes")
+
+
+def _carries_no_value(plug):
+    """평가 값을 나르지 않는 연결 - 메시지 · 세트(애니메이션 레이어) 멤버.
+    애니메이션 레이어 노드는 멤버 채널을 전부 dagSetMembers 로 받는다 - 따라가면 같은 레이어의 **다른 오브젝트** 커브까지
+    상류로 잡혀 상관없는 편집에 다시 굽는다(실측)."""
+    try:
+        attr = plug.attribute()
+        if attr.hasFn(om.MFn.kMessageAttribute):
+            return True
+        root = plug
+        while root.isChild:
+            root = root.parent()
+        if root.isElement:
+            root = root.array()
+        return om.MFnAttribute(root.attribute()).name in MEMBER_ATTRS
+    except Exception:                                      # noqa: BLE001
+        return False
+
+
 def _sources(obj):
     """노드의 입력 연결 소스 노드들."""
     out = []
@@ -52,6 +73,8 @@ def _sources(obj):
         return out
     for p in plugs:
         if not p.isDestination:
+            continue
+        if _carries_no_value(p):
             continue
         src = p.source()
         if not src.isNull:
@@ -121,7 +144,8 @@ def _key_signature(fn):
     """키 데이터 지문 (드리븐 키처럼 시간으로 샘플할 수 없는 커브)."""
     out = [fn.numKeys]
     for i in range(fn.numKeys):
-        x = fn.unitlessInput(i) if fn.isUnitlessInput else fn.input(i).value
+        x = fn.input(i)              # API 2.0 : 시간 입력이면 MTime, 드리븐 키(unitless)면 float (unitlessInput 은 없다 - 실측)
+        x = x.value if isinstance(x, om.MTime) else float(x)
         out.append((round(x, 9), round(fn.value(i), 9), tuple(round(v, 7) for v in fn.getTangentXY(i, True)),
                     tuple(round(v, 7) for v in fn.getTangentXY(i, False))))
     return tuple(out)
@@ -131,6 +155,7 @@ class Fingerprint(object):
     """상류 커브들의 경로 시간 샘플."""
 
     UNITLESS = "unitless"
+    UNKNOWN = "unknown"
 
     def __init__(self, up, times):
         self.up = up
@@ -143,10 +168,13 @@ class Fingerprint(object):
     def _sample(self, handle):
         if not handle.isValid() or not handle.isAlive():
             return None
-        fn = oma.MFnAnimCurve(handle.object())
-        if fn.isUnitlessInput:
-            return (self.UNITLESS, _key_signature(fn))
-        return np.array([fn.evaluate(t) for t in self._mt], dtype="float64")
+        try:
+            fn = oma.MFnAnimCurve(handle.object())
+            if fn.isUnitlessInput:
+                return (self.UNITLESS, _key_signature(fn))
+            return np.array([fn.evaluate(t) for t in self._mt], dtype="float64")
+        except Exception:                                  # noqa: BLE001 - 못 읽는 커브는 "늘 바뀜" (그 커브 편집 = 전 행)
+            return (self.UNKNOWN, object())
 
     def _diff(self, old, new):
         """바뀐 행 마스크 (N,) bool."""
