@@ -124,3 +124,35 @@ F0 에서 재현이 안 되면 F1 을 먼저 배포해, **증상이 실제로 �
 2. 증상 직전에 쓴 A00110 기능이 기억나나? (Bake / Counter Layer / Merge Layers / Cut to Layer / Noise / Fix Sliding / Locator …)
 3. 같은 세션에서 **A00630 MotionPathEditor** 를 썼나? (C4)
 4. 증상이 났을 때 Evaluation mode 를 DG 로 바꿨다 돌려놓으면 풀리나? (풀리면 C1 확정에 가깝다)
+
+---
+
+## 9. 사용자 답 반영 (2026-11-30) — 후보 재정렬
+
+| # | 사용자 답 | 영향 |
+|---|-----------|------|
+| 1 | Evaluation mode = **Parallel**, Cached Playback **꺼짐** | C1 대상 맞음. **C3(캐시) 제외** — R5 는 캐시가 켜졌을 때만 도는 조건부로 남긴다(무해) |
+| 2 | 주로 쓴 기능 = **Transfer > Mirror Key**, **Curve > Euler** | 두 manager 를 읽어 봄: `mirror_key_manager` = `getAttr` · `setAttr` · `setKeyframe` · `keyframe`, `euler_filter_manager` = `keyframe` · `filterCurve`. 전부 **일반 cmds**(undo 가능, refresh suspend · undo off · API 커브 쓰기 · 노드 생성/삭제 없음). → **원인일 가능성 낮음** |
+| 3 | 같은 씬에서 **A00630 MotionPathEditor 동시 사용** | **가장 유력한 출처로 올라감** (아래) |
+| 4 | DG 전환 시험은 모름 | F1 진단 로그 + 재발 때 DG 전환 시험으로 확인 |
+
+### A00630 이 유력한 이유 (코드 근거)
+
+- `app/plugin/jun_motion_path.py` `JunMotionPathSetKeysCmd`: 드래그 동안 **컨트롤러 커브를 API(`MAnimCurveChange`)로 직접 고치고**, 끝나고 undo 기록만 한 번 넣는다.
+  cmds 를 거치지 않는 커브 쓰기 = EM 평가 그래프 · 더티 전파가 마야 기본 경로와 다르게 탈 수 있는 지점.
+- 같은 파일 `_dirty()` 독스트링: "레이어에 새로 만든 커브가 undo 로 지워진 뒤 마야가 블렌드 체인 아래쪽을 다시 계산하지 않아 오브젝트가 낡은 위치에 남았다"
+  — **같은 계열의 '평가가 낡는' 증상을 A00630 이 이미 한 번 겪고 대상 노드만 국소 처치**했다. 처치 범위 밖(다른 컨트롤러 · 다른 경로)은 남을 수 있다.
+- `core/parent_space.py` 의 `MDGContext.makeCurrent()` 는 전부 `try/finally` 로 `prev.makeCurrent()` 복원 → **C4(컨텍스트 누수)는 가능성 낮음**. 진단에는 계속 넣는다(싸다).
+- `junMotionPath` 로케이터(파이썬 MPxLocatorNode + DrawOverride)가 씬에 있다 — EM 그래프에 들어가는 플러그인 노드.
+
+→ 새 순위: **C1(EM 그래프 낡음, 계기는 A00630 API 커브 편집 추정) > C2(레이어 blend) > C4 > C5**, C3 제외.
+
+### 계획 변경
+
+1. 진단(4.1-1)에 A00630 흔적 추가: `junMotionPath` 노드 수, 플러그인 로드 여부, A00630 창 열림 여부.
+   로그 예: `[Viewport] A00630: plugin loaded, 2 junMotionPath node(s)`.
+2. **복구(F1)는 A00110 버튼에 그대로** 둔다 — EM invalidate · dgdirty 는 출처와 무관하게 듣는다. 사용자가 A00110 하단 버튼을 누르는 흐름도 유지.
+3. **F3(재발 방지)는 A00110 이 아니라 A00630 쪽일 가능성이 크다** — 원인이 확정되면 A00630 드래그 끝(SetKeysCmd doIt/undoIt/redoIt)에서
+   `evaluationManager -invalidate` 또는 범위를 넓힌 dgdirty. 이건 A00630 작업으로 따로 요청받아 진행한다.
+4. F0 재현 순서: Parallel · 캐시 끔 → A00630 으로 컨트롤러 경로를 드래그 편집(+ undo/redo) → 그 컨트롤러와 **다른** 컨트롤러를 그래프 에디터에서 편집해 실시간 반영 확인.
+   A00110 Mirror Key · Euler 만 쓴 세션에서도 같은 시험을 한 번 해 대조군으로 쓴다.
