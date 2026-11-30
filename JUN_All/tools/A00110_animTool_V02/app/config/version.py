@@ -265,5 +265,13 @@
 #        공용 Framework/core/maya_refresh.py fix_viewport / diagnose_viewport / format_viewport_report (force_refresh 는 그대로).
 #        계획서 docs/plans/A00110_animTool_V02_viewport_live_update_plan.md, 시험 tests/test_fix_viewport.py 35/35.
 
-VERSION = "02.65"
+# 02.66  View > Graph Focus `Range` 콤보(사용자 요청) - **Playback range**(기본) / Current frame +/- margin.
+#        애니메이션 구간 [0, 100] · 재생 구간 [10, 20] 일 때 예전엔 현재 프레임 ± margin 으로 가로 구간 · 세로 값 범위를 재서
+#        재생 구간 밖 값까지 Value margin 계산에 들어갔다 → 이제 가로 구간 = 재생 구간(playbackOptions -minTime ~ -maxTime),
+#        세로(Fit value · Value margin)도 그 구간 값만. Playback 모드에선 Frame margin 칸이 꺼지고, Auto-Focus 가 켜져 있으면
+#        재생 구간을 바꿀 때(playbackRangeChanged scriptJob)도 다시 프레이밍. core GraphViewManager.focus_window ·
+#        frame_around_current(range_mode) · GraphFocusManager(range_getter). 시험 tests/test_graph_focus_range.py 21/21 ·
+#        test_graph_focus_layers 37/37.
+
+VERSION = "02.66"
 LAST_UPDATE = "2026-11-30"

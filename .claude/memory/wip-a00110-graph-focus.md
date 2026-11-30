@@ -5,9 +5,16 @@ metadata:
   node_type: memory
   type: project
   originSessionId: ba4273fe-f76d-4e80-a559-f9d7a6aeeb4c
+  modified: 2026-11-30T03:18:20.226Z
 ---
 
 DONE (Maya-verified + pushed Dnable/dev, latest commit 835ce8f, v01.30): A00110_animTool **Graph Focus** tab (7th tab).
+
+**V02 v02.66 (2026-11-30) — `Range` combo: Playback range (default) / Current frame +/- margin.** User: animation range [0,100], playback
+[10,20] → Value margin was measured outside [10,20]. Cause: the window was always current ± margin. Now `GraphViewManager.focus_window(range_mode,
+margin)` → playback = `playbackOptions -minTime/-maxTime` (margin spinbox disabled), and the same window feeds the value fit. Auto-Focus also
+re-frames on the `playbackRangeChanged` scriptJob in playback mode. Maya refuses min == max (12,12 becomes 12,13). Test
+`tests/test_graph_focus_range.py` 21/21. **GUI check pending.**
 
 **V02 v02.25 (2026-10-29) — `Layer curves` 콤보 (View > Graph Focus).** 애니메이션 레이어가 있을 때 "Layer1 선택 → 베이스 ±400 과 겹쳐 너무 확대" 보고.
 ★ 원인: `cmds.keyframe(obj, q=True, name=True)` 는 **활성(preferred) 레이어의 커브만** 돌려준다(실측: Base 활성 → 베이스 커브, Layer1 활성 → Layer1 커브).
