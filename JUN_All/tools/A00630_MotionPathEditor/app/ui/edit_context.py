@@ -216,6 +216,10 @@ class EditContext(object):
         return picking.nearest(px, front, x, y)
 
     def _press(self):
+        self.manager.finish_queue()                        # v01.26 편집은 정확한 값이 필요 - 나눠 굽던 것을 먼저 끝낸다
+        return self._press_body()
+
+    def _press_body(self):
         try:
             self.view = picking.ViewState()
             x, y = self._query("anchorPoint")[:2]

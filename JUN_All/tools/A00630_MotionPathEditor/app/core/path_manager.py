@@ -14,6 +14,8 @@ PathManager 하나가 툴의 상태를 다 가진다:
 씬을 바꾸는 것은 키 값뿐이고(편집 세션), 그리기 노드는 undo 큐 밖에서 만든다(draw_nodes).
 """
 
+import time
+
 import numpy as np
 
 import maya.cmds as cmds
@@ -93,6 +95,11 @@ class PathManager(object):
         self.last_method = "context"    # v01.21 마지막 refresh_all 의 굽기 방법 (undo / redo 뒤 = getattr)
         self.view_keys = set()          # v01.23 사용자가 View 로 고른 경로 (UUID) - 목록에서 뺐다 넣어도 기억
         self.live = {}                  # v01.25 {경로 키: (3,)} View 경로의 현재 점을 실제 위치로 (키 없는 포즈 - 시간이 바뀌면 지움)
+        # v01.26 나눠 굽기 (계획서 §9 V3) - 툴 창이 켠다(progressive). 헤드리스 · 다른 호출부는 예전처럼 바로 굽는다
+        self.progressive = False
+        self.queue = {}                 # {경로 키: {"rows": set, "prime": bool, "shadow": PathCache 또는 None}}
+        self.request_idle = None        # 큐가 생기면 부른다 (Watcher 가 idle 에 process_queue 를 돌린다)
+        self.row_cost = {}              # {경로 키: 행 하나 굽는 초 (지수 평균)}
         self.last_live = (0, 0)         # v01.25 마지막 check_live : (영구 변화로 다시 구운 경로, 키 없는 포즈 경로)
 
     # ---------------------------------------------------------------- 범위
@@ -144,6 +151,7 @@ class PathManager(object):
         return len(fresh)
 
     def _remove(self, key):
+        self.queue.pop(key, None)
         self.preview.pop(key, None)
         draw_nodes.delete_node(self.nodes.pop(key, None))
         draw_bridge.drop(key)
@@ -151,6 +159,7 @@ class PathManager(object):
         self.selection.pop(key, None)
 
     def clear(self):
+        self.queue = {}
         self.preview = {}
         for key in list(self.caches):
             self._remove(key)
@@ -216,6 +225,7 @@ class PathManager(object):
         """범위를 다시 읽고 전부 다시 굽는다 (부모 애니메이션이 바뀌었을 때 - Refresh)."""
         start, end = self.frame_range()
         caches = self.cache_list()
+        self.queue = {}                                    # v01.26 Refresh 는 늘 바로 전부
         for c in caches:
             c.start, c.end = start, end
             c.layer = self.edit_layer()
@@ -259,10 +269,13 @@ class PathManager(object):
         # 다시 읽으면 방법과 관계없이 undo 전 값이 나왔다(v01.21 의 getAttr -time 도 같았다 - 계획서 §10-9)
         method = parent_space.METHOD_CONTEXT
         prime = bool(after_undo)
+        if prime:                                          # v01.26 이미 큐에 있는 행도 undo 뒤에 구워진다 → prime
+            for item in self.queue.values():
+                item["prime"] = True
         if partial:
-            pc.rebake_rows_many(partial, method=method, prime=prime)
+            pc.rebake_rows_many(self._split_rows(partial, prime), method=method, prime=prime)
         if full:
-            pc.bake_many(full, method=method, prime=prime)
+            self._bake_full(full, prime=prime)
         self.last_method = method + (" + prime" if prime else "")
         moved = 0
         for c in chains:                                   # v01.18 체인 커브만 바뀜: 굽지 않고 재합성 (ms)
@@ -299,6 +312,8 @@ class PathManager(object):
         for c in self.cache_list():
             if c.points is None or c.resolve() is None:
                 continue
+            if c.key in self.queue:                        # v01.26 나눠 굽는 중 - 안 구운 행과 비교해 또 영구로 보지 않게 (끝나면 다시 본다)
+                continue
             row = c.row_of(frame)
             if row is None:
                 continue
@@ -327,7 +342,7 @@ class PathManager(object):
             for c in permanent:
                 c.dirty_bake = True
                 self.live.pop(c.key, None)
-            pc.bake_many(permanent, prime=True)
+            self._bake_full(permanent, prime=True)
             for c in permanent:
                 self.log("[Info] {0} : something other than keys changed what moves it - re-baked the path.".format(
                     c.label))
@@ -337,6 +352,119 @@ class PathManager(object):
         if changed:
             self.redraw()
         return self.last_live
+
+    # ---------------------------------------------------------------- 나눠 굽기 (v01.26, 계획서 §9 V3)
+    IMMEDIATE_ROWS = 6      # 이보다 적으면 그냥 바로 굽는다
+    NEAR_ROWS = 3           # 큐로 보낼 때도 현재 프레임에서 가까운 이만큼은 바로 (보이는 자리 · undo 안전판이 낡은 값과 비교하지 않게)
+    BUDGET = 0.03           # idle 한 번에 굽는 시간 (초)
+    DEFAULT_ROW_COST = 0.011
+
+    def _near_first(self, c, rows):
+        now = cmds.currentTime(q=True)
+        return sorted(rows, key=lambda r: (abs(c.times[r] - now), r))
+
+    def _split_rows(self, partial, prime):
+        """[(cache, rows)] → 지금 구울 것. 많으면 가까운 NEAR_ROWS 만 남기고 나머지는 큐로."""
+        now_list = []
+        for c, rows in partial:
+            q = self.queue.get(c.key)
+            if q is not None and q.get("shadow") is not None:
+                q["rows"].update(rows)                     # 그림자 캐시가 도는 중 - 다 그쪽으로 (어차피 전부 굽는다)
+                continue
+            if not self.progressive or len(rows) <= self.IMMEDIATE_ROWS:
+                now_list.append((c, rows))
+                continue
+            order = self._near_first(c, rows)
+            now_list.append((c, order[:self.NEAR_ROWS]))
+            item = self.queue.setdefault(c.key, {"rows": set(), "prime": False, "shadow": None})
+            item["rows"].update(order[self.NEAR_ROWS:])
+            item["prime"] = item["prime"] or bool(prime)
+        if self.queue and self.request_idle is not None:
+            self.request_idle()
+        return now_list
+
+    def _bake_full(self, caches, prime=False):
+        """전부 다시 굽기. progressive 면 시간 목록이 같은 경로는 그림자 캐시로 나눠 굽는다(가까운 행은 바로)."""
+        now = []
+        for c in caches:
+            sh = c.make_shadow() if (self.progressive and c.PM is not None) else None
+            if sh is None:
+                now.append(c)
+                self.queue.pop(c.key, None)
+                continue
+            order = self._near_first(sh, range(len(sh.times)))
+            self.queue[c.key] = {"rows": set(order[self.NEAR_ROWS:]), "prime": bool(prime), "shadow": sh}
+            pc.rebake_rows_many([(sh, order[:self.NEAR_ROWS])], prime=prime)
+            self._show_shadow_rows(c, sh, order[:self.NEAR_ROWS])
+        if now:
+            pc.bake_many(now, prime=prime)
+        if self.queue and self.request_idle is not None:
+            self.request_idle()
+
+    def _show_shadow_rows(self, c, sh, rows):
+        rows = list(rows)
+        if c.points is not None and sh.points is not None and rows:
+            c.points[rows] = sh.points[rows]
+
+    def queued_rows(self, key):
+        q = self.queue.get(key)
+        return q["rows"] if q else set()
+
+    def process_queue(self, budget=None, keys=None):
+        """큐를 예산만큼 굽는다 (현재 프레임 가까운 순). keys 를 주면 그 경로만, budget=None 이면 끝까지. 남았으면 True."""
+        if self.saving or not self.queue:
+            return False
+        budget = self.BUDGET if budget is None and keys is None else budget
+        t_start = time.time()
+        finished = False
+        baked_any = False
+        for key in list(self.queue):
+            if keys is not None and key not in keys:
+                continue
+            item = self.queue[key]
+            c = self.caches.get(key)
+            if c is None or c.resolve() is None:
+                self.queue.pop(key, None)
+                continue
+            target = item["shadow"] or c
+            while item["rows"]:
+                if budget is not None and baked_any and time.time() - t_start >= budget:
+                    break                                  # 호출마다 최소 한 덩어리는 굽는다 (예산 0 이어도)
+                baked_any = True
+                cost = self.row_cost.get(key, self.DEFAULT_ROW_COST)
+                left = None if budget is None else max(budget - (time.time() - t_start), 0.0)
+                n = len(item["rows"]) if left is None else max(1, int(left / max(cost, 1e-4)))
+                chunk = self._near_first(target, item["rows"])[:n]
+                t0 = time.time()
+                pc.rebake_rows_many([(target, chunk)], prime=item["prime"])
+                dt = (time.time() - t0) / max(len(chunk), 1)
+                self.row_cost[key] = 0.5 * cost + 0.5 * dt
+                item["rows"].difference_update(chunk)
+                if item["shadow"] is not None:
+                    self._show_shadow_rows(c, target, chunk)
+            if not item["rows"]:
+                self.queue.pop(key, None)
+                finished = True
+                if item["shadow"] is not None:
+                    self._swap_shadow(key, item["shadow"])
+            if budget is not None and time.time() - t_start >= budget:
+                break
+        self.redraw()
+        if finished and keys is None:
+            self.check_live()                              # 도는 동안 건너뛴 확인을 한 번 (바뀐 게 없으면 싸다)
+        return bool(self.queue if keys is None else any(k in self.queue for k in keys))
+
+    def _swap_shadow(self, key, sh):
+        sh.finish_shadow()
+        self.caches[key] = sh
+        self.preview.pop(key, None)
+        self._prune_selection()
+
+    def finish_queue(self, keys=None):
+        """편집을 시작하기 전에: 그 경로(없으면 전부)의 남은 행을 다 굽는다 (편집은 정확한 값이 필요)."""
+        if not self.queue:
+            return
+        self.process_queue(budget=None, keys=list(keys) if keys is not None else list(self.queue))
 
     def clear_live(self):
         """시간이 바뀌었다 - 키 없는 포즈는 사라졌다."""
@@ -350,6 +478,8 @@ class PathManager(object):
         frame = cmds.currentTime(q=True)
         bad = []
         for c in self.cache_list():
+            if c.key in self.queue:                        # v01.26 나눠 굽는 중 - 옛 캐시와 비교하지 않는다 (큐가 고친다)
+                continue
             gap = c.current_frame_mismatch(frame)
             if gap > 1e-6:
                 bad.append((c, gap))
@@ -389,7 +519,7 @@ class PathManager(object):
                 show_keys=s["show_keys"] and not cache.is_view, show_numbers=s["show_numbers"], line_width=s["line_width"],
                 dot_size=s["dot_size"], key_size=s["key_size"], points=preview,
                 ghost=cache.points if preview is not None else None, weights=self.weights_for(cache),
-                current_point=self.live.get(cache.key)))
+                current_point=self.live.get(cache.key), stale_rows=self.queued_rows(cache.key)))
         self._update_gizmo()
         if self.view_refresh is not None:
             self.view_refresh()

@@ -150,6 +150,20 @@ def _points(rows):
     return arr
 
 
+STALE_COLOR = (0.55, 0.55, 0.55, 1.0)
+
+
+def _runs(rows):
+    """정렬된 행 → [(처음, 끝)] 연속 구간."""
+    out = []
+    for r in rows:
+        if out and r == out[-1][1] + 1:
+            out[-1][1] = r
+        else:
+            out.append([r, r])
+    return [(a, b) for a, b in out]
+
+
 def _colors(rows):
     arr = om.MColorArray()
     for r, g, b in rows:
@@ -158,7 +172,8 @@ def _colors(rows):
 
 
 def payload(cache, color, selected_times, current_frame, show_dots=True, show_keys=True, show_numbers=False,
-            line_width=2.0, dot_size=4.0, key_size=9.0, points=None, ghost=None, weights=None, current_point=None):
+            line_width=2.0, dot_size=4.0, key_size=9.0, points=None, ghost=None, weights=None, current_point=None,
+            stale_rows=None):
     """경로 하나의 그리기 데이터 (draw_bridge.DATA 형식).
 
     points : cache.points 대신 그릴 점 (그래프 Smooth 미리보기, v01.04) · ghost : 함께 회색으로 그릴 원래 선
@@ -177,6 +192,11 @@ def payload(cache, color, selected_times, current_frame, show_dots=True, show_ke
         for level, rows in falloff.line_runs(weights):
             r, g, b = falloff.level_color(level)
             fall_lines.append((om.MColor((r, g, b, 1.0)), np.asarray(pts[rows], dtype="float64")))
+    if stale_rows:                                     # v01.26 아직 다시 굽지 않은 구간 - 회색 선 (폴오프 색 선 그리기 재사용)
+        for a, b in _runs(sorted(stale_rows)):
+            seg = np.asarray(pts[max(a - 1, 0):min(b + 2, len(pts))], dtype="float64")
+            if len(seg) >= 2:
+                fall_lines.append((om.MColor(STALE_COLOR), seg))
     keys, chosen, labels = [], [], []
     if show_keys:
         for k in cache.keys:

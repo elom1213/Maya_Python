@@ -34,6 +34,7 @@ class Watcher(object):
         self.node_cbs = {}          # v01.25 {경로 키: dirty 콜백 id} - 대상이 dirty 가 되면 check_live
         self.live_pending = False
         self.interactive = om.MGlobal.mayaState() == om.MGlobal.kInteractive
+        self.queue_pending = False  # v01.26 나눠 굽기 idle 예약
 
     def start(self):
         if self.ids:
@@ -46,6 +47,7 @@ class Watcher(object):
         self.ids.append(om.MSceneMessage.addCallback(om.MSceneMessage.kAfterSave, self._after_save))
         for msg in (om.MSceneMessage.kBeforeNew, om.MSceneMessage.kBeforeOpen):
             self.ids.append(om.MSceneMessage.addCallback(msg, self._scene_change))
+        self.manager.request_idle = self.schedule_queue        # v01.26
         if self.sync_nodes not in self.manager.listeners:
             self.manager.listeners.append(self.sync_nodes)     # v01.25 경로가 바뀌면(그릴 때마다 싸게 비교) 콜백도 맞춘다
         self.sync_nodes()
@@ -59,6 +61,8 @@ class Watcher(object):
         self.ids = []
         if self.sync_nodes in self.manager.listeners:
             self.manager.listeners.remove(self.sync_nodes)
+        if self.manager.request_idle == self.schedule_queue:
+            self.manager.request_idle = None
         self._drop_node_cbs(list(self.node_cbs))
 
     # ---------------------------------------------------------------- v01.25 키가 아닌 수정 (계획서 §9 V2)
@@ -121,6 +125,30 @@ class Watcher(object):
         if self.interactive:
             cmds.evalDeferred(self.check_live, lowestPriority=True)
         # 배치(mayapy)는 evalDeferred 가 바로 돈다 = dirty 전파 도중 평가 → 표시만, 시험이 check_live() 를 직접 부른다
+
+    # ---------------------------------------------------------------- v01.26 나눠 굽기 (계획서 §9 V3)
+    def schedule_queue(self):
+        """큐가 생겼다 - idle 에 조금씩 굽는다. 배치(mayapy)는 evalDeferred 가 바로 돌아 나눠지지 않으므로 시험이 직접 부른다."""
+        if self.queue_pending or not self.interactive:
+            return
+        self.queue_pending = True
+        cmds.evalDeferred(self.run_queue, lowestPriority=True)
+
+    def run_queue(self):
+        self.queue_pending = False
+        if not self.manager.queue:
+            return
+        if self.busy:                                      # 편집 중 - 끝나면 다시
+            self.schedule_queue()
+            return
+        try:
+            more = self.manager.process_queue()
+        except Exception as exc:                           # noqa: BLE001
+            self.manager.log("[WARN] Background re-bake failed : {0}".format(exc))
+            self.manager.queue = {}
+            return
+        if more:
+            self.schedule_queue()
 
     def check_live(self):
         """idle: 밀린 커브 갱신을 먼저 하고(같은 편집을 영구 변화로 오판하지 않게) 경로마다 실제 위치와 맞춰 본다."""

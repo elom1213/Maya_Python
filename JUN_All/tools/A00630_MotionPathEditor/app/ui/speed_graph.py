@@ -773,6 +773,8 @@ class SpeedPanel(QWidget):
         if cache is None:
             self.log("[WARN] Add a path first.")
             return None
+        self.manager.finish_queue([cache.key])             # v01.26 나눠 굽던 것을 먼저 끝낸다
+        cache = self.active_cache()                        # 그림자 캐시로 바뀌었을 수 있다
         if cache.is_view:
             self.log("[WARN] {0} is view only - set it to Edit (Paths > Mode) to change its animation.".format(cache.label)
                      if not cache.t_baked else "[WARN] {0} : {1}.".format(cache.label, cache.lock_reason))

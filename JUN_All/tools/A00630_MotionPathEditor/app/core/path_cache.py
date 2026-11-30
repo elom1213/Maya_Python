@@ -275,6 +275,37 @@ class PathCache(object):
         local = np.hstack([self.c + T, np.ones((len(rows), 1))])
         return np.einsum("ni,nij->nj", local, pm)[:, :3]
 
+    # ---------------------------------------------------------------- 나눠 굽기 (v01.26, 계획서 §9 V3)
+    def make_shadow(self):
+        """전부 다시 굽기를 나눠 하기 위한 새 캐시 (다시 분류까지 한 상태, 아직 안 구움). 시간 목록이 달라졌으면 None
+        (그때는 바로 굽는다 - 행을 맞출 수 없다)."""
+        sh = PathCache(self.node, self.start, self.end, layer=self.layer)
+        sh.view = self.view
+        if sh.resolve() is None:
+            return None
+        sh._read_static()
+        if sh.times != self.times:
+            return None
+        n = len(sh.times)
+        eye = np.tile(np.eye(4), (n, 1, 1))
+        if sh.chain is not None:
+            sh.B = eye.copy() if sh.chain.boundary else None
+            sh._compose()
+        else:
+            sh.PM = eye.copy()
+            sh.PMinv = eye.copy()
+        sh.W = {L: (np.ones(n), np.ones(n)) for L in sh.channels.layers_used()}
+        sh.TB = np.zeros((n, 3)) if sh.t_baked else None
+        sh.dirty_bake = True                               # 다 굽기 전까지
+        sh._evaluate()
+        return sh
+
+    def finish_shadow(self):
+        """그림자 캐시를 다 구웠다 - 상류 지문을 만들고 쓸 수 있는 상태로."""
+        self.dirty_bake = False
+        self._watch_upstream()
+        self._evaluate()
+
     def size(self):
         """경로 크기 (허용 오차 기준)."""
         if self.points is None or not len(self.points):

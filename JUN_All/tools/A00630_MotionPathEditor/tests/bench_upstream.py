@@ -167,6 +167,30 @@ s.add(cmds.ls(type="animCurve")[0])
 t0 = time.time()
 mgr.refresh_all(edited=None)
 row("tool: undo-style compare all (nothing changed) s", round(time.time() - t0, 3))
+# V3 (v01.26) 나눠 굽기: 가중치 키 편집 → 편집 직후 막는 시간 · idle 조각 수 · 조각 최대 · 전부 끝까지
+mgr.clear()
+mgr.progressive = True
+mgr.set_targets([node])
+cache = mgr.cache_list()[0]
+cmds.currentTime(times[len(times) // 2])
+cmds.keyframe(target, edit=True, index=(len(times) // 2, len(times) // 2), relative=True, valueChange=-7.0)
+s = om.MSelectionList()
+s.add(target)
+t0 = time.time()
+mgr.refresh_all(edited=[s.getDependNode(0)])
+t_first = time.time() - t0
+queued = len(mgr.queued_rows(cache.key))
+slices, worst, t_all = 0, 0.0, t_first
+while mgr.queue:
+    t1 = time.time()
+    mgr.process_queue()
+    dt = time.time() - t1
+    slices += 1
+    worst = max(worst, dt)
+    t_all += dt
+row("V3: edit -> blocking first update s (nearest rows) / rows queued", (round(t_first, 3), queued))
+row("V3: idle slices / longest slice s / total s", (slices, round(worst, 3), round(t_all, 3)))
+row("V3: after the queue == full bake", float(np.abs(cache.PM - full_bake()).max()) < 1e-9)
 mgr.clear()
 
 sys.stdout.flush()

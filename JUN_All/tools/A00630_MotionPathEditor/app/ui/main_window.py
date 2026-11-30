@@ -67,6 +67,7 @@ class MainWindow(QWidget):
         draw_nodes.delete_all()                 # 이전 세션이 남긴 그리기 노드
         self.manager = pm.PathManager(log=self.log)
         self.manager.settings.update(UI_DEFAULTS)           # v01.24 새 경로는 View 로 (사용자 요청) - 저장값이 있으면 그것
+        self.manager.progressive = True                     # v01.26 무거운 다시 굽기는 idle 에 나눠서 (계획서 §9 V3)
         self._load_settings()
         self.watcher = Watcher(self.manager, on_scene_change=self._on_scene_change)
         self.context = None                     # 편집 컨텍스트 (Edit Path 를 처음 켤 때 만든다)
