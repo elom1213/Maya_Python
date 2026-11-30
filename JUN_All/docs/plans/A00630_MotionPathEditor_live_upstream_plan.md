@@ -324,7 +324,8 @@ PM(대상, f) = L_k(f) · OPM_k · L_{k-1}(f) · OPM_{k-1} · … · L_1(f) · O
 | V1-1 | 모델: `PathCache.view` · `editable`(= 잠김 아님 · View 아님) · 관리자 `set_view(keys, on)` · 새 경로 기본값 설정 `new_paths_view` · 편집 게이트(고르기 · 프레임 점 · 기즈모 · 편집 컨텍스트 · Speed 획)를 `locked` → `editable` 로 | `test_view_mode.py` | ☑ 2026-11-30 (`test_view_mode.py` 21/21) |
 | V1-2 | **자기 translate 가 구동되는 대상(지금 잠금 회색)은 경로가 틀린 것 수정** — translate 를 상수(현재 값)로 쓰던 것을, 시간 문맥으로 parentMatrix 와 함께 굽는다. 상류 걷기에 대상 translate 의 입력 포함. 이런 대상은 자동 View | 골든: 컨스트레인트 · 표현식 대상 경로 = 마야 xform -ws -rp | ☑ 2026-11-30 (pointConstraint 6.42 → 0, 표현식 0, 체인 + 구동 translate 1.8e-15) |
 | V1-3 | UI: Paths 목록 아래 `Mode` 줄(선택한 경로 `Edit` / `View`, 새 경로 기본값), View 경로는 키 점 숨김 · 회색 아님, Speed 탭은 보기만 | `test_ui.py` | ☑ 2026-11-30 (test_ui 50/50) |
-| V1-4 | version 01.23 · 가이드 · WORKLOG · 전체 회귀 | 커밋 | ☑ 2026-11-30 (21 파일 전부 통과) · **사용자 GUI 확인 대기** |
+| V1-4 | version 01.23 · 가이드 · WORKLOG · 전체 회귀 | 커밋 | ☑ 2026-11-30 (21 파일 전부 통과) |
+| V1-5 | (사용자 요청) 새 경로 기본 View · View / Edit 토글 = 지금 모드 연한 빨강 (v01.24) | test_ui | ☑ 2026-11-30 |
 | V2 | (§9-3) 범용 감지 — 대상 `worldMatrix` dirty 콜백(시간 변경 · 재생 · 우리 굽기 제외) → 현재 프레임 즉시 + 먼 프레임 3개 확인 → 영구 변화면 전체 다시 굽기 예약 | 헤드리스 시험 (키 없는 setAttr · 컨스트레인트 가중치 · 연결 변경) | ☐ |
 | V3 | (§9-3) 나눠 굽기 큐 — 현재 프레임에서 가까운 순, idle 한 번 약 30 ms, 덜 된 구간 점선 (플러그인 그리기 소폭, PLUGIN_VERSION 올림) | 시험: 큐가 끝나면 전부 굽기와 같다 · 도중 편집 합치기 | ☐ |
 | V4 | (§9-3) 끄는 동안 — dirty 콜백으로 현재 프레임 점이 바로 따라가고, 놓으면(커브 편집) 바뀐 행 정확히 | GUI | ☐ |

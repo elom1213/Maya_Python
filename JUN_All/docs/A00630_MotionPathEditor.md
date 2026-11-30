@@ -244,7 +244,9 @@ P(f) = (c + T(f)) · parentMatrix(f)
 
 ### 3-2. 보기 전용 경로 (View, v01.23)
 
-Paths 목록 아래 `Mode  [View] [Edit]  [ ] New paths: View` — 목록에서 고른 경로(없으면 전부)를 보기 전용으로 / 다시 편집으로.
+Paths 목록 아래 `Mode  [View] [Edit]  [x] New paths: View` — 목록에서 고른 경로(없으면 전부)를 보기 전용으로 / 다시 편집으로.
+(v01.24) **새 경로는 기본 View**(`New paths: View` 기본 체크 - 끄면 기억). View / Edit 는 토글 버튼이라 **지금 대상의 모드가 연한 빨강**
+(고른 경로가 섞여 있으면 둘 다 꺼짐, 목록 선택을 바꾸면 따라감). 경로가 없을 때 누르면 새 경로의 모드를 바꾼다.
 
 - View 경로는 계산 · 갱신(위쪽 편집 · undo 따라가기)은 그대로지만 **키 점이 없고** 고르기 · 끌기 · 매니퓰레이터 · Speed 획을 받지 않는다.
   목록에서 기울임 글씨, 오른쪽에 `n of m view only`. 목록에서 뺐다 다시 넣어도 View 는 기억한다.
@@ -324,7 +326,7 @@ mayapy 2024 (`tests/`, `-u` 로 실행):
 | `test_undo_probe.py` | 17 | (v01.19) Undo probe: undo/redo 뒤에만 · 요약 줄 · 프레임마다 한 줄(현재 + 다시 구운 행) · 헤드리스 tool = ctx = move · 시간 · busy 그대로 · dgdirty 단계 · redo 안 깨짐 · 끄면 안 돎 |
 | `test_undo_upstream.py` | 12 | (v01.17) GUI 순서(idle 큐)로 위쪽 키 편집 · 이동 + 키 → undo → redo, 경로 = 새로 구운 값, 키 없이 남은 속성 값에 헛경고 없음 |
 | `test_view_mode.py` | 21 | (v01.23) 구동 translate(pointConstraint · 표현식 · 키 부모 + 컨스트레인트) 경로 = 마야, 구동하는 쪽 편집 · undo 따라옴, View 로그 · 색 · 키 점 없음 · 고르기 없음, 사용자 View / Edit · 기억 · 새 경로 기본값 · 구동 대상은 Edit 로 안 바뀜 |
-| `test_ui.py` | 50 | 오프스크린 창: 경로 추가/빼기 · 표시 옵션 → 그리기 데이터 · optionVar · 범위(Custom · Get Current · Get Sel Range · 같은 범위면 안 굽기) · 슬라이더 색 · Edit Path 빨강 · 툴 바뀌면 버튼 끔 · Refresh · (v01.16) Follow upstream edits(기본 켬 · 기억 · 끄면 안 따라옴 · 다시 켜면 따라잡기 · 로그) · 닫으면 정리 |
+| `test_ui.py` | 57 | 오프스크린 창: 경로 추가/빼기 · 표시 옵션 → 그리기 데이터 · optionVar · 범위(Custom · Get Current · Get Sel Range · 같은 범위면 안 굽기) · 슬라이더 색 · Edit Path 빨강 · 툴 바뀌면 버튼 끔 · Refresh · (v01.16) Follow upstream edits(기본 켬 · 기억 · 끄면 안 따라옴 · 다시 켜면 따라잡기 · 로그) · 닫으면 정리 |
 | `test_picking.py` | 13 | 투영 · 고르기 · 박스 · 카메라 뒤 · 평면 / 축 드래그 |
 | `test_speed_engine.py` | 40 | (v01.04) 속도 · 가속도 · dab 보존 · τ 단조 · 모양 유지 · 정지 유지 · 속도 바꾸기 · Taubin, **마야 커브 골든**(24/30/60 fps · cm/m · 가중/비가중 < 1e-11) · refit(같은 목표 = 안 바꿈, 키 추가, 끝 밖 불변, 쓰기 = 마야, undo, 가중 커브, 매 프레임 키, 첫 키 앞 앵커) |
 | `test_speed_session.py` | 49 | (v01.04) 칠하는 동안 커브 · undo 큐 불변 → 놓으면 쓰기 · **원래 경로 위**(< 0.2%) · 브러시 밖 불변 · 키 프레임 유지 · 속도 고르게 · 두 번째 획 / 여러 획 흘러가지 않음 · **획마다 undo 하나** · 바깥 undo 감지 · 취소 · 정지 유지 · 회전하는 부모 · 레이어(Base 불변) · Whole Pose(회전 = 옛 회전(τ)) · 모양 Smooth · 속도 바꾸기 · (v01.08) 가속도 Smooth(최대 · 평균 절반 이하 · 미리보기 = 쓴 결과 · 밖 불변 · undo) · 잠긴 경로 |

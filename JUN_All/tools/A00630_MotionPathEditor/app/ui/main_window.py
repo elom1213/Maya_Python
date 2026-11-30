@@ -37,6 +37,8 @@ from tools.A00630_MotionPathEditor.app.ui.speed_graph import SpeedPanel
 
 WINDOW_OBJECT_NAME = "JUN_A00630_MotionPathEditor_window"
 OPTVAR = "JUN_A00630_"
+# v01.24 - 툴 창에서만 다른 기본값 (코어 PathManager 기본은 그대로 - 헤드리스 · 다른 호출부는 Edit 로 시작)
+UI_DEFAULTS = {"new_paths_view": True}
 #: 진행 팝업을 띄울 굽기 크기 (대상 수 x 프레임 수)
 PROGRESS_THRESHOLD = 2000
 
@@ -64,6 +66,7 @@ class MainWindow(QWidget):
         draw_nodes.ensure_plugin()
         draw_nodes.delete_all()                 # 이전 세션이 남긴 그리기 노드
         self.manager = pm.PathManager(log=self.log)
+        self.manager.settings.update(UI_DEFAULTS)           # v01.24 새 경로는 View 로 (사용자 요청) - 저장값이 있으면 그것
         self._load_settings()
         self.watcher = Watcher(self.manager, on_scene_change=self._on_scene_change)
         self.context = None                     # 편집 컨텍스트 (Edit Path 를 처음 켤 때 만든다)
@@ -71,6 +74,7 @@ class MainWindow(QWidget):
         self._syncing = False
 
         self.build_ui()
+        self._show_modes()                                  # v01.24 View / Edit 버튼 처음 상태
         self.manager.view_refresh = self._refresh_view
         self.watcher.start()
         # v01.01 - Q 를 누르거나 다른 마야 툴로 바꾸면 편집 모드가 꺼진다 → 버튼(빨강)도 따라 끈다
@@ -252,21 +256,30 @@ class MainWindow(QWidget):
             "Selected paths (or all, if none is selected) become view only: drawn and kept up to date,\n"
             "but their keys are hidden and cannot be picked, dragged or brushed.\n"
             "Paths whose translate is driven (constraint, expression ...) are always view only.")
-        self.btn_view.clicked.connect(lambda: self.set_path_mode(True))
+        self.btn_view.clicked.connect(lambda *_: self.set_path_mode(True))   # clicked 는 checked 를 넘긴다
         self.btn_edit_mode = QPushButton("Edit")
         self.btn_edit_mode.setToolTip("Selected paths (or all, if none is selected) can be edited again.")
-        self.btn_edit_mode.clicked.connect(lambda: self.set_path_mode(False))
+        self.btn_edit_mode.clicked.connect(lambda *_: self.set_path_mode(False))
+        # v01.24 - 지금 대상(고른 경로, 없으면 전부)의 모드를 연한 빨강으로 (섞여 있으면 둘 다 끔). 상태는 _show_modes 가 맞춘다
+        for btn in (self.btn_view, self.btn_edit_mode):
+            btn.setCheckable(True)
+            apply_pin_style(btn)
         self.cb_new_view = QCheckBox("New paths: View")
         self.cb_new_view.setToolTip("Paths added to the list from now on start as view only.")
         self.cb_new_view.setChecked(bool(self.manager.settings.get("new_paths_view", False)))
-        self.cb_new_view.toggled.connect(lambda on: self._set("new_paths_view", bool(on), redraw=False))
+        self.cb_new_view.toggled.connect(self._on_new_view_toggled)
         self.lbl_mode = QLabel("")
+        self.tsl_paths.list_widget.itemSelectionChanged.connect(self._show_modes)
         for wdg in (self.btn_view, self.btn_edit_mode):
             row.addWidget(wdg)
         row.addWidget(self.cb_new_view)
         row.addStretch(1)
         row.addWidget(self.lbl_mode)
         return row
+
+    def _on_new_view_toggled(self, on):
+        self._set("new_paths_view", bool(on), redraw=False)
+        self._show_modes()
 
     def _mode_targets(self):
         """Mode 버튼이 바꿀 경로 키 - 목록에서 고른 것, 없으면 전부."""
@@ -280,8 +293,10 @@ class MainWindow(QWidget):
 
     def set_path_mode(self, view):
         keys = self._mode_targets()
-        if not keys:
-            self.log("[WARN] Add objects / joints to the Paths list first.")
+        if not keys:                                        # 경로가 없으면 새 경로의 모드를 바꾼다 (v01.24)
+            self.cb_new_view.setChecked(bool(view))
+            self.log("[OK] New paths will start as {0}.".format("View" if view else "Edit"))
+            self._show_modes()
             return
         changed = self.manager.set_view(keys, view)
         stuck = [self.manager.caches[k].label for k in keys if not view and self.manager.caches[k].t_baked]
@@ -296,6 +311,16 @@ class MainWindow(QWidget):
             caches = self.manager.cache_list()
             n_view = sum(1 for c in caches if c.is_view)
             self.lbl_mode.setText("{0} of {1} view only".format(n_view, len(caches)) if caches else "")
+            targets = [self.manager.caches[k] for k in self._mode_targets()]
+            all_view = bool(targets) and all(c.is_view for c in targets)
+            all_edit = bool(targets) and all(not c.is_view for c in targets)
+            if not targets:                                  # 경로가 없으면 새 경로가 될 모드를 보여 준다
+                all_view = bool(self.manager.settings.get("new_paths_view"))
+                all_edit = not all_view
+            for btn, on in ((self.btn_view, all_view), (self.btn_edit_mode, all_edit)):
+                btn.blockSignals(True)
+                btn.setChecked(on)
+                btn.blockSignals(False)
             lw = self.tsl_paths.list_widget
             for i in range(lw.count()):
                 item = lw.item(i)

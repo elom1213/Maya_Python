@@ -27,6 +27,7 @@ cmds.undoInfo(state=True, infinity=True)
 saved_vars = {k: cmds.optionVar(q=mw.OPTVAR + k) for k in pm.DEFAULT_SETTINGS if cmds.optionVar(exists=mw.OPTVAR + k)}
 for k in pm.DEFAULT_SETTINGS:
     cmds.optionVar(remove=mw.OPTVAR + k)
+cmds.optionVar(intValue=(mw.OPTVAR + "new_paths_view", 0))   # v01.24 창 기본은 View - 이 시험은 편집을 본다
 
 
 def mouse(widget, kind, x, y, button=Qt.NoButton, buttons=Qt.NoButton, mods=Qt.NoModifier):

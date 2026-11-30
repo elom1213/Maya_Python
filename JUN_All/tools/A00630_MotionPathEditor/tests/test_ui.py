@@ -55,8 +55,7 @@ check("one draw node per path", len(cmds.ls(type="junMotionPath")) == 3)
 check("bake is logged", any(m.startswith("[OK] Baked 3 path(s)") for m in logs), logs)
 check("locked path reason is logged", any("driven by" in m for m in logs))
 
-# ---- v01.23 Mode (View / Edit) - live upstream 계획서 §9 V1
-check("driven path is view only from the start (status line)", win.lbl_mode.text() == "1 of 3 view only", win.lbl_mode.text())
+# ---- v01.23 / v01.24 Mode (View / Edit) - live upstream 계획서 §9 V1, 사용자 요청: 기본 View, 지금 모드 버튼이 연한 빨강
 lw = win.tsl_paths.list_widget
 
 
@@ -67,23 +66,32 @@ def item_of(suffix):
     return None
 
 
-check("view path is italic in the list", item_of("driven").font().italic() and not item_of("ctrl").font().italic())
+ctrl_c = [c for c in win.manager.cache_list() if c.node.endswith("|ctrl")][0]
+check("v01.24: New paths: View is checked by default (window default)", win.cb_new_view.isChecked())
+check("v01.24: new paths start as View", win.lbl_mode.text() == "3 of 3 view only", win.lbl_mode.text())
+check("v01.24: View / Edit are light red toggles (pin style)", win.btn_view.isCheckable() and
+      "#f2a0a0" in win.btn_view.styleSheet() and "#f2a0a0" in win.btn_edit_mode.styleSheet())
+check("v01.24: all View -> View button on, Edit off", win.btn_view.isChecked() and not win.btn_edit_mode.isChecked())
+check("view paths are italic in the list", item_of("driven").font().italic() and item_of("ctrl").font().italic())
 lw.clearSelection()
 item_of("ctrl").setSelected(True)
-win.btn_view.click()
-ctrl_c = [c for c in win.manager.cache_list() if c.node.endswith("|ctrl")][0]
-check("View button sets only the selected path", ctrl_c.is_view and win.lbl_mode.text() == "2 of 3 view only",
-      win.lbl_mode.text())
-check("... italic now, logged", item_of("ctrl").font().italic() and any("set to View" in m for m in logs))
-item_of("driven").setSelected(True)
 win.btn_edit_mode.click()
-check("Edit button: ctrl editable again, driven stays view (logged)",
-      ctrl_c.editable and win.lbl_mode.text() == "1 of 3 view only" and any("Still view only" in m for m in logs),
-      win.lbl_mode.text())
+check("Edit on the selected path only", ctrl_c.editable and win.lbl_mode.text() == "2 of 3 view only", win.lbl_mode.text())
+check("... buttons follow the selection's mode (Edit on)", win.btn_edit_mode.isChecked() and not win.btn_view.isChecked())
+check("... not italic now, logged", not item_of("ctrl").font().italic() and any("set to Edit" in m for m in logs))
 lw.clearSelection()
-win.cb_new_view.setChecked(True)
-check("New paths: View is remembered", cmds.optionVar(q=mw.OPTVAR + "new_paths_view") == 1)
+item_of("driven").setSelected(True)
+check("selecting a View path -> View button on", win.btn_view.isChecked() and not win.btn_edit_mode.isChecked())
+item_of("ctrl").setSelected(True)
+check("mixed selection -> both off", not win.btn_view.isChecked() and not win.btn_edit_mode.isChecked())
+win.btn_edit_mode.click()
+check("Edit: driven stays view, j3 untouched (logged)", win.lbl_mode.text() == "2 of 3 view only" and
+      any("Still view only" in m for m in logs), win.lbl_mode.text())
+lw.clearSelection()
+win.btn_edit_mode.click()                       # 아무것도 안 고름 = 전부 Edit (뒤의 편집 시험이 예전처럼 돌게)
+check("nothing selected -> applies to every path", win.lbl_mode.text() == "1 of 3 view only")
 win.cb_new_view.setChecked(False)
+check("New paths: View off is remembered", cmds.optionVar(q=mw.OPTVAR + "new_paths_view") == 0)
 
 # ---- 표시 옵션 → 그리기 데이터 · optionVar
 ctrl_key = [c.key for c in win.manager.cache_list() if c.node.endswith("|ctrl")][0]
