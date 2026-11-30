@@ -232,6 +232,9 @@ P(f) = (c + T(f)) · parentMatrix(f)
 - undo / redo 는 무엇이 바뀌었는지 모르므로 상류 커브 전부를 비교한다(그래도 바뀐 프레임만 굽는다).
   (v01.17) 마야가 undo 를 끝낸 뒤 idle 에서, 바뀐 커브를 다시 계산하게 한 다음 굽는다. 따라가면 로그에 `[Info] Undo / redo ...` 한 줄.
   굽고 나서 현재 프레임을 한 번 더 구워 맞춰 보고, 어긋나면 그 경로를 전부 다시 굽고 `[WARN] ... did not match the scene after undo / redo` 를 남긴다.
+- (v01.19) **`Debug > Undo probe (log)`** — Ctrl+Z 뒤 경로가 안 따라올 때 원인을 찾는 진단. 켜 두고 컨트롤 키를 고친 뒤 Ctrl+Z 하면
+  `[UndoProbe ...]` 줄이 찍힌다: 프레임마다 `tool`(그려진 값) · `ctx`(시간 문맥 굽기) · `move`(그 프레임으로 시간을 옮겨 읽은 값 = 정답) ·
+  `normal`(뷰포트) 의 차이, 바로 · 100 ms · 500 ms 뒤 · 상류 dirty 뒤. 씬 · 시간 · undo 는 바꾸지 않는다. 진단이 끝나면 끈다(저장 안 됨).
 - 키를 **끄는 동안**에는 갱신되지 않는다 — 마야가 커브 편집을 놓을 때 알려 준다. 끄는 중 실시간은 계획서 G3.
 - 정적 채널에 처음 키를 찍으면(새 커브) 상류를 다시 걷고 그 경로를 전부 굽는다(한 번).
 - 키를 안 찍고 컨트롤을 끄는 동안은 애니메이션이 바뀐 게 아니라서 경로는 그대로다.
@@ -306,8 +309,9 @@ mayapy 2024 (`tests/`, `-u` 로 실행):
 | `test_upstream_follow.py` | 55 | (v01.16) 상류 = 컨스트레인트 대상 커브 포함 · 자기/상관없는 커브 제외, 대상 키 편집 → 부분 굽기 = 마야 실측 = 전부 굽기, 컨스트레인트 아래 조상 편집, 상관없는 · 자기 커브 = 안 굽기, undo / redo, 새 상류 커브(전부 → 그 뒤 부분), 드리븐 키(전 행), 조인트 체인, Follow 끄기 / 다시 켜 따라잡기, 기본 `refresh_all()` 은 상류 무시, 레이어(같은 레이어 다른 오브젝트 제외 · 레이어 커브 · 가중치) |
 | `bench_upstream.py` | 실측 | (v01.16) 실제 씬: 상류 걷기 · 전부 / 부분 굽기 · dirty = 실제 바뀐 프레임 · 마야 Motion Trail 재계산 · 체인 분할 시제품 정확도 · 툴 갱신 시간 |
 | `test_local_chain.py` | 18 | (v01.18) 체인 합성 골든 = 마야 parentMatrix: transform 6 회전 순서 × 피벗 · rpt · spt · shear · rotateAxis · OPM · 비균일 스케일, 조인트 JO · rotateAxis · SSC/inverseScale, 컨스트레인트 경계, 분류(레이어 · 드리븐 키 · inheritsTransform · 대상 OPM 연결 · 월드 직속), 1,000 프레임 속도 |
+| `test_undo_probe.py` | 14 | (v01.19) Undo probe: undo/redo 뒤에만 · 요약 줄 · 프레임마다 한 줄(현재 + 다시 구운 행) · 헤드리스 tool = ctx = move · 시간 · busy 그대로 · dgdirty 단계 · redo 안 깨짐 · 끄면 안 돎 |
 | `test_undo_upstream.py` | 6 | (v01.17) GUI 순서(idle 큐)로 위쪽 키 편집 · 이동 + 키 → undo → redo, 경로 = 새로 구운 값, 키 없이 남은 속성 값에 헛경고 없음 |
-| `test_ui.py` | 41 | 오프스크린 창: 경로 추가/빼기 · 표시 옵션 → 그리기 데이터 · optionVar · 범위(Custom · Get Current · Get Sel Range · 같은 범위면 안 굽기) · 슬라이더 색 · Edit Path 빨강 · 툴 바뀌면 버튼 끔 · Refresh · (v01.16) Follow upstream edits(기본 켬 · 기억 · 끄면 안 따라옴 · 다시 켜면 따라잡기 · 로그) · 닫으면 정리 |
+| `test_ui.py` | 44 | 오프스크린 창: 경로 추가/빼기 · 표시 옵션 → 그리기 데이터 · optionVar · 범위(Custom · Get Current · Get Sel Range · 같은 범위면 안 굽기) · 슬라이더 색 · Edit Path 빨강 · 툴 바뀌면 버튼 끔 · Refresh · (v01.16) Follow upstream edits(기본 켬 · 기억 · 끄면 안 따라옴 · 다시 켜면 따라잡기 · 로그) · 닫으면 정리 |
 | `test_picking.py` | 13 | 투영 · 고르기 · 박스 · 카메라 뒤 · 평면 / 축 드래그 |
 | `test_speed_engine.py` | 40 | (v01.04) 속도 · 가속도 · dab 보존 · τ 단조 · 모양 유지 · 정지 유지 · 속도 바꾸기 · Taubin, **마야 커브 골든**(24/30/60 fps · cm/m · 가중/비가중 < 1e-11) · refit(같은 목표 = 안 바꿈, 키 추가, 끝 밖 불변, 쓰기 = 마야, undo, 가중 커브, 매 프레임 키, 첫 키 앞 앵커) |
 | `test_speed_session.py` | 49 | (v01.04) 칠하는 동안 커브 · undo 큐 불변 → 놓으면 쓰기 · **원래 경로 위**(< 0.2%) · 브러시 밖 불변 · 키 프레임 유지 · 속도 고르게 · 두 번째 획 / 여러 획 흘러가지 않음 · **획마다 undo 하나** · 바깥 undo 감지 · 취소 · 정지 유지 · 회전하는 부모 · 레이어(Base 불변) · Whole Pose(회전 = 옛 회전(τ)) · 모양 Smooth · 속도 바꾸기 · (v01.08) 가속도 Smooth(최대 · 평균 절반 이하 · 미리보기 = 쓴 결과 · 밖 불변 · undo) · 잠긴 경로 |

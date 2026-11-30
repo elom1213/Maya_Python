@@ -100,6 +100,7 @@ class Upstream(object):
     def __init__(self):
         self.nodes = set()          # 상류 노드 hashCode
         self.curves = {}            # hashCode -> MObjectHandle (애님 커브)
+        self.handles = {}           # v01.19 hashCode -> MObjectHandle (상류 노드 전부 - undo 진단의 dgdirty -allPlugs)
         self.complete = True
 
     def curve_keys(self):
@@ -137,6 +138,7 @@ def walk(node, layers=(), start=None, exclude=None, extra_nodes=()):
         if h in up.nodes or h == self_hash:
             continue
         up.nodes.add(h)
+        up.handles[h] = om.MObjectHandle(cur)
         if len(up.nodes) > NODE_CAP:
             up.complete = False
             break

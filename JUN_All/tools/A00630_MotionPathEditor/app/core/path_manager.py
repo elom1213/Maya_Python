@@ -87,6 +87,7 @@ class PathManager(object):
         self.gizmo_axes = None          # 끄는 중 축 고정 (Path 축이 끄는 동안 돌지 않게)
         self.last_follow = (0, 0, 0)    # v01.16 마지막 refresh_all : (부분 굽기 경로 수, 굽은 행 수, 전부 굽기 경로 수)
         self.last_chain = (0, 0)        # v01.18 마지막 refresh_all : (굽지 않고 재합성한 경로 수, 바뀐 행 수)
+        self.last_rows = {}             # v01.19 마지막 refresh_all 에서 다시 구운 행 {경로 키: [행]} (undo 진단)
 
     # ---------------------------------------------------------------- 범위
     def frame_range(self):
@@ -225,6 +226,9 @@ class PathManager(object):
             moved += c.recompose()
         self.last_follow = (len(partial), sum(len(r) for _, r in partial), len(full))
         self.last_chain = (len(chains), moved)
+        self.last_rows = {c.key: list(r) for c, r in partial}
+        for c in full:
+            self.last_rows[c.key] = list(range(len(c.times)))
         if after_undo and follow:
             self._check_current_frame()
             parts, rows, fulls = self.last_follow

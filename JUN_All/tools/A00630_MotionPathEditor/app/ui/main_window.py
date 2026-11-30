@@ -31,6 +31,7 @@ from tools.A00630_MotionPathEditor.app.core import draw_nodes
 from tools.A00630_MotionPathEditor.app.core import falloff
 from tools.A00630_MotionPathEditor.app.core import path_manager as pm
 from tools.A00630_MotionPathEditor.app.core import picking
+from tools.A00630_MotionPathEditor.app.core import undo_probe
 from tools.A00630_MotionPathEditor.app.core.watcher import Watcher
 from tools.A00630_MotionPathEditor.app.ui.speed_graph import SpeedPanel
 
@@ -91,6 +92,15 @@ class MainWindow(QWidget):
         self.menu_bar = JUN_mod_menuBar_qt_v01(tool_file=__file__)
         help_menu = self.menu_bar.addMenu("Help")
         help_menu.addAction("About").triggered.connect(self.show_about)
+        # v01.19 - 진단 메뉴 (live upstream 계획서 §10-3 U0). 켠 동안만, 저장하지 않는다.
+        debug_menu = self.menu_bar.addMenu("Debug")
+        self.act_undo_probe = debug_menu.addAction("Undo probe (log)")
+        self.act_undo_probe.setCheckable(True)
+        self.act_undo_probe.setToolTip(
+            "After every undo / redo, log how the path compares with the scene at a few frames\n"
+            "(tool value, time-context bake, time move, viewport) right away, after 100 ms and 500 ms,\n"
+            "and once more after marking every upstream node dirty. For finding why a path does not follow Ctrl+Z.")
+        self.act_undo_probe.toggled.connect(self.set_undo_probe)
         root.addWidget(self.menu_bar)
 
         desc = QLabel(
@@ -542,6 +552,35 @@ class MainWindow(QWidget):
                     rows, ", {0} path(s) fully".format(fulls) if fulls else ""))
         except Exception as exc:                           # noqa: BLE001
             self.log("[WARN] Could not follow upstream edits : {0}".format(exc))
+
+    # ---------------------------------------------------------------- v01.19 Debug > Undo probe
+    def set_undo_probe(self, on):
+        self.watcher.on_after_undo = self._run_undo_probe if on else None
+        self.log("[Info] Undo probe {0}.{1}".format(
+            "on" if on else "off",
+            " Edit a controller key, press Ctrl+Z, then copy the [UndoProbe] lines." if on else ""))
+
+    def _run_undo_probe(self):
+        """undo 뒤 툴 갱신 직후 - idle · +100 ms · +500 ms · +500 ms(dgdirty) 단계 (타이머는 UI, 판정은 core)."""
+        probe = undo_probe.UndoProbe(self.manager, self.watcher, self.log)
+        try:
+            probe.begin()
+            probe.stage("idle")
+        except Exception as exc:                           # noqa: BLE001
+            self.log("[UndoProbe] failed : {0}".format(exc))
+            return
+        self._probe = probe                                # 타이머가 도는 동안 살려 둔다
+
+        def later(name, dirty_all=False):
+            def run():
+                try:
+                    probe.stage(name, dirty_all=dirty_all)
+                except Exception as exc:                   # noqa: BLE001
+                    self.log("[UndoProbe {0}] failed : {1}".format(name, exc))
+            return run
+        QTimer.singleShot(100, later("+100ms"))
+        QTimer.singleShot(500, later("+500ms"))
+        QTimer.singleShot(700, later("+700ms after dgdirty", dirty_all=True))
 
     def _sync_range_enabled(self):
         """시작 · 끝 칸과 Get Current · Get Sel Range 버튼은 Custom 일 때만."""

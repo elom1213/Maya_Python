@@ -30,6 +30,7 @@ class Watcher(object):
         self._edited = []           # v01.16 idle 까지 모은 바뀐 커브 (MObjectHandle)
         self._edited_all = False    # v01.16 undo / redo - 무엇이 바뀌었는지 모른다
         self._after_undo = False    # v01.17 undo / redo 뒤 - 굽고 나서 현재 프레임 실제 값과 맞춰 본다
+        self.on_after_undo = None   # v01.19 undo / redo 뒤 갱신이 끝나면 부른다 (Debug > Undo probe)
 
     def start(self):
         if self.ids:
@@ -108,6 +109,8 @@ class Watcher(object):
         edited = self._take_edited()
         try:
             self.manager.refresh_all(edited=edited, after_undo=after_undo)
+            if after_undo and self.on_after_undo is not None:
+                self.on_after_undo()
         except Exception as exc:                           # noqa: BLE001
             self.manager.log("[WARN] Path refresh failed : {0}".format(exc))
 
