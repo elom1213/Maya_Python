@@ -141,8 +141,8 @@ class UndoProbe(object):
         parts, rows, fulls = m.last_follow
         self.log("[UndoProbe] " + scene_state())
         self.log("[UndoProbe] after undo/redo the tool re-baked {0} frame(s) on {1} path(s), {2} fully; "
-                 "recomposed {3} chain path(s). Comparing (max matrix difference, 'move' = truth):".format(
-                     rows, parts, fulls, m.last_chain[0]))
+                 "recomposed {3} chain path(s), bake method = {4}. Comparing (max matrix difference, 'move' = truth):".format(
+                     rows, parts, fulls, m.last_chain[0], getattr(m, "last_method", "?")))
         self.log("[UndoProbe]   tool = drawn path, ctx = time-context bake (what the tool uses), getAttr = getAttr -time, "
                  "move = go to another frame then to f (truth), ctx2 = ctx again after that move, normal = viewport")
         if not self.targets:

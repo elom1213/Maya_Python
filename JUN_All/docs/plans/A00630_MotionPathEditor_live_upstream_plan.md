@@ -316,9 +316,9 @@ PM(대상, f) = L_k(f) · OPM_k · L_{k-1}(f) · OPM_{k-1} · … · L_1(f) · O
 | G2-3 | 실제 씬 벤치(`spear_xx_ctl` translate · 가중치 키) + 시험 추가 (체인 편집 = 굽기 0 행) | 숫자 기록 §6 | ☑ 2026-11-30 |
 | G2-4 | version 01.18 · 가이드 · WORKLOG · 메모 | 커밋 | ☑ 2026-11-30 (전체 회귀 19 파일 581/581) |
 | V0 | ~~(§9-5) 팔 컨트롤 편집 알림 진단~~ — **필요 없어짐**: 사용자 정정(편집은 따라온다). 진단 로그는 U0 에 합친다 | — | ☒ 취소 2026-11-30 |
-| U0 | (§10-3) undo 뒤 GUI 진단 — Dev 옵션 `Undo probe`: Ctrl+Z 뒤 현재 프레임을 ① 시간 문맥 굽기 ② 일반 문맥(뷰포트) ③ 실제 시간 이동 으로 읽고 idle +1 · +100 ms · +500 ms 에 다시 읽어 로그 | 사용자 로그 한 번 | ◐ 첫 로그 받음 (§10-5) - A · B 탈락. 사용자: **캐시 재생은 처음부터 꺼져 있었다** → 그 후보 탈락. U0b 보강 v01.20 (§10-7) · **두 번째 로그 대기**. 진단 기능 v01.19 (`core/undo_probe.py`, 창 `Debug > Undo probe (log)`, 시험 `test_undo_probe.py` 14/14) · **사용자 GUI 로그 대기** |
-| U1 | (§10-4) undo 뒤 굽기 수정 — U0 결과로 고른 방법 (기본 후보: 실제 시간 이동 굽기 = 바뀐 행만, 뷰포트 멈춤) | 사용자 GUI: 팔 컨트롤 편집 → Ctrl+Z → 경로 복구 | ☐ |
-| U2 | (§10-4) undo 뒤 확인을 시간 문맥이 아닌 방법으로 (안전판이 같은 낡은 값으로 확인하던 것) | 헤드리스 + GUI | ☐ |
+| U0 | (§10-3) undo 뒤 GUI 진단 — Dev 옵션 `Undo probe`: Ctrl+Z 뒤 현재 프레임을 ① 시간 문맥 굽기 ② 일반 문맥(뷰포트) ③ 실제 시간 이동 으로 읽고 idle +1 · +100 ms · +500 ms 에 다시 읽어 로그 | 사용자 로그 한 번 | ☑ 2026-11-30 두 번째 로그로 원인 확정 (§10-8). 진단 기능 v01.19 · 보강 v01.20 진단 기능 v01.19 (`core/undo_probe.py`, 창 `Debug > Undo probe (log)`, 시험 `test_undo_probe.py` 14/14) · **사용자 GUI 로그 대기** |
+| U1 | (§10-8) **undo / redo 직후 다시 굽는 행은 `getAttr -time`** | 사용자 GUI: 팔 컨트롤 편집 → Ctrl+Z → 경로 복구 | ◐ v01.21 헤드리스 끝 · GUI 대기 |
+| U2 | (§10-8) undo 뒤 현재 프레임 확인도 `getAttr -time` 으로 | 헤드리스 + GUI | ◐ v01.21 헤드리스 끝 · GUI 대기 |
 | U3 | 시험 · version · 가이드 · WORKLOG | 커밋 | ☐ |
 | V1 | (§9-3) View 모드 표시 · 상태 — 경로별 `Edit / View`, View 경로는 고르기 · 끌기 없음, 선 모양 구분 | 시험 + GUI | ☐ |
 | V2 | (§9-3) 범용 감지 — 대상 `worldMatrix` dirty 콜백(시간 변경 · 재생 · 우리 굽기 제외) → 현재 프레임 즉시 + 먼 프레임 3개 확인 → 영구 변화면 전체 다시 굽기 예약 | 헤드리스 시험 (키 없는 setAttr · 컨스트레인트 가중치 · 연결 변경) | ☐ |
@@ -535,3 +535,31 @@ idle 직후 · +100 ms · +500 ms 에 반복(`MTimerMessage` 또는 `QTimer`). �
 | getAttr 은 맞고 ctx 만 틀림 | MDGContext 를 만드는 방식의 문제 → 굽기를 getAttr -time 방식(또는 그 내부와 같은 문맥)으로 |
 | 이웃(안 바뀐) 프레임도 틀림 | undo 가 커브 말고 다른 것도 되돌렸다(정적 값 · 연결) → 감지 범위 문제(§9 V2) |
 | move 도 틀림(= normal 과 다름) | 뷰포트(현재 프레임) 값만 맞고 실제 애니메이션은 그 값이 아니다 → 키 없이 남은 포즈(undo 가 키만 되돌림) — 툴이 맞고 화면이 임시 상태 |
+
+### 10-8. U0b 두 번째 로그 (사용자 GUI, 2026-11-30) → 원인 확정 · U1 결정
+
+```
+[UndoProbe] EM=parallel/Evaluation graph is ready., cachedPlayback=False, time unit=ntsc
+[UndoProbe idle]   f=20 (current, re-baked) : tool-move=28.4  ctx-move=28.4     getAttr-move=1.13e-12  ctx2-move=1.13e-12  normal-move=1.19e-12  tool-ctx=1.11e-16
+[UndoProbe idle]   f=18 (neighbour)         : 전부 ~1e-12
+[UndoProbe idle]   f=22 (neighbour)         : 전부 ~4e-12
+[UndoProbe +100ms] f=20                     : tool-move=28.4  ctx-move=1.13e-12  getAttr-move=1.13e-12  ...  tool-ctx=28.4
+[UndoProbe +500ms] / [+700ms after dgdirty] : +100ms 와 같음
+(사용자) Refresh 를 누르면 경로가 맞다.
+```
+
+| 읽은 것 | 뜻 |
+|---|---|
+| idle 에 `ctx-move=28.4`, `getAttr-move≈0` | **undo 직후 MDGContext 로 읽은 첫 값만 undo 전 값.** 같은 순간 `getAttr -time` 은 맞다 |
+| idle 에 `ctx2-move≈0` · +100 ms 부터 `ctx-move≈0` | 그 사이에 한 일(getAttr -time · 시간 이동) 뒤에는 MDGContext 도 맞아진다. 첫 로그(그런 읽기가 없던 판)는 700 ms 까지 계속 낡았다 → **기다림이 아니라 다른 경로의 평가가 낡음을 풀었다** |
+| 이웃 18 · 22 프레임 모두 맞음 | 감지 범위 문제 아님 — undo 가 바꾼 것은 커브의 그 프레임뿐 |
+| `tool-ctx=28.4` (+100 ms~) | 툴은 idle 에 구운 낡은 값을 그대로 들고 있다 — Refresh(나중에 다시 굽기)가 맞는 이유도 같다 |
+| EM parallel · 캐시 재생 꺼짐 | 캐시 재생 원인은 아님. EM parallel 에서 undo 직후 MDGContext 경로가 한 번 낡은 값을 주는 마야 동작으로 본다(헤드리스는 재현 안 됨) |
+
+**U1 결정 (v01.21): undo / redo 직후 다시 굽는 행은 `cmds.getAttr(plug, time=f)` 로 굽는다.**
+- 로그에서 직후부터 맞은 가장 가벼운 방법. 시간 이동(후보 C)보다 싸고 뷰포트 · 시간 콜백을 건드리지 않는다.
+- 평소 편집은 그대로 MDGContext (편집 직후엔 맞고, 굽기 전체에서 더 빠르다). undo 뒤 굽는 행은 보통 1 ~ 수십.
+- 부분 굽기 · 전부 굽기(새 커브 등) · 안전판(현재 프레임 확인, U2) 모두 같은 방법. 레이어 가중치도 getAttr -time.
+- 헤드리스 확인: 두 방법 결과 동일(1e-9), undo / redo 뒤 `last_method = getattr`, 경로 정확 (`test_undo_upstream.py` 11/11).
+- 위험: `parent_space` 독스트링의 옛 기록 — 자기 커브를 바꾼 뒤 `getAttr -time worldMatrix` 가 옛 값을 준 일이 있었다. 이번엔 대상의 **parentMatrix**(상류만)이고
+  로그로 맞음을 봤다. 다시 틀리면 안전판 `[WARN]` 이 찍힌다 → 그때 후보 C(시간 이동).

@@ -218,7 +218,10 @@ class PathCache(object):
         row = self.row_of(frame)
         if row is None or self.PM is None or self.resolve() is None:
             return 0.0
-        pms, _w = parent_space.bake([self.node], [self.times[row]])     # 체인과 무관하게 대상 parentMatrix 그 자체와 비교
+        # 체인과 무관하게 대상 parentMatrix 그 자체와 비교. v01.21 - getAttr -time 으로 (v01.17 은 시간 문맥으로 확인해서
+        # undo 직후의 같은 낡은 값끼리 비교 → 어긋남을 못 봤다, U0 로그)
+        pms, _w = parent_space.bake_plugs(["{0}.parentMatrix[0]".format(self.node)], [self.times[row]], keys=[self.node],
+                                          method=parent_space.METHOD_GETATTR)
         return float(np.abs(np.asarray(pms[self.node][0]) - self.PM[row]).max())
 
     def take_rows(self, rows, pm, weights):
@@ -336,7 +339,7 @@ class PathCache(object):
         return out
 
 
-def rebake_rows_many(items, progress=None):
+def rebake_rows_many(items, progress=None, method=parent_space.METHOD_CONTEXT):
     """[(cache, rows)] 의 부분 굽기를 한 번에 (같은 경로 시간끼리 프레임 바깥 루프 - 행은 합집합).
     합집합이라 어떤 경로는 바뀌지 않은 행도 다시 굽는다 - 값이 같으니 상관없다."""
     groups = {}
@@ -351,12 +354,12 @@ def rebake_rows_many(items, progress=None):
                 g[2].append(L)
     for times, (members, rows, layers) in groups.items():
         rows = sorted(rows)
-        raw, weights = bake_raw(members, [times[r] for r in rows], progress=progress, layers=layers)
+        raw, weights = bake_raw(members, [times[r] for r in rows], progress=progress, layers=layers, method=method)
         for c in members:
             c.take_rows(rows, raw.get(c.key), {L: weights[L] for L in c.W if L in weights})
 
 
-def bake_raw(caches, times, progress=None, layers=()):
+def bake_raw(caches, times, progress=None, layers=(), method=parent_space.METHOD_CONTEXT):
     """({경로 키: (N,4,4)}, 레이어 가중치) - 경로마다 bake_plug (parentMatrix 또는 경계 worldMatrix) 를 한 루프로.
     같은 plug(같은 경계)를 쓰는 경로는 한 번만 평가한다. 구울 것이 없으면(체인이 맨 위까지) 평가하지 않는다."""
     plugs = []
@@ -366,7 +369,7 @@ def bake_raw(caches, times, progress=None, layers=()):
             plugs.append(p)
     if not plugs and not layers:
         return {}, {}
-    vals, weights = parent_space.bake_plugs(plugs, times, progress=progress, layers=layers)
+    vals, weights = parent_space.bake_plugs(plugs, times, progress=progress, layers=layers, method=method)
     out = {}
     for c in caches:
         p = c.bake_plug
@@ -375,7 +378,7 @@ def bake_raw(caches, times, progress=None, layers=()):
     return out, weights
 
 
-def bake_many(caches, progress=None):
+def bake_many(caches, progress=None, method=parent_space.METHOD_CONTEXT):
     """여러 경로를 한 번에 굽는다 (프레임 바깥 루프 - 같은 범위끼리 묶는다)."""
     groups = {}
     for c in caches:
@@ -389,6 +392,6 @@ def bake_many(caches, progress=None):
             for L in c.channels.layers_used():
                 if L not in layers:
                     layers.append(L)
-        raw, weights = bake_raw(members, list(times), progress=progress, layers=layers)
+        raw, weights = bake_raw(members, list(times), progress=progress, layers=layers, method=method)
         for c in members:
             c._take_bake(raw.get(c.key), weights)

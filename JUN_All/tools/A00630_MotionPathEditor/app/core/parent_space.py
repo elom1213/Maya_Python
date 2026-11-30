@@ -53,6 +53,27 @@ def pivot_offset(node):
     return tuple(out)
 
 
+def _bake_getattr(plug_names, frames, progress=None, layers=(), keys=None):
+    keys = list(keys) if keys is not None else list(plug_names)
+    out = {k: [] for k in keys}
+    weights = {L: ([], []) for L in layers}
+    total = len(frames)
+    for i, f in enumerate(frames):
+        for k, name in zip(keys, plug_names):
+            v = cmds.getAttr(name, time=f)
+            out[k].append([list(v[r * 4:r * 4 + 4]) for r in range(4)])
+        for L in layers:
+            weights[L][0].append(float(cmds.getAttr(L + ".backgroundWeight", time=f)))
+            weights[L][1].append(float(cmds.getAttr(L + ".foregroundWeight", time=f)))
+        if progress is not None and (i % 50 == 0 or i == total - 1):
+            progress(i + 1, total)
+    if np is not None:
+        for k in keys:
+            out[k] = np.array(out[k], dtype="float64").reshape(-1, 4, 4)
+        weights = {L: (np.array(a, dtype="float64"), np.array(b, dtype="float64")) for L, (a, b) in weights.items()}
+    return out, weights
+
+
 def dirty_curves(curves):
     """바뀐 커브의 출력을 dirty 로 (아래로 전파). undo 가 커브 데이터만 되돌리고 아래 노드를 다시 계산하지 않는 경우에 대비
     (v01.03 레이어 undo 에서 겪은 마야 동작 - 시간 문맥 굽기가 낡은 값을 줄 수 있다)."""
@@ -84,9 +105,21 @@ def bake(nodes, frames, progress=None, layers=()):
                       keys=list(nodes))
 
 
-def bake_plugs(plug_names, frames, progress=None, layers=(), keys=None):
+METHOD_CONTEXT = "context"
+METHOD_GETATTR = "getattr"
+
+
+def bake_plugs(plug_names, frames, progress=None, layers=(), keys=None, method=METHOD_CONTEXT):
     """bake 와 같은데 아무 행렬 plug ("node.worldMatrix[0]" 등) 를 굽는다 (v01.18 체인 분할의 경계 worldMatrix).
-    keys 를 주면 결과 사전의 키 (기본 = plug 이름). 반환은 bake 와 같이 (결과, 가중치)."""
+    keys 를 주면 결과 사전의 키 (기본 = plug 이름). 반환은 bake 와 같이 (결과, 가중치).
+
+    method (v01.21, live upstream 계획서 §10-8 U1):
+      "context" : MDGContext (기본 - 빠르다)
+      "getattr" : cmds.getAttr(plug, time=f). **undo / redo 직후에 쓴다** - GUI 마야에서 undo 직후 MDGContext 로 읽은 첫 값이
+                  undo 전 값을 줬고(28.4 cm), 같은 순간 getAttr -time 은 맞았다(사용자 U0b 로그). 헤드리스에선 둘이 같다.
+    """
+    if method == METHOD_GETATTR:
+        return _bake_getattr(plug_names, frames, progress=progress, layers=layers, keys=keys)
     keys = list(keys) if keys is not None else list(plug_names)
     nodes = keys
     pm_plugs = {}

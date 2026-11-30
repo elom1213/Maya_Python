@@ -45,6 +45,7 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 - 사용자 GUI: spear_xx_ctl Ctrl+Z 됨(v01.17~18). 보기 전용(View) 모드 제안 → 계획서 §9 검토(감지는 넓어지고 현재 점은 즉시, 다시 계산 비용은 그대로). 정정: 팔 컨트롤 편집은 따라오고 **Ctrl+Z 만** 안 됨 → §10: undo 뒤 시간 문맥 굽기가 낡는 것으로 좁힘(굽지 않는 체인 경로는 됨).
 - **v01.19** 진단 메뉴 `Debug > Undo probe (log)` (U0) — undo 뒤 tool · ctx · 시간 이동 · 뷰포트 값을 idle · +100 · +500 ms · dgdirty 뒤에 비교해 로그. 시험 `test_undo_probe.py` 14/14. 사용자 GUI 로그를 받아 U1 방법을 정한다.
 - 첫 GUI 로그: undo 뒤 시간 문맥 평가만 8.71 cm 낡음, 기다림 · 상류 dgdirty 로 안 풀림, 캐시 재생은 꺼져 있었음. **v01.20** 진단 보강(독립 정답 move · getAttr · ctx2 · 이웃 프레임 · EM 상태). 두 번째 로그 대기.
+- 두 번째 GUI 로그로 원인 확정: undo 직후 MDGContext 첫 값만 낡고(28.4 cm) 같은 순간 `getAttr -time` 은 맞음, 이웃 프레임 정상. **v01.21** undo / redo 직후 다시 굽는 행 · 안전판을 `getAttr -time` 으로(U1 · U2). 사용자 GUI 확인 대기.
 
 ## 2026-11-27
 

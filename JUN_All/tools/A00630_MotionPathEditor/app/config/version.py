@@ -125,5 +125,10 @@
 #        move = 다른 프레임(f+7)에 먼저 갔다가 f 로. 열 추가: getAttr(getAttr -time) · ctx2(그 프레임에 다녀온 뒤 시간 문맥 다시).
 #        이웃 프레임(다시 구운 첫 행 ±2) 도 본다. 머리 줄에 EM 모드 · 캐시 재생 · 시간 단위.
 
-VERSION = "01.20"
+# 01.21  Ctrl+Z 뒤 복구 수정 (계획서 §10-8 U1 · U2). U0b GUI 로그: undo 직후 MDGContext 로 읽은 첫 값만 undo 전 값(28.4 cm), 같은 순간
+#        getAttr -time 은 맞음, 이웃 프레임은 다 맞음, 그 뒤 getAttr · 시간 이동을 한 다음엔 MDGContext 도 맞아짐(기다림 · dgdirty 로는 안 풀렸다).
+#        → undo / redo 직후 다시 굽는 행(부분 · 전부)은 getAttr -time 으로 굽는다. 평소 편집은 그대로 MDGContext(편집 직후엔 맞다 - 빠르다).
+#        v01.17 안전판(현재 프레임 확인)도 getAttr -time 으로 (전엔 같은 낡은 값끼리 비교해 못 잡았다). Undo probe 요약 줄에 굽기 방법.
+
+VERSION = "01.21"
 LAST_UPDATE = "2026-11-30"

@@ -88,6 +88,7 @@ class PathManager(object):
         self.last_follow = (0, 0, 0)    # v01.16 마지막 refresh_all : (부분 굽기 경로 수, 굽은 행 수, 전부 굽기 경로 수)
         self.last_chain = (0, 0)        # v01.18 마지막 refresh_all : (굽지 않고 재합성한 경로 수, 바뀐 행 수)
         self.last_rows = {}             # v01.19 마지막 refresh_all 에서 다시 구운 행 {경로 키: [행]} (undo 진단)
+        self.last_method = "context"    # v01.21 마지막 refresh_all 의 굽기 방법 (undo / redo 뒤 = getattr)
 
     # ---------------------------------------------------------------- 범위
     def frame_range(self):
@@ -217,10 +218,13 @@ class PathManager(object):
                 dirty.extend(c.changed_curves())
         if dirty:
             parent_space.dirty_curves(dirty)
+        # v01.21 - undo / redo 직후엔 getAttr -time 으로 굽는다 (GUI 에서 MDGContext 첫 값이 undo 전 값이었다 - 계획서 §10-8)
+        method = parent_space.METHOD_GETATTR if after_undo else parent_space.METHOD_CONTEXT
         if partial:
-            pc.rebake_rows_many(partial)
+            pc.rebake_rows_many(partial, method=method)
         if full:
-            pc.bake_many(full)
+            pc.bake_many(full, method=method)
+        self.last_method = method
         moved = 0
         for c in chains:                                   # v01.18 체인 커브만 바뀜: 굽지 않고 재합성 (ms)
             moved += c.recompose()
@@ -252,7 +256,7 @@ class PathManager(object):
             self.log("[WARN] {0} : the path did not match the scene after undo / redo (off by {1:.4g} at frame {2:g})"
                      " - re-baked the whole path.".format(c.label, gap, frame))
             c.dirty_bake = True
-        pc.bake_many([c for c, _ in bad])
+        pc.bake_many([c for c, _ in bad], method=parent_space.METHOD_GETATTR)
         self.last_follow = (self.last_follow[0], self.last_follow[1], self.last_follow[2] + len(bad))
 
     def _prune_selection(self):
