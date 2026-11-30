@@ -604,7 +604,7 @@ class SpeedPanel(QWidget):
 
     def _sync_paths(self):
         caches = self.manager.cache_list()
-        want = [(c.label + ("  (locked)" if c.locked else ""), c.key) for c in caches]
+        want = [(c.label + ("  (view)" if c.is_view else "  (locked)" if c.locked else ""), c.key) for c in caches]
         have = [(self.cmb_path.itemText(i), self.cmb_path.itemData(i)) for i in range(self.cmb_path.count())]
         if want == have:
             return
@@ -618,7 +618,7 @@ class SpeedPanel(QWidget):
             if current in keys:
                 self.cmb_path.setCurrentIndex(keys.index(current))
             else:
-                unlocked = [i for i, c in enumerate(caches) if not c.locked]
+                unlocked = [i for i, c in enumerate(caches) if c.editable]
                 self.cmb_path.setCurrentIndex(unlocked[0] if unlocked else 0)
         finally:
             self._syncing = False
@@ -709,7 +709,7 @@ class SpeedPanel(QWidget):
         if active is None or active.points is None:
             return {"empty": "Add paths in the Paths list to see the graph."}
         mode = self.manager.settings["graph_mode"]
-        self.graph.edit_curve = mode == MODE_SPEED and not active.locked
+        self.graph.edit_curve = mode == MODE_SPEED and active.editable
         rng = self.graph_range(active)
         if rng is None:
             s = self.manager.settings
@@ -772,6 +772,10 @@ class SpeedPanel(QWidget):
         cache = self.active_cache()
         if cache is None:
             self.log("[WARN] Add a path first.")
+            return None
+        if cache.is_view:
+            self.log("[WARN] {0} is view only - set it to Edit (Paths > Mode) to change its animation.".format(cache.label)
+                     if not cache.t_baked else "[WARN] {0} : {1}.".format(cache.label, cache.lock_reason))
             return None
         if cache.locked:
             self.log("[WARN] {0} : {1}.".format(cache.label, cache.lock_reason))

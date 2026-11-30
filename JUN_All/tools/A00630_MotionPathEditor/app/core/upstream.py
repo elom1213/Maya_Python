@@ -110,7 +110,7 @@ class Upstream(object):
         return _hash(obj) in self.nodes
 
 
-def walk(node, layers=(), start=None, exclude=None, extra_nodes=()):
+def walk(node, layers=(), start=None, exclude=None, extra_nodes=(), extra_starts=()):
     """Upstream - node 의 parentMatrix 를 움직일 수 있는 상류 (노드 · 애님 커브).
 
     v01.18 체인 분할: start = 경계 노드 이름이면 **그 노드 자신부터**(worldMatrix 상류) 걷는다. 경계가 없으면 start = "" (레이어만).
@@ -131,6 +131,7 @@ def walk(node, layers=(), start=None, exclude=None, extra_nodes=()):
             stack.append(_obj(L))
         except Exception:                                  # noqa: BLE001
             pass
+    stack.extend(extra_starts or ())                       # v01.23 구동되는 대상: 자기 translate 의 입력(컨스트레인트 등)
     self_hash = _hash(_obj(exclude)) if exclude else _hash(obj)
     while stack:
         cur = stack.pop()

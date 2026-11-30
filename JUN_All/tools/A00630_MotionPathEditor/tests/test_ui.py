@@ -55,6 +55,36 @@ check("one draw node per path", len(cmds.ls(type="junMotionPath")) == 3)
 check("bake is logged", any(m.startswith("[OK] Baked 3 path(s)") for m in logs), logs)
 check("locked path reason is logged", any("driven by" in m for m in logs))
 
+# ---- v01.23 Mode (View / Edit) - live upstream 계획서 §9 V1
+check("driven path is view only from the start (status line)", win.lbl_mode.text() == "1 of 3 view only", win.lbl_mode.text())
+lw = win.tsl_paths.list_widget
+
+
+def item_of(suffix):
+    for i in range(lw.count()):
+        if lw.item(i).text().endswith(suffix):
+            return lw.item(i)
+    return None
+
+
+check("view path is italic in the list", item_of("driven").font().italic() and not item_of("ctrl").font().italic())
+lw.clearSelection()
+item_of("ctrl").setSelected(True)
+win.btn_view.click()
+ctrl_c = [c for c in win.manager.cache_list() if c.node.endswith("|ctrl")][0]
+check("View button sets only the selected path", ctrl_c.is_view and win.lbl_mode.text() == "2 of 3 view only",
+      win.lbl_mode.text())
+check("... italic now, logged", item_of("ctrl").font().italic() and any("set to View" in m for m in logs))
+item_of("driven").setSelected(True)
+win.btn_edit_mode.click()
+check("Edit button: ctrl editable again, driven stays view (logged)",
+      ctrl_c.editable and win.lbl_mode.text() == "1 of 3 view only" and any("Still view only" in m for m in logs),
+      win.lbl_mode.text())
+lw.clearSelection()
+win.cb_new_view.setChecked(True)
+check("New paths: View is remembered", cmds.optionVar(q=mw.OPTVAR + "new_paths_view") == 1)
+win.cb_new_view.setChecked(False)
+
 # ---- 표시 옵션 → 그리기 데이터 · optionVar
 ctrl_key = [c.key for c in win.manager.cache_list() if c.node.endswith("|ctrl")][0]
 win.cb_dots.setChecked(False)

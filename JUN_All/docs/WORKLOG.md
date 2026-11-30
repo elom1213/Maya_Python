@@ -47,6 +47,8 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 - 첫 GUI 로그: undo 뒤 시간 문맥 평가만 8.71 cm 낡음, 기다림 · 상류 dgdirty 로 안 풀림, 캐시 재생은 꺼져 있었음. **v01.20** 진단 보강(독립 정답 move · getAttr · ctx2 · 이웃 프레임 · EM 상태). 두 번째 로그 대기.
 - 두 번째 GUI 로그로 원인 확정: undo 직후 MDGContext 첫 값만 낡고(28.4 cm) 같은 순간 `getAttr -time` 은 맞음, 이웃 프레임 정상. **v01.21** undo / redo 직후 다시 굽는 행 · 안전판을 `getAttr -time` 으로(U1 · U2). 사용자 GUI 확인 대기.
 - v01.21 GUI 로그: getattr 로 구웠는데도 낡음 → 읽은 순서로 다시 보니 **방법과 무관하게 바로 전에 평가된 시간을 다시 읽으면 낡고, 다른 시간을 한 번 평가하면 풀림**. **v01.22** undo / redo 직후 굽기 전에 다른 시간 한 번 평가(prime), 굽기는 다시 MDGContext. **사용자 GUI 확인: Ctrl+Z 뒤 경로 복구됨**(로그 idle 부터 오차 1e-12).
+- v01.16 ~ v01.22 푸시(`ae8b136b`, 다른 세션 A00110 계획서 커밋 2개 포함 - 사용자 확인).
+- **v01.23** 보기 전용(View) 모드(V1) — 경로마다 View / Edit(`Mode` 줄, 기울임 표시, `New paths: View`). 작업 중 발견: **자기 translate 가 구동되는 대상의 경로가 틀렸다**(translate 를 현재 값 상수로, pointConstraint 대상 6.42) → translate 를 같은 평가 루프에서 굽고 상류에 넣음, 이런 대상은 늘 View. 시험 `test_view_mode.py` 21/21 · `test_ui.py` 50/50.
 
 ## 2026-11-27
 

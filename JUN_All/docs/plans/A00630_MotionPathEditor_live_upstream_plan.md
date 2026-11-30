@@ -321,10 +321,10 @@ PM(대상, f) = L_k(f) · OPM_k · L_{k-1}(f) · OPM_{k-1} · … · L_1(f) · O
 | U2 | (§10-9) undo 뒤 현재 프레임 확인도 prime 뒤 읽기 | 헤드리스 + GUI | ☑ 2026-11-30 (GUI 에서 [WARN] 없음 = 어긋남 없음) |
 | U3 | 시험 · version · 가이드 · WORKLOG | 커밋 | ☑ 2026-11-30 (v01.19 ~ v01.22, 전체 회귀 20 파일 통과) |
 | V1-0 | V1 세부 단계 기록 (이 줄들) | 커밋 | ☑ 2026-11-30 |
-| V1-1 | 모델: `PathCache.view` · `editable`(= 잠김 아님 · View 아님) · 관리자 `set_view(keys, on)` · 새 경로 기본값 설정 `new_paths_view` · 편집 게이트(고르기 · 프레임 점 · 기즈모 · 편집 컨텍스트 · Speed 획)를 `locked` → `editable` 로 | `test_view_mode.py` | ☐ |
-| V1-2 | **자기 translate 가 구동되는 대상(지금 잠금 회색)은 경로가 틀린 것 수정** — translate 를 상수(현재 값)로 쓰던 것을, 시간 문맥으로 parentMatrix 와 함께 굽는다. 상류 걷기에 대상 translate 의 입력 포함. 이런 대상은 자동 View | 골든: 컨스트레인트 · 표현식 대상 경로 = 마야 xform -ws -rp | ☐ |
-| V1-3 | UI: Paths 목록 아래 `Mode` 줄(선택한 경로 `Edit` / `View`, 새 경로 기본값), View 경로는 키 점 숨김 · 회색 아님, Speed 탭은 보기만 | `test_ui.py` | ☐ |
-| V1-4 | version 01.23 · 가이드 · WORKLOG · 전체 회귀 | 커밋 | ☐ |
+| V1-1 | 모델: `PathCache.view` · `editable`(= 잠김 아님 · View 아님) · 관리자 `set_view(keys, on)` · 새 경로 기본값 설정 `new_paths_view` · 편집 게이트(고르기 · 프레임 점 · 기즈모 · 편집 컨텍스트 · Speed 획)를 `locked` → `editable` 로 | `test_view_mode.py` | ☑ 2026-11-30 (`test_view_mode.py` 21/21) |
+| V1-2 | **자기 translate 가 구동되는 대상(지금 잠금 회색)은 경로가 틀린 것 수정** — translate 를 상수(현재 값)로 쓰던 것을, 시간 문맥으로 parentMatrix 와 함께 굽는다. 상류 걷기에 대상 translate 의 입력 포함. 이런 대상은 자동 View | 골든: 컨스트레인트 · 표현식 대상 경로 = 마야 xform -ws -rp | ☑ 2026-11-30 (pointConstraint 6.42 → 0, 표현식 0, 체인 + 구동 translate 1.8e-15) |
+| V1-3 | UI: Paths 목록 아래 `Mode` 줄(선택한 경로 `Edit` / `View`, 새 경로 기본값), View 경로는 키 점 숨김 · 회색 아님, Speed 탭은 보기만 | `test_ui.py` | ☑ 2026-11-30 (test_ui 50/50) |
+| V1-4 | version 01.23 · 가이드 · WORKLOG · 전체 회귀 | 커밋 | ☑ 2026-11-30 (21 파일 전부 통과) · **사용자 GUI 확인 대기** |
 | V2 | (§9-3) 범용 감지 — 대상 `worldMatrix` dirty 콜백(시간 변경 · 재생 · 우리 굽기 제외) → 현재 프레임 즉시 + 먼 프레임 3개 확인 → 영구 변화면 전체 다시 굽기 예약 | 헤드리스 시험 (키 없는 setAttr · 컨스트레인트 가중치 · 연결 변경) | ☐ |
 | V3 | (§9-3) 나눠 굽기 큐 — 현재 프레임에서 가까운 순, idle 한 번 약 30 ms, 덜 된 구간 점선 (플러그인 그리기 소폭, PLUGIN_VERSION 올림) | 시험: 큐가 끝나면 전부 굽기와 같다 · 도중 편집 합치기 | ☐ |
 | V4 | (§9-3) 끄는 동안 — dirty 콜백으로 현재 프레임 점이 바로 따라가고, 놓으면(커브 편집) 바뀐 행 정확히 | GUI | ☐ |
@@ -608,3 +608,14 @@ v01.21 GUI 로그: 요약 줄 `bake method = getattr` 인데 `idle f=20 : tool-m
 - Ctrl+Z 직후(idle)부터 툴 값 = 정답. §10-9 가설(마지막으로 평가된 시간이 undo 뒤 낡음, 다른 시간 한 번이면 풀림)이 맞았다.
 - 마야 공통 함정으로 메모 `maya-time-context-traps` 8번에 기록.
 - `Debug > Undo probe (log)` 는 진단용으로 남겨 둔다(꺼 두면 비용 없음).
+
+### 9-7. V1 결과 (2026-11-30, v01.23)
+- 모델: `PathCache.view`(사용자) · `t_baked`(자기 translate 가 구동됨) → `is_view`, `editable = not locked and not is_view`. 편집 게이트(고르기 · 프레임 점 · 기즈모 ·
+  deform · Speed 획)를 `locked` 에서 `editable` 로. 관리자 `set_view(keys, on)` · `view_keys`(UUID, 목록에서 뺐다 넣어도 기억) · 설정 `new_paths_view`.
+- **발견 · 수정**: 자기 translate 가 구동되는 대상은 `Axis` 가 driven 이면 레벨이 비어 translate = 현재 값 상수 → 경로 자체가 틀렸다(헤드리스 pointConstraint 대상 6.42).
+  translate 를 parentMatrix 와 **같은 평가 루프**에서 굽는다(`bake_plugs` 가 벡터 plug 도). 상류 걷기에 translate 입력(컨스트레인트 등) 추가 → 구동하는 쪽 편집 · undo 를 따라온다.
+- 체인 + 구동 translate: 컨스트레인트는 대상 parentInverseMatrix(DAG 암묵)로 보정 → 체인 커브가 translate 상류로 안 잡힌다. 체인 커브 편집 때 재합성으로 부모 공간이 바뀐 행은
+  translate 도 다시 굽는다(안 하면 1.58).
+- UI: Paths 목록 아래 `Mode  [View] [Edit]  [ ] New paths: View   n of m view only`, View 경로는 목록에서 기울임(툴팁은 TSL 의 전체 경로 그대로).
+  TSL 의 행 추가 신호는 항목 UUID 데이터보다 먼저 와서, 표시는 `QTimer.singleShot(0)` 로 미룬다.
+- 다음: V2(키가 아닌 수정 감지 - worldMatrix dirty 콜백 + 3 프레임 확인), V3(나눠 굽기), V4(끄는 동안 현재 점).

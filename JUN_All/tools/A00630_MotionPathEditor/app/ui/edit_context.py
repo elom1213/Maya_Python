@@ -380,7 +380,7 @@ class EditContext(object):
         items = []
         for cache in self.manager.cache_list():
             times = self.manager.selection.get(cache.key)
-            if not times or cache.locked or cache.points is None:
+            if not times or not cache.editable or cache.points is None:
                 continue
             w = self.manager.weights_for(cache)
             if w is None:

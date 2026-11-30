@@ -201,7 +201,7 @@ def payload(cache, color, selected_times, current_frame, show_dots=True, show_ke
         "fall_colors": _colors(fall_cols),
         "fall_lines": fall_lines,
         "color": om.MColor((color[0], color[1], color[2], 1.0)),
-        "locked": cache.locked,
+        "locked": cache.locked and not cache.is_view,      # v01.23 보기 전용(구동되는 대상 포함)은 제 색으로 - 경로가 맞다
         "line_width": float(line_width),
         "dot_size": float(dot_size),
         "key_size": float(key_size),

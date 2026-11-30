@@ -62,6 +62,8 @@ DEFAULT_SETTINGS = {
     "manip_axes": "world",         # world / path (고른 점 자리의 접선 · 위 · 옆)
     # v01.16 위쪽 컨트롤러 편집에 경로가 따라온다 (live upstream 계획서)
     "follow_upstream": True,
+    # v01.23 새로 올린 경로를 보기 전용(View)으로
+    "new_paths_view": False,
 }
 
 
@@ -89,6 +91,7 @@ class PathManager(object):
         self.last_chain = (0, 0)        # v01.18 마지막 refresh_all : (굽지 않고 재합성한 경로 수, 바뀐 행 수)
         self.last_rows = {}             # v01.19 마지막 refresh_all 에서 다시 구운 행 {경로 키: [행]} (undo 진단)
         self.last_method = "context"    # v01.21 마지막 refresh_all 의 굽기 방법 (undo / redo 뒤 = getattr)
+        self.view_keys = set()          # v01.23 사용자가 View 로 고른 경로 (UUID) - 목록에서 뺐다 넣어도 기억
 
     # ---------------------------------------------------------------- 범위
     def frame_range(self):
@@ -125,14 +128,16 @@ class PathManager(object):
             if uuid not in self.caches:
                 node = (cmds.ls(uuid, long=True) or [None])[0]
                 cache = pc.PathCache(node, start, end, layer=self.edit_layer())
+                if self.settings.get("new_paths_view") and uuid not in self.view_keys:
+                    self.view_keys.add(uuid)
+                cache.view = uuid in self.view_keys
                 self.caches[uuid] = cache
                 fresh.append(cache)
         self.order = wanted
         if fresh:
             pc.bake_many(fresh, progress=progress)
             for c in fresh:
-                if c.locked:
-                    self.log("[Info] {0} : {1}.".format(c.label, c.lock_reason))
+                self._log_mode(c)
         self.redraw()
         return len(fresh)
 
@@ -150,6 +155,36 @@ class PathManager(object):
         self.order = []
         draw_bridge.GIZMO.clear()
         draw_nodes.delete_all()
+
+    def _log_mode(self, c):
+        if c.t_baked:
+            self.log("[Info] {0} : {1} - shown view only (the path follows what drives it).".format(c.label, c.lock_reason))
+        elif c.locked:
+            self.log("[Info] {0} : {1}.".format(c.label, c.lock_reason))
+
+    # ---------------------------------------------------------------- 보기 전용 (v01.23)
+    def set_view(self, keys, on):
+        """경로들을 View(보기 전용) / Edit 로. 바뀐 경로 수. 구동되는 대상은 늘 View 라 Edit 로 바꿔도 그대로."""
+        n = 0
+        for k in keys:
+            c = self.caches.get(k)
+            if c is None:
+                continue
+            if on:
+                self.view_keys.add(k)
+            else:
+                self.view_keys.discard(k)
+            if c.view != bool(on):
+                c.view = bool(on)
+                n += 1
+            if not c.editable:
+                self.selection.pop(k, None)
+                self.preview.pop(k, None)
+        self.redraw()
+        return n
+
+    def view_count(self):
+        return sum(1 for c in self.cache_list() if c.is_view)
 
     # ---------------------------------------------------------------- 애니메이션 레이어 (v01.03)
     def edit_layer(self):
@@ -170,7 +205,7 @@ class PathManager(object):
             pc.bake_many(need, progress=progress)
         self.selection = {}
         for c in self.cache_list():
-            if c.locked:
+            if c.locked and not c.is_view:
                 self.log("[Info] {0} : {1}.".format(c.label, c.lock_reason))
         self.redraw()
 
@@ -285,7 +320,7 @@ class PathManager(object):
             preview = self.preview.get(cache.key)
             draw_bridge.put(cache.key, draw_nodes.payload(
                 cache, color, self.selection.get(cache.key, ()), frame, show_dots=s["show_dots"],
-                show_keys=s["show_keys"], show_numbers=s["show_numbers"], line_width=s["line_width"],
+                show_keys=s["show_keys"] and not cache.is_view, show_numbers=s["show_numbers"], line_width=s["line_width"],
                 dot_size=s["dot_size"], key_size=s["key_size"], points=preview,
                 ghost=cache.points if preview is not None else None, weights=self.weights_for(cache)))
         self._update_gizmo()
@@ -312,7 +347,7 @@ class PathManager(object):
         """[(cache, key)] - 그려진 키 전부 (잠긴 경로 제외)."""
         out = []
         for c in self.cache_list():
-            if c.locked or c.points is None:
+            if not c.editable or c.points is None:
                 continue
             for k in c.keys:
                 out.append((c, k))
@@ -324,7 +359,7 @@ class PathManager(object):
         if not self.settings["show_dots"]:
             return out
         for c in self.cache_list():
-            if c.locked or c.points is None:
+            if not c.editable or c.points is None:
                 continue
             keyed = {k.row for k in c.keys}
             for row, t in enumerate(c.times):
@@ -374,7 +409,7 @@ class PathManager(object):
         pts, first = [], None
         for c in self.cache_list():
             times = self.selection.get(c.key)
-            if not times or c.points is None or c.locked:
+            if not times or c.points is None or not c.editable:
                 continue
             P = self.preview.get(c.key)
             P = c.points if P is None else P

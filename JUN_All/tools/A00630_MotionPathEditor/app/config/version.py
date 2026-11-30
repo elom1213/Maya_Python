@@ -135,5 +135,12 @@
 #        v01.21 판독(getAttr 이 맞다)은 진단이 18 · 22 를 먼저 읽은 덕이었다. 매 프레임 키라 undo 가 한 프레임만 바꾸면 툴은 늘 그 시간만 다시 읽었다.
 #        → undo / redo 직후 굽기 전에 **굽는 시간에 없는 다른 시간에서 한 번 평가해 버린다(prime)**. 굽기는 다시 MDGContext. 안전판도 prime 뒤 읽기.
 
-VERSION = "01.22"
+# 01.23  보기 전용(View) 모드 (계획서 §9 V1). 경로마다 Edit / View - Paths 목록 아래 `Mode` 줄(고른 경로, 없으면 전부) · `New paths: View`.
+#        View 경로는 그대로 계산 · 갱신되지만 키 점이 없고 고르기 · 끌기 · 매니퓰레이터 · Speed 획을 받지 않는다(목록에서 기울임).
+#        **자기 translate 가 구동되는 대상(컨스트레인트 · 표현식 …)의 경로가 틀렸던 것 수정** - translate 를 현재 값 상수로 그렸다
+#        (pointConstraint 대상 6.42 어긋남). 이제 translate 를 parentMatrix 와 같은 평가 루프에서 굽고(추가 평가 없음), 상류 걷기에
+#        그 translate 의 입력을 넣어 구동하는 쪽 편집 · undo 를 따라간다. 이런 대상은 늘 View(회색 아님). 키 부모(체인) + 구동 translate 면
+#        체인 커브 편집에도 translate 를 그 행만 다시 굽는다(컨스트레인트가 부모 역행렬로 보정하므로 - 안 하면 1.58 어긋남).
+
+VERSION = "01.23"
 LAST_UPDATE = "2026-11-30"

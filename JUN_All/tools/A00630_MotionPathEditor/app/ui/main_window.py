@@ -118,6 +118,7 @@ class MainWindow(QWidget):
         for sig in (model.rowsInserted, model.rowsRemoved, model.modelReset):
             sig.connect(self._on_paths_changed)
         root.addWidget(self.tsl_paths, 1)
+        root.addLayout(self._build_mode_row())
 
         # v01.04 - 탭: Path (기존 설정 · 편집) / Speed (속도 그래프 · Smooth)
         self.tabs = QTabWidget()
@@ -241,6 +242,71 @@ class MainWindow(QWidget):
         except Exception as exc:                           # noqa: BLE001
             self.log("[FAIL] Layer change failed : {0}".format(exc))
         self._show_layer()
+
+    # ---------------------------------------------------------------- v01.23 Mode (View / Edit) - live upstream 계획서 §9 V1
+    def _build_mode_row(self):
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Mode"))
+        self.btn_view = QPushButton("View")
+        self.btn_view.setToolTip(
+            "Selected paths (or all, if none is selected) become view only: drawn and kept up to date,\n"
+            "but their keys are hidden and cannot be picked, dragged or brushed.\n"
+            "Paths whose translate is driven (constraint, expression ...) are always view only.")
+        self.btn_view.clicked.connect(lambda: self.set_path_mode(True))
+        self.btn_edit_mode = QPushButton("Edit")
+        self.btn_edit_mode.setToolTip("Selected paths (or all, if none is selected) can be edited again.")
+        self.btn_edit_mode.clicked.connect(lambda: self.set_path_mode(False))
+        self.cb_new_view = QCheckBox("New paths: View")
+        self.cb_new_view.setToolTip("Paths added to the list from now on start as view only.")
+        self.cb_new_view.setChecked(bool(self.manager.settings.get("new_paths_view", False)))
+        self.cb_new_view.toggled.connect(lambda on: self._set("new_paths_view", bool(on), redraw=False))
+        self.lbl_mode = QLabel("")
+        for wdg in (self.btn_view, self.btn_edit_mode):
+            row.addWidget(wdg)
+        row.addWidget(self.cb_new_view)
+        row.addStretch(1)
+        row.addWidget(self.lbl_mode)
+        return row
+
+    def _mode_targets(self):
+        """Mode 버튼이 바꿀 경로 키 - 목록에서 고른 것, 없으면 전부."""
+        nodes = self.tsl_paths.selected_nodes() or self.tsl_paths.get_all_nodes()
+        keys = []
+        for n in nodes:
+            uuid = (cmds.ls(n, uuid=True) or [""])[0]
+            if uuid in self.manager.caches:
+                keys.append(uuid)
+        return keys
+
+    def set_path_mode(self, view):
+        keys = self._mode_targets()
+        if not keys:
+            self.log("[WARN] Add objects / joints to the Paths list first.")
+            return
+        changed = self.manager.set_view(keys, view)
+        stuck = [self.manager.caches[k].label for k in keys if not view and self.manager.caches[k].t_baked]
+        self.log("[OK] {0} path(s) set to {1}.".format(changed, "View" if view else "Edit") +
+                 (" Still view only (translate is driven): {0}.".format(", ".join(stuck)) if stuck else ""))
+        self._show_modes()
+        self._refresh_view()
+
+    def _show_modes(self):
+        """상태 글 + 목록 항목 표시 (View 경로 = 기울임, 툴팁)."""
+        try:
+            caches = self.manager.cache_list()
+            n_view = sum(1 for c in caches if c.is_view)
+            self.lbl_mode.setText("{0} of {1} view only".format(n_view, len(caches)) if caches else "")
+            lw = self.tsl_paths.list_widget
+            for i in range(lw.count()):
+                item = lw.item(i)
+                data = item.data(JUN_mod_tsl_qt.UUID_ROLE)
+                uuid = data[0] if isinstance(data, (tuple, list)) and data else data
+                cache = self.manager.caches.get(uuid)
+                font = item.font()                           # 툴팁은 TSL 이 전체 경로로 쓴다 - 건드리지 않는다
+                font.setItalic(bool(cache is not None and cache.is_view))
+                item.setFont(font)
+        except RuntimeError:
+            pass                                            # 창이 닫히는 중
 
     def _build_display_group(self):
         box = QGroupBox("Display")
@@ -522,6 +588,8 @@ class MainWindow(QWidget):
             added = self._with_progress(lambda prog: self.manager.set_targets(nodes, progress=prog), len(new))
             if added:
                 self.log("[OK] Baked {0} path(s), frames {1}-{2}.".format(added, *self.manager.frame_range()))
+            # 행 추가 신호가 TSL 이 항목 데이터(UUID)를 넣기 전에 온다 → 표시는 다음 이벤트 차례에
+            QTimer.singleShot(0, self._show_modes)
         except Exception as exc:                           # noqa: BLE001
             self.log("[FAIL] Could not make the paths : {0}".format(exc))
         finally:

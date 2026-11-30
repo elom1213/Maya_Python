@@ -84,7 +84,10 @@ def _bake_getattr(plug_names, frames, progress=None, layers=(), keys=None):
     for i, f in enumerate(frames):
         for k, name in zip(keys, plug_names):
             v = cmds.getAttr(name, time=f)
-            out[k].append([list(v[r * 4:r * 4 + 4]) for r in range(4)])
+            if v and isinstance(v[0], (tuple, list)):     # 벡터 (translate) - [(x, y, z)], UI 단위라 내부 단위로는 쓰지 않는다
+                out[k].append(list(v[0]))
+            else:
+                out[k].append([list(v[r * 4:r * 4 + 4]) for r in range(4)])
         for L in layers:
             weights[L][0].append(float(cmds.getAttr(L + ".backgroundWeight", time=f)))
             weights[L][1].append(float(cmds.getAttr(L + ".foregroundWeight", time=f)))
@@ -92,7 +95,8 @@ def _bake_getattr(plug_names, frames, progress=None, layers=(), keys=None):
             progress(i + 1, total)
     if np is not None:
         for k in keys:
-            out[k] = np.array(out[k], dtype="float64").reshape(-1, 4, 4)
+            arr = np.array(out[k], dtype="float64")
+            out[k] = arr if arr.ndim == 2 else arr.reshape(-1, 4, 4)     # (N,3) 벡터는 그대로, 행렬은 (N,4,4)
         weights = {L: (np.array(a, dtype="float64"), np.array(b, dtype="float64")) for L, (a, b) in weights.items()}
     return out, weights
 
@@ -167,7 +171,10 @@ def bake_plugs(plug_names, frames, progress=None, layers=(), keys=None, method=M
         prev = ctx.makeCurrent()
         try:
             for n, plug in pm_plugs.items():
-                out[n].append(_matrix_rows(om.MFnMatrixData(plug.asMObject()).matrix()))
+                if plug.isCompound:                        # v01.23 translate 같은 벡터 (구동되는 대상의 translate)
+                    out[n].append([plug.child(i).asDouble() for i in range(plug.numChildren())])
+                else:
+                    out[n].append(_matrix_rows(om.MFnMatrixData(plug.asMObject()).matrix()))
             for L, (bg, fg) in w_plugs.items():
                 weights[L][0].append(bg.asDouble())
                 weights[L][1].append(fg.asDouble())
@@ -177,6 +184,9 @@ def bake_plugs(plug_names, frames, progress=None, layers=(), keys=None, method=M
             progress(i + 1, total)
     if np is not None:
         for n in nodes:
-            out[n] = np.array(out[n], dtype="float64").reshape(-1, 4, 4)
+            if pm_plugs[n].isCompound:
+                out[n] = np.array(out[n], dtype="float64").reshape(-1, pm_plugs[n].numChildren())
+            else:
+                out[n] = np.array(out[n], dtype="float64").reshape(-1, 4, 4)
         weights = {L: (np.array(a, dtype="float64"), np.array(b, dtype="float64")) for L, (a, b) in weights.items()}
     return out, weights

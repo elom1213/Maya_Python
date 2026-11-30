@@ -71,6 +71,10 @@ class PathCache(object):
         self.fp = None                      # v01.16 상류 커브 샘플 지문 (upstream.Fingerprint)
         self.chain = None                   # v01.18 체인 분할 (local_chain.Chain) - None 이면 예전처럼 parentMatrix 를 굽는다
         self.B = None                       # v01.18 (N,4,4) 경계 worldMatrix (체인이 있고 경계가 있을 때)
+        self.view = False                   # v01.23 보기 전용 (사용자가 고름) - 키 점 · 고르기 · 끌기 · 획 없음
+        self.t_baked = False                # v01.23 자기 translate 가 구동된다(컨스트레인트 · 표현식 …) → translate 도 굽는다, 늘 보기 전용
+        self.TB = None                      # v01.23 (N,3) 구운 translate (내부 단위)
+        self._pending_T = None
 
     # ---------------------------------------------------------------- 이름
     @property
@@ -96,6 +100,25 @@ class PathCache(object):
     def locked(self):
         return bool(self.lock_reason)
 
+    # ---------------------------------------------------------------- 보기 전용 (v01.23, live upstream 계획서 §9 V1)
+    @property
+    def is_view(self):
+        """그리기만 하는 경로 - 사용자가 View 로 골랐거나, 자기 translate 가 구동돼 키로 고칠 수 없다."""
+        return bool(self.view or self.t_baked)
+
+    @property
+    def editable(self):
+        """키 점 · 프레임 점 고르기 · 끌기 · 매니퓰레이터 · Speed 획을 받는 경로."""
+        return not self.locked and not self.is_view
+
+    @property
+    def t_plug(self):
+        return "{0}.translate".format(self.node) if self.t_baked else None
+
+    def _driven_translate(self, channels=None):
+        chans = channels or self.channels
+        return any(a.state == "driven" for a in chans.axes)
+
     # ---------------------------------------------------------------- 만들기
     def _frames(self):
         times = {round(float(f), TIME_ROUND): float(f) for f in range(self.start, self.end + 1)}
@@ -116,6 +139,7 @@ class PathCache(object):
     def _read_static(self):
         self.channels = ch.Channels(self.node, self.layer)
         self.lock_reason = self.channels.lock_reason()
+        self.t_baked = self._driven_translate()
         self.c = np.array(parent_space.pivot_offset(self.node), dtype="float64")
         self.times = self._frames()
         self._read_chain()
@@ -161,6 +185,8 @@ class PathCache(object):
             self.PM = raw
             self.PMinv = np.linalg.inv(self.PM)
         self.W = dict(weights)
+        self.TB = self._pending_T if self.t_baked else None
+        self._pending_T = None
         self.dirty_bake = False
         self._watch_upstream()
         self._evaluate()
@@ -179,11 +205,18 @@ class PathCache(object):
     def _walker(self):
         """상류를 걷는 함수. 체인이 있으면 경계부터(경계 자신 포함) + 체인 노드는 집합에만 (거기 새 커브 = rewalk)."""
         layers = self.channels.layers_used()
+        starts = []
+        if self.t_baked:                                   # v01.23 자기 translate 를 구동하는 것(컨스트레인트 등)도 상류
+            for a in self.channels.axes:
+                src = a.plug.source()
+                if not src.isNull:
+                    starts.append(src.node())
         if self.chain is None:
-            return lambda: upstream.walk(self.node, layers)
+            return lambda: upstream.walk(self.node, layers, extra_starts=starts)
         start = self.chain.boundary or ""
         extra = self.chain.node_hashes()
-        return lambda: upstream.walk(self.node, layers, start=start, exclude=self.node, extra_nodes=extra)
+        return lambda: upstream.walk(self.node, layers, start=start, exclude=self.node, extra_nodes=extra,
+                                     extra_starts=starts)
 
     def upstream_dirty(self, curves=None):
         """(상태, 행). 상태 = "none" (PM 그대로) / "rows" (그 행만 다시 굽기) / "chain" (굽지 않고 재합성) / "full" (다시 걷고 전부 굽기).
@@ -201,6 +234,12 @@ class PathCache(object):
         rows, rewalk = self.fp.dirty_rows(curves, node=self.node, layers=self.channels.layers_used())
         if rewalk:
             return "full", []
+        if self.chain is not None and self.t_baked and (chain_hit or curves is None):
+            # v01.23 - 구동되는 translate(컨스트레인트 등)는 부모 역행렬로 보정하므로 체인 조상에도 의존한다 → 재합성으로
+            # 부모 공간이 달라진 행은 translate 를 다시 굽는다 (안 그러면 1.58 어긋남, test_view_mode)
+            new_pm = self.chain.compose(self.times, self.B)
+            moved = np.abs(new_pm - self.PM).reshape(len(self.times), -1).max(axis=1) > 1e-12
+            rows = sorted(set(rows) | {int(i) for i in np.nonzero(moved)[0]})
         if rows:
             return "rows", rows                            # take_rows 가 재합성까지 한다 (체인 커브가 함께 바뀌었어도)
         if self.chain is not None and (chain_hit or curves is None):
@@ -239,6 +278,9 @@ class PathCache(object):
             if L in self.W:
                 self.W[L][0][rows] = wa
                 self.W[L][1][rows] = wb
+        if self.t_baked and self.TB is not None and self._pending_T is not None:
+            self.TB[rows] = self._pending_T
+        self._pending_T = None
         self._evaluate()
 
     def rebake_rows(self, rows, progress=None):
@@ -253,6 +295,8 @@ class PathCache(object):
     def _evaluate(self):
         """커브 → 최종 translate · β · 점 · 키 (굽기 없음)."""
         self.T = self.channels.values(self.times, self.W)
+        if self.t_baked and self.TB is not None and len(self.TB) == len(self.times):
+            self.T = self.TB.copy()                        # v01.23 구동되는 translate = 구운 값 (예전엔 현재 값 상수 - 경로가 틀렸다)
         self.beta = self.channels.coefficients(self.times, self.W)
         self._no_effect_lock()
         self._points()
@@ -275,7 +319,7 @@ class PathCache(object):
             return False
         self.channels = ch.Channels(self.node, self.layer)
         self.lock_reason = self.channels.lock_reason()
-        if self.PM is None or any(L not in self.W for L in self.channels.layers_used()) or                 self._frames() != self.times:
+        if self.PM is None or any(L not in self.W for L in self.channels.layers_used()) or                 self._frames() != self.times or self._driven_translate() != self.t_baked:
             self.dirty_bake = True
             return False
         self._evaluate()
@@ -288,7 +332,7 @@ class PathCache(object):
         self.channels = ch.Channels(self.node, self.layer)
         self.lock_reason = self.channels.lock_reason()
         self.c = np.array(parent_space.pivot_offset(self.node), dtype="float64")     # 피벗을 옮겼을 수도
-        if self.dirty_bake or self.PM is None or self._frames() != self.times or                 any(L not in self.W for L in self.channels.layers_used()):
+        if self.dirty_bake or self.PM is None or self._frames() != self.times or                 any(L not in self.W for L in self.channels.layers_used()) or                 self._driven_translate() != self.t_baked:
             return False
         self._evaluate()
         return True
@@ -366,9 +410,9 @@ def bake_raw(caches, times, progress=None, layers=(), method=parent_space.METHOD
     같은 plug(같은 경계)를 쓰는 경로는 한 번만 평가한다. 구울 것이 없으면(체인이 맨 위까지) 평가하지 않는다."""
     plugs = []
     for c in caches:
-        p = c.bake_plug
-        if p and p not in plugs:
-            plugs.append(p)
+        for p in (c.bake_plug, c.t_plug):                  # v01.23 구동되는 translate 도 같은 루프에서 (평가를 한 번 더 하지 않는다)
+            if p and p not in plugs:
+                plugs.append(p)
     if not plugs and not layers:
         return {}, {}
     vals, weights = parent_space.bake_plugs(plugs, times, progress=progress, layers=layers, method=method, prime=prime)
@@ -377,6 +421,8 @@ def bake_raw(caches, times, progress=None, layers=(), method=parent_space.METHOD
         p = c.bake_plug
         if p:
             out[c.key] = vals[p] if len({cc.key for cc in caches if cc.bake_plug == p}) == 1 else vals[p].copy()
+        if c.t_plug:
+            c._pending_T = vals[c.t_plug].copy()
     return out, weights
 
 
