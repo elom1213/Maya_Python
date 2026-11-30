@@ -316,7 +316,7 @@ PM(대상, f) = L_k(f) · OPM_k · L_{k-1}(f) · OPM_{k-1} · … · L_1(f) · O
 | G2-3 | 실제 씬 벤치(`spear_xx_ctl` translate · 가중치 키) + 시험 추가 (체인 편집 = 굽기 0 행) | 숫자 기록 §6 | ☑ 2026-11-30 |
 | G2-4 | version 01.18 · 가이드 · WORKLOG · 메모 | 커밋 | ☑ 2026-11-30 (전체 회귀 19 파일 581/581) |
 | V0 | ~~(§9-5) 팔 컨트롤 편집 알림 진단~~ — **필요 없어짐**: 사용자 정정(편집은 따라온다). 진단 로그는 U0 에 합친다 | — | ☒ 취소 2026-11-30 |
-| U0 | (§10-3) undo 뒤 GUI 진단 — Dev 옵션 `Undo probe`: Ctrl+Z 뒤 현재 프레임을 ① 시간 문맥 굽기 ② 일반 문맥(뷰포트) ③ 실제 시간 이동 으로 읽고 idle +1 · +100 ms · +500 ms 에 다시 읽어 로그 | 사용자 로그 한 번 | ◐ 2026-11-30 진단 기능 v01.19 (`core/undo_probe.py`, 창 `Debug > Undo probe (log)`, 시험 `test_undo_probe.py` 14/14) · **사용자 GUI 로그 대기** |
+| U0 | (§10-3) undo 뒤 GUI 진단 — Dev 옵션 `Undo probe`: Ctrl+Z 뒤 현재 프레임을 ① 시간 문맥 굽기 ② 일반 문맥(뷰포트) ③ 실제 시간 이동 으로 읽고 idle +1 · +100 ms · +500 ms 에 다시 읽어 로그 | 사용자 로그 한 번 | ◐ 첫 로그 받음 (§10-5) - A · B 탈락, 원인 후보 = 시간 문맥 전용 캐시(캐시 재생 의심) · 확인 질문 대기. 진단 기능 v01.19 (`core/undo_probe.py`, 창 `Debug > Undo probe (log)`, 시험 `test_undo_probe.py` 14/14) · **사용자 GUI 로그 대기** |
 | U1 | (§10-4) undo 뒤 굽기 수정 — U0 결과로 고른 방법 (기본 후보: 실제 시간 이동 굽기 = 바뀐 행만, 뷰포트 멈춤) | 사용자 GUI: 팔 컨트롤 편집 → Ctrl+Z → 경로 복구 | ☐ |
 | U2 | (§10-4) undo 뒤 확인을 시간 문맥이 아닌 방법으로 (안전판이 같은 낡은 값으로 확인하던 것) | 헤드리스 + GUI | ☐ |
 | U3 | 시험 · version · 가이드 · WORKLOG | 커밋 | ☐ |
@@ -482,3 +482,42 @@ idle 직후 · +100 ms · +500 ms 에 반복(`MTimerMessage` 또는 `QTimer`). �
 
 - 추천 순서: U0 로 원인 확인 → **A 또는 B 로 되면 그것**(가볍다), 안 되면 **C**(평가 경로가 재생과 같아 확실). D 는 별도 판단.
 - U2: undo/redo 뒤 확인을 ① 이 아니라 ② (일반 문맥) 로 — 단 v01.17 에서 본 헛경고(키 없이 남은 포즈)를 피하려고, 어긋나면 **바로 전체 재굽기를 하지 않고** 그 프레임을 ③ 으로 한 번 더 읽어 ③ 과 캐시가 다를 때만 고친다.
+
+### 10-5. U0 첫 로그 (사용자 GUI, 2026-11-30) 와 판독
+
+```
+[Info] Undo / redo : paths followed the upstream change (1 frame(s) re-baked).
+[UndoProbe] after undo/redo the tool re-baked 1 frame(s) on 1 path(s), 0 fully; recomposed 0 chain path(s).
+[UndoProbe idle]   knifEnd_loc f=20 (current) : tool-move=8.71  ctx-move=8.71  normal-move=1.71e-13  tool-ctx=1.11e-16
+[UndoProbe +100ms] knifEnd_loc f=20 (current) : tool-move=8.71  ctx-move=8.71  normal-move=0         tool-ctx=1.11e-16
+[UndoProbe +500ms] knifEnd_loc f=20 (current) : tool-move=8.71  ctx-move=8.71  normal-move=0         tool-ctx=1.11e-16
+[UndoProbe +700ms after dgdirty] dgdirty -allPlugs on 739 upstream node(s)
+[UndoProbe +700ms after dgdirty] knifEnd_loc f=20 (current) : tool-move=8.71  ctx-move=8.71  normal-move=1.71e-13  tool-ctx=1.11e-16
+```
+
+| 읽은 것 | 뜻 |
+|---|---|
+| `[Info] ... 1 frame(s) re-baked` | **감지는 됐다** — undo 로 커브가 돌아온 것을 알고 그 프레임을 다시 구웠다 (감지 문제 아님 확정) |
+| `tool-ctx ≈ 0` | 툴은 시간 문맥 굽기가 준 값을 그대로 그렸다 (그리기 문제 아님) |
+| `ctx-move = 8.71`, `normal-move ≈ 0` | **같은 프레임 20 에서** 시간 문맥 평가(ctx)만 뷰포트 값과 8.71 cm 다르다 |
+| +100 · +500 ms 에도 그대로 | **기다려도 안 맞아진다** → 후보 A(지연 재굽기) 탈락 |
+| 상류 739 노드 `dgdirty -allPlugs` 뒤에도 그대로 | **DG dirty 로도 안 풀린다** → 후보 B 탈락. ctx 가 DG 의 dirty 와 상관없는 **별도 캐시**에서 값을 받는 것으로 보인다 |
+| 다시 구운 행이 1 개 | 이 컨트롤은 **매 프레임 키**(베이크된 애니메이션)라 키 하나 undo 가 프레임 20 하나만 바꾼다 |
+
+- 판독: **undo 뒤에는 시간 문맥(MDGContext) 평가가 undo 전 값을 계속 준다. 일반 문맥(뷰포트 · 재생)은 맞다.**
+  편집 직후에는 ctx 가 맞았으므로(편집은 따라온다) "편집은 그 캐시를 무효화하고 undo 는 무효화하지 않는다" 는 모양이다.
+- 가장 의심되는 것: **캐시 재생(Cached Playback)** 또는 EM 의 평가 캐시 — GUI 마야에만 있고 mayapy 에는 없다(헤드리스 재현 안 됨과 맞는다),
+  `dgdirty` 로 비워지지 않는다. 아직 확인 전이다.
+- 이 로그의 한계: 다시 구운 행이 현재 프레임 하나뿐이라 `move` 가 그 자리에서 읽은 값 = `normal` 과 같다(독립된 정답이 아님).
+  다른 프레임에서도 ctx 가 낡는지, 시간 이동 읽기가 다른 프레임에서도 맞는지는 아직 모른다.
+
+### 10-6. 다음 (사용자와 상의)
+1. **사용자 확인 (코드 없음, 결정적)**: 타임 슬라이더의 캐시 재생을 끄고(Cached Playback off) 같은 순서(키 편집 → Ctrl+Z)를 한 번 →
+   로그의 `ctx-move` 가 0 이면 캐시 재생이 원인 확정. 가능하면 Evaluation 을 DG 로 바꿔 한 번 더.
+   그리고 이 상태에서 Refresh 를 누르면 맞아지는지도 (Refresh 도 같은 시간 문맥 굽기다 - 맞아진다면 무언가가 그 사이 캐시를 비운 것).
+2. **진단 보강 (U0b, 작게)**: 로그 머리에 EM 모드 · 캐시 재생 켜짐 여부, 다시 구운 행이 하나여도 **이웃 프레임(±2)** 을 함께 보고,
+   `move` 는 **다른 프레임에서 출발해** 그 프레임으로 옮겨 읽는다(독립된 정답).
+3. U1 후보 (1 · 2 결과로):
+   - C **undo 뒤 다시 구울 행은 시간 이동으로 읽기** — 재생과 같은 평가 경로라 맞을 가능성이 높다. 이 씬은 undo 가 바꾸는 행이 1 ~ 수십이라 비용이 작다.
+   - E **현재 프레임은 일반 문맥 값으로 바로 고치기** — 위 로그에서 normal 은 맞다. 최소한 보이는 자리는 즉시 맞는다(C 와 함께).
+   - F (캐시 재생이 원인이면) undo 뒤 그 범위의 캐시를 비우는 마야 명령 — 명령 · 플래그는 실측으로 확인 전, 캐시 전체를 비우면 재생 캐시를 다시 채우는 비용이 크다.
