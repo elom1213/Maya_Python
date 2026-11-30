@@ -119,6 +119,8 @@ check("off: a constraint-target edit leaves the path as it was",
       max(abs(a - b) for a, b in zip(ctrl_cache.point_at(60), old_pt)) < 1e-9)
 del logs[:]
 win.cb_follow.setChecked(True)
+win.manager.finish_queue()          # v01.26 창은 나눠 굽기 - 가까운 행만 바로, 나머지는 idle (배치엔 idle 이 없다)
+ctrl_cache = win.manager.caches[ctrl_key]
 real = _common.world_pivot(ctrl_cache.node, 60)
 check("on again: the path catches up (Maya measured)",
       max(abs(a - b) for a, b in zip(ctrl_cache.point_at(60), real)) < 1e-6)
