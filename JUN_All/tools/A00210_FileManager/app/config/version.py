@@ -83,5 +83,9 @@
 #        GitSync: scope_rel, pull --rebase 충돌 시 rebase --abort. 일회성 이전 dev/migrate_structure_library.py.
 #        계획 docs/plans/A00210_FileManager_structure_library_plan.md
 
-VERSION = "01.60"
-LAST_UPDATE = "2026-11-27"
+# 01.61  Path Structure (사용자 요청): 'Recreate To' 줄에 **Paste** 버튼 - 클립보드의 경로를 붙여넣기(첫 줄 · 따옴표 제거 · 역슬래시 → 슬래시 ·
+#        file:/// URL · UNC, 파일 경로면 그 폴더, 없는 폴더도 넣되 경고 - Recreate 가 만들지 묻는다). 판정은 core/paths.path_from_text.
+#        **Create files** 체크는 기본 끔(폴더만 만드는 일이 보통). 시험 tests/test_recreate_paste.py 17/17.
+
+VERSION = "01.61"
+LAST_UPDATE = "2026-11-30"

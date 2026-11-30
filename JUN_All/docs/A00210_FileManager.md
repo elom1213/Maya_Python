@@ -373,8 +373,8 @@ python JUN_All/tools/A00210_FileManager/dev/migrate_structure_library.py <Store 
 ┌ Saved Structures ─────────────────────────────────────┐
 │ (저장된 구조 목록)                                     │
 │ [Refresh][Rename][Delete]              [ Recreate ]   │  ← Recreate=녹색, 우측 정렬
-│ Recreate To [........................] [Browse...]    │  ← 목적지 베이스 폴더 (v01.28)
-│ Preview       Depth[All] [v] Create files [Expand]    │  ← Create files (v01.29, 기본 켬)
+│ Recreate To [..................] [Browse...] [Paste]  │  ← 목적지 베이스 폴더 (v01.28), Paste (v01.61)
+│ Preview       Depth[All] [ ] Create files [Expand]    │  ← Create files (v01.29, v01.61 부터 기본 끔)
 │ ┌──────────────────────────────────────────────────┐ │
 │ │ [v] 00_asset                                       │ │  ← 폴더·기록된 파일 = 체크박스
 │ │   [v] char                                         │ │     (체크 해제 = Recreate 제외)
@@ -404,7 +404,7 @@ python JUN_All/tools/A00210_FileManager/dev/migrate_structure_library.py <Store 
 (A00240 PathTool 의 *Tree* 탭과 동일한 형태).
 
 - **Depth**: Preview 에 보이는 **동시에 Recreate 가 생성하는** 폴더/파일 깊이 제한(0 = All).
-- **Create files**(v01.29, 기본 **켬**, 구 *Show files* 대체): 구조에 **기록된 파일**을 트리에 보여주고
+- **Create files**(v01.29, 기본 **끔** - v01.61, 그 전엔 켬, 구 *Show files* 대체): 구조에 **기록된 파일**을 트리에 보여주고
   **Recreate 가 그 파일들을 생성**한다. Depth 와 같은 규칙 — **트리에 보이는 것이 만들어지는 것**이라,
   끄면 트리에서도 사라지고 생성도 안 된다(안 보이는데 만들어지는 항목은 없다).
   → 생성 규칙은 아래 **"파일 재생성"** 참고.
@@ -428,7 +428,8 @@ python JUN_All/tools/A00210_FileManager/dev/migrate_structure_library.py <Store 
   체크박스를 누르면 **선택된 항목 전체가 동시에 체크/해제**된다(폴더·파일 모두).
 
 - **Recreate To**(v01.28, v01.32 독립): 재생성 **목적지 베이스 폴더**. 체크된 폴더가 **이 폴더 바로 안**에 생성된다.
-  직접 입력하거나 **Browse** 로 고른다. **File Manager 탭의 `Project Root` 와 무관하다**(v01.32) —
+  직접 입력하거나 **Browse** 로 고르거나 **Paste**(v01.61)로 클립보드의 경로를 붙여넣는다
+  (첫 줄만 · 따옴표를 떼고 · 역슬래시는 슬래시로 · `file:///` 주소도 됨. 파일 경로면 그 폴더, 없는 폴더도 넣되 로그에 경고 - Recreate 때 만들지 묻는다). **File Manager 탭의 `Project Root` 와 무관하다**(v01.32) —
   구조를 선택하거나 목록이 새로고침돼도(프로파일 전환 포함) 이 칸은 **바뀌지도 지워지지도 않는다**.
   값은 다음 실행에 복원된다 — v01.60 부터 프로파일이 아니라 **PC 단위 설정**(`structure_library.json`)에 저장(v01.59 까지는 프로파일의 `recreate_to`).
   > v01.28~v01.31 은 구조를 선택할 때마다 칸을 `<Project Root>/<base_rel>` 로 **덮어써서**, 적어 둔 경로가

@@ -31,3 +31,5 @@ DONE (verified + pushed Dnable/dev, commit 57111a8), v01.28: A00210_FileManager 
 - version 01.28 / LAST_UPDATE 2026-07-07; doc `JUN_All/docs/A00210_FileManager.md` §4-C updated (mock + Recreate To/Recreate/Rename bullets).
 
 py_compile passes. **Next:** user verifies in Maya/standalone → then push to Dnable/dev with WORKLOG entry (see [[worklog-maintenance]], [[push-includes-tool-guide-docs]], [[push-target-dnable-dev]]). Related: [[wip-a00210-pathstructure-tree-depth]] (v01.24 tree/depth), [[ui-text-english-only]].
+
+**v01.61 (2026-11-30)** 사용자 요청: Recreate To 줄에 `Paste`(클립보드 첫 줄 · 따옴표 · file:/// · UNC → core/paths.path_from_text, 파일이면 그 폴더, 없는 폴더도 넣고 경고) · `Create files` 기본 끔. 시험 test_recreate_paste.py(설정 파일 임시 경로).

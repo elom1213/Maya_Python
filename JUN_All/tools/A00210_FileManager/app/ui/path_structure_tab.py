@@ -47,6 +47,7 @@ from Framework.qt.qt import (
     QAbstractItemView,
     QDialog,
     QDialogButtonBox,
+    QApplication,
     QFileDialog,
     QInputDialog,
     QMessageBox,
@@ -59,7 +60,7 @@ from ..core import path_structure as ps_mod
 from ..core import structure_library as lib_mod
 from ..core import library_settings as lset_mod
 from ..core.git_sync import GitSync
-from ..core.paths import ui_path, ui_text
+from ..core.paths import path_from_text, ui_path, ui_text
 
 # 트리 항목 종류 (UserRole 의 첫 값)
 KIND_CAT = "cat"
@@ -294,8 +295,15 @@ class PathStructureTab(QWidget):
         self.ipf_recreate_to.editingFinished.connect(self.save_settings)
         btn_recreate_browse = QPushButton("Browse...")
         btn_recreate_browse.clicked.connect(self._on_browse_recreate_to)
+        # v01.61 - 클립보드의 경로를 붙여넣기 (탐색기 주소창 · '경로로 복사' · 메신저로 받은 경로)
+        self.btn_recreate_paste = QPushButton("Paste")
+        self.btn_recreate_paste.setToolTip(
+            "Paste a folder path from the clipboard into 'Recreate To'.\n"
+            "The first line is used; quotes are removed. A file path pastes its folder.")
+        self.btn_recreate_paste.clicked.connect(self._on_paste_recreate_to)
         recreate_row.addWidget(self.ipf_recreate_to)
         recreate_row.addWidget(btn_recreate_browse)
+        recreate_row.addWidget(self.btn_recreate_paste)
         layout.addLayout(recreate_row)
 
         # Preview 옵션 행: Depth / Show files / Expand
@@ -315,9 +323,9 @@ class PathStructureTab(QWidget):
         prev_row.addWidget(self.spn_view_depth)
 
         # 파일 표시 + 재생성 여부(하나의 토글). Depth 와 같은 규칙 — **트리에 보이는 것이
-        # 만들어지는 것**이라, 안 보이는데 만들어지는 항목이 없다. 기본 켬.
+        # 만들어지는 것**이라, 안 보이는데 만들어지는 항목이 없다. v01.61 - 기본 끔(사용자 요청, 폴더만 만드는 일이 보통).
         self.chk_create_files = QCheckBox("Create files")
-        self.chk_create_files.setChecked(True)
+        self.chk_create_files.setChecked(False)
         self.chk_create_files.setToolTip(
             "Show the structure's recorded files and create them on Recreate,\n"
             "as empty 0-byte files marked with '{0}' (test.ma -> test.ma{0}).\n"
@@ -381,6 +389,23 @@ class PathStructureTab(QWidget):
     def _on_browse_recreate_to(self):
         self._browse_dir(self.ipf_recreate_to)
         self.save_settings()
+
+    def _on_paste_recreate_to(self):
+        """v01.61 - 클립보드 경로를 Recreate To 에. 없는 폴더도 넣어는 준다(아직 안 만든 폴더 · 지금 안 붙은 네트워크) - 경고만."""
+        path = path_from_text(QApplication.clipboard().text() or "")
+        if not path:
+            self._log("[Warning] Clipboard has no path to paste.")
+            return
+        if os.path.isfile(path):
+            path = ui_path(os.path.dirname(path))
+            self._log("[Info] The clipboard path is a file - using its folder.")
+        self.ipf_recreate_to.setText(path)
+        self.save_settings()
+        if os.path.isdir(path):
+            self._log("Recreate To: " + path)
+        else:
+            self._log("[Warning] Recreate To: " + path + " - this folder does not exist (yet). "
+                      "Recreate asks before creating it.")
 
     def _update_library_label(self):
         lib_dir = self._lib.lib_dir()

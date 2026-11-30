@@ -53,6 +53,7 @@ tab = pst.PathStructureTab(lambda: None, lambda: "", lambda: {"store_dir": STORE
 tab.on_refresh(select="S")
 tab.on_select_structure()
 tab.ipf_recreate_to.setText(OUT)
+tab.chk_create_files.setChecked(True)      # v01.61 기본은 끔 - 이 시험은 파일 제외 규칙도 본다
 tree = tab.tree_preview
 
 
