@@ -68,6 +68,26 @@ check("Frame numbers adds a label per key", len(draw_bridge.DATA[ctrl_key]["labe
       len(win.manager.caches[ctrl_key].keys))
 win.cb_numbers.setChecked(False)
 
+# ---- v01.16 Follow upstream edits (live upstream 계획서 G1-5)
+check("Follow upstream edits is on by default", win.cb_follow.isChecked() and win.manager.settings["follow_upstream"])
+ctrl_cache = win.manager.caches[ctrl_key]
+win.cb_follow.setChecked(False)
+check("turning it off is remembered", cmds.optionVar(q=mw.OPTVAR + "follow_upstream") == 0)
+old_pt = ctrl_cache.point_at(60).copy()
+drv_curve = cmds.listConnections("driver.translateX", s=True, d=False, type="animCurve")[0]
+cmds.keyframe(drv_curve, edit=True, index=(1, 1), relative=True, valueChange=3.0)
+win.watcher.flush()
+check("off: a constraint-target edit leaves the path as it was",
+      max(abs(a - b) for a, b in zip(ctrl_cache.point_at(60), old_pt)) < 1e-9)
+del logs[:]
+win.cb_follow.setChecked(True)
+real = _common.world_pivot(ctrl_cache.node, 60)
+check("on again: the path catches up (Maya measured)",
+      max(abs(a - b) for a, b in zip(ctrl_cache.point_at(60), real)) < 1e-6)
+check("catching up is logged", any(m.startswith("[OK] Caught up with upstream edits") for m in logs), logs)
+cmds.keyframe(drv_curve, edit=True, index=(1, 1), relative=True, valueChange=-3.0)
+win.watcher.flush()
+
 # ---- 드래그 평면 옵션 (v01.13 - 줄은 숨김, 숨긴 동안 View. 코드 · 저장은 그대로라 버튼을 누르면 예전처럼 저장된다)
 check("Drag in row is hidden and the drag plane is View", not win.plane_row.isVisible() and
       win.manager.settings["plane"] == "view")

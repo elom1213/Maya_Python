@@ -7,7 +7,7 @@ updated: 2026-11-30
 
 # A00630_MotionPathEditor — 상위 컨트롤러 편집에 경로가 실시간으로 따라오기
 
-> 작성 2026-11-30 · 상태: **G1(L1) 구현 중** — 진행 상황은 **§7 진행표**가 기준이다 · 시작 시 툴 v01.15
+> 작성 2026-11-30 · 상태: **G1(L1) 구현 끝 v01.16 (mayapy 534/534) · 마야 GUI 확인 대기 · 다음 G2** — 진행 상황은 **§7 진행표**가 기준이다 · 시작 시 툴 v01.15
 > · 상위 계획서 [`A00630_MotionPathEditor_plan.md`](A00630_MotionPathEditor_plan.md) §4-2(부모 공간 굽기) · §4-8(Watcher)
 >
 > 요청 (2026-11-30):
@@ -240,6 +240,24 @@ PM(대상, f) = L_k(f) · OPM_k · L_{k-1}(f) · OPM_{k-1} · … · L_1(f) · O
 ### 결과 기록 (단계가 끝날 때마다 채운다)
 
 - 진단 (2026-11-30): §1 표. 체인 분할 시제품 오차 0.0 · 1 ms, 마야 Motion Trail 재계산 0.80 s.
+- **G1 (2026-11-30, v01.16)** — `bench_upstream.py`, 실제 씬 74 프레임:
+
+  | 측정 | 시간 |
+  |---|---|
+  | 경로 올리기(굽기 + 상류 걷기 + 지문) | 0.86 s (굽기와 같음 — 걷기 0.006 s · 739 노드 · 398 커브, 지문 0.004 s) |
+  | `spear_xx_ctl` 공간 전환 가중치 키 하나 | **0.34 s, 28 행**, PM = 전부 굽기와 1e-9 |
+  | `spear_xx_ctl` translateY 키 하나 | **0.014 s, 1 행** |
+  | undo 식 전부 비교(바뀐 것 없음) | 0.015 s |
+  | 마야 Motion Trail 재계산 | 0.83 s |
+
+  구현 중 알게 된 것:
+  - **애니메이션 레이어 노드는 멤버 채널을 전부 `dagSetMembers` 로 받는다** — 그대로 걸으면 같은 레이어의 다른 오브젝트 커브가 상류로 잡힌다.
+    메시지 속성 · `dagSetMembers` / `dnSetMembers` / `blendNodes` 연결은 걷지 않는다.
+  - API 2.0 `MFnAnimCurve` 에 `unitlessInput` 이 없다 — 드리븐 키도 `input(i)` 가 float 를 준다.
+  - **mayapy 에서도 `keyframe -e` 는 커브 편집 콜백이 바로 오고 `evalDeferred` 가 즉시 돈다** — 감시자가 스스로 갱신한다.
+    시험은 refresh_all 마다 결과를 모아 본다(`test_upstream_follow.FOLLOW`).
+  - 체크박스는 계획의 Path 탭 Display 가 아니라 Edit 묶음(Refresh 아래)에 두었다 — Refresh 와 짝인 기능.
+
 
 ---
 
@@ -273,7 +291,7 @@ PM(대상, f) = L_k(f) · OPM_k · L_{k-1}(f) · OPM_{k-1} · … · L_1(f) · O
 | G1-2 | `app/core/upstream.py` — DAG 를 따라 올라가는 상류 걷기 · 커브 샘플 지문 · dirty 프레임 | 합성 씬 시험: 상위 커브 편집 → dirty ⊇ 실제 바뀐 프레임 | ☑ 2026-11-30 (실제 씬 dirty 28 = 실제 28, 합성 시험은 G1-4 시험에 함께) |
 | G1-3 | `PathCache` — 상류 정보 보관 · `rebake_rows()` 부분 굽기 · 새 상류 커브(정적 채널에 키) → 다시 걷기 + 전체 굽기 | 시험: 부분 굽기 결과 = 전 범위 굽기 결과 | ☑ 2026-11-30 |
 | G1-4 | `Watcher` 가 바뀐 커브 목록을 모아 넘김 · undo/redo 는 "전부 비교" · `PathManager.refresh_all(edited)` | 시험: 상위 키 편집 · undo · redo 뒤 경로 = 마야 실측 | ☑ 2026-11-30 (`test_upstream_follow.py` 32/32, 회귀는 G1-5 에서) |
-| G1-5 | 창 `Follow upstream edits` 체크(Path 탭 Display, 설정 저장) · version 01.16 · 가이드 · WORKLOG | 기존 시험 전부 통과 + UI 시험 | ☐ |
-| G1-6 | 실제 씬 벤치(`spear_xx_ctl` 가중치 키 편집 갱신 시간) 기록 → §6 | 숫자 기록 | ☐ |
+| G1-5 | 창 `Follow upstream edits` 체크(**Edit 묶음 Refresh 아래** — Refresh 와 짝이라, 설정 저장) · version 01.16 · 가이드 · WORKLOG | 기존 시험 전부 통과 + UI 시험 | ☑ 2026-11-30 (전체 534/534, test_ui 41) |
+| G1-6 | 실제 씬 벤치(`spear_xx_ctl` 가중치 키 편집 갱신 시간) 기록 → §6 | 숫자 기록 | ☑ 2026-11-30 |
 | G1-GUI | 사용자 마야 GUI 확인 (§4 G0-3 콜백 항목 포함) | 사용자 확인 | ☐ 대기 |
 | G2 ~ | §4 | | ☐ |

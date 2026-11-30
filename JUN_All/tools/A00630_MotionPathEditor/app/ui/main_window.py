@@ -291,11 +291,22 @@ class MainWindow(QWidget):
         self.btn_refresh = QPushButton("Refresh")
         self.btn_refresh.setMinimumHeight(34)
         self.btn_refresh.setToolTip(
-            "Bake the paths again - needed after the animation of a parent / constraint / driver changed.\n"
-            "(Edits of the path's own keys show at once without it.)")
+            "Bake the paths again from scratch (frame range, layers, new parents / constraints).\n"
+            "Key edits of the path's own keys - and, with 'Follow upstream edits', of parents / constraint targets /\n"
+            "drivers - show at once without it.")
         self.btn_refresh.clicked.connect(self.on_refresh)
         row.addWidget(self.btn_refresh, 1)
         lay.addLayout(row)
+
+        # v01.16 - 위쪽 컨트롤러(부모 · 컨스트레인트 대상 · 드라이버) 키를 고치면 그 프레임만 다시 굽는다 (live upstream 계획서)
+        self.cb_follow = QCheckBox("Follow upstream edits")
+        self.cb_follow.setToolTip(
+            "When a key of a controller that moves this path from above changes (parent, constraint target, driver,\n"
+            "animation layer weight), re-bake only the frames whose value changed.\n"
+            "Off: the path keeps its old parent motion until you press Refresh (for very heavy scenes).")
+        self.cb_follow.setChecked(bool(self.manager.settings.get("follow_upstream", True)))
+        self.cb_follow.toggled.connect(self.on_follow_toggled)
+        lay.addWidget(self.cb_follow)
 
         # v01.13 - Drag in 줄은 숨긴다(사용자: 필요 없다 - 매니퓰레이터 축 · 평면이 대신한다). 코드 · 설정은 남겨 두고,
         # 숨긴 동안은 기본 View 로 움직인다(예전에 고른 Y · Ground 가 보이지 않게 계속 먹지 않도록 - 저장값은 그대로).
@@ -518,6 +529,19 @@ class MainWindow(QWidget):
                                                                        *self.manager.frame_range()))
         except Exception as exc:                           # noqa: BLE001
             self.log("[FAIL] Refresh failed : {0}".format(exc))
+
+    def on_follow_toggled(self, on):
+        self._set("follow_upstream", bool(on), redraw=False)
+        if not on or not self.manager.caches:
+            return
+        try:
+            self.manager.refresh_all(edited=None)          # 꺼져 있던 동안의 위쪽 편집을 따라잡는다 (바뀐 프레임만)
+            parts, rows, fulls = self.manager.last_follow
+            if parts or fulls:
+                self.log("[OK] Caught up with upstream edits : {0} frame(s) re-baked{1}.".format(
+                    rows, ", {0} path(s) fully".format(fulls) if fulls else ""))
+        except Exception as exc:                           # noqa: BLE001
+            self.log("[WARN] Could not follow upstream edits : {0}".format(exc))
 
     def _sync_range_enabled(self):
         """시작 · 끝 칸과 Get Current · Get Sel Range 버튼은 Custom 일 때만."""

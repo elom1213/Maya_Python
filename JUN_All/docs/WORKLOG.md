@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-11-27
+updated: 2026-11-30
 ---
 
 # 작업 일지 (WORKLOG)
@@ -31,7 +31,16 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ---
 
-## 2026-11-27 (오늘)
+## 2026-11-30 (오늘)
+
+> [!summary] **`A00630_MotionPathEditor` v01.16 — 위쪽 컨트롤러 키 편집에 경로가 따라온다 (바뀐 프레임만 부분 굽기)** `#A00630_MotionPathEditor`
+- 요청: Vivian 공격 씬 `knifEnd_loc` 처럼 **다른 컨트롤러가 움직이는** 오브젝트는 그 컨트롤 키를 고쳐도 경로가 안 따라옴 → 실시간 갱신 가능한지 진단 + 계획 + L1 구현. 조건 = 마야 Editable Motion Trail 보다 훨씬 빠를 것.
+- 원인: 부모 공간(parentMatrix)을 한 번만 굽고 갱신 때 자기 translate 커브만 다시 평가. 전부 다시 굽기 = 마야 Motion Trail 재계산과 같은 0.80 s(캐릭터 손목 계산이 거의 전부).
+- 계획서 `docs/plans/A00630_MotionPathEditor_live_upstream_plan.md` — L1 부분 굽기 · **L2 체인 분할**(시제품 1 ms · 오차 0.0) · L3 컨스트레인트 직접 계산, §7 **재개 진행표**(세부 단계 = 커밋 하나 `[G1-n]`, 스크래치 프로브를 `tests/bench_upstream.py` 로).
+- 구현(G1): `core/upstream.py`(DAG 부모 + 입력 연결 걷기, 메시지 · 레이어 멤버 연결 제외, 커브 샘플 지문 → 값이 달라진 행), `PathCache` 부분 굽기, `Watcher` 가 바뀐 커브 목록 전달(undo / redo = 전부 비교), 창 `Follow upstream edits`.
+- 실측(실제 씬): 가중치 키 → 28 프레임 0.34 s, translate 키 → 0.014 s, undo 식 비교 0.015 s, 모두 마야 값과 일치. 시험 `test_upstream_follow.py` 32/32 + 기존 전부(534/534). 마야 GUI 확인 대기.
+
+## 2026-11-27
 
 > [!summary] **`A00210_FileManager` v01.60 — Path Structure 라이브러리 독립 (프로파일 무관 · 카테고리 · 탭 전용 Pull/Push)** `#A00210_FileManager`
 - 요청: Saved Structures 를 File Manager Profile 과 무관하게 전부 보이게, 그것만 따로 Push / Pull, 사용자 카테고리(생성 · 삭제 · 이름 바꾸기, 역시 Push / Pull).

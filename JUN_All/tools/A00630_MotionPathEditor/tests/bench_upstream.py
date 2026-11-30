@@ -136,5 +136,35 @@ pm = np.einsum("nij,jk,nkl->nil", mats, opm, boundary)
 row("L2 chain split compose s", round(time.time() - t0, 4))
 row("L2 chain split max error vs Maya", float(np.abs(pm - before).max()))
 
+# G1 (v01.16) 툴 자체: 경로 올리기 → 위쪽 키 편집 → refresh_all(바뀐 커브) 시간
+from tools.A00630_MotionPathEditor.app.core import draw_nodes   # noqa: E402
+from tools.A00630_MotionPathEditor.app.core.path_manager import PathManager   # noqa: E402
+draw_nodes.ensure_plugin()
+mgr = PathManager()
+t0 = time.time()
+mgr.set_targets([node])
+row("tool: add path (bake + upstream walk + fingerprint) s", round(time.time() - t0, 3))
+cache = mgr.cache_list()[0]
+for label, crv, idx in (("weight key (space switch)", target, len(times) // 2),
+                        ("ctl translateY key", (cmds.listConnections(ctl + ".translateY", s=True, d=False,
+                                                                     type="animCurve") or [None])[0], 2)):
+    if crv is None:
+        continue
+    cmds.keyframe(crv, edit=True, index=(idx, idx), relative=True, valueChange=5.0)
+    s = om.MSelectionList()
+    s.add(crv)
+    t0 = time.time()
+    mgr.refresh_all(edited=[s.getDependNode(0)])
+    dt = time.time() - t0
+    real_pm = full_bake()
+    row("tool: " + label + " -> refresh s / rows / exact", (round(dt, 3), mgr.last_follow[1],
+                                                         float(np.abs(cache.PM - real_pm).max()) < 1e-9))
+s = om.MSelectionList()
+s.add(cmds.ls(type="animCurve")[0])
+t0 = time.time()
+mgr.refresh_all(edited=None)
+row("tool: undo-style compare all (nothing changed) s", round(time.time() - t0, 3))
+mgr.clear()
+
 sys.stdout.flush()
 os._exit(0)

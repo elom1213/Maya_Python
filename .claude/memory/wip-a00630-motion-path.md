@@ -1,6 +1,6 @@
 ---
 name: wip-a00630-motion-path
-description: "A00630_MotionPathEditor v01.00~v01.04 - Blender Editable Motion Paths (GPL) re-implemented; bake parentMatrix only, curves evaluated directly; v01.04 speed graph + smooth brush (refit onto Maya Bezier, one undo per stroke); GUI check pending"
+description: "A00630_MotionPathEditor v01.00~v01.16 (v01.16 follows upstream controller edits) - Blender Editable Motion Paths (GPL) re-implemented; bake parentMatrix only, curves evaluated directly; v01.04 speed graph + smooth brush (refit onto Maya Bezier, one undo per stroke); GUI check pending"
 metadata:
   node_type: memory
   type: project
@@ -23,7 +23,7 @@ then move — user's Q4 choice, proportional editing, numeric input), then phase
 - Undo: live `MFnAnimCurve.setValue(.., change)` during drag; on release the plugin command `junMotionPathSetKeys`
   takes the `MAnimCurveChange` (draw_bridge.stage) → one Ctrl+Z; ensure_keys cmds sit in the same undoInfo chunk.
 - Draw nodes via MDagModifier (out of undo), doNotWrite, deleted before save (else file gets `requires` plugin line).
-- MAnimMessage curve-edited callbacks arrive on idle → never in mayapy; tests call `watcher.flush()`.
+- MAnimMessage curve-edited callbacks: v01.00 believed they never come in mayapy. **2026-11-30 measured: `keyframe -e` fires it synchronously in mayapy and `evalDeferred` runs at once → the watcher refreshes by itself**; tests that count rebakes must collect every refresh_all (test_upstream_follow FOLLOW).
 - v01.01: API 2.0 `M3dView.viewToWorld(x, y, MPoint, MVector)` fills OUT args (returns self) — v01.00 called it with 2 args
   and every drag failed in the GUI. `tests/test_edit_context.py` drives press/drag/release with a fake view of the same shape.
   Before trusting a GUI-only API call, print its `__doc__` in mayapy (signatures differ from API 1.0 habits).
@@ -84,6 +84,7 @@ then move — user's Q4 choice, proportional editing, numeric input), then phase
 - v01.15: user moved the whole Edit group (Edit Path, Refresh, Manipulator, Falloff, selection) to the bottom of the Speed tab; Speed tab's top Edit Path (v01.12) hidden. Path tab = Range / Layer / Display.
 - Next: Maya GUI check of v01.12; later candidates: arc-length falloff, pivot options, numeric input, scale manipulator.
 
-- 2026-11-30 live upstream plan `docs/plans/A00630_MotionPathEditor_live_upstream_plan.md` (**G1 = L1 in progress 2026-11-30 - resume from plan §7 progress table; commits tagged [G1-n]**): path ignores edits of ANCESTOR controllers because PM is baked once and refresh re-evaluates own curves only. Full rebake = Maya motion trail speed (Vivian knifEnd_loc 74f: both 0.80 s, cost = character wrist behind a parentConstraint). Plan L1 dirty-frame partial rebake, **L2 chain split** (keyed ancestors composed from curves x baked boundary worldMatrix: prototype 1 ms, err 0.0), L3 optional constraint math. `MItDependencyGraph` from parentMatrix finds 0 curves (DAG-implicit) - walk DAG parents manually. MFnTransform.rotationOrder() is 1-based vs MEulerRotation 0-based.
+- 2026-11-30 live upstream plan `docs/plans/A00630_MotionPathEditor_live_upstream_plan.md` (**G1 = L1 done v01.16, mayapy 534/534, GUI check pending; next G2 chain split - resume from plan §7 progress table; commits tagged [G1-n]**): path ignores edits of ANCESTOR controllers because PM is baked once and refresh re-evaluates own curves only. Full rebake = Maya motion trail speed (Vivian knifEnd_loc 74f: both 0.80 s, cost = character wrist behind a parentConstraint). Plan L1 dirty-frame partial rebake, **L2 chain split** (keyed ancestors composed from curves x baked boundary worldMatrix: prototype 1 ms, err 0.0), L3 optional constraint math. `MItDependencyGraph` from parentMatrix finds 0 curves (DAG-implicit) - walk DAG parents manually. MFnTransform.rotationOrder() is 1-based vs MEulerRotation 0-based.
+  v01.16 traps: animLayer node takes every member channel via dagSetMembers → skip message / dagSetMembers / dnSetMembers / blendNodes when walking (else other layer members become upstream); API 2.0 MFnAnimCurve has no unitlessInput (input(i) returns float for driven keys).
 
 Related: [[maya-time-context-traps]] · [[wip-a00380-quad-patch]] · [[mayapy-headless-verify]] · [[feedback-sliders-use-shared-style]]

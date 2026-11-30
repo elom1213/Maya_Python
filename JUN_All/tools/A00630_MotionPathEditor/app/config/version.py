@@ -91,5 +91,13 @@
 # 01.15  Path 탭의 Edit 묶음(Edit Path · Refresh · Manipulator · Falloff · 선택 표시)을 Speed 탭 맨 아래로(사용자 요청) - 그래프를 보면서
 #        뷰포트에서 고친다. 같은 탭에 Edit Path 가 둘이 되어 v01.12 의 Speed 탭 위쪽 버튼은 숨김(동기화 코드는 그대로).
 
-VERSION = "01.15"
-LAST_UPDATE = "2026-11-20"
+# 01.16  위쪽 컨트롤러 편집에 경로가 따라온다 (계획서 docs/plans/A00630_MotionPathEditor_live_upstream_plan.md G1 = L1).
+#        자기 키가 아니라 부모 · 컨스트레인트 대상 · 드라이버가 움직이는 오브젝트(예: 무기 컨트롤 아래 knifEnd_loc)는 그 컨트롤 키를
+#        고쳐도 경로가 그대로였다 - 부모 공간(parentMatrix)을 한 번만 굽고 갱신 때 자기 translate 커브만 다시 평가했기 때문.
+#        이제 경로마다 PM 의 상류 애님 커브(DAG 부모 + 입력 연결, 메시지 · 레이어 멤버 제외)와 그 샘플을 기억하고, 바뀐 커브의
+#        **값이 달라진 프레임만** 다시 굽는다. undo / redo 는 상류 전부 비교, 정적 채널에 처음 키를 찍으면 다시 걷고 전부 굽기.
+#        상관없는 커브 편집은 아무것도 굽지 않는다. 창 Edit 묶음에 `Follow upstream edits`(기본 켬, 다시 켜면 밀린 편집을 따라잡음).
+#        실제 씬 74 프레임: 키 하나 → 28 프레임만 0.32 s (전부 굽기 = 마야 Motion Trail 재계산 0.80 s). ms 단위는 다음 G2(체인 분할).
+
+VERSION = "01.16"
+LAST_UPDATE = "2026-11-30"
