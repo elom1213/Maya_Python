@@ -145,6 +145,9 @@ t0 = time.time()
 mgr.set_targets([node])
 row("tool: add path (bake + upstream walk + fingerprint) s", round(time.time() - t0, 3))
 cache = mgr.cache_list()[0]
+row("tool: chain (v01.18) depth / boundary / bake plug",
+    (cache.chain.depth if cache.chain else 0, cache.chain.boundary.split("|")[-1] if cache.chain and cache.chain.boundary
+     else None, cache.bake_plug.split("|")[-1]))
 for label, crv, idx in (("weight key (space switch)", target, len(times) // 2),
                         ("ctl translateY key", (cmds.listConnections(ctl + ".translateY", s=True, d=False,
                                                                      type="animCurve") or [None])[0], 2)):
@@ -157,8 +160,8 @@ for label, crv, idx in (("weight key (space switch)", target, len(times) // 2),
     mgr.refresh_all(edited=[s.getDependNode(0)])
     dt = time.time() - t0
     real_pm = full_bake()
-    row("tool: " + label + " -> refresh s / rows / exact", (round(dt, 3), mgr.last_follow[1],
-                                                         float(np.abs(cache.PM - real_pm).max()) < 1e-9))
+    row("tool: " + label + " -> refresh s / baked rows / recomposed / exact",
+        (round(dt, 4), mgr.last_follow[1], mgr.last_chain[0], float(np.abs(cache.PM - real_pm).max()) < 1e-9))
 s = om.MSelectionList()
 s.add(cmds.ls(type="animCurve")[0])
 t0 = time.time()

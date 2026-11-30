@@ -7,7 +7,7 @@ updated: 2026-11-30
 
 # A00630_MotionPathEditor — 상위 컨트롤러 편집에 경로가 실시간으로 따라오기
 
-> 작성 2026-11-30 · 상태: **G1(L1) v01.16 GUI 확인(편집 OK · Ctrl+Z 안 따라옴) → v01.17 undo 수정(GUI 재확인 대기) · 다음 G2** — 진행 상황은 **§7 진행표**가 기준이다 · 시작 시 툴 v01.15
+> 작성 2026-11-30 · 상태: **G1 v01.16 · undo 수정 v01.17 · G2 체인 분할 v01.18 끝 (헤드리스) · 마야 GUI 확인 대기(v01.17 Ctrl+Z · v01.18) · 다음 G3** — 진행 상황은 **§7 진행표**가 기준이다 · 시작 시 툴 v01.15
 > · 상위 계획서 [`A00630_MotionPathEditor_plan.md`](A00630_MotionPathEditor_plan.md) §4-2(부모 공간 굽기) · §4-8(Watcher)
 >
 > 요청 (2026-11-30):
@@ -261,6 +261,18 @@ PM(대상, f) = L_k(f) · OPM_k · L_{k-1}(f) · OPM_{k-1} · … · L_1(f) · O
   - **mayapy 에서도 `keyframe -e` 는 커브 편집 콜백이 바로 오고 `evalDeferred` 가 즉시 돈다** — 감시자가 스스로 갱신한다.
     시험은 refresh_all 마다 결과를 모아 본다(`test_upstream_follow.FOLLOW`).
   - 체크박스는 계획의 Path 탭 Display 가 아니라 Edit 묶음(Refresh 아래)에 두었다 — Refresh 와 짝인 기능.
+- **G2 (2026-11-30, v01.18)** — `tests/test_local_chain.py` 18/18 · `test_upstream_follow.py` 55/55, `bench_upstream.py` 실제 씬:
+
+  | 측정 | v01.16 (L1) | v01.18 (L2) | 마야 Motion Trail |
+  |---|---|---|---|
+  | `knifEnd_loc` 체인 | — | 깊이 1 (`spear_xx_ctl`), 경계 `spear_xx_con` | — |
+  | `spear_xx_ctl` translateY 키 하나 | 0.014 s (1행 굽기) | **0.002 s, 굽기 0 · 재합성** | 0.88 s |
+  | 공간 전환 가중치 키 하나 (경계 상류) | 0.34 s, 28행 | 0.34 s, 28행 (그대로 - L3 영역) | 0.88 s |
+  | 합성 1,000 프레임 × 조상 5 | — | 0.007 s (굽기 0.144 s) | — |
+
+  - 골든에서 알게 된 것: 비균일 스케일 그룹 아래로 조인트를 parent 하면 마야가 보정 `transform1` 을 끼운다(체인 깊이 +1, 값은 정확).
+  - 체인 노드는 상류 노드 집합에 넣어 **거기 새 커브가 생기면** 다시 분류하지만, 이미 아는 체인 커브는 지문 비교 전에 걸러야 한다.
+  - 이 씬은 `spear_xx_ctl` 바로 위가 컨스트레인트라 체인이 짧다. 무거운 쪽(손목 · 가중치)을 줄이는 것은 L3 · G3(나눠 굽기).
 
 
 ---
@@ -300,9 +312,9 @@ PM(대상, f) = L_k(f) · OPM_k · L_{k-1}(f) · OPM_{k-1} · … · L_1(f) · O
 | G1-GUI | 사용자 마야 GUI 확인 (§4 G0-3 콜백 항목 포함) | 사용자 확인 | ☑ 2026-11-30 — 위쪽 컨트롤 이동 = 따라옴 · **Ctrl+Z = 안 따라옴(Refresh 하면 맞음)** · 키는 **끄는 동안 갱신 안 됨, 놓으면 갱신** |
 | G1-7 | Ctrl+Z 수정 v01.17 (§8) | 헤드리스 GUI 순서 시험 + 사용자 GUI 재확인 | ☑ 헤드리스 2026-11-30 · GUI 대기 |
 | G2-1 | `app/core/local_chain.py` (분류 · 로컬 행렬 numpy) + 골든 `tests/test_local_chain.py` (transform 피벗 · shear · rotateAxis · 6 회전 순서 · OPM, joint JO · RA · SSC/IS, 분류 이유) | 마야 parentMatrix 와 1e-9 | ☑ 2026-11-30 (18/18, 오차 ≤ 5e-15, 1,000 프레임 × 조상 5 = 0.007 s vs 굽기 0.144 s. 비균일 스케일 그룹 아래 조인트엔 마야가 보정 transform 을 끼운다) |
-| G2-2 | `PathCache` 통합 — 체인이 있으면 경계 worldMatrix 만 굽고 합성, 상류를 **체인 커브 / 경계 상류** 로 나눠 체인 커브 편집 = 굽기 없이 재합성 | `test_upstream_follow` · 전체 회귀 통과 | ☐ |
-| G2-3 | 실제 씬 벤치(`spear_xx_ctl` translate · 가중치 키) + 시험 추가 (체인 편집 = 굽기 0 행) | 숫자 기록 §6 | ☐ |
-| G2-4 | version 01.18 · 가이드 · WORKLOG · 메모 | 커밋 | ☐ |
+| G2-2 | `PathCache` 통합 — 체인이 있으면 경계 worldMatrix 만 굽고 합성, 상류를 **체인 커브 / 경계 상류** 로 나눠 체인 커브 편집 = 굽기 없이 재합성 | `test_upstream_follow` · 전체 회귀 통과 | ☑ 2026-11-30 (체인 커브를 지문 비교 전에 걸러야 했다 - 안 그러면 "체인 노드에 꽂힌 처음 보는 커브" 로 보여 전부 굽기) |
+| G2-3 | 실제 씬 벤치(`spear_xx_ctl` translate · 가중치 키) + 시험 추가 (체인 편집 = 굽기 0 행) | 숫자 기록 §6 | ☑ 2026-11-30 |
+| G2-4 | version 01.18 · 가이드 · WORKLOG · 메모 | 커밋 | ☑ 2026-11-30 (전체 회귀 19 파일 581/581) |
 | G3 ~ | §4 (끄는 중 실시간 포함) | | ☐ |
 
 ---

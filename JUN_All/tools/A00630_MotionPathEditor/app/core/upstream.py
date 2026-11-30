@@ -109,21 +109,28 @@ class Upstream(object):
         return _hash(obj) in self.nodes
 
 
-def walk(node, layers=()):
-    """Upstream - node 의 parentMatrix 를 움직일 수 있는 상류 (노드 · 애님 커브)."""
+def walk(node, layers=(), start=None, exclude=None, extra_nodes=()):
+    """Upstream - node 의 parentMatrix 를 움직일 수 있는 상류 (노드 · 애님 커브).
+
+    v01.18 체인 분할: start = 경계 노드 이름이면 **그 노드 자신부터**(worldMatrix 상류) 걷는다. 경계가 없으면 start = "" (레이어만).
+    exclude = 걷지 않을 노드(대상 자신), extra_nodes = 상류 노드 집합에 더할 hashCode (체인 노드 - 거기 새 커브가 생기면 rewalk).
+    """
     up = Upstream()
     obj = _obj(node)
-    stack = list(_dag_parents(obj))
-    opm = om.MFnDependencyNode(obj).findPlug("offsetParentMatrix", False)
-    src = opm.source()
-    if not src.isNull:
-        stack.append(src.node())
+    if start is None:
+        stack = list(_dag_parents(obj))
+        opm = om.MFnDependencyNode(obj).findPlug("offsetParentMatrix", False)
+        src = opm.source()
+        if not src.isNull:
+            stack.append(src.node())
+    else:
+        stack = [_obj(start)] if start else []
     for L in layers or ():
         try:
             stack.append(_obj(L))
         except Exception:                                  # noqa: BLE001
             pass
-    self_hash = _hash(obj)
+    self_hash = _hash(_obj(exclude)) if exclude else _hash(obj)
     while stack:
         cur = stack.pop()
         h = _hash(cur)
@@ -137,6 +144,7 @@ def walk(node, layers=()):
             up.curves[h] = om.MObjectHandle(cur)
         stack.extend(_dag_parents(cur))
         stack.extend(_sources(cur))
+    up.nodes |= set(extra_nodes or ())
     return up
 
 
@@ -157,8 +165,9 @@ class Fingerprint(object):
     UNITLESS = "unitless"
     UNKNOWN = "unknown"
 
-    def __init__(self, up, times):
+    def __init__(self, up, times, walker=None):
         self.up = up
+        self.walker = walker        # v01.18 다시 걷는 함수 (curves=None 비교 때 상류 집합이 그대로인지) - 없으면 walk(node, layers)
         self.times = [float(t) for t in times]
         self._mt = [ui_time(t) for t in self.times]
         self.samples = {}           # hash -> (N,) 또는 ("unitless", 지문) 또는 None(사라짐)
@@ -196,8 +205,8 @@ class Fingerprint(object):
         mask = np.zeros(n, dtype=bool)
         self.changed = []
         if curves is None:
-            if node is not None:
-                fresh = walk(node, layers)
+            if self.walker is not None or node is not None:
+                fresh = self.walker() if self.walker is not None else walk(node, layers)
                 if fresh.curve_keys() != self.up.curve_keys():
                     return list(range(n)), True
             items = list(self.up.curves.items())

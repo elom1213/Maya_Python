@@ -39,6 +39,9 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 - 계획서 `docs/plans/A00630_MotionPathEditor_live_upstream_plan.md` — L1 부분 굽기 · **L2 체인 분할**(시제품 1 ms · 오차 0.0) · L3 컨스트레인트 직접 계산, §7 **재개 진행표**(세부 단계 = 커밋 하나 `[G1-n]`, 스크래치 프로브를 `tests/bench_upstream.py` 로).
 - 구현(G1): `core/upstream.py`(DAG 부모 + 입력 연결 걷기, 메시지 · 레이어 멤버 연결 제외, 커브 샘플 지문 → 값이 달라진 행), `PathCache` 부분 굽기, `Watcher` 가 바뀐 커브 목록 전달(undo / redo = 전부 비교), 창 `Follow upstream edits`.
 - 실측(실제 씬): 가중치 키 → 28 프레임 0.34 s, translate 키 → 0.014 s, undo 식 비교 0.015 s, 모두 마야 값과 일치. 시험 `test_upstream_follow.py` 32/32 + 기존 전부(534/534). 마야 GUI 확인 대기.
+- v01.16 푸시 후 사용자 GUI 확인: 이동 = 따라옴 · **Ctrl+Z 뒤 안 따라옴(Refresh 하면 맞음)** · 키는 끄는 동안 갱신 안 됨, 놓으면 갱신.
+- **v01.17** Ctrl+Z 수정 — 헤드리스로는 재현 안 됨 → undo 직후 시간 문맥 평가가 낡는 것으로 보고 idle 한 번 더 · 바뀐 커브 dgdirty · 현재 프레임 다시 구워 확인(어긋나면 전부 굽기 + `[WARN]`). undo 시험은 evalDeferred 를 큐로 바꿔 GUI 순서로(`test_undo_upstream.py`). 일반 문맥과 비교하던 첫 판은 키 없이 옮겨 둔 컨트롤마다 헛경고 → 시간 문맥 비교로.
+- **v01.18** 체인 분할(G2) — 키로만 움직이는 조상은 커브로 직접 합성, 경계(컨스트레인트 등) worldMatrix 만 굽기. 골든 `test_local_chain.py` 18/18(마야와 5e-15). 실제 씬 `spear_xx_ctl` translate 키 = 굽기 0 · **0.002 s**(마야 Motion Trail 0.88 s). 끄는 중 실시간은 G3 계획에 추가.
 
 ## 2026-11-27
 

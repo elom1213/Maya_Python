@@ -246,4 +246,80 @@ w2.flush()
 check("layer weight edit -> path exact", err(cc, list(range(1, 61, 6))) < 1e-6, err(cc, list(range(1, 61, 6))))
 mgr2.clear()
 
+# ---- 11. v01.18 체인 분할 - knifEnd_loc 모양: 컨스트레인트 그룹(경계) > 키 컨트롤(local) > 키 컨트롤(local) > 대상
+scenes.new(90)
+drv = cmds.spaceLocator(name="wrist")[0]
+for f, v in ((1, 0.0), (45, 4.0), (90, 1.0)):
+    cmds.setKeyframe(drv, attribute="translateX", time=f, value=v)
+    cmds.setKeyframe(drv, attribute="rotateY", time=f, value=v * 20)
+con = cmds.group(empty=True, name="spear_con")
+cmds.parentConstraint(drv, con, maintainOffset=False)
+ctl = cmds.group(empty=True, name="spear_ctl", parent=con)
+sub = cmds.group(empty=True, name="spear_sub", parent=ctl)
+tip = cmds.spaceLocator(name="tip_loc")[0]
+cmds.parent(tip, sub)
+cmds.setAttr(tip + ".translate", 0, 0, 3)
+for f, v in ((1, 0.0), (30, 2.0), (60, -1.0), (90, 0.5)):
+    cmds.setKeyframe(ctl, attribute="rotateZ", time=f, value=v * 15)
+    cmds.setKeyframe(ctl, attribute="translateY", time=f, value=v)
+    cmds.setKeyframe(sub, attribute="rotateX", time=f, value=-v * 10)
+mgr3 = PathManager()
+spy(mgr3)
+w3 = Watcher(mgr3)
+w3.start()
+mgr3.set_targets([tip])
+tc = mgr3.cache_list()[0]
+F3 = list(range(1, 91, 5)) + [90]
+check("chain: two keyed controls are local, the constrained group is the boundary",
+      tc.chain is not None and tc.chain.depth == 2 and tc.chain.boundary.endswith("|spear_con"),
+      (tc.chain and tc.chain.depth, tc.chain and tc.chain.boundary))
+check("chain: path exact", err(tc, F3) < 1e-6, err(tc, F3))
+check("chain: bakes the boundary worldMatrix, not the target", tc.bake_plug.endswith("spear_con.worldMatrix[0]"), tc.bake_plug)
+
+# 체인 컨트롤 키 편집 → 굽기 0 행, 재합성만
+del FOLLOW[:]
+cmds.keyframe(curve_of(ctl + ".rotateZ"), edit=True, index=(1, 1), relative=True, valueChange=25.0)
+w3.note_curves([obj(curve_of(ctl + ".rotateZ"))])
+w3.flush()
+check("chain control edit -> nothing baked", follow() == (0, 0, 0))
+check("chain control edit -> recomposed (not baked)", mgr3.last_chain[0] == 1, mgr3.last_chain)
+check("chain control edit -> path exact", err(tc, F3) < 1e-6, err(tc, F3))
+del FOLLOW[:]
+edit(w3, curve_of(sub + ".rotateX"), index=(2, 2), valueChange=-12.0)
+check("lower chain control edit -> nothing baked, exact", follow() == (0, 0, 0) and err(tc, F3) < 1e-6, err(tc, F3))
+
+# 경계 상류(손목) 키 편집 → 경계만 그 행 다시 굽기
+edit(w3, curve_of(drv + ".translateX"), index=(1, 1), valueChange=2.0)
+f = follow()
+check("boundary upstream edit -> partial boundary rebake", f[0] == 1 and 0 < f[1] and f[2] == 0, f)
+check("boundary upstream edit -> path exact", err(tc, F3) < 1e-6, err(tc, F3))
+
+# undo / redo (전부 비교 + 재합성)
+cmds.undo()
+w3._undo_redo()
+check("chain: undo -> exact", err(tc, F3) < 1e-6, err(tc, F3))
+cmds.redo()
+w3._undo_redo()
+check("chain: redo -> exact", err(tc, F3) < 1e-6, err(tc, F3))
+
+# 체인 컨트롤의 정적 채널에 처음 키 → 다시 분류 + 전부 굽기, 그 뒤 그 커브 = 재합성
+cmds.setKeyframe(ctl, attribute="scaleX", time=1, value=1.0)
+cmds.setKeyframe(ctl, attribute="scaleX", time=90, value=1.6)
+w3.note_curves([obj(curve_of(ctl + ".scaleX"))])
+w3.flush()
+check("new curve on a chain control -> path exact", err(tc, F3) < 1e-6, err(tc, F3))
+check("... and it is a chain curve now", upstream._hash(obj(curve_of(ctl + ".scaleX"))) in tc.chain.curve_hashes())
+del FOLLOW[:]
+edit(w3, curve_of(ctl + ".scaleX"), index=(1, 1), valueChange=0.3)
+check("... editing it -> nothing baked, exact", follow() == (0, 0, 0) and err(tc, F3) < 1e-6, err(tc, F3))
+
+# 체인 위로 레이어 · 컨스트레인트가 생기면 Refresh(rebake_all) 로 다시 분류
+cmds.pointConstraint(drv, sub, maintainOffset=True)
+mgr3.rebake_all()
+check("Refresh re-classifies (sub is now driven -> boundary)", tc.chain is None or tc.chain.boundary.endswith("|spear_sub"),
+      tc.chain and tc.chain.boundary)
+check("after re-classify -> path exact", err(tc, F3) < 1e-6, err(tc, F3))
+mgr3.clear()
+w3.stop()
+
 _common.finish()

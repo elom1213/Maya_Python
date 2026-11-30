@@ -28,6 +28,7 @@ import numpy as np
 import maya.cmds as cmds
 
 from . import anim_channels as ch
+from . import local_chain
 from . import parent_space
 from . import upstream
 
@@ -68,6 +69,8 @@ class PathCache(object):
         self.dirty_bake = True
         self.up = None                      # v01.16 PM 의 상류 (upstream.Upstream)
         self.fp = None                      # v01.16 상류 커브 샘플 지문 (upstream.Fingerprint)
+        self.chain = None                   # v01.18 체인 분할 (local_chain.Chain) - None 이면 예전처럼 parentMatrix 를 굽는다
+        self.B = None                       # v01.18 (N,4,4) 경계 worldMatrix (체인이 있고 경계가 있을 때)
 
     # ---------------------------------------------------------------- 이름
     @property
@@ -106,9 +109,8 @@ class PathCache(object):
         if self.resolve() is None:
             return False
         self._read_static()
-        pms, weights = parent_space.bake([self.node], self.times, progress=progress,
-                                         layers=self.channels.layers_used())
-        self._take_bake(pms[self.node], weights)
+        raw, weights = bake_raw([self], self.times, progress=progress, layers=self.channels.layers_used())
+        self._take_bake(raw.get(self.key), weights)
         return True
 
     def _read_static(self):
@@ -116,10 +118,48 @@ class PathCache(object):
         self.lock_reason = self.channels.lock_reason()
         self.c = np.array(parent_space.pivot_offset(self.node), dtype="float64")
         self.times = self._frames()
+        self._read_chain()
 
-    def _take_bake(self, pm, weights):
-        self.PM = pm
+    # ---------------------------------------------------------------- 체인 분할 (v01.18, live upstream 계획서 §3-3)
+    def _read_chain(self):
+        """키로만 움직이는 조상이 하나라도 있으면 체인 분할. 아니면 None (parentMatrix 굽기)."""
+        self.chain = None
+        try:
+            chain = local_chain.Chain(self.node)
+        except Exception:                                  # noqa: BLE001 - 분류 실패 = 예전 방식 (느릴 뿐 맞다)
+            return
+        if chain.usable and chain.depth > 0:
+            self.chain = chain
+
+    @property
+    def bake_plug(self):
+        """시간 문맥으로 구울 plug. 체인이 맨 위까지 닿으면 None (PM 은 굽지 않는다)."""
+        if self.chain is None:
+            return "{0}.parentMatrix[0]".format(self.node)
+        if self.chain.boundary:
+            return "{0}.worldMatrix[0]".format(self.chain.boundary)
+        return None
+
+    def _compose(self):
+        self.PM = self.chain.compose(self.times, self.B)
         self.PMinv = np.linalg.inv(self.PM)
+
+    def recompose(self):
+        """체인 커브가 바뀌었을 때: 굽지 않고 다시 합성 (ms). 실제로 바뀐 행 수."""
+        old = None if self.PM is None else self.PM.copy()
+        self._compose()
+        self._evaluate()
+        if old is None or old.shape != self.PM.shape:
+            return len(self.times)
+        return int(np.count_nonzero(np.abs(self.PM - old).reshape(len(self.times), -1).max(axis=1) > 1e-12))
+
+    def _take_bake(self, raw, weights):
+        if self.chain is not None:
+            self.B = raw
+            self._compose()
+        else:
+            self.PM = raw
+            self.PMinv = np.linalg.inv(self.PM)
         self.W = dict(weights)
         self.dirty_bake = False
         self._watch_upstream()
@@ -129,21 +169,43 @@ class PathCache(object):
     def _watch_upstream(self):
         """굽기 직후 상류 커브와 그 샘플을 기억한다 (실제 씬 739 노드 · 398 커브 : 걷기 4 ms + 샘플 4 ms)."""
         try:
-            self.up = upstream.walk(self.node, self.channels.layers_used())
-            self.fp = upstream.Fingerprint(self.up, self.times)
+            walker = self._walker()
+            self.up = walker()
+            self.fp = upstream.Fingerprint(self.up, self.times, walker=walker)
         except Exception:                                  # noqa: BLE001 - 상류를 모르면 자동 추종만 안 된다(Refresh 는 된다)
             self.up = None
             self.fp = None
 
+    def _walker(self):
+        """상류를 걷는 함수. 체인이 있으면 경계부터(경계 자신 포함) + 체인 노드는 집합에만 (거기 새 커브 = rewalk)."""
+        layers = self.channels.layers_used()
+        if self.chain is None:
+            return lambda: upstream.walk(self.node, layers)
+        start = self.chain.boundary or ""
+        extra = self.chain.node_hashes()
+        return lambda: upstream.walk(self.node, layers, start=start, exclude=self.node, extra_nodes=extra)
+
     def upstream_dirty(self, curves=None):
-        """(상태, 행). 상태 = "none" (PM 그대로) / "rows" (그 행만 다시 굽기) / "full" (다시 걷고 전부 굽기).
-        curves = 바뀐 애님 커브 MObject 목록, None 이면 상류 전부 비교 (undo / redo)."""
+        """(상태, 행). 상태 = "none" (PM 그대로) / "rows" (그 행만 다시 굽기) / "chain" (굽지 않고 재합성) / "full" (다시 걷고 전부 굽기).
+        curves = 바뀐 애님 커브 MObject 목록, None 이면 상류 전부 비교 (undo / redo).
+        "rows" 도 끝에 재합성하므로 체인 커브가 함께 바뀐 경우를 덮는다."""
         if self.fp is None or self.PM is None:
             return "full", []
+        chain_hit = False
+        if self.chain is not None and curves is not None:
+            # 체인 커브는 지문에 없다 - 그대로 넘기면 "상류(체인) 노드에 꽂힌 처음 보는 커브" 로 보여 전부 굽기가 됐다
+            hashes = self.chain.curve_hashes()
+            rest = [o for o in curves if upstream._hash(o) not in hashes]
+            chain_hit = len(rest) != len(curves)
+            curves = rest
         rows, rewalk = self.fp.dirty_rows(curves, node=self.node, layers=self.channels.layers_used())
         if rewalk:
             return "full", []
-        return ("rows", rows) if rows else ("none", [])
+        if rows:
+            return "rows", rows                            # take_rows 가 재합성까지 한다 (체인 커브가 함께 바뀌었어도)
+        if self.chain is not None and (chain_hit or curves is None):
+            return "chain", []                             # None = 무엇이 바뀌었는지 모른다 - 재합성은 싸다
+        return "none", []
 
     def changed_curves(self):
         """마지막 upstream_dirty 에서 값이 바뀐 상류 커브 (MObject) - 굽기 전에 dgdirty 한다."""
@@ -156,14 +218,19 @@ class PathCache(object):
         row = self.row_of(frame)
         if row is None or self.PM is None or self.resolve() is None:
             return 0.0
-        pms, _w = parent_space.bake([self.node], [self.times[row]])
+        pms, _w = parent_space.bake([self.node], [self.times[row]])     # 체인과 무관하게 대상 parentMatrix 그 자체와 비교
         return float(np.abs(np.asarray(pms[self.node][0]) - self.PM[row]).max())
 
     def take_rows(self, rows, pm, weights):
         """부분 굽기 결과(rows 행의 PM · 레이어 가중치)를 넣고 다시 평가."""
         rows = list(rows)
-        self.PM[rows] = pm
-        self.PMinv[rows] = np.linalg.inv(pm)
+        if self.chain is not None:
+            if self.B is not None and pm is not None:
+                self.B[rows] = pm
+            self._compose()                                # 체인 커브도 지금 값으로 (ms)
+        else:
+            self.PM[rows] = pm
+            self.PMinv[rows] = np.linalg.inv(pm)
         for L, (wa, wb) in weights.items():
             if L in self.W:
                 self.W[L][0][rows] = wa
@@ -175,8 +242,8 @@ class PathCache(object):
         if not rows or self.resolve() is None:
             return False
         times = [self.times[r] for r in rows]
-        pms, weights = parent_space.bake([self.node], times, progress=progress, layers=list(self.W))
-        self.take_rows(rows, pms[self.node], weights)
+        raw, weights = bake_raw([self], times, progress=progress, layers=list(self.W))
+        self.take_rows(rows, raw.get(self.key), weights)
         return True
 
     def _evaluate(self):
@@ -284,10 +351,28 @@ def rebake_rows_many(items, progress=None):
                 g[2].append(L)
     for times, (members, rows, layers) in groups.items():
         rows = sorted(rows)
-        pms, weights = parent_space.bake([c.node for c in members], [times[r] for r in rows], progress=progress,
-                                         layers=layers)
+        raw, weights = bake_raw(members, [times[r] for r in rows], progress=progress, layers=layers)
         for c in members:
-            c.take_rows(rows, pms[c.node], {L: weights[L] for L in c.W if L in weights})
+            c.take_rows(rows, raw.get(c.key), {L: weights[L] for L in c.W if L in weights})
+
+
+def bake_raw(caches, times, progress=None, layers=()):
+    """({경로 키: (N,4,4)}, 레이어 가중치) - 경로마다 bake_plug (parentMatrix 또는 경계 worldMatrix) 를 한 루프로.
+    같은 plug(같은 경계)를 쓰는 경로는 한 번만 평가한다. 구울 것이 없으면(체인이 맨 위까지) 평가하지 않는다."""
+    plugs = []
+    for c in caches:
+        p = c.bake_plug
+        if p and p not in plugs:
+            plugs.append(p)
+    if not plugs and not layers:
+        return {}, {}
+    vals, weights = parent_space.bake_plugs(plugs, times, progress=progress, layers=layers)
+    out = {}
+    for c in caches:
+        p = c.bake_plug
+        if p:
+            out[c.key] = vals[p] if len({cc.key for cc in caches if cc.bake_plug == p}) == 1 else vals[p].copy()
+    return out, weights
 
 
 def bake_many(caches, progress=None):
@@ -304,6 +389,6 @@ def bake_many(caches, progress=None):
             for L in c.channels.layers_used():
                 if L not in layers:
                     layers.append(L)
-        pms, weights = parent_space.bake([c.node for c in members], list(times), progress=progress, layers=layers)
+        raw, weights = bake_raw(members, list(times), progress=progress, layers=layers)
         for c in members:
-            c._take_bake(pms[c.node], weights)
+            c._take_bake(raw.get(c.key), weights)

@@ -86,6 +86,7 @@ class PathManager(object):
         self.gizmo_pivot = None         # 끄는 중 피벗 (이동하면 따라간다) - None 이면 고른 점의 무게중심
         self.gizmo_axes = None          # 끄는 중 축 고정 (Path 축이 끄는 동안 돌지 않게)
         self.last_follow = (0, 0, 0)    # v01.16 마지막 refresh_all : (부분 굽기 경로 수, 굽은 행 수, 전부 굽기 경로 수)
+        self.last_chain = (0, 0)        # v01.18 마지막 refresh_all : (굽지 않고 재합성한 경로 수, 바뀐 행 수)
 
     # ---------------------------------------------------------------- 범위
     def frame_range(self):
@@ -196,7 +197,7 @@ class PathManager(object):
         after_undo (v01.17) : 굽고 나서 현재 프레임의 실제 부모 행렬과 비교 - 어긋난 경로는 전부 다시 굽고 로그를 남긴다.
         """
         follow = self.settings.get("follow_upstream", True) and edited != ()
-        full, partial, dirty = [], [], []
+        full, partial, dirty, chains = [], [], [], []
         for c in self.cache_list():
             if c.resolve() is None:
                 continue
@@ -208,6 +209,8 @@ class PathManager(object):
             if not c.refresh():
                 full.append(c)
                 continue
+            if state == "chain":
+                chains.append(c)
             if rows:
                 partial.append((c, rows))
                 dirty.extend(c.changed_curves())
@@ -217,7 +220,11 @@ class PathManager(object):
             pc.rebake_rows_many(partial)
         if full:
             pc.bake_many(full)
+        moved = 0
+        for c in chains:                                   # v01.18 체인 커브만 바뀜: 굽지 않고 재합성 (ms)
+            moved += c.recompose()
         self.last_follow = (len(partial), sum(len(r) for _, r in partial), len(full))
+        self.last_chain = (len(chains), moved)
         if after_undo and follow:
             self._check_current_frame()
             parts, rows, fulls = self.last_follow
