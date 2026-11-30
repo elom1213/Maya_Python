@@ -112,19 +112,31 @@ idle()
 print("B redo calls", calls)
 check("B redo follows", gap() < 1e-6, gap())
 
-# ---- v01.21 U1: undo / redo 뒤엔 getAttr -time 으로 굽는다, 두 방법은 같은 값 (헤드리스)
+# ---- v01.22 U1: undo / redo 뒤엔 굽기 전에 다른 시간을 한 번 평가(prime). getAttr 방법은 같은 값 (헤드리스)
 from tools.A00630_MotionPathEditor.app.core import parent_space   # noqa: E402
+PRIMES = []
+_orig_prime = parent_space._prime
+
+
+def _spy_prime(plug_names, frames, layers=()):
+    PRIMES.append((list(plug_names), min(frames) - 1.0, list(frames)))
+    return _orig_prime(plug_names, frames, layers)
+
+
+parent_space._prime = _spy_prime
 crv2 = cmds.listConnections("driver.translateY", s=True, d=False, type="animCurve")[0]
 cmds.keyframe(crv2, edit=True, index=(1, 1), relative=True, valueChange=2.0)
 idle()
-check("U1: a plain edit bakes with the time context", mgr.last_method == "context", mgr.last_method)
+check("U1: a plain edit bakes with the time context, no prime", mgr.last_method == "context" and not PRIMES,
+      (mgr.last_method, PRIMES))
 cmds.undo()
 idle()
-check("U1: after undo the rows are baked with getAttr -time", mgr.last_method == "getattr", mgr.last_method)
+check("U1: after undo the rows are baked after a prime", mgr.last_method == "context + prime" and PRIMES, mgr.last_method)
+check("U1: the prime time is not one of the baked times", all(t not in fr_ for _p, t, fr_ in PRIMES), PRIMES)
 check("U1: path exact after undo", gap() < 1e-6, gap())
 cmds.redo()
 idle()
-check("U1: after redo too", mgr.last_method == "getattr" and gap() < 1e-6, (mgr.last_method, gap()))
+check("U1: after redo too", mgr.last_method == "context + prime" and gap() < 1e-6, (mgr.last_method, gap()))
 plug = cache.node + ".parentMatrix[0]"
 fr = [1.0, 17.5, 60.0, 120.0]
 a = parent_space.bake_plugs([plug], fr, layers=())[0][plug]

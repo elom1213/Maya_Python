@@ -46,6 +46,7 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 - **v01.19** 진단 메뉴 `Debug > Undo probe (log)` (U0) — undo 뒤 tool · ctx · 시간 이동 · 뷰포트 값을 idle · +100 · +500 ms · dgdirty 뒤에 비교해 로그. 시험 `test_undo_probe.py` 14/14. 사용자 GUI 로그를 받아 U1 방법을 정한다.
 - 첫 GUI 로그: undo 뒤 시간 문맥 평가만 8.71 cm 낡음, 기다림 · 상류 dgdirty 로 안 풀림, 캐시 재생은 꺼져 있었음. **v01.20** 진단 보강(독립 정답 move · getAttr · ctx2 · 이웃 프레임 · EM 상태). 두 번째 로그 대기.
 - 두 번째 GUI 로그로 원인 확정: undo 직후 MDGContext 첫 값만 낡고(28.4 cm) 같은 순간 `getAttr -time` 은 맞음, 이웃 프레임 정상. **v01.21** undo / redo 직후 다시 굽는 행 · 안전판을 `getAttr -time` 으로(U1 · U2). 사용자 GUI 확인 대기.
+- v01.21 GUI 로그: getattr 로 구웠는데도 낡음 → 읽은 순서로 다시 보니 **방법과 무관하게 바로 전에 평가된 시간을 다시 읽으면 낡고, 다른 시간을 한 번 평가하면 풀림**. **v01.22** undo / redo 직후 굽기 전에 다른 시간 한 번 평가(prime), 굽기는 다시 MDGContext. GUI 확인 대기.
 
 ## 2026-11-27
 

@@ -53,6 +53,29 @@ def pivot_offset(node):
     return tuple(out)
 
 
+def _prime(plug_names, frames, layers=()):
+    """굽는 시간에 없는 시간(가장 이른 시간 - 1)에서 plug 들을 한 번 평가하고 버린다."""
+    t = min(float(f) for f in frames) - 1.0
+    ctx = om.MDGContext(ui_time(t))
+    prev = ctx.makeCurrent()
+    try:
+        for name in plug_names:
+            try:
+                sel = om.MSelectionList()
+                sel.add(name)
+                sel.getPlug(0).asMObject()
+            except Exception:                              # noqa: BLE001
+                pass
+        for L in layers or ():
+            try:
+                _plug(L, "foregroundWeight").asDouble()
+                _plug(L, "backgroundWeight").asDouble()
+            except Exception:                              # noqa: BLE001
+                pass
+    finally:
+        prev.makeCurrent()
+
+
 def _bake_getattr(plug_names, frames, progress=None, layers=(), keys=None):
     keys = list(keys) if keys is not None else list(plug_names)
     out = {k: [] for k in keys}
@@ -109,7 +132,7 @@ METHOD_CONTEXT = "context"
 METHOD_GETATTR = "getattr"
 
 
-def bake_plugs(plug_names, frames, progress=None, layers=(), keys=None, method=METHOD_CONTEXT):
+def bake_plugs(plug_names, frames, progress=None, layers=(), keys=None, method=METHOD_CONTEXT, prime=False):
     """bake 와 같은데 아무 행렬 plug ("node.worldMatrix[0]" 등) 를 굽는다 (v01.18 체인 분할의 경계 worldMatrix).
     keys 를 주면 결과 사전의 키 (기본 = plug 이름). 반환은 bake 와 같이 (결과, 가중치).
 
@@ -117,7 +140,15 @@ def bake_plugs(plug_names, frames, progress=None, layers=(), keys=None, method=M
       "context" : MDGContext (기본 - 빠르다)
       "getattr" : cmds.getAttr(plug, time=f). **undo / redo 직후에 쓴다** - GUI 마야에서 undo 직후 MDGContext 로 읽은 첫 값이
                   undo 전 값을 줬고(28.4 cm), 같은 순간 getAttr -time 은 맞았다(사용자 U0b 로그). 헤드리스에선 둘이 같다.
+                  (v01.22: 틀린 판독이었다 - 아래 prime 이 진짜 원인. 방법 자체는 남겨 둔다)
+
+    prime (v01.22, 계획서 §10-9): 굽기 전에 **굽는 시간들에 없는 다른 시간에서 한 번 평가해 버린다.**
+      GUI 마야(EM parallel)에서 undo 직후, 바로 전에 평가했던 시간을 다시 읽으면 방법과 관계없이(MDGContext · getAttr -time)
+      undo 전 값이 나오고, **다른 시간을 한 번 평가한 뒤에는 맞았다**(U0b · v01.21 로그). 키 편집은 그 값을 비우지만 undo 는 안 비운다.
+      undo 로 바뀌는 행이 하나뿐(매 프레임 키)이면 툴은 늘 그 시간만 다시 읽어 낡은 값을 받았다.
     """
+    if prime and frames:
+        _prime(plug_names, frames, layers)
     if method == METHOD_GETATTR:
         return _bake_getattr(plug_names, frames, progress=progress, layers=layers, keys=keys)
     keys = list(keys) if keys is not None else list(plug_names)

@@ -218,13 +218,15 @@ class PathManager(object):
                 dirty.extend(c.changed_curves())
         if dirty:
             parent_space.dirty_curves(dirty)
-        # v01.21 - undo / redo 직후엔 getAttr -time 으로 굽는다 (GUI 에서 MDGContext 첫 값이 undo 전 값이었다 - 계획서 §10-8)
-        method = parent_space.METHOD_GETATTR if after_undo else parent_space.METHOD_CONTEXT
+        # v01.22 - undo / redo 직후엔 굽기 전에 다른 시간을 한 번 평가(prime) 한다. GUI 에서 undo 직후 바로 전에 평가한 시간을
+        # 다시 읽으면 방법과 관계없이 undo 전 값이 나왔다(v01.21 의 getAttr -time 도 같았다 - 계획서 §10-9)
+        method = parent_space.METHOD_CONTEXT
+        prime = bool(after_undo)
         if partial:
-            pc.rebake_rows_many(partial, method=method)
+            pc.rebake_rows_many(partial, method=method, prime=prime)
         if full:
-            pc.bake_many(full, method=method)
-        self.last_method = method
+            pc.bake_many(full, method=method, prime=prime)
+        self.last_method = method + (" + prime" if prime else "")
         moved = 0
         for c in chains:                                   # v01.18 체인 커브만 바뀜: 굽지 않고 재합성 (ms)
             moved += c.recompose()
@@ -256,7 +258,7 @@ class PathManager(object):
             self.log("[WARN] {0} : the path did not match the scene after undo / redo (off by {1:.4g} at frame {2:g})"
                      " - re-baked the whole path.".format(c.label, gap, frame))
             c.dirty_bake = True
-        pc.bake_many([c for c, _ in bad], method=parent_space.METHOD_GETATTR)
+        pc.bake_many([c for c, _ in bad], prime=True)
         self.last_follow = (self.last_follow[0], self.last_follow[1], self.last_follow[2] + len(bad))
 
     def _prune_selection(self):

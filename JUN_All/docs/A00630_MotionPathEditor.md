@@ -230,7 +230,8 @@ P(f) = (c + T(f)) · parentMatrix(f)
   그 조상 위쪽(손목 · 공간 전환 가중치)을 고치면 위처럼 바뀐 프레임만 다시 굽는다.
 - 체인 컨트롤에 컨스트레인트 · 애니메이션 레이어를 새로 걸었으면 **Refresh**(다시 분류). 키를 처음 찍는 것은 자동.
 - undo / redo 는 무엇이 바뀌었는지 모르므로 상류 커브 전부를 비교한다(그래도 바뀐 프레임만 굽는다).
-  (v01.21) undo / redo 직후에 다시 굽는 프레임은 `getAttr -time` 으로 읽는다 — GUI 마야에서 그 순간의 시간 문맥 평가가 undo 전 값을 줬다(진단 로그로 확인).
+  (v01.22) undo / redo 직후에는 굽기 전에 경로에 없는 다른 시간을 한 번 평가해 버린다 — GUI 마야에서 undo 직후 **바로 전에 평가한 시간**을 다시 읽으면
+  undo 전 값이 나왔다(진단 로그로 확인, v01.21 의 getAttr -time 전환은 효과 없음).
   (v01.17) 마야가 undo 를 끝낸 뒤 idle 에서, 바뀐 커브를 다시 계산하게 한 다음 굽는다. 따라가면 로그에 `[Info] Undo / redo ...` 한 줄.
   굽고 나서 현재 프레임을 한 번 더 구워 맞춰 보고, 어긋나면 그 경로를 전부 다시 굽고 `[WARN] ... did not match the scene after undo / redo` 를 남긴다.
 - (v01.19) **`Debug > Undo probe (log)`** — Ctrl+Z 뒤 경로가 안 따라올 때 원인을 찾는 진단. 켜 두고 컨트롤 키를 고친 뒤 Ctrl+Z 하면
@@ -312,7 +313,7 @@ mayapy 2024 (`tests/`, `-u` 로 실행):
 | `bench_upstream.py` | 실측 | (v01.16) 실제 씬: 상류 걷기 · 전부 / 부분 굽기 · dirty = 실제 바뀐 프레임 · 마야 Motion Trail 재계산 · 체인 분할 시제품 정확도 · 툴 갱신 시간 |
 | `test_local_chain.py` | 18 | (v01.18) 체인 합성 골든 = 마야 parentMatrix: transform 6 회전 순서 × 피벗 · rpt · spt · shear · rotateAxis · OPM · 비균일 스케일, 조인트 JO · rotateAxis · SSC/inverseScale, 컨스트레인트 경계, 분류(레이어 · 드리븐 키 · inheritsTransform · 대상 OPM 연결 · 월드 직속), 1,000 프레임 속도 |
 | `test_undo_probe.py` | 17 | (v01.19) Undo probe: undo/redo 뒤에만 · 요약 줄 · 프레임마다 한 줄(현재 + 다시 구운 행) · 헤드리스 tool = ctx = move · 시간 · busy 그대로 · dgdirty 단계 · redo 안 깨짐 · 끄면 안 돎 |
-| `test_undo_upstream.py` | 11 | (v01.17) GUI 순서(idle 큐)로 위쪽 키 편집 · 이동 + 키 → undo → redo, 경로 = 새로 구운 값, 키 없이 남은 속성 값에 헛경고 없음 |
+| `test_undo_upstream.py` | 12 | (v01.17) GUI 순서(idle 큐)로 위쪽 키 편집 · 이동 + 키 → undo → redo, 경로 = 새로 구운 값, 키 없이 남은 속성 값에 헛경고 없음 |
 | `test_ui.py` | 44 | 오프스크린 창: 경로 추가/빼기 · 표시 옵션 → 그리기 데이터 · optionVar · 범위(Custom · Get Current · Get Sel Range · 같은 범위면 안 굽기) · 슬라이더 색 · Edit Path 빨강 · 툴 바뀌면 버튼 끔 · Refresh · (v01.16) Follow upstream edits(기본 켬 · 기억 · 끄면 안 따라옴 · 다시 켜면 따라잡기 · 로그) · 닫으면 정리 |
 | `test_picking.py` | 13 | 투영 · 고르기 · 박스 · 카메라 뒤 · 평면 / 축 드래그 |
 | `test_speed_engine.py` | 40 | (v01.04) 속도 · 가속도 · dab 보존 · τ 단조 · 모양 유지 · 정지 유지 · 속도 바꾸기 · Taubin, **마야 커브 골든**(24/30/60 fps · cm/m · 가중/비가중 < 1e-11) · refit(같은 목표 = 안 바꿈, 키 추가, 끝 밖 불변, 쓰기 = 마야, undo, 가중 커브, 매 프레임 키, 첫 키 앞 앵커) |
