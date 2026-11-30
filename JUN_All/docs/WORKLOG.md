@@ -33,6 +33,14 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-11-30 (오늘)
 
+> [!summary] **`A00110_animTool_V02` v02.65 — Force Refresh (Fix Viewport): 뷰포트 실시간 반영 끊김 진단 + 복구** `#A00110_animTool_V02`
+- 사용자 제보: 어느 순간부터 그래프 에디터 커브를 끌어도 뷰포트가 안 따라오고, 프레임을 옮겨야 보임. 예전 Force Refresh(suspend 해제)로 안 풀림.
+- 계획서 `docs/plans/A00110_animTool_V02_viewport_live_update_plan.md` — 후보 C1 EM 평가 그래프 낡음 > C2 레이어 blend > C4 DG 컨텍스트 > C5 suspend · Pause.
+  사용자 답(Parallel · 캐시 끔 · Mirror Key / Euler 주로 · A00630 동시 사용) 반영: 캐시 제외, Mirror / Euler 는 일반 cmds 라 가능성 낮음, **A00630 의 API 커브 편집이 유력 출처**(§9).
+- F1 구현: 공용 `Framework/core/maya_refresh.py` 에 `diagnose_viewport` · `fix_viewport` · `format_viewport_report`(기존 `force_refresh` 불변).
+  버튼 클릭 = 진단 → suspend · Pause 해제 → 컨텍스트 normal → 상류 커브 · blend dgdirty → EM invalidate → (캐시 flush) → 옆 프레임 갔다 와 재평가 → 재진단 로그. Shift+Click = 진단만, undo 기록 끔.
+- 시험 `tests/test_fix_viewport.py` 35/35 (EM off / serial / parallel, 프레임 · 선택 · EM 모드 · Ctrl+Z 불변, 컨텍스트 누수 복구, UI 클릭 · Shift+클릭). 마야 GUI 확인 대기.
+
 > [!summary] **`A00630_MotionPathEditor` v01.16 — 위쪽 컨트롤러 키 편집에 경로가 따라온다 (바뀐 프레임만 부분 굽기)** `#A00630_MotionPathEditor`
 - 요청: Vivian 공격 씬 `knifEnd_loc` 처럼 **다른 컨트롤러가 움직이는** 오브젝트는 그 컨트롤 키를 고쳐도 경로가 안 따라옴 → 실시간 갱신 가능한지 진단 + 계획 + L1 구현. 조건 = 마야 Editable Motion Trail 보다 훨씬 빠를 것.
 - 원인: 부모 공간(parentMatrix)을 한 번만 굽고 갱신 때 자기 translate 커브만 다시 평가. 전부 다시 굽기 = 마야 Motion Trail 재계산과 같은 0.80 s(캐릭터 손목 계산이 거의 전부).

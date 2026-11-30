@@ -1,7 +1,13 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-06-19
+# last Update date : 2026-11-30
 # Framework - 뷰포트 refresh 억제(suspend) 공용 헬퍼.
+#
+# 2026-11-30 : diagnose_viewport / fix_viewport / format_viewport_report 추가 (A00110_V02 v02.65).
+#   "그래프 에디터 커브를 끌어도 뷰포트가 안 따라오고, 프레임을 옮겨야 보인다" 가 suspend 말고도
+#   생긴다(EM parallel 평가 그래프 낡음 · 레이어 blend 사슬 · 캐시 · DG 컨텍스트 누수 · Pause 추정).
+#   진단 → 단계적 복구(전부 무해, undo 큐 밖) → 재진단. 기존 force_refresh() 는 그대로 둔다(다른 툴 동작 불변).
+#   계획서 docs/plans/A00110_animTool_V02_viewport_live_update_plan.md
 #
 # cmds.refresh(suspend=True) 는 "씬 전역(session-wide)" 토글이다. 켜진 채로 남으면
 # 커브/어트리뷰트를 편집해도 화면이 갱신되지 않고, 프레임을 옮겨야(currentTime 변경이
@@ -15,6 +21,8 @@
 import contextlib
 
 import maya.cmds as cmds
+import maya.api.OpenMaya as om
+import maya.api.OpenMayaAnim as oma
 
 
 @contextlib.contextmanager
@@ -47,3 +55,220 @@ def force_refresh():
     """
     cmds.refresh(suspend=False)
     cmds.refresh()
+
+
+# ======================================================================
+# 뷰포트 실시간 반영 진단 · 복구 (2026-11-30)
+# ======================================================================
+
+#: 키 채널과 컨트롤러 사이에 끼어 평가가 낡을 수 있는 노드 (레이어 blend · pairBlend)
+_BLEND_PREFIX = "animBlendNode"
+_EXTRA_BLEND_TYPES = ("pairBlend",)
+
+#: A00630 MotionPathEditor 플러그인 노드 타입 (플러그인 이름 대신 노드 타입 등록 여부로 판단)
+_A00630_NODE_TYPE = "junMotionPath"
+
+#: 상류를 더듬는 최대 깊이 (레이어 수 + 여유)
+_MAX_DEPTH = 64
+
+
+def _safe(func, default=None):
+    try:
+        return func()
+    except Exception:                                      # noqa: BLE001
+        return default
+
+
+def _is_blend(node_type):
+    return node_type.startswith(_BLEND_PREFIX) or node_type in _EXTRA_BLEND_TYPES
+
+
+def collect_upstream(nodes):
+    """nodes 의 키 채널 상류에서 animCurve · blend 노드를 모은다. 반환: (curves, blends) 정렬 리스트.
+
+    blend 노드를 만나면 그 상류를 계속 따라간다(레이어마다 blend 하나씩 사슬). animCurve 에서 멈춘다.
+    컨스트레인트 · 다른 리그 노드 너머로는 가지 않는다(커브 → 컨트롤러 경로만 다시 계산 표시하면 된다).
+    """
+    curves, blends = set(), set()
+    frontier = [n for n in (nodes or []) if cmds.objExists(n)]
+    seen = set(frontier)
+    depth = 0
+    while frontier and depth < _MAX_DEPTH:
+        depth += 1
+        nxt = []
+        for node in frontier:
+            srcs = cmds.listConnections(node, source=True, destination=False,
+                                        skipConversionNodes=True) or []
+            for src in set(srcs):
+                if src in seen:
+                    continue
+                seen.add(src)
+                ntype = _safe(lambda s=src: cmds.nodeType(s), "") or ""
+                if ntype.startswith("animCurve"):
+                    curves.add(src)
+                elif _is_blend(ntype):
+                    blends.add(src)
+                    nxt.append(src)
+        frontier = nxt
+    return sorted(curves), sorted(blends)
+
+
+def diagnose_viewport(nodes=None):
+    """뷰포트 실시간 반영에 관계된 전역 상태를 읽는다(변경 없음). 반환: dict.
+
+    nodes 가 None 이면 현재 선택. 질의가 실패하거나 None 을 주면(mayapy standalone 의
+    refresh -q -suspend · ogs -q -pause) 값은 None = "모름" 으로 둔다.
+    """
+    if nodes is None:
+        nodes = cmds.ls(selection=True, long=True) or []
+    em_mode = _safe(lambda: cmds.evaluationManager(q=True, mode=True))
+    if isinstance(em_mode, (list, tuple)):
+        em_mode = em_mode[0] if em_mode else None
+    node_types = set(_safe(lambda: cmds.ls(nodeTypes=True), []) or [])
+    a00630_loaded = _A00630_NODE_TYPE in node_types
+    a00630_nodes = len(_safe(lambda: cmds.ls(type=_A00630_NODE_TYPE), []) or []) if a00630_loaded else 0
+    curves, blends = collect_upstream(nodes)
+    return {
+        "em_mode": em_mode,
+        "cache": _safe(lambda: bool(cmds.evaluator(name="cache", q=True, enable=True))),
+        "suspended": _safe(lambda: cmds.refresh(q=True, suspend=True)),
+        "paused": _safe(lambda: cmds.ogs(q=True, pause=True)),
+        "context_normal": _safe(lambda: bool(om.MDGContext.current().isNormal())),
+        "nodes": list(nodes),
+        "curves": curves,
+        "blends": blends,
+        "a00630_loaded": a00630_loaded,
+        "a00630_nodes": a00630_nodes,
+    }
+
+
+@contextlib.contextmanager
+def _no_undo():
+    """undo 기록만 잠시 끈다(큐는 비우지 않는다). 복구가 사용자의 마지막 편집 Ctrl+Z 를 덮지 않게."""
+    on = cmds.undoInfo(q=True, state=True)
+    if on:
+        cmds.undoInfo(stateWithoutFlush=False)
+    try:
+        yield
+    finally:
+        if on:
+            cmds.undoInfo(stateWithoutFlush=True)
+
+
+def _reevaluate_current_frame():
+    """같은 프레임을 다시 평가: 한 프레임 옆에 갔다가 돌아온다(MAnimControl = undo 큐 밖).
+
+    cmds.currentTime 은 호출마다 undo 항목이 생기므로 쓰지 않는다. 같은 프레임 setCurrentTime 은
+    마야가 평가를 건너뛸 수 있어 옆 프레임을 한 번 거친다.
+    """
+    keep = oma.MAnimControl.currentTime()
+    away = om.MTime(keep.value + 1.0, keep.unit)
+    try:
+        oma.MAnimControl.setCurrentTime(away)
+    finally:
+        oma.MAnimControl.setCurrentTime(keep)
+
+
+def _scene_blends():
+    """씬의 모든 blend 노드 (선택이 없을 때 R3 대상)."""
+    found = set()
+    for ntype in ("animBlendNodeBase",) + _EXTRA_BLEND_TYPES:
+        found.update(_safe(lambda t=ntype: cmds.ls(type=t), []) or [])
+    return sorted(found)
+
+
+def fix_viewport(nodes=None):
+    """진단 → 단계적 복구 → 재진단. 반환: {"before", "after", "actions", "errors"}.
+
+    단계(전부 무해 · 조건이 맞을 때만, 모두 undo 큐 밖):
+      R1 refresh suspend 해제 · Pause 해제   R2 DG 컨텍스트 normal 로
+      R3 선택(없으면 씬 전체 blend 노드)의 상류 커브 · blend · 대상 dgdirty
+      R4 EM 이 off 가 아니면 평가 그래프 재구축(invalidate)   R5 캐시가 켜져 있으면 비움
+      R6 현재 프레임 재평가(옆 프레임 갔다 오기) + 강제 그리기
+    현재 프레임 · 선택 · EM 모드 · 캐시 켜짐 여부는 바꾸지 않는다.
+    """
+    before = diagnose_viewport(nodes)
+    actions, errors = [], []
+
+    def step(name, func):
+        try:
+            func()
+            actions.append(name)
+        except Exception as exc:                           # noqa: BLE001
+            errors.append("{0}: {1}".format(name, str(exc).strip()))
+
+    with _no_undo():
+        # R1 - 기존 force_refresh 와 같은 해제. Pause 는 토글이라 켜져 있다고 확인될 때만.
+        step("refresh suspend cleared", lambda: cmds.refresh(suspend=False))
+        if before["paused"] is True:
+            step("viewport pause cleared", lambda: cmds.ogs(pause=True))
+        # R2
+        if before["context_normal"] is False:
+            step("DG context reset to normal", lambda: om.MDGContext.kNormal.makeCurrent())
+        # R3
+        blends = list(before["blends"]) if before["nodes"] else _scene_blends()
+        dirty = [n for n in before["nodes"] + list(before["curves"]) + blends if cmds.objExists(n)]
+        if dirty:
+            step("dgdirty {0} node(s)".format(len(dirty)), lambda: cmds.dgdirty(dirty))
+        # R4
+        if before["em_mode"] and before["em_mode"] != "off":
+            step("evaluation graph rebuilt", lambda: cmds.evaluationManager(invalidate=True))
+        # R5
+        if before["cache"]:
+            step("playback cache flushed", lambda: cmds.cacheEvaluator(flushCache="destroy"))
+        # R6
+        step("current frame re-evaluated", _reevaluate_current_frame)
+        step("viewport redrawn", lambda: cmds.refresh(force=True))
+
+    after = diagnose_viewport(before["nodes"])
+    return {"before": before, "after": after, "actions": actions, "errors": errors}
+
+
+def _fmt(value, yes="yes", no="no"):
+    if value is None:
+        return "unknown"
+    return yes if value else no
+
+
+def _abnormal(d, prefix):
+    out = []
+    if d["suspended"]:
+        out.append("refresh " + prefix + " suspended")
+    if d["paused"]:
+        out.append("viewport " + prefix + " paused")
+    if d["context_normal"] is False:
+        out.append("DG context " + prefix + " not normal")
+    return out
+
+
+def format_viewport_report(report, diagnose_only=False):
+    """diagnose_viewport() 결과(diagnose_only) 또는 fix_viewport() 결과를 영어 로그 줄로."""
+    d = report if diagnose_only else report["before"]
+    lines = [
+        "[Viewport] EM mode: {0} | cache: {1} | refresh suspended: {2} | paused: {3} | DG context: {4}".format(
+            d["em_mode"] or "unknown", _fmt(d["cache"], "on", "off"), _fmt(d["suspended"]),
+            _fmt(d["paused"]), _fmt(d["context_normal"], "normal", "NOT NORMAL")),
+        "[Viewport] Selected: {0} node(s) | upstream: {1} curve(s), {2} blend node(s)".format(
+            len(d["nodes"]), len(d["curves"]), len(d["blends"])),
+        "[Viewport] A00630: {0}".format(
+            "plugin loaded, {0} junMotionPath node(s)".format(d["a00630_nodes"])
+            if d["a00630_loaded"] else "plugin not loaded"),
+    ]
+    abnormal = _abnormal(d, "was")
+    if diagnose_only:
+        lines.append("[Viewport] Abnormal: " + (", ".join(abnormal) if abnormal else
+                     "none found (EM graph staleness can not be queried - click without Shift to rebuild)"))
+        return lines
+    lines.append("[Viewport] Done: " + (", ".join(report["actions"]) or "nothing"))
+    for err in report["errors"]:
+        lines.append("[Warning] Viewport step failed - " + err)
+    still = _abnormal(report["after"], "still")
+    if still:
+        lines.append("[Warning] " + ", ".join(still))
+    if abnormal and not still:
+        lines.append("[Viewport] Fixed: " + ", ".join(abnormal) + ".")
+    else:
+        lines.append("[Viewport] Nothing abnormal found; evaluation refreshed anyway. If curves still do not "
+                     "update live, switch Evaluation mode to DG and back (Preferences > Settings > Animation) "
+                     "and report the result.")
+    return lines

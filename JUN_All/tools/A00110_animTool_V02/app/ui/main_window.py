@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-12
+# last Update date : 2026-11-30
 # A00110_animTool_V02 - Qt UI
 
 from Framework.qt.MOD_treeExpand_qt_v01 import JUN_mod_treeExpand_qt_v01
@@ -14,7 +14,7 @@ from Framework.qt import JUN_mod_viewZoom_qt
 from Framework.qt import JUN_mod_checkList_qt
 from Framework.qt import JUN_mod_progress_qt
 from Framework.qt.maya_window import maya_main_window
-from Framework.core.maya_refresh import force_refresh
+from Framework.core.maya_refresh import force_refresh, fix_viewport, diagnose_viewport, format_viewport_report
 from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
 from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 
@@ -318,14 +318,18 @@ class MainWindow(QWidget):
         main_layout.addWidget(self.te_log)
 
         # -------------------------
-        # Force Refresh : 뷰포트가 멈춰(커브 편집이 프레임 이동 전까지 반영 안 됨) 있을 때
-        # 막힌 전역 refresh suspend 를 풀고 한 번 다시 그린다.
+        # Force Refresh : 뷰포트가 멈춰(커브 편집이 프레임 이동 전까지 반영 안 됨) 있을 때.
+        # v02.65 : suspend 해제만으로 안 풀리는 경우(EM parallel 평가 그래프 낡음 등)까지 -
+        # 진단 → 단계적 복구 → 재진단을 로그로 (Framework maya_refresh.fix_viewport). Shift+클릭 = 진단만.
         # -------------------------
 
-        self.btn_force_refresh = QPushButton("Force Refresh (Unfreeze Viewport)")
+        self.btn_force_refresh = QPushButton("Force Refresh (Fix Viewport)")
         self.btn_force_refresh.setToolTip(
-            "Clear a stuck viewport refresh-suspend and redraw once.\n"
-            "Use if Graph Editor edits don't show until you scrub frames.")
+            "Use if Graph Editor edits don't show in the viewport until you change frames.\n"
+            "Click: diagnose, then clear refresh-suspend / pause, reset the DG context,\n"
+            "dirty the selected controls' curves and layer blend nodes, rebuild the evaluation graph,\n"
+            "flush the playback cache (if on) and re-evaluate the current frame. Nothing goes in the undo queue.\n"
+            "Shift+Click: diagnose only (no changes). Results are written to the log.")
         self.btn_force_refresh.clicked.connect(self.on_force_refresh)
         main_layout.addWidget(self.btn_force_refresh)
 
@@ -3872,9 +3876,19 @@ class MainWindow(QWidget):
         self.te_log.append(text)
 
     def on_force_refresh(self):
-        """막힌 전역 refresh suspend 를 풀고 뷰포트를 한 번 강제로 그린다."""
-        force_refresh()
-        self.log("Viewport refresh restored.")
+        """뷰포트 실시간 반영 진단 + 복구 (v02.65). Shift+클릭이면 진단만(씬 변경 없음)."""
+        diagnose_only = bool(QApplication.keyboardModifiers() & Qt.ShiftModifier)
+        try:
+            if diagnose_only:
+                lines = format_viewport_report(diagnose_viewport(), diagnose_only=True)
+            else:
+                lines = format_viewport_report(fix_viewport())
+        except Exception as exc:                           # noqa: BLE001
+            # 진단이 깨져도 예전 동작(suspend 해제 + 그리기)은 보장한다.
+            force_refresh()
+            lines = ["[Warning] Viewport diagnosis failed ({0}); refresh-suspend cleared only.".format(exc)]
+        for line in lines:
+            self.log(line)
 
     def _read_range(self):
         """start, end 파싱. 실패 시 None."""

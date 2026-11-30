@@ -573,6 +573,15 @@
 > 리스트), 공유 로그창에 **최대 높이 160px**(창을 다시 키울 때 로그가 빈 공간을 독식하지 않게)를
 > 추가했다.
 
+> **v02.65 — Force Refresh (Fix Viewport): 진단 + 단계적 복구**: suspend 해제만으로는 안 풀리는
+> "그래프 에디터 커브를 끌어도 뷰포트가 안 따라오고 프레임을 옮겨야 보이는" 경우(EM Parallel 평가 그래프 낡음 추정)까지 다룬다.
+> 클릭 = 진단 로그 → refresh suspend · Pause 해제 → DG 컨텍스트 normal → 선택 컨트롤의 상류 커브 · 레이어 blend 노드
+> `dgdirty`(선택 없으면 씬 blend 노드 전부) → EM 이 켜져 있으면 `evaluationManager -invalidate` → 캐시가 켜져 있으면 비움
+> → 옆 프레임 갔다 와서 현재 프레임 재평가(`MAnimControl` - undo 큐 밖) → 강제 그리기 → 결과 로그.
+> **Shift+Click = 진단만**(씬 변경 없음). 전 과정 undo 기록 끔 → 직전 편집 Ctrl+Z 그대로. 로그에 A00630 플러그인 · 노드 수도 남긴다.
+> 공용 `Framework/core/maya_refresh.py` 의 `fix_viewport` / `diagnose_viewport` / `format_viewport_report`(기존 `force_refresh` 는 그대로).
+> 계획서 `docs/plans/A00110_animTool_V02_viewport_live_update_plan.md`, 시험 `tests/test_fix_viewport.py`.
+
 > **v01.16 — 뷰포트 프리즈(refresh suspend 누수) 수정 + Force Refresh 버튼**: Bake/Follow 가
 > 쓰는 `cmds.refresh(suspend=True)` 는 **씬 전역 토글**이라, 복원(`suspend=False`)이 어떤 예외에도
 > 반드시 실행돼야 한다. A00120_FKIK `bake()` 의 `finally` 가 임시 컨스트레인트 `cmds.delete()` 를
@@ -2797,6 +2806,10 @@ Euler filter: 3 object(s), 27 key(s) changed in [20-40f].  Anchored to the key b
   Viewport)** 버튼을 누르면 즉시 풀린다. 버튼이 없는 환경이면 Script Editor 에서
   `import maya.cmds as cmds; cmds.refresh(suspend=False); cmds.refresh()`. (v01.16 에서 원인 수정,
   공용 `suspend_refresh()` 로 재발 방지.)
+  **v02.65~** 버튼 이름은 **Force Refresh (Fix Viewport)** — suspend 말고도 평가 그래프 재구축 · blend dgdirty ·
+  현재 프레임 재평가까지 한다. 증상이 났을 때 **컨트롤러를 선택하고** 누르면 로그의 `[Viewport]` 줄에 상태와 한 일이 남는다.
+  그래도 안 풀리면 Preferences > Settings > Animation 의 Evaluation mode 를 DG 로 바꿨다 되돌려 보고, 풀렸는지와
+  로그를 함께 알려 준다(원인 확정용). Shift+Click 은 진단만.
 - **(Follow) 키가 엉뚱한 레이어/베이스에 들어감** → 실행 전에 원하는 **애니 레이어를 선택**해 둔다.
   선택된 레이어가 없으면 베이스 커브에 들어간다. 로그 끝의 `Layer '...'` / `keys on base curves` 로
   실제 대상 레이어를 확인할 수 있다.

@@ -256,5 +256,14 @@
 #        시험 tests/test_counter_layer_progress_ui.py 11/11(Everywhere · Stationary 팝업 1회 · 100% · 결과 동일 · 입력 오류면 팝업 없음) ·
 #        test_counter_layer 92/92.
 
-VERSION = "02.64"
-LAST_UPDATE = "2026-11-17"
+# 02.65  하단 `Force Refresh (Fix Viewport)` - 진단 + 단계적 복구(사용자 제보: 그래프 에디터 커브를 끌어도 뷰포트가 안 따라오고
+#        프레임을 옮겨야 보임, 예전 Force Refresh 로 안 풀림). suspend 해제만 하던 것을 - 진단 로그 → suspend · Pause 해제 →
+#        DG 컨텍스트 normal → 선택 컨트롤 상류 커브 · 레이어 blend dgdirty(선택 없으면 씬 blend 전부) → EM 켜짐이면
+#        evaluationManager -invalidate → 캐시 켜짐이면 flush → 옆 프레임 갔다 와 현재 프레임 재평가(MAnimControl, undo 밖) →
+#        강제 그리기 → 재진단 로그. Shift+Click = 진단만. undo 기록 끔(직전 편집 Ctrl+Z 유지). 원인은 아직 확정 전
+#        (EM parallel 그래프 낡음 추정, 같은 세션 A00630 의 API 커브 편집이 유력 출처) - 로그에 A00630 플러그인 · 노드 수도 남긴다.
+#        공용 Framework/core/maya_refresh.py fix_viewport / diagnose_viewport / format_viewport_report (force_refresh 는 그대로).
+#        계획서 docs/plans/A00110_animTool_V02_viewport_live_update_plan.md, 시험 tests/test_fix_viewport.py 35/35.
+
+VERSION = "02.65"
+LAST_UPDATE = "2026-11-30"
