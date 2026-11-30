@@ -232,7 +232,10 @@ class PathCache(object):
             rest = [o for o in curves if upstream._hash(o) not in hashes]
             chain_hit = len(rest) != len(curves)
             curves = rest
-        rows, rewalk = self.fp.dirty_rows(curves, node=self.node, layers=self.channels.layers_used())
+        # v01.27 - 전부 비교(curves=None, undo · 끄는 중 커브 패스)에서도 체인 커브는 뺀다. 걷기가 노드 단위라 체인 컨트롤에 가중치 속성이
+        # 있으면(spear_xx_ctl) 그 노드의 TRS 커브까지 경계 상류로 잡혀, 체인 편집이 경계 다시 굽기(28 행, 0.045 s)가 됐다 - 목록 방식과 같게
+        skip = self.chain.curve_hashes() if (self.chain is not None and curves is None) else ()
+        rows, rewalk = self.fp.dirty_rows(curves, node=self.node, layers=self.channels.layers_used(), skip=skip)
         if rewalk:
             return "full", []
         if self.chain is not None and self.t_baked and (chain_hit or curves is None):

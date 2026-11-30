@@ -101,6 +101,7 @@ class PathManager(object):
         self.request_idle = None        # 큐가 생기면 부른다 (Watcher 가 idle 에 process_queue 를 돌린다)
         self.row_cost = {}              # {경로 키: 행 하나 굽는 초 (지수 평균)}
         self.last_live = (0, 0)         # v01.25 마지막 check_live : (영구 변화로 다시 구운 경로, 키 없는 포즈 경로)
+        self.last_curve_pass = set()    # v01.27 마지막 커브 패스가 고친 경로
 
     # ---------------------------------------------------------------- 범위
     def frame_range(self):
@@ -298,8 +299,25 @@ class PathManager(object):
     # ---------------------------------------------------------------- 키가 아닌 수정 감지 (v01.25, 계획서 §9 V2)
     PROBES = 3
 
-    def check_live(self):
-        """대상이 dirty 가 됐을 때 (idle). 경로마다 현재 프레임의 실제 위치 vs 경로 점:
+    def curve_pass(self):
+        """v01.27 (계획서 §9 V4) - 끄는 도중(그래프 에디터 키 끌기 등) 바뀐 커브를 직접 찾는다. 마야는 커브 편집을 **놓을 때만** 알려 주므로
+        상류 커브 지문 전부 · 자기 커브 · 체인을 지금 비교해(refresh_all(None) 재사용) 그 행을 고친다. 실제로 점이 바뀐 경로 키 집합."""
+        before = {c.key: (None if c.points is None else c.points.copy()) for c in self.cache_list()}
+        self.refresh_all(edited=None)
+        out = set()
+        for c in self.cache_list():
+            old = before.get(c.key)
+            if c.key in self.queue:
+                out.add(c.key)
+            elif old is not None and c.points is not None and (old.shape != c.points.shape or
+                                                               float(np.abs(old - c.points).max()) > 1e-12):
+                out.add(c.key)
+        self.last_curve_pass = out
+        return out
+
+    def check_live(self, curve_pass=False):
+        """대상이 dirty 가 됐을 때 (idle). curve_pass (v01.27) = 먼저 커브를 직접 비교해 끄는 중인 커브 편집을 따라간다(그 경로는 아래 판정 안 함).
+        경로마다 현재 프레임의 실제 위치 vs 경로 점:
             같다            → 아무것도 안 함 (시간 이동 · 스크럽 · 이미 따라간 커브 편집)
             다르다 → 먼 프레임 3개를 prime 뒤 다시 계산만 해 비교
                 다르다      → 영구 변화(키 없는 정적 값 · 가중치 · 연결 · IK/FK 전환 …) → 다시 분류 + 전부 굽기
@@ -307,10 +325,13 @@ class PathManager(object):
         (영구, 포즈) 수를 돌려준다."""
         if self.saving:
             return 0, 0
+        fixed = self.curve_pass() if curve_pass else set()
         frame = cmds.currentTime(q=True)
-        permanent, tweaks, changed = [], [], False
+        permanent, tweaks, changed = [], [], bool(fixed)
         for c in self.cache_list():
             if c.points is None or c.resolve() is None:
+                continue
+            if c.key in fixed:                             # v01.27 커브로 설명된다 - 영구 / 포즈로 보지 않는다
                 continue
             if c.key in self.queue:                        # v01.26 나눠 굽는 중 - 안 구운 행과 비교해 또 영구로 보지 않게 (끝나면 다시 본다)
                 continue

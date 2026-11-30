@@ -202,7 +202,7 @@ class Fingerprint(object):
         scale = max(1.0, float(np.abs(old).max()) if len(old) else 1.0)
         return np.abs(new - old) > VALUE_EPS * scale
 
-    def dirty_rows(self, curves=None, node=None, layers=()):
+    def dirty_rows(self, curves=None, node=None, layers=(), skip=()):
         """(바뀐 행 목록, rewalk). curves = 바뀐 애님 커브 MObject 목록, None 이면 전부 (node 로 다시 걷는다)."""
         n = len(self.times)
         mask = np.zeros(n, dtype=bool)
@@ -212,7 +212,7 @@ class Fingerprint(object):
                 fresh = self.walker() if self.walker is not None else walk(node, layers)
                 if fresh.curve_keys() != self.up.curve_keys():
                     return list(range(n)), True
-            items = list(self.up.curves.items())
+            items = [(h, hd) for h, hd in self.up.curves.items() if h not in skip]   # v01.27 skip = 체인 커브 (재합성이 맡는다)
         else:
             items = []
             for obj in curves:

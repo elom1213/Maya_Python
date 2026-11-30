@@ -35,6 +35,7 @@ class Watcher(object):
         self.live_pending = False
         self.interactive = om.MGlobal.mayaState() == om.MGlobal.kInteractive
         self.queue_pending = False  # v01.26 나눠 굽기 idle 예약
+        self.time_tick = False      # v01.27 이번 틱에 시간이 바뀌었다 (스크럽 - 커브 패스를 건너뛴다)
 
     def start(self):
         if self.ids:
@@ -155,10 +156,15 @@ class Watcher(object):
         self.live_pending = False
         if self.busy:
             return
+        flushed = False
         if self._pending or self._edited or self._edited_all:
             self.flush()
+            flushed = True
+        # v01.27 - 끄는 도중엔 커브 알림이 오지 않는다 → 커브를 직접 비교(커브 패스). 시간만 바뀐 틱 · 방금 알림을 처리한 틱은 건너뛴다
+        curve_pass = not self.time_tick and not flushed
+        self.time_tick = False
         try:
-            self.manager.check_live()
+            self.manager.check_live(curve_pass=curve_pass)
         except Exception as exc:                           # noqa: BLE001
             self.manager.log("[WARN] Live check failed : {0}".format(exc))
 
@@ -225,6 +231,7 @@ class Watcher(object):
             self.manager.log("[WARN] Path refresh failed : {0}".format(exc))
 
     def _time_changed(self, *args):
+        self.time_tick = True
         if not self.busy:
             self.manager.clear_live()                      # v01.25 키 없는 포즈는 시간이 바뀌면 사라진다
             self.manager.redraw()

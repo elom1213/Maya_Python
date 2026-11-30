@@ -268,6 +268,12 @@ Paths 목록 아래 `Mode  [View] [Edit]  [x] New paths: View` — 목록에서 
 가까운 프레임부터) 굽는다. 아직 안 구운 구간은 **회색 선**으로 겹쳐 보인다. 키를 끌거나 매니퓰레이터 · Speed 브러시를 쓰기 시작하면 남은 것을 먼저 다 굽는다.
 Refresh 는 늘 한 번에 전부. 실제 씬: 편집 직후 멈추는 시간 0.31 → 0.037 초.
 
+### 3-5. 끄는 동안에도 따라온다 (v01.27)
+
+그래프 에디터에서 키를 끄는 동안 마야는 "커브가 바뀌었다" 를 알려 주지 않는다(놓을 때 알린다). 그래서 쉬는 틈마다 위쪽 커브를 직접 비교해 바뀐 프레임을 고친다.
+키로만 움직이는 바로 위 컨트롤(예: `spear_xx_ctl`)은 계산이 1/100 초 대라 **끄는 동안 경로 전체**가 따라오고, 무거운 리그 쪽은 가까운 프레임부터 따라온다.
+타임 슬라이더를 끌 때(시간만 바뀔 때)는 이 비교를 하지 않는다.
+
 ## 4. 편집할 수 없는 경로 (회색)
 
 | 로그 | 이유 |
@@ -340,6 +346,7 @@ mayapy 2024 (`tests/`, `-u` 로 실행):
 | `test_local_chain.py` | 18 | (v01.18) 체인 합성 골든 = 마야 parentMatrix: transform 6 회전 순서 × 피벗 · rpt · spt · shear · rotateAxis · OPM · 비균일 스케일, 조인트 JO · rotateAxis · SSC/inverseScale, 컨스트레인트 경계, 분류(레이어 · 드리븐 키 · inheritsTransform · 대상 OPM 연결 · 월드 직속), 1,000 프레임 속도 |
 | `test_undo_probe.py` | 17 | (v01.19) Undo probe: undo/redo 뒤에만 · 요약 줄 · 프레임마다 한 줄(현재 + 다시 구운 행) · 헤드리스 tool = ctx = move · 시간 · busy 그대로 · dgdirty 단계 · redo 안 깨짐 · 끄면 안 돎 |
 | `test_undo_upstream.py` | 12 | (v01.17) GUI 순서(idle 큐)로 위쪽 키 편집 · 이동 + 키 → undo → redo, 경로 = 새로 구운 값, 키 없이 남은 속성 값에 헛경고 없음 |
+| `test_live_drag.py` | 12 | (v01.27) 끄는 중(API, 알림 없음): 체인 컨트롤 = 굽지 않고 경로 전체, 경계 상류 = 그 행 굽기, 진행형 = 가까운 행 + 큐, 놓을 때 알림 = 다시 안 굽기, 커브 패스 없으면 못 봄, Watcher 시간 틱 · 방금 알림 = 건너뜀 |
 | `test_progressive.py` | 22 | (v01.26) 큐(가까운 행 바로 · 나머지 큐 · 회색 선 · 조각마다 가까운 순 · 도중 편집 합침 · 끝나면 = 바로 굽기 · 편집 전 끝내기 · undo prime), 그림자 캐시(영구 변화 · 바꿔 끼움 · View · 지문), Refresh · clear 가 비움, progressive 꺼짐 = 예전 |
 | `test_live_detect.py` | 19 | (v01.25) 대상 + 조상 dirty 콜백 · 시간 이동 = 안 굽기 · 조상 정적 값 / 컨스트레인트 오프셋 / 새 연결 = 다시 굽기(경로 = 마야) · undo · 키 없는 포즈 = 경로 그대로 + View 현재 점만 · 시간 바뀌면 지움 · Edit 경로 포즈 · 커브 편집은 영구로 안 봄 · 목록 · stop 정리 |
 | `test_view_mode.py` | 21 | (v01.23) 구동 translate(pointConstraint · 표현식 · 키 부모 + 컨스트레인트) 경로 = 마야, 구동하는 쪽 편집 · undo 따라옴, View 로그 · 색 · 키 점 없음 · 고르기 없음, 사용자 View / Edit · 기억 · 새 경로 기본값 · 구동 대상은 Edit 로 안 바뀜 |

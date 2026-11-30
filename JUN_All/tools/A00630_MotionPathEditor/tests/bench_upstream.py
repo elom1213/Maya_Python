@@ -191,6 +191,34 @@ while mgr.queue:
 row("V3: edit -> blocking first update s (nearest rows) / rows queued", (round(t_first, 3), queued))
 row("V3: idle slices / longest slice s / total s", (slices, round(worst, 3), round(t_all, 3)))
 row("V3: after the queue == full bake", float(np.abs(cache.PM - full_bake()).max()) < 1e-9)
+
+# V4 (v01.27) 끄는 중 idle 한 번 = check_live(curve_pass=True): API 로 키 값만 (알림 없음 = 그래프 에디터 끄는 중)
+def api_drag(curve_name, index, delta):
+    s_ = om.MSelectionList()
+    s_.add(curve_name)
+    fn_ = oma.MFnAnimCurve(s_.getDependNode(0))
+    fn_.setValue(index, fn_.value(index) + delta)
+
+
+tx = [c_ for c_ in (cmds.listConnections(ctl + ".translateY", s=True, d=False, type="animCurve") or [])][:1]
+arm = [c_ for c_ in (cmds.listConnections("Vivi:cage:CH_r_LowerArm_xx_ctl.rotateX", s=True, d=False, type="animCurve") or [])][:1]
+for label, crvs in (("chain control (spear_xx_ctl translateY)", tx), ("arm control (CH_r_LowerArm rotateX)", arm)):
+    if not crvs:
+        continue
+    kc = cmds.keyframe(crvs[0], q=True, keyframeCount=True)
+    api_drag(crvs[0], kc // 2, 3.0)
+    t0 = time.time()
+    mgr.check_live(curve_pass=True)
+    dt = time.time() - t0
+    mgr.finish_queue()
+    row("V4: drag idle (curve pass) " + label + " s / baked rows / recomposed / exact",
+        (round(dt, 4), mgr.last_follow[1], mgr.last_chain[0], float(np.abs(cache.PM - full_bake()).max()) < 1e-9))
+t0 = time.time()
+mgr.check_live(curve_pass=True)
+row("V4: idle with nothing changed (curve pass) s", round(time.time() - t0, 4))
+t0 = time.time()
+mgr.check_live(curve_pass=False)
+row("V4: scrub tick (no curve pass) s", round(time.time() - t0, 4))
 mgr.clear()
 
 sys.stdout.flush()
