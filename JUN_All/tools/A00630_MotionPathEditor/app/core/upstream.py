@@ -162,6 +162,7 @@ class Fingerprint(object):
         self.times = [float(t) for t in times]
         self._mt = [ui_time(t) for t in self.times]
         self.samples = {}           # hash -> (N,) 또는 ("unitless", 지문) 또는 None(사라짐)
+        self.changed = []           # v01.17 마지막 dirty_rows 에서 값이 바뀐 커브 (MObject) - 굽기 전에 dgdirty
         for h, handle in up.curves.items():
             self.samples[h] = self._sample(handle)
 
@@ -193,6 +194,7 @@ class Fingerprint(object):
         """(바뀐 행 목록, rewalk). curves = 바뀐 애님 커브 MObject 목록, None 이면 전부 (node 로 다시 걷는다)."""
         n = len(self.times)
         mask = np.zeros(n, dtype=bool)
+        self.changed = []
         if curves is None:
             if node is not None:
                 fresh = walk(node, layers)
@@ -214,7 +216,10 @@ class Fingerprint(object):
             old = self.samples.get(h)
             if new is None:                        # 커브가 지워졌다 - 상류가 바뀌었다
                 return list(range(n)), True
-            mask |= self._diff(old, new)
+            diff = self._diff(old, new)
+            if diff.any():
+                self.changed.append(handle.object())
+            mask |= diff
             self.samples[h] = new
         return [int(i) for i in np.nonzero(mask)[0]], False
 

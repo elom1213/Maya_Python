@@ -50,8 +50,8 @@ FOLLOW = []         # refresh_all 마다 last_follow - mayapy 에서도 keyframe
 def spy(manager):
     orig = manager.refresh_all
 
-    def wrapped(edited=()):
-        orig(edited)
+    def wrapped(edited=(), **kw):
+        orig(edited, **kw)
         FOLLOW.append(manager.last_follow)
     manager.refresh_all = wrapped
 
@@ -185,6 +185,31 @@ mgr.refresh_all()
 check("refresh_all() default ignores upstream", follow() == (0, 0, 0) and err(ctrl) > 0.1)
 mgr.refresh_all(edited=None)
 check("compare all fixes it", err(ctrl) < 1e-6, err(ctrl))
+
+# ---- 9b. v01.17 undo / redo 안전판 (사용자 GUI 보고: Ctrl+Z 뒤 안 따라오고 Refresh 하면 맞음)
+logs = []
+mgr.log = logs.append
+cmds.currentTime(60)
+row60 = ctrl.row_of(60)
+ctrl.PM[row60][3, 0] += 5.0                      # 감지가 빠졌거나 시간 문맥 굽기가 낡았던 상황을 흉내 (현재 프레임 캐시가 틀림)
+ctrl._points()
+check("stale cache is wrong before the check", err(ctrl, [60]) > 1.0)
+del FOLLOW[:]
+w._undo_redo()                                    # Undo 이벤트 → (mayapy 는 evalDeferred 가 바로) flush(after_undo)
+check("after undo the current-frame check re-bakes the stale path", err(ctrl) < 1e-6, err(ctrl))
+check("... and logs it", any("did not match the scene after undo" in m for m in logs), logs)
+check("... as a full rebake", follow()[2] >= 1)
+del logs[:]
+w._undo_redo()
+check("nothing stale -> no warning", not logs, logs)
+# 바뀐 커브는 굽기 전에 dgdirty (fp.changed 에 남는다)
+cmds.keyframe(curve_of("driver.translateY"), edit=True, index=(1, 1), relative=True, valueChange=1.5)
+w.note_curves([obj(curve_of("driver.translateY"))])
+state, rows = ctrl.upstream_dirty(None)
+check("changed curves are remembered for dgdirty", state == "rows" and len(ctrl.changed_curves()) >= 1 or state == "none",
+      (state, len(ctrl.changed_curves())))
+mgr.refresh_all(edited=None)
+check("path exact after that", err(ctrl) < 1e-6, err(ctrl))
 
 # ---- 10. 애니메이션 레이어 - 같은 레이어의 다른 오브젝트 커브를 상류로 잡지 않는다
 mgr.clear()

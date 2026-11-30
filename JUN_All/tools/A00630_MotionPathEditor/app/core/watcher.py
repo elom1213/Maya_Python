@@ -29,6 +29,7 @@ class Watcher(object):
         self._pending = False
         self._edited = []           # v01.16 idle 까지 모은 바뀐 커브 (MObjectHandle)
         self._edited_all = False    # v01.16 undo / redo - 무엇이 바뀌었는지 모른다
+        self._after_undo = False    # v01.17 undo / redo 뒤 - 굽고 나서 현재 프레임 실제 값과 맞춰 본다
 
     def start(self):
         if self.ids:
@@ -69,7 +70,13 @@ class Watcher(object):
         if self.busy:
             return
         self._edited_all = True
-        self._schedule()
+        self._after_undo = True
+        if self._pending:
+            return
+        self._pending = True
+        # v01.17 - idle 을 한 번 더 미룬다: 마야가 undo 뒤처리(다시 계산 표시)를 끝낸 다음 굽는다 (사용자 GUI 보고:
+        # Ctrl+Z 뒤 경로가 안 따라오고 Refresh 하면 맞음). mayapy 에서는 evalDeferred 가 바로 돈다.
+        cmds.evalDeferred(lambda: cmds.evalDeferred(self.flush, lowestPriority=True), lowestPriority=True)
 
     def _schedule(self, *args):
         if self.busy or self._pending:
@@ -97,9 +104,10 @@ class Watcher(object):
         self._pending = False
         if self.busy:
             return
+        after_undo, self._after_undo = self._after_undo, False
         edited = self._take_edited()
         try:
-            self.manager.refresh_all(edited=edited)
+            self.manager.refresh_all(edited=edited, after_undo=after_undo)
         except Exception as exc:                           # noqa: BLE001
             self.manager.log("[WARN] Path refresh failed : {0}".format(exc))
 

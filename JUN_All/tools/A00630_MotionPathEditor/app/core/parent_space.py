@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-19
+# last Update date : 2026-11-30
 # A00630_MotionPathEditor - 부모 공간 굽기 (계획서 §4-2 · §4-3)
 """
 경로 점 :  P(f) = (c + T(f)) · PM(f)          (마야 행 벡터 규약)
@@ -51,6 +51,22 @@ def pivot_offset(node):
         rpt = fn.findPlug("rotatePivotTranslate" + axis, False).asDouble()
         out.append(rp + rpt)
     return tuple(out)
+
+
+def dirty_curves(curves):
+    """바뀐 커브의 출력을 dirty 로 (아래로 전파). undo 가 커브 데이터만 되돌리고 아래 노드를 다시 계산하지 않는 경우에 대비
+    (v01.03 레이어 undo 에서 겪은 마야 동작 - 시간 문맥 굽기가 낡은 값을 줄 수 있다)."""
+    names = []
+    for obj in curves or ():
+        try:
+            names.append(om.MFnDependencyNode(obj).name())
+        except Exception:                                  # noqa: BLE001
+            pass
+    if names:
+        try:
+            cmds.dgdirty(names)
+        except Exception:                                  # noqa: BLE001
+            pass
 
 
 def _matrix_rows(m):

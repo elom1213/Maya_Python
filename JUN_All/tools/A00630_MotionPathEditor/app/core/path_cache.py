@@ -145,6 +145,20 @@ class PathCache(object):
             return "full", []
         return ("rows", rows) if rows else ("none", [])
 
+    def changed_curves(self):
+        """마지막 upstream_dirty 에서 값이 바뀐 상류 커브 (MObject) - 굽기 전에 dgdirty 한다."""
+        return list(self.fp.changed) if self.fp is not None else []
+
+    def current_frame_mismatch(self, frame, tol=1e-6):
+        """v01.17 - 현재 프레임 하나를 **지금** 시간 문맥으로 다시 구운 값과 캐시의 차이. 그 프레임이 경로에 없으면 0.
+        undo / redo 뒤의 안전판 겸 진단: 상류 비교가 무언가를 놓쳤으면 여기서 어긋난다(사용자 GUI 보고 2026-11-30).
+        일반 문맥(뷰포트 값)과 비교하지 않는다 - 키 없이 컨트롤을 옮겨 둔 상태(커브 ≠ 속성 값)마다 헛경고가 났다(실측)."""
+        row = self.row_of(frame)
+        if row is None or self.PM is None or self.resolve() is None:
+            return 0.0
+        pms, _w = parent_space.bake([self.node], [self.times[row]])
+        return float(np.abs(np.asarray(pms[self.node][0]) - self.PM[row]).max())
+
     def take_rows(self, rows, pm, weights):
         """부분 굽기 결과(rows 행의 PM · 레이어 가중치)를 넣고 다시 평가."""
         rows = list(rows)

@@ -23,6 +23,7 @@ from . import draw_bridge
 from . import draw_nodes
 from . import falloff
 from . import gizmo
+from . import parent_space
 from . import path_cache as pc
 
 RANGE_PLAYBACK = "playback"
@@ -183,7 +184,7 @@ class PathManager(object):
         self._prune_selection()
         self.redraw()
 
-    def refresh_all(self, edited=()):
+    def refresh_all(self, edited=(), after_undo=False):
         """커브를 다시 읽는다 (그래프 에디터 편집 · undo 뒤). 다시 굽기가 필요한 경로는 굽는다.
 
         edited (v01.16) - 위쪽(부모 공간) 커브 편집을 따라갈지:
@@ -191,9 +192,11 @@ class PathManager(object):
             None  : 무엇이 바뀌었는지 모른다 (undo / redo) - 상류 커브 전부를 비교
             [MObject] : 바뀐 애님 커브들 - 그 커브만 비교
         상류 커브가 바뀐 경로는 **값이 달라진 프레임만** 다시 굽는다 (전부 굽기 = 마야 Motion Trail 과 같은 비용, 계획서 §1-3).
+        굽기 전에 바뀐 커브를 dgdirty 한다(v01.17).
+        after_undo (v01.17) : 굽고 나서 현재 프레임의 실제 부모 행렬과 비교 - 어긋난 경로는 전부 다시 굽고 로그를 남긴다.
         """
         follow = self.settings.get("follow_upstream", True) and edited != ()
-        full, partial = [], []
+        full, partial, dirty = [], [], []
         for c in self.cache_list():
             if c.resolve() is None:
                 continue
@@ -207,13 +210,39 @@ class PathManager(object):
                 continue
             if rows:
                 partial.append((c, rows))
+                dirty.extend(c.changed_curves())
+        if dirty:
+            parent_space.dirty_curves(dirty)
         if partial:
             pc.rebake_rows_many(partial)
         if full:
             pc.bake_many(full)
         self.last_follow = (len(partial), sum(len(r) for _, r in partial), len(full))
+        if after_undo and follow:
+            self._check_current_frame()
+            parts, rows, fulls = self.last_follow
+            if parts or fulls:                             # GUI 진단용 한 줄 (Ctrl+Z 뒤 안 따라오면 이 줄이 찍혔는지 본다)
+                self.log("[Info] Undo / redo : paths followed the upstream change ({0} frame(s){1} re-baked).".format(
+                    rows, ", {0} path(s) fully".format(fulls) if fulls else ""))
         self._prune_selection()
         self.redraw()
+
+    def _check_current_frame(self):
+        """undo / redo 뒤 안전판 (v01.17): 현재 프레임의 실제 부모 행렬 ≠ 캐시면 그 경로를 전부 다시 굽는다."""
+        frame = cmds.currentTime(q=True)
+        bad = []
+        for c in self.cache_list():
+            gap = c.current_frame_mismatch(frame)
+            if gap > 1e-6:
+                bad.append((c, gap))
+        if not bad:
+            return
+        for c, gap in bad:
+            self.log("[WARN] {0} : the path did not match the scene after undo / redo (off by {1:.4g} at frame {2:g})"
+                     " - re-baked the whole path.".format(c.label, gap, frame))
+            c.dirty_bake = True
+        pc.bake_many([c for c, _ in bad])
+        self.last_follow = (self.last_follow[0], self.last_follow[1], self.last_follow[2] + len(bad))
 
     def _prune_selection(self):
         for key, times in list(self.selection.items()):
