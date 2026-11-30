@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
 # last Update date : 2026-11-30
-# A00630_MotionPathEditor - undo 뒤 진단 (live upstream 계획서 §10-3 U0, v01.19)
+# A00630_MotionPathEditor - undo 뒤 진단 (live upstream 계획서 §10-3 U0, v01.19 · U0b v01.20)
 """
 사용자 GUI 보고: 위쪽 컨트롤(팔 · 손목 쪽) 편집은 경로가 따라오는데 **Ctrl+Z 뒤에는 복구되지 않는다**(Refresh 하면 맞음).
 헤드리스로는 재현이 안 돼 GUI 에서 원인을 가르는 진단. 툴 창 `Debug > Undo probe (log)` 를 켜면 undo / redo 뒤 갱신이 끝날 때마다:
@@ -56,18 +56,48 @@ def read_ctx(node, frame):
     return np.asarray(parent_space.bake([node], [frame])[0][node][0], dtype="float64")
 
 
-def read_by_time_move(node, frames):
-    """{frame: (4,4)} - 그 프레임으로 시간을 옮겨 일반 문맥으로 읽고 원래 시간으로 돌아온다 (undo 큐 밖)."""
+def read_by_time_move(node, frames, away=7.0):
+    """{frame: (4,4)} - **다른 프레임(f + away)에 먼저 갔다가** 그 프레임으로 옮겨 일반 문맥으로 읽고, 원래 시간으로 돌아온다 (undo 큐 밖).
+    v01.19 첫 판은 현재 프레임에서 바로 읽어 move = normal 이 되어 독립된 정답이 아니었다(U0 첫 로그) → U0b 에서 먼저 떠난다."""
     keep = oma.MAnimControl.currentTime()
     plug = _plug(node, "parentMatrix[0]")
     out = {}
     try:
         for f in frames:
+            oma.MAnimControl.setCurrentTime(ui_time(f + away))
+            om.MFnMatrixData(plug.asMObject()).matrix()          # 떠난 프레임에서 한 번 평가
             oma.MAnimControl.setCurrentTime(ui_time(f))
             out[f] = _rows(om.MFnMatrixData(plug.asMObject()).matrix())
     finally:
         oma.MAnimControl.setCurrentTime(keep)
     return out
+
+
+def read_getattr_time(node, frame):
+    """cmds.getAttr -time (마야의 또 다른 시간 지정 읽기)."""
+    try:
+        v = cmds.getAttr("{0}.parentMatrix[0]".format(node), time=frame)
+    except Exception:                                      # noqa: BLE001
+        return None
+    return np.array(v, dtype="float64").reshape(4, 4)
+
+
+def scene_state():
+    """평가 환경 한 줄 (EM 모드 · 캐시 재생 · 시간 단위)."""
+    parts = []
+    try:
+        parts.append("EM=" + "/".join(str(x) for x in cmds.evaluationManager(q=True, mode=True)))
+    except Exception:                                      # noqa: BLE001
+        parts.append("EM=?")
+    try:
+        parts.append("cachedPlayback={0}".format(bool(cmds.evaluator(name="cache", q=True, enable=True))))
+    except Exception:                                      # noqa: BLE001
+        parts.append("cachedPlayback=?")
+    try:
+        parts.append("time unit=" + cmds.currentUnit(q=True, time=True))
+    except Exception:                                      # noqa: BLE001
+        pass
+    return ", ".join(parts)
 
 
 def _gap(a, b):
@@ -101,15 +131,20 @@ class UndoProbe(object):
             if c.row_of(frame) is not None:
                 frames.append(c.times[c.row_of(frame)])
             rows = m.last_rows.get(c.key) or []
-            for r in (rows[:1] + rows[len(rows) // 2:len(rows) // 2 + 1]):
-                t = c.times[r]
-                if t not in frames:
-                    frames.append(t)
+            picks = rows[:1] + rows[len(rows) // 2:len(rows) // 2 + 1]
+            if picks:                                      # U0b - 다시 구운 행이 하나뿐이어도 이웃(±2) 을 함께 (안 바뀐 프레임의 기준)
+                picks += [picks[0] - 2, picks[0] + 2]
+            for r in picks:
+                if 0 <= r < len(c.times) and c.times[r] not in frames:
+                    frames.append(c.times[r])
             self.targets.append((c, frames))
         parts, rows, fulls = m.last_follow
+        self.log("[UndoProbe] " + scene_state())
         self.log("[UndoProbe] after undo/redo the tool re-baked {0} frame(s) on {1} path(s), {2} fully; "
                  "recomposed {3} chain path(s). Comparing (max matrix difference, 'move' = truth):".format(
                      rows, parts, fulls, m.last_chain[0]))
+        self.log("[UndoProbe]   tool = drawn path, ctx = time-context bake (what the tool uses), getAttr = getAttr -time, "
+                 "move = go to another frame then to f (truth), ctx2 = ctx again after that move, normal = viewport")
         if not self.targets:
             self.log("[UndoProbe] nothing to check (no path or the current frame is outside every path).")
 
@@ -130,17 +165,27 @@ class UndoProbe(object):
             for c, frames in self.targets:
                 if c.resolve() is None or not frames:
                     continue
+                rebaked = set(self.manager.last_rows.get(c.key) or [])
+                normal_now = read_normal(c.node)           # 시간을 옮기기 전에 (뷰포트 값)
+                ctx_first = {f: read_ctx(c.node, f) for f in frames}
+                got = {f: read_getattr_time(c.node, f) for f in frames}
                 moved = read_by_time_move(c.node, frames)
                 for f in frames:
                     row = c.row_of(f)
                     tool = c.PM[row] if row is not None else None
-                    ctx = read_ctx(c.node, f)
+                    ctx = ctx_first[f]
+                    ctx2 = read_ctx(c.node, f)             # 그 프레임에 다녀온 뒤 시간 문맥 다시 (Refresh 가 맞아지는 이유 가리기)
                     mv = moved.get(f)
-                    normal = read_normal(c.node) if abs(f - now) < 1e-6 else None
-                    tag = "current" if abs(f - now) < 1e-6 else "re-baked"
-                    self.log("[UndoProbe {0}] {1} f={2:g} ({3}) : tool-move={4}  ctx-move={5}  normal-move={6}  "
-                             "tool-ctx={7}".format(name, c.label, f, tag, _fmt(_gap(tool, mv)), _fmt(_gap(ctx, mv)),
-                                                   _fmt(_gap(normal, mv)), _fmt(_gap(tool, ctx))))
+                    normal = normal_now if abs(f - now) < 1e-6 else None
+                    tags = []
+                    if abs(f - now) < 1e-6:
+                        tags.append("current")
+                    tags.append("re-baked" if row in rebaked else "neighbour")
+                    self.log("[UndoProbe {0}] {1} f={2:g} ({3}) : tool-move={4}  ctx-move={5}  getAttr-move={6}  "
+                             "ctx2-move={7}  normal-move={8}  tool-ctx={9}".format(
+                                 name, c.label, f, ", ".join(tags), _fmt(_gap(tool, mv)), _fmt(_gap(ctx, mv)),
+                                 _fmt(_gap(got[f], mv)), _fmt(_gap(ctx2, mv)), _fmt(_gap(normal, mv)),
+                                 _fmt(_gap(tool, ctx))))
         finally:
             if self.watcher is not None:
                 self.watcher.busy = busy

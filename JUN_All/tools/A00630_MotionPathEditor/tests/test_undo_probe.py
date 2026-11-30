@@ -69,7 +69,11 @@ head = [m for m in logs if m.startswith("[UndoProbe] after undo")]
 check("summary line names what the tool re-baked", head and "re-baked" in head[0], logs[:2])
 lines = [m for m in logs if m.startswith("[UndoProbe idle]")]
 check("one line per probed frame (current + re-baked rows)", len(lines) >= 2, lines)
-check("current frame line has the viewport value", any("(current)" in m and "normal-move=-" not in m for m in lines), lines)
+check("current frame line has the viewport value", any("(current" in m and "normal-move=-" not in m for m in lines), lines)
+check("U0b: environment line (EM mode, cached playback)", any(m.startswith("[UndoProbe] EM=") and "cachedPlayback=" in m
+                                                            for m in logs), logs[:3])
+check("U0b: every line has getAttr and ctx-after-move columns", all("getAttr-move=" in m and "ctx2-move=" in m for m in lines))
+check("U0b: neighbour frames are probed too", len(lines) >= 4, len(lines))
 check("headless: tool, ctx and time move agree (no stale value here)",
       all("tool-move=0 " in m and "ctx-move=0 " in m for m in lines), lines)
 check("probe leaves the current time as it was", cmds.currentTime(q=True) == 55)

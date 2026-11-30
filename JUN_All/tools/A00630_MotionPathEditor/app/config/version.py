@@ -120,5 +120,10 @@
 #        tool(그려진 값) · ctx(시간 문맥 굽기) · move(시간 이동 = 정답) · normal(뷰포트)으로 읽어 차이를 로그에, idle · +100 ms · +500 ms ·
 #        +700 ms(상류 노드 전부 dgdirty -allPlugs 뒤) 네 번. 씬 · 시간 · undo/redo 는 그대로. 결과로 U1 방법(지연 · dgdirty · 시간 이동)을 고른다.
 
-VERSION = "01.19"
+# 01.20  Undo probe 보강 (계획서 §10-6 U0b). 첫 GUI 로그: undo 뒤 ctx(시간 문맥)만 8.71 어긋나고 기다려도 · 상류 dgdirty -allPlugs 로도 안 풀림,
+#        캐시 재생은 꺼져 있었음(사용자). 첫 판의 move 는 현재 프레임에서 바로 읽어 normal 과 같았다(독립 정답 아님) →
+#        move = 다른 프레임(f+7)에 먼저 갔다가 f 로. 열 추가: getAttr(getAttr -time) · ctx2(그 프레임에 다녀온 뒤 시간 문맥 다시).
+#        이웃 프레임(다시 구운 첫 행 ±2) 도 본다. 머리 줄에 EM 모드 · 캐시 재생 · 시간 단위.
+
+VERSION = "01.20"
 LAST_UPDATE = "2026-11-30"
