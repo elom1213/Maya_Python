@@ -299,7 +299,7 @@ PM(대상, f) = L_k(f) · OPM_k · L_{k-1}(f) · OPM_{k-1} · … · L_1(f) · O
 | G1-6 | 실제 씬 벤치(`spear_xx_ctl` 가중치 키 편집 갱신 시간) 기록 → §6 | 숫자 기록 | ☑ 2026-11-30 |
 | G1-GUI | 사용자 마야 GUI 확인 (§4 G0-3 콜백 항목 포함) | 사용자 확인 | ☑ 2026-11-30 — 위쪽 컨트롤 이동 = 따라옴 · **Ctrl+Z = 안 따라옴(Refresh 하면 맞음)** · 키는 **끄는 동안 갱신 안 됨, 놓으면 갱신** |
 | G1-7 | Ctrl+Z 수정 v01.17 (§8) | 헤드리스 GUI 순서 시험 + 사용자 GUI 재확인 | ☑ 헤드리스 2026-11-30 · GUI 대기 |
-| G2-1 | `app/core/local_chain.py` (분류 · 로컬 행렬 numpy) + 골든 `tests/test_local_chain.py` (transform 피벗 · shear · rotateAxis · 6 회전 순서 · OPM, joint JO · RA · SSC/IS, 분류 이유) | 마야 parentMatrix 와 1e-9 | ☐ |
+| G2-1 | `app/core/local_chain.py` (분류 · 로컬 행렬 numpy) + 골든 `tests/test_local_chain.py` (transform 피벗 · shear · rotateAxis · 6 회전 순서 · OPM, joint JO · RA · SSC/IS, 분류 이유) | 마야 parentMatrix 와 1e-9 | ☑ 2026-11-30 (18/18, 오차 ≤ 5e-15, 1,000 프레임 × 조상 5 = 0.007 s vs 굽기 0.144 s. 비균일 스케일 그룹 아래 조인트엔 마야가 보정 transform 을 끼운다) |
 | G2-2 | `PathCache` 통합 — 체인이 있으면 경계 worldMatrix 만 굽고 합성, 상류를 **체인 커브 / 경계 상류** 로 나눠 체인 커브 편집 = 굽기 없이 재합성 | `test_upstream_follow` · 전체 회귀 통과 | ☐ |
 | G2-3 | 실제 씬 벤치(`spear_xx_ctl` translate · 가중치 키) + 시험 추가 (체인 편집 = 굽기 0 행) | 숫자 기록 §6 | ☐ |
 | G2-4 | version 01.18 · 가이드 · WORKLOG · 메모 | 커밋 | ☐ |

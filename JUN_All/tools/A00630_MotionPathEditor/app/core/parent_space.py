@@ -80,7 +80,20 @@ def bake(nodes, frames, progress=None, layers=()):
     layers : 가중치를 구울 애니메이션 레이어 (v01.03) - backgroundWeight / foregroundWeight 를 같은 시간 문맥에서 읽는다
              (블렌드 노드의 weightA / weightB 가 이 둘에서 온다 - 뮤트 · 솔로 · 가중치 애니메이션 포함).
     """
-    pm_plugs = {n: _plug(n, "parentMatrix[0]") for n in nodes}
+    return bake_plugs(["{0}.parentMatrix[0]".format(n) for n in nodes], frames, progress=progress, layers=layers,
+                      keys=list(nodes))
+
+
+def bake_plugs(plug_names, frames, progress=None, layers=(), keys=None):
+    """bake 와 같은데 아무 행렬 plug ("node.worldMatrix[0]" 등) 를 굽는다 (v01.18 체인 분할의 경계 worldMatrix).
+    keys 를 주면 결과 사전의 키 (기본 = plug 이름). 반환은 bake 와 같이 (결과, 가중치)."""
+    keys = list(keys) if keys is not None else list(plug_names)
+    nodes = keys
+    pm_plugs = {}
+    for k, name in zip(keys, plug_names):
+        sel = om.MSelectionList()
+        sel.add(name)
+        pm_plugs[k] = sel.getPlug(0)
     w_plugs = {L: (_plug(L, "backgroundWeight"), _plug(L, "foregroundWeight")) for L in layers}
     out = {n: [] for n in nodes}
     weights = {L: ([], []) for L in layers}
