@@ -33,6 +33,13 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-11-30 (오늘)
 
+> [!summary] **`A00110_animTool_V02` v02.66 — View > Graph Focus `Range`: 재생 구간으로 보기 · 값 맞추기** `#A00110_animTool_V02`
+- 요청: 애니메이션 구간 [0, 100] · 재생 구간 [10, 20] 일 때 Graph Focus 가 재생 구간 밖 값까지 Value margin 계산에 넣음 → 재생 구간만 대상으로.
+- 원인: 가로 구간이 현재 프레임 ± Frame margin(기본 30) 이라 재생 구간과 무관했다(세로 값 범위도 같은 구간에서 잼).
+- `Range` 콤보 추가 — **Playback range**(기본, `playbackOptions -minTime ~ -maxTime`, margin 칸 꺼짐) / Current frame +/- margin(예전).
+  Playback 모드에서 Auto-Focus 가 켜져 있으면 재생 구간 변경(`playbackRangeChanged`)에도 다시 프레이밍.
+- 시험 `tests/test_graph_focus_range.py` 21/21(재생 구간 [10, 20] 의 값 범위에 50f 의 100 키가 안 들어감 · 매니저 전달 · 구간 변경 경로 · UI) · 기존 graph_focus_layers 37/37 · hold_layer_blend_ui 21/21 · fix_viewport 35/35. 마야 GUI 확인 대기.
+
 > [!summary] **`A00210_FileManager` v01.61 — Path Structure 'Recreate To' Paste 버튼 · Create files 기본 끔** `#A00210_FileManager`
 - 요청: Recreate To 에 Browse 뿐 아니라 클립보드 경로 Paste 버튼, Create files 체크 기본 해제.
 - `core/paths.path_from_text`(첫 줄 · 따옴표 · 역슬래시 → 슬래시 · `file:///` · UNC) + 탭 `Paste`(파일 경로면 그 폴더, 없는 폴더도 넣되 경고, PC 단위 설정에 저장). Create files 기본 끔.
