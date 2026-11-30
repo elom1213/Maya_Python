@@ -158,7 +158,7 @@ def _colors(rows):
 
 
 def payload(cache, color, selected_times, current_frame, show_dots=True, show_keys=True, show_numbers=False,
-            line_width=2.0, dot_size=4.0, key_size=9.0, points=None, ghost=None, weights=None):
+            line_width=2.0, dot_size=4.0, key_size=9.0, points=None, ghost=None, weights=None, current_point=None):
     """경로 하나의 그리기 데이터 (draw_bridge.DATA 형식).
 
     points : cache.points 대신 그릴 점 (그래프 Smooth 미리보기, v01.04) · ghost : 함께 회색으로 그릴 원래 선
@@ -186,7 +186,9 @@ def payload(cache, color, selected_times, current_frame, show_dots=True, show_ke
                 labels.append((om.MPoint(float(p[0]), float(p[1]), float(p[2])), " {0:g}".format(k.t)))
     current = []
     row = cache.row_of(current_frame)
-    if row is not None:
+    if current_point is not None:                      # v01.25 View 경로 - 키 없는 포즈의 실제 위치
+        current.append(current_point)
+    elif row is not None:
         current.append(pts[row])
     return {
         "line": np.asarray(pts, dtype="float64"),          # v01.10 선은 플러그인이 화면 2D 로 투영해 그린다

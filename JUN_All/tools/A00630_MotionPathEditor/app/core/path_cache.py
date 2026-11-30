@@ -25,6 +25,7 @@ solve(row, W) : 월드 점 W 에 피벗이 오게 하는 **편집 레이어 값*
 
 import numpy as np
 
+import maya.api.OpenMaya as om
 import maya.cmds as cmds
 
 from . import anim_channels as ch
@@ -245,6 +246,40 @@ class PathCache(object):
         if self.chain is not None and (chain_hit or curves is None):
             return "chain", []                             # None = 무엇이 바뀌었는지 모른다 - 재합성은 싸다
         return "none", []
+
+    # ---------------------------------------------------------------- 키가 아닌 수정 감지 (v01.25, 계획서 §9 V2)
+    def live_point(self):
+        """현재 시간 · 일반 문맥(뷰포트가 그리는 값)의 회전 피벗 월드 위치 (3,) 내부 단위. 실패하면 None."""
+        try:
+            sel = om.MSelectionList()
+            sel.add(self.node)
+            p = om.MFnTransform(sel.getDagPath(0)).rotatePivot(om.MSpace.kWorld)
+        except Exception:                                  # noqa: BLE001
+            return None
+        return np.array([p.x, p.y, p.z], dtype="float64")
+
+    def probe_points(self, rows):
+        """rows 행의 점을 지금 씬으로 다시 계산만 한다 (캐시는 안 바꾼다). (len(rows), 3). prime 뒤 굽기.
+        **체인 분할을 쓰지 않고 대상 parentMatrix 를 직접 굽는다** - 체인은 분류 때 읽은 상수(조상의 정적 값)를 쓰므로,
+        그 상수가 바뀐 경우 확인값도 같이 낡아 "포즈" 로 오판했다(holder.scaleX, test_live_detect)."""
+        rows = list(rows)
+        times = [self.times[r] for r in rows]
+        pm_plug = "{0}.parentMatrix[0]".format(self.node)
+        plugs = [pm_plug] + ([self.t_plug] if self.t_baked else [])
+        vals, weights = parent_space.bake_plugs(plugs, times, layers=list(self.W), prime=True)
+        pm = vals[pm_plug]
+        if self.t_baked:
+            T = vals[self.t_plug]
+        else:
+            T = self.channels.values(times, {L: weights[L] for L in self.W if L in weights})
+        local = np.hstack([self.c + T, np.ones((len(rows), 1))])
+        return np.einsum("ni,nij->nj", local, pm)[:, :3]
+
+    def size(self):
+        """경로 크기 (허용 오차 기준)."""
+        if self.points is None or not len(self.points):
+            return 1.0
+        return max(1.0, float(np.abs(self.points.max(axis=0) - self.points.min(axis=0)).max()))
 
     def changed_curves(self):
         """마지막 upstream_dirty 에서 값이 바뀐 상류 커브 (MObject) - 굽기 전에 dgdirty 한다."""

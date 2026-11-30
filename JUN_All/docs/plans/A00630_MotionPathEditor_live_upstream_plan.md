@@ -327,10 +327,10 @@ PM(대상, f) = L_k(f) · OPM_k · L_{k-1}(f) · OPM_{k-1} · … · L_1(f) · O
 | V1-4 | version 01.23 · 가이드 · WORKLOG · 전체 회귀 | 커밋 | ☑ 2026-11-30 (21 파일 전부 통과) |
 | V1-5 | (사용자 요청) 새 경로 기본 View · View / Edit 토글 = 지금 모드 연한 빨강 (v01.24) | test_ui | ☑ 2026-11-30 |
 | V2-0 | V2 세부 단계 기록 | 커밋 | ☑ 2026-11-30 |
-| V2-1 | core 판정 `PathManager.check_live()` — 경로마다 현재 프레임 **실제 회전 피벗(일반 문맥)** vs 경로 점. 같으면 끝. 다르면 먼 프레임 3개를 prime 후 굽기만(쓰지 않음) 해 비교 → 다르면 **영구 변화 → 다시 분류 + 전부 굽기**, 같으면 **키 없는 포즈 → View 경로만 현재 점을 실제 위치로** | 헤드리스 시험 | ☐ |
-| V2-2 | Watcher: 경로 대상마다 `MNodeMessage.addNodeDirtyPlugCallback`, idle 에 check_live 한 번(밀린 커브 갱신 먼저), 재생 중 · busy 무시, 대상 목록이 바뀌면 콜백 맞춤. 시간 바뀌면 현재 점 덮어쓰기 지움 | 헤드리스 시험 | ☐ |
-| V2-3 | 시험 `test_live_detect.py` — 키 없는 정적 값 setAttr · 컨스트레인트 가중치 · 연결 추가 → 영구(경로 = 마야), 키 있는 채널 키 없이 만짐 → 포즈(경로 그대로, View 현재 점만), 시간 이동 · 커브 편집 → 영구 판정 안 함, undo | 시험 통과 | ☐ |
-| V2-4 | version 01.25 · 가이드 · WORKLOG · 전체 회귀 | 커밋 | ☐ |
+| V2-1 | core 판정 `PathManager.check_live()` — 경로마다 현재 프레임 **실제 회전 피벗(일반 문맥)** vs 경로 점. 같으면 끝. 다르면 먼 프레임 3개를 prime 후 굽기만(쓰지 않음) 해 비교 → 다르면 **영구 변화 → 다시 분류 + 전부 굽기**, 같으면 **키 없는 포즈 → View 경로만 현재 점을 실제 위치로** | 헤드리스 시험 | ☑ 2026-11-30 |
+| V2-2 | Watcher: 경로 대상마다 `MNodeMessage.addNodeDirtyPlugCallback`, idle 에 check_live 한 번(밀린 커브 갱신 먼저), 재생 중 · busy 무시, 대상 목록이 바뀌면 콜백 맞춤. 시간 바뀌면 현재 점 덮어쓰기 지움 | 헤드리스 시험 | ☑ 2026-11-30 (콜백은 대상 + DAG 조상 전부 - 조상 정적 값 변경은 자식 콜백이 안 온다) |
+| V2-3 | 시험 `test_live_detect.py` — 키 없는 정적 값 setAttr · 컨스트레인트 가중치 · 연결 추가 → 영구(경로 = 마야), 키 있는 채널 키 없이 만짐 → 포즈(경로 그대로, View 현재 점만), 시간 이동 · 커브 편집 → 영구 판정 안 함, undo | 시험 통과 | ☑ 2026-11-30 (`test_live_detect.py` 19/19) |
+| V2-4 | version 01.25 · 가이드 · WORKLOG · 전체 회귀 | 커밋 | ☑ 2026-11-30 · **사용자 GUI 확인 대기** |
 | V3 | (§9-3) 나눠 굽기 큐 — 현재 프레임에서 가까운 순, idle 한 번 약 30 ms, 덜 된 구간 점선 (플러그인 그리기 소폭, PLUGIN_VERSION 올림) | 시험: 큐가 끝나면 전부 굽기와 같다 · 도중 편집 합치기 | ☐ |
 | V4 | (§9-3) 끄는 동안 — dirty 콜백으로 현재 프레임 점이 바로 따라가고, 놓으면(커브 편집) 바뀐 행 정확히 | GUI | ☐ |
 | V5 | 실제 씬 벤치 · version · 가이드 · WORKLOG | 숫자 기록 | ☐ |
@@ -624,3 +624,13 @@ v01.21 GUI 로그: 요약 줄 `bake method = getattr` 인데 `idle f=20 : tool-m
 - UI: Paths 목록 아래 `Mode  [View] [Edit]  [ ] New paths: View   n of m view only`, View 경로는 목록에서 기울임(툴팁은 TSL 의 전체 경로 그대로).
   TSL 의 행 추가 신호는 항목 UUID 데이터보다 먼저 와서, 표시는 `QTimer.singleShot(0)` 로 미룬다.
 - 다음: V2(키가 아닌 수정 감지 - worldMatrix dirty 콜백 + 3 프레임 확인), V3(나눠 굽기), V4(끄는 동안 현재 점).
+
+### 9-8. V2 결과 (2026-11-30, v01.25)
+- 판정 `PathManager.check_live()`: 현재 프레임 실제 회전 피벗(`MFnTransform.rotatePivot(kWorld)`, 일반 문맥) vs 경로 점 → 같으면 끝, 다르면 먼 프레임 3개를
+  prime 뒤 **대상 parentMatrix 를 직접** 굽어(+ 구동 translate) 비교 → 다르면 영구(다시 분류 + 전부 굽기 + `[Info] ... something other than keys changed`), 같으면 포즈(View 경로만 현재 점 덮어쓰기).
+- 실측으로 고친 두 가지:
+  1. **조상의 정적 값을 바꾸면 자식(대상)의 dirty 콜백은 오지 않는다**(holder.scaleX → j3 0건). 연결로 들어오는 변화는 온다 → 대상 + DAG 조상 전부에 콜백(knifEnd_loc 16 개).
+  2. 먼 프레임 확인을 체인 분할로 하면 체인이 분류 때 읽은 상수(조상 정적 값)를 써서 확인값도 같이 낡아 "포즈" 로 오판 → 확인은 체인 없이 parentMatrix 직접.
+- dirty 콜백은 dirty 전파 도중에 불린다 → 거기서 평가하지 않고 표시만, GUI 는 idle(evalDeferred), 배치는 시험이 `check_live()` 를 직접.
+- 남은 위험 (GUI 확인): 키 없이 위쪽 컨트롤을 **끄는 동안** idle 마다 확인(현재 점 읽기 + 먼 프레임 3개 굽기, 이 씬 약 44 ms)이 돌아 무거운 리그에서 끌기가 무거워질 수 있다 →
+  그러면 V4 에서 "끄는 동안은 현재 점만, 놓은 뒤 한 번 확인" 으로.

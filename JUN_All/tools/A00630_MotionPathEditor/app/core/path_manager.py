@@ -92,6 +92,8 @@ class PathManager(object):
         self.last_rows = {}             # v01.19 마지막 refresh_all 에서 다시 구운 행 {경로 키: [행]} (undo 진단)
         self.last_method = "context"    # v01.21 마지막 refresh_all 의 굽기 방법 (undo / redo 뒤 = getattr)
         self.view_keys = set()          # v01.23 사용자가 View 로 고른 경로 (UUID) - 목록에서 뺐다 넣어도 기억
+        self.live = {}                  # v01.25 {경로 키: (3,)} View 경로의 현재 점을 실제 위치로 (키 없는 포즈 - 시간이 바뀌면 지움)
+        self.last_live = (0, 0)         # v01.25 마지막 check_live : (영구 변화로 다시 구운 경로, 키 없는 포즈 경로)
 
     # ---------------------------------------------------------------- 범위
     def frame_range(self):
@@ -268,6 +270,7 @@ class PathManager(object):
         self.last_follow = (len(partial), sum(len(r) for _, r in partial), len(full))
         self.last_chain = (len(chains), moved)
         self.last_rows = {c.key: list(r) for c, r in partial}
+        self.live = {}                                     # v01.25 커브가 바뀌었으면 현재 점 덮어쓰기는 낡았다
         for c in full:
             self.last_rows[c.key] = list(range(len(c.times)))
         if after_undo and follow:
@@ -278,6 +281,69 @@ class PathManager(object):
                     rows, ", {0} path(s) fully".format(fulls) if fulls else ""))
         self._prune_selection()
         self.redraw()
+
+    # ---------------------------------------------------------------- 키가 아닌 수정 감지 (v01.25, 계획서 §9 V2)
+    PROBES = 3
+
+    def check_live(self):
+        """대상이 dirty 가 됐을 때 (idle). 경로마다 현재 프레임의 실제 위치 vs 경로 점:
+            같다            → 아무것도 안 함 (시간 이동 · 스크럽 · 이미 따라간 커브 편집)
+            다르다 → 먼 프레임 3개를 prime 뒤 다시 계산만 해 비교
+                다르다      → 영구 변화(키 없는 정적 값 · 가중치 · 연결 · IK/FK 전환 …) → 다시 분류 + 전부 굽기
+                같다        → 키 없는 포즈(지금 프레임만) → View 경로는 현재 점을 실제 위치로, Edit 경로는 그대로
+        (영구, 포즈) 수를 돌려준다."""
+        if self.saving:
+            return 0, 0
+        frame = cmds.currentTime(q=True)
+        permanent, tweaks, changed = [], [], False
+        for c in self.cache_list():
+            if c.points is None or c.resolve() is None:
+                continue
+            row = c.row_of(frame)
+            if row is None:
+                continue
+            live = c.live_point()
+            if live is None:
+                continue
+            tol = 1e-6 * c.size()
+            if float(np.abs(live - c.points[row]).max()) <= tol:
+                if self.live.pop(c.key, None) is not None:
+                    changed = True
+                continue
+            n = len(c.times)
+            rows = sorted({r for r in (0, n // 2, n - 1) if r != row} or {row})[:self.PROBES]
+            try:
+                again = c.probe_points(rows)
+            except Exception:                              # noqa: BLE001
+                again = None
+            if again is None or float(np.abs(again - c.points[rows]).max()) > tol:
+                permanent.append(c)
+            else:
+                tweaks.append(c)
+                if c.is_view:
+                    self.live[c.key] = live
+                    changed = True
+        if permanent:
+            for c in permanent:
+                c.dirty_bake = True
+                self.live.pop(c.key, None)
+            pc.bake_many(permanent, prime=True)
+            for c in permanent:
+                self.log("[Info] {0} : something other than keys changed what moves it - re-baked the path.".format(
+                    c.label))
+            self._prune_selection()
+            changed = True
+        self.last_live = (len(permanent), len(tweaks))
+        if changed:
+            self.redraw()
+        return self.last_live
+
+    def clear_live(self):
+        """시간이 바뀌었다 - 키 없는 포즈는 사라졌다."""
+        if self.live:
+            self.live = {}
+            return True
+        return False
 
     def _check_current_frame(self):
         """undo / redo 뒤 안전판 (v01.17): 현재 프레임의 실제 부모 행렬 ≠ 캐시면 그 경로를 전부 다시 굽는다."""
@@ -322,7 +388,8 @@ class PathManager(object):
                 cache, color, self.selection.get(cache.key, ()), frame, show_dots=s["show_dots"],
                 show_keys=s["show_keys"] and not cache.is_view, show_numbers=s["show_numbers"], line_width=s["line_width"],
                 dot_size=s["dot_size"], key_size=s["key_size"], points=preview,
-                ghost=cache.points if preview is not None else None, weights=self.weights_for(cache)))
+                ghost=cache.points if preview is not None else None, weights=self.weights_for(cache),
+                current_point=self.live.get(cache.key)))
         self._update_gizmo()
         if self.view_refresh is not None:
             self.view_refresh()

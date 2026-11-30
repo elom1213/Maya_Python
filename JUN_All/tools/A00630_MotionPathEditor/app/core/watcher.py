@@ -31,6 +31,9 @@ class Watcher(object):
         self._edited_all = False    # v01.16 undo / redo - 무엇이 바뀌었는지 모른다
         self._after_undo = False    # v01.17 undo / redo 뒤 - 굽고 나서 현재 프레임 실제 값과 맞춰 본다
         self.on_after_undo = None   # v01.19 undo / redo 뒤 갱신이 끝나면 부른다 (Debug > Undo probe)
+        self.node_cbs = {}          # v01.25 {경로 키: dirty 콜백 id} - 대상이 dirty 가 되면 check_live
+        self.live_pending = False
+        self.interactive = om.MGlobal.mayaState() == om.MGlobal.kInteractive
 
     def start(self):
         if self.ids:
@@ -43,6 +46,9 @@ class Watcher(object):
         self.ids.append(om.MSceneMessage.addCallback(om.MSceneMessage.kAfterSave, self._after_save))
         for msg in (om.MSceneMessage.kBeforeNew, om.MSceneMessage.kBeforeOpen):
             self.ids.append(om.MSceneMessage.addCallback(msg, self._scene_change))
+        if self.sync_nodes not in self.manager.listeners:
+            self.manager.listeners.append(self.sync_nodes)     # v01.25 경로가 바뀌면(그릴 때마다 싸게 비교) 콜백도 맞춘다
+        self.sync_nodes()
 
     def stop(self):
         for cid in self.ids:
@@ -51,6 +57,82 @@ class Watcher(object):
             except Exception:                              # noqa: BLE001
                 pass
         self.ids = []
+        if self.sync_nodes in self.manager.listeners:
+            self.manager.listeners.remove(self.sync_nodes)
+        self._drop_node_cbs(list(self.node_cbs))
+
+    # ---------------------------------------------------------------- v01.25 키가 아닌 수정 (계획서 §9 V2)
+    # 표시용 속성 - 이것만 dirty 면 움직임과 무관
+    QUIET_ATTRS = ("visibility", "lodVisibility", "intermediateObject", "template", "ghosting", "instObjGroups",
+                   "message", "isHistoricallyInteresting", "caching", "frozen", "nodeState", "overrideEnabled",
+                   "drawOverride", "overrideDisplayType", "overrideColor", "useOutlinerColor", "outlinerColor",
+                   "hiddenInOutliner", "selectionChildHighlighting", "renderInfo", "renderLayerInfo", "identification",
+                   "boundingBox", "center", "objectColor", "wireColorRGB", "useObjectColor", "displayHandle",
+                   "displayLocalAxis", "displayRotatePivot", "displayScalePivot", "showManipDefault")
+
+    def sync_nodes(self):
+        """경로 대상과 **그 DAG 조상 전부**에 dirty 콜백 (노드마다 하나, 여러 경로가 같이 쓴다).
+        조상의 정적 값을 바꾸면 자식(대상) 쪽 콜백은 오지 않는다(실측: holder.scaleX → j3 콜백 0건) - 그래서 조상에도 건다.
+        연결로 들어오는 변화(컨스트레인트 등)는 그 연결을 받는 조상 · 대상에서 온다."""
+        want = set()
+        for c in self.manager.cache_list():
+            try:
+                sel = om.MSelectionList()
+                sel.add(c.node)
+                path = sel.getDagPath(0)
+            except Exception:                              # noqa: BLE001
+                continue
+            while path.length() > 0:
+                want.add(path.fullPathName())
+                path.pop()
+        self._drop_node_cbs([k for k in self.node_cbs if k not in want])
+        for name in want:
+            if name in self.node_cbs:
+                continue
+            try:
+                sel = om.MSelectionList()
+                sel.add(name)
+                self.node_cbs[name] = om.MNodeMessage.addNodeDirtyPlugCallback(sel.getDependNode(0), self._node_dirty)
+            except Exception:                              # noqa: BLE001
+                pass
+
+    def _drop_node_cbs(self, keys):
+        for k in keys:
+            cid = self.node_cbs.pop(k, None)
+            if cid is not None:
+                try:
+                    om.MMessage.removeCallback(cid)
+                except Exception:                          # noqa: BLE001
+                    pass
+
+    def _node_dirty(self, node, plug, *args):
+        """dirty 전파 도중에 불린다 - 여기서 평가하지 않는다. 표시만 하고 idle 에 check_live."""
+        if self.busy or self.live_pending:
+            return
+        try:
+            if oma.MAnimControl.isPlaying():
+                return                                     # 재생 중엔 매 프레임 dirty - 보지 않는다
+            name = plug.partialName(useLongNames=True)
+        except Exception:                                  # noqa: BLE001
+            return
+        if name.startswith(self.QUIET_ATTRS):
+            return
+        self.live_pending = True
+        if self.interactive:
+            cmds.evalDeferred(self.check_live, lowestPriority=True)
+        # 배치(mayapy)는 evalDeferred 가 바로 돈다 = dirty 전파 도중 평가 → 표시만, 시험이 check_live() 를 직접 부른다
+
+    def check_live(self):
+        """idle: 밀린 커브 갱신을 먼저 하고(같은 편집을 영구 변화로 오판하지 않게) 경로마다 실제 위치와 맞춰 본다."""
+        self.live_pending = False
+        if self.busy:
+            return
+        if self._pending or self._edited or self._edited_all:
+            self.flush()
+        try:
+            self.manager.check_live()
+        except Exception as exc:                           # noqa: BLE001
+            self.manager.log("[WARN] Live check failed : {0}".format(exc))
 
     # ---------------------------------------------------------------- 콜백
     def _curves_edited(self, curves, *args):
@@ -116,6 +198,7 @@ class Watcher(object):
 
     def _time_changed(self, *args):
         if not self.busy:
+            self.manager.clear_live()                      # v01.25 키 없는 포즈는 시간이 바뀌면 사라진다
             self.manager.redraw()
 
     def _before_save(self, *args):

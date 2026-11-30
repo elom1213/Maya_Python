@@ -253,6 +253,15 @@ Paths 목록 아래 `Mode  [View] [Edit]  [x] New paths: View` — 목록에서 
 - **자기 translate 가 컨스트레인트 · 표현식 등으로 구동되는 대상은 늘 View** 이고(Edit 로 바꿔도 그대로, 로그로 알림), 회색이 아니라 제 색으로 그린다.
   v01.22 까지는 이런 대상의 translate 를 현재 값 상수로 그려 경로가 틀렸다 — v01.23 부터 translate 도 굽고, 구동하는 쪽을 고치면 따라온다.
 
+### 3-3. 키가 아닌 수정도 따라온다 (v01.25)
+
+키 없는 정적 값(`setAttr`) · 컨스트레인트 오프셋 / 가중치 · 새 연결 · IK/FK 전환처럼 마야가 "커브가 바뀌었다" 고 알려 주지 않는 수정도 따라온다.
+대상과 그 위 계층이 바뀌면 쉬는 시간에 현재 프레임 실제 위치와 경로를 맞춰 보고, 다르면 먼 프레임 3개를 다시 계산해:
+
+- 먼 프레임도 다르면 **애니메이션 자체가 바뀐 것** → 경로를 다시 굽고 로그 `[Info] ... something other than keys changed ... re-baked the path.`
+- 먼 프레임은 같으면 **키 없이 지금 프레임만 만진 포즈** → 경로는 그대로, **View 경로는 현재 프레임 점만 실제 위치로**(시간을 바꾸면 돌아온다). Edit 경로는 그대로.
+- 재생 중에는 보지 않는다.
+
 ## 4. 편집할 수 없는 경로 (회색)
 
 | 로그 | 이유 |
@@ -325,6 +334,7 @@ mayapy 2024 (`tests/`, `-u` 로 실행):
 | `test_local_chain.py` | 18 | (v01.18) 체인 합성 골든 = 마야 parentMatrix: transform 6 회전 순서 × 피벗 · rpt · spt · shear · rotateAxis · OPM · 비균일 스케일, 조인트 JO · rotateAxis · SSC/inverseScale, 컨스트레인트 경계, 분류(레이어 · 드리븐 키 · inheritsTransform · 대상 OPM 연결 · 월드 직속), 1,000 프레임 속도 |
 | `test_undo_probe.py` | 17 | (v01.19) Undo probe: undo/redo 뒤에만 · 요약 줄 · 프레임마다 한 줄(현재 + 다시 구운 행) · 헤드리스 tool = ctx = move · 시간 · busy 그대로 · dgdirty 단계 · redo 안 깨짐 · 끄면 안 돎 |
 | `test_undo_upstream.py` | 12 | (v01.17) GUI 순서(idle 큐)로 위쪽 키 편집 · 이동 + 키 → undo → redo, 경로 = 새로 구운 값, 키 없이 남은 속성 값에 헛경고 없음 |
+| `test_live_detect.py` | 19 | (v01.25) 대상 + 조상 dirty 콜백 · 시간 이동 = 안 굽기 · 조상 정적 값 / 컨스트레인트 오프셋 / 새 연결 = 다시 굽기(경로 = 마야) · undo · 키 없는 포즈 = 경로 그대로 + View 현재 점만 · 시간 바뀌면 지움 · Edit 경로 포즈 · 커브 편집은 영구로 안 봄 · 목록 · stop 정리 |
 | `test_view_mode.py` | 21 | (v01.23) 구동 translate(pointConstraint · 표현식 · 키 부모 + 컨스트레인트) 경로 = 마야, 구동하는 쪽 편집 · undo 따라옴, View 로그 · 색 · 키 점 없음 · 고르기 없음, 사용자 View / Edit · 기억 · 새 경로 기본값 · 구동 대상은 Edit 로 안 바뀜 |
 | `test_ui.py` | 57 | 오프스크린 창: 경로 추가/빼기 · 표시 옵션 → 그리기 데이터 · optionVar · 범위(Custom · Get Current · Get Sel Range · 같은 범위면 안 굽기) · 슬라이더 색 · Edit Path 빨강 · 툴 바뀌면 버튼 끔 · Refresh · (v01.16) Follow upstream edits(기본 켬 · 기억 · 끄면 안 따라옴 · 다시 켜면 따라잡기 · 로그) · 닫으면 정리 |
 | `test_picking.py` | 13 | 투영 · 고르기 · 박스 · 카메라 뒤 · 평면 / 축 드래그 |
