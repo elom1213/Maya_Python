@@ -3,6 +3,20 @@
 조인트마다 plane 을 두고 메시를 나눠 바인딩하는 툴(Kangaroo Segments 재구현).
 계획서 `docs/plans/A00650_SegmentSkin_plan.md` — 단계 진행표 · 재개 방법이 맨 위에 있다.
 
+## v01.05 (2026-12-01) — S5 Mirror 탭
+
+- **Mirror 탭**: 짝 표(Source · Target · By = Name / Position / Middle / Manual, 못 찾으면 빨강) · `Refresh Pairs` · `Set Target`(행 + 마야에서 고른 조인트, 창이 열린 동안) · `Clear Manual` ·
+  `Axis` X/Y/Z · `Direction` L -> R / R -> L · `Create missing planes` · **`Mirror Selected`**(마야에서 고른 plane / 조인트, 없으면 표의 행) · **`Mirror All`**. 설정은 optionVar.
+- `app/core/plane_mirror.py`
+  - 짝: ① 풀패스를 조각마다 공용 `mirror_tokens.opposite_name`(경계 매칭) → 그 경로가 있으면 Name — **같은 이름의 다른 계층(Root_Hair)으로 새지 않는다**.
+    ② 같은 **루트 조인트** 아래에서 미러 위치(허용 오차 = bbox × 0.002)의 가장 가까운 조인트 = Position. ③ 축 위 = Middle. 수동 지정이 먼저.
+  - 사이드: 월드 CV → 축 반전 → **V 방향 CV 순서 반전**(반사로 뒤집힌 법선 복구) → 대상 조인트 로컬로 쓰기. CV 수가 다르면 대상을 원본 수로. 법선 안전장치(반대면 Flip).
+  - 대상 plane 이 없으면 **Create 규칙으로 만든 뒤** 모양 복사 — 원본 B6(duplicate 라 구속 없이 왼쪽 부모 밑에 남음) 수정. priority · Normal 모드 복사 — 원본 B7.
+  - 가운데: CV 마다 미러 위치에 가장 가까운 CV 를 짝으로, Direction 쪽 절반을 반대쪽에, 축 위 CV 는 0.
+  - Mirror All: Direction 쪽 사이드만 원본. 전체가 undo 한 번.
+- 시험 `test_mirror.py` 22/22(짝 4종 · 같은 이름 복제본 · 사이드 CV/법선/priority · CV 수 맞춤 · 없는 plane 생성 · Create missing 끔 · 가운데 대칭 · All L→R / R→L · undo),
+  `test_tbm_scene.py` 34/34(+T8: upperarm_r plane 지우고 Mirror All → Root_Body 쪽에 다시 생성, CV 미러 1e-4, 모든 짝이 Root_Body 안), `test_ui_offscreen.py` 53/53. 전체 204/204.
+
 ## v01.04 (2026-12-01) — S4 Skin 탭 · Bind (새 · 기존 skinCluster)
 
 - **Skin 탭**: `Meshes` 리스트(메시 한 줄, 컴포넌트를 고르고 Add/Set 하면 그 버텍스만 — 전체가 이긴다) · `Mode` Auto / Kangaroo · `Original leftover`(Kangaroo) ·

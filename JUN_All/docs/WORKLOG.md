@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00650_SegmentSkin` v01.05 — S5 Mirror 탭** `#A00650`
+- Mirror 탭: 짝 표(Name / Position / Middle / Manual) · Set Target · Axis · Direction · Create missing · Mirror Selected / All.
+- 짝은 경로 조각별 공용 미러 토큰 → 같은 루트 조인트 안 위치(같은 자리의 Root_Hair 로 새지 않음). 사이드 = CV 반전 + V 반전, 없는 plane 은 Create 규칙으로(원본 B6) · priority 복사(B7).
+- TBM: upperarm_r plane 지우고 Mirror All → Root_Body 쪽에 다시 생성. 시험 204/204.
+
 > [!summary] **`A00650_SegmentSkin` v01.04 — S4 Skin 탭 · Bind (새 · 기존 skinCluster)** `#A00650`
 - Skin 탭: Meshes(컴포넌트 가능) · Auto/Kangaroo · Smooth · Max Influences · New/Existing(Joint Locks · Blend) · 바인드 포즈 Check / Go to Bind Pose · Bind. Bind 뒤 plane 트리 Verts 열.
 - 웨이트 쓰기를 undo 되는 플러그인 명령 `segSkinSetWeights` 로(setAttr 5.62 s → 1.02 s, 실씬 Body 19,709 vtx). 원본 B1(메시 여러 개) 해결.

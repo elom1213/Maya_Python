@@ -25,5 +25,9 @@
 #        undo 되는 일괄 쓰기 명령 segSkinSetWeights(app/plugin/jun_seg_skin_weights.py)) · core/bind_pose.py (bindPreMatrix 로
 #        바인드 포즈 검사 · 복귀) · ui/skin_tab.py · ui/mesh_list.py. 실씬 Body 19,709 vtx 바인드 1.02 s (setAttr 방식 5.62 s).
 
-VERSION = "01.04"
+# 01.05  S5 Mirror - core/plane_mirror.py (짝: 경로 조각별 mirror_tokens → 같은 루트 조인트 안 위치 → 가운데 · 수동,
+#        사이드 = 월드 CV 반전 + V 반전 → 대상 로컬, 가운데 = 위치 기반 CV 짝 대칭, 없는 plane 은 Create 규칙으로 생성,
+#        priority · Normal 복사) · ui/mirror_tab.py (짝 표 · Set Target · Axis · Direction · Create missing · Mirror Selected / All).
+
+VERSION = "01.05"
 LAST_UPDATE = "2026-12-01"

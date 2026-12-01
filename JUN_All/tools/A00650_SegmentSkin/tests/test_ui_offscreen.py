@@ -260,5 +260,37 @@ sk.bind()
 W = sw.read_weights(sw.skin_clusters(mesh)[0], sw.mesh_shape(mesh), np.arange(cmds.polyEvaluate(mesh, v=True)))
 check("Bind (Existing, smooth 0) rewrites one-hot weights", np.allclose(W.max(1), 1.0))
 check("Skin settings saved", st.get("skin_target") == 1 and st.get("smooth") == 0)
+
+# ---- S5: Mirror 탭
+from tools.A00650_SegmentSkin.app.core import plane_mirror as pm   # noqa: E402
+from tools.A00650_SegmentSkin.app.core import plane_builder as pb   # noqa: E402
+mt = win.mirror_tab
+mt.log = win.log
+win.tabs.setCurrentIndex(1)
+pump()
+mapping, _ = sd.joint_planes(pt.group())
+check("Mirror tab: one row per plane", mt.table.rowCount() == len(mapping), mt.table.rowCount())
+rows = {mt.table.item(r, 0).text(): (mt.table.item(r, 1).text(), mt.table.item(r, 2).text()) for r in range(mt.table.rowCount())}
+check("Mirror tab: legLeft_1 -> legRight_1 by Name, hipsA Middle", rows["legLeft_1"] == ("legRight_1", "Name")
+      and rows["hipsA"][1] == "Middle", rows.get("legLeft_1"))
+src = mapping[A["legLeft_2"]]
+cmds.xform(pb.plane_shape(src) + ".cv[0][0]", r=True, os=True, t=(0.3, 0.2, 0.1))
+cmds.select(src, replace=True)
+mt.mirror_selected()
+a = pm._mirror_point(pm._world_cvs(src).reshape(-1, 3), 0)
+b = pm._world_cvs(mapping[A["legRight_2"]]).reshape(-1, 3)
+check("Mirror Selected from the tab", all(np.min(np.linalg.norm(b - p, axis=1)) < 1e-4 for p in a))
+cmds.delete(mapping[A["legRight_2"]])
+pump(10)
+mt.mirror_all()
+mapping, _ = sd.joint_planes(pt.group())
+check("Mirror All recreates the deleted right plane (Create missing on)", A["legRight_2"] in mapping)
+r = [i for i in range(mt.table.rowCount()) if mt.table.item(i, 0).text() == "tailZ_1"][0]
+mt.table.selectRow(r)
+cmds.select(A["armL_3"], replace=True)
+mt.set_target()
+r = [i for i in range(mt.table.rowCount()) if mt.table.item(i, 0).text() == "tailZ_1"][0]
+check("Set Target: manual pair shown", mt.table.item(r, 1).text() == "armL_3" and mt.table.item(r, 2).text() == "Manual")
+mt.clear_manual()
 win.close()
 _common.finish()

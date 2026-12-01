@@ -90,7 +90,9 @@ class MainWindow(QWidget):
             self.planes_tab = PlanesTab(self.log)
             return self.planes_tab
         if name == "Mirror":
-            return _placeholder("Mirror: joint pairs, Mirror Selected / All.\n(Coming in a later update.)")
+            from tools.A00650_SegmentSkin.app.ui.mirror_tab import MirrorTab
+            self.mirror_tab = MirrorTab(self.log, self.planes_tab)
+            return self.mirror_tab
         if name == "Skin":
             from tools.A00650_SegmentSkin.app.ui.skin_tab import SkinTab
             self.skin_tab = SkinTab(self.log, self.planes_tab)

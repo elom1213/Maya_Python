@@ -182,5 +182,22 @@ check("T12 Existing on the original Body skinCluster: no error, rows sum to 1",
 cmds.undo()
 check("T12 undo restores the influence count", len(maya_skin.influence_paths(maya_skin.skin_fn(skin0))) == n0)
 
+# ---- T8: upperarm_r plane 을 지우고 Mirror All L -> R
+from tools.A00650_SegmentSkin.app.core import plane_mirror as pm   # noqa: E402
+mapping, _ = sd.joint_planes(g)
+up_l, up_r = J("upperarm_l", "upperarm_r")
+cmds.xform(pb.plane_shape(mapping[up_l]) + ".cv[1][2]", r=True, os=True, t=(0.0, 1.5, 0.8))
+cmds.delete(mapping[up_r])
+out = pm.mirror_planes(sd.planes_in(g), selected=False)
+mapping, _ = sd.joint_planes(g)
+check("T8 upperarm_r plane recreated on the Root_Body joint", up_r in mapping and any(
+    sd.plane_joint(c) == up_r for c in out["created"]), len(out["created"]))
+a = pm._mirror_point(pm._world_cvs(mapping[up_l]).reshape(-1, 3), 0)
+b = pm._world_cvs(mapping[up_r]).reshape(-1, 3)
+check("T8 its CVs = upperarm_l CVs mirrored (1e-4)", all(np.min(np.linalg.norm(b - p, axis=1)) < 1e-4 for p in a))
+pairs = pm.pairs_for_group(g)
+check("T8 every pair stays in Root_Body", all((t is None) or t.startswith(BODY + "|") for _, t, _ in pairs),
+      [sd.short_name(s) for s, t, _ in pairs if t is None])
+
 cmds.file(new=True, force=True)          # 테스트 씬은 저장하지 않는다
 _common.finish()
