@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00650_SegmentSkin` v01.01 — S1 core: plane 데이터 · Create · Add · Exclude Joints** `#A00650`
+- `segment_data`: 마커 그룹 · `segJoint` message 링크(이름 규칙 없음, 같은 이름 안전) · 계층은 매번 계산 · Exclude Joints 를 그룹 `segExclude[]` 에 저장 · 세트 펼치기.
+- `plane_builder`: Create / Add(plane = `joint.worldMatrix[0] → offsetParentMatrix` 직결, 조인트 로컬 CV) · Auto/±XYZ 법선 · 크기 · 자동 priority · Rebuild / Reset / Re-aim / Flip.
+- TBM 실씬: auxJnt 50 제외 → 68 → plane 67(root 건너뜀) 0.18 s, Root_Hair 로 새지 않음, 오른쪽 −X 축도 법선 = 자식 방향, Delete 후 잔여 0. 시험 81/81.
+
 > [!summary] **`A00650_SegmentSkin` v01.00 — S0 툴 뼈대 + 계획서 `Exclude Joints`** `#A00650`
 - 계획서: 제외를 세트 이름 칸(`Exclude Sets`)에서 **`Exclude Joints` 리스트**(리스트업 · 추가 · 삭제, 세트를 골라 Add 하면 멤버 조인트로 펼침, plane 그룹 `segExclude` 에 저장)로 — 사용자 요청.
 - S0: 창 · 탭 4개(Planes / Mirror / Skin / Proxy, 빈 페이지) · 로그 · tabFit · `__dragDrop_A00650.py`(셸프 `SegSkin`) · 아이콘 · `tests/run_all.py`. 시험 13/13.

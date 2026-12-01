@@ -1,0 +1,108 @@
+# -*- coding: utf-8 -*-
+# A00650_SegmentSkin - 테스트 씬 JP__TBM_Basic_1050.mb (계획서 §4 · §10-2). **씬을 저장하지 않는다.**
+#   "C:\Program Files\Autodesk\Maya2024\bin\mayapy.exe" -u test_tbm_scene.py
+# 경로 = 환경 변수 JUN_A00650_TBM, 없으면 아래 기본 경로. 파일이 없으면 건너뛴다(0/0).
+# 단계별로 늘린다 - S1: T1 · T2 · T3 · T5(Delete) · T6(Add) · Exclude Joints 저장.
+import os
+import time
+
+import maya.standalone
+maya.standalone.initialize(name="python")
+import maya.cmds as cmds   # noqa: E402
+import maya.api.OpenMaya as om   # noqa: E402
+
+import _common   # noqa: E402
+from _common import check   # noqa: E402
+
+DEFAULT = r"D:\D__02.Art\D__Asset\D__Character\D__TBM\D__Rig\D__Revision\JP__TBM_Basic_1050.mb"
+PATH = os.environ.get("JUN_A00650_TBM", DEFAULT)
+if not os.path.isfile(PATH):
+    print("SKIP: test scene not found - " + PATH)
+    _common.finish()
+
+from tools.A00650_SegmentSkin.app.core import segment_data as sd   # noqa: E402
+from tools.A00650_SegmentSkin.app.core import plane_builder as pb   # noqa: E402
+
+cmds.file(PATH, open=True, force=True, ignoreVersion=True, prompt=False)
+cmds.undoInfo(state=True, infinity=True)
+BODY = "|TBM_n_All_xx_grp|Root_Body"
+HAIR = "|TBM_n_All_xx_grp|Root_Hair"
+ROOT = BODY + "|root"
+
+
+def J(*names):
+    """Root_Body 아래 짧은 이름 → 풀패스 (같은 이름이 Root_Hair 에도 있다)."""
+    out = []
+    for n in names:
+        hits = [x for x in cmds.ls(n, l=True) if x.startswith(BODY + "|")]
+        assert len(hits) == 1, (n, hits)
+        out.append(hits[0])
+    return out if len(out) > 1 else out[0]
+
+
+def pos(node):
+    return om.MVector(cmds.xform(node, q=True, ws=True, t=True))
+
+
+check("scene: Root_Body / Root_Hair share joint names", len(cmds.ls("thigh_l", l=True)) == 2)
+
+# ---- T1: Add Hierarchy(root) + Exclude Joints(auxJnt 세트를 골라 Add)
+aux, skipped = sd.joints_from_selection(["auxJnt"])
+check("auxJnt set -> 50 joints, all under Root_Body", len(aux) == 50 and all(a.startswith(BODY + "|") for a in aux),
+      (len(aux), skipped))
+listed = sd.expand_hierarchy([ROOT], exclude=aux)
+check("T1 list = 68 joints, all under Root_Body", len(listed) == 68 and all(j.startswith(BODY + "|") for j in listed),
+      len(listed))
+
+# ---- T2: Create Planes (Skip origin root)
+t = time.time()
+res = pb.create_planes(listed, "segPlanes_GRP", exclude=aux)
+sec = time.time() - t
+g = res["group"]
+mapping, msgs = sd.joint_planes(g)
+check("T2 67 planes, root skipped (origin)", len(res["made"]) == 67 and ROOT not in mapping
+      and res["skipped"] == [(ROOT, "top joint at the world origin (Skip origin root)")], (len(res["made"]), res["skipped"][:3]))
+check("T2 every plane links to a Root_Body joint (none to Root_Hair)",
+      all(j.startswith(BODY + "|") for j in mapping) and not any(j.startswith(HAIR) for j in mapping) and not msgs)
+check("T2 create time", sec < 30, "{0:.2f} s".format(sec))
+print("create 67 planes: {0:.2f} s".format(sec))
+
+# ---- T3: 조인트를 따라감 · 법선 = 자식 방향 (왼쪽 +X, 오른쪽 -X 축이어도)
+ok = all(om.MMatrix(cmds.xform(p, q=True, ws=True, m=True)).isEquivalent(
+    om.MMatrix(cmds.xform(j, q=True, ws=True, m=True)), 1e-4) for j, p in mapping.items())
+check("T3 plane world matrix = joint world matrix", ok)
+for a, b in (("calf_l", "foot_l"), ("calf_r", "foot_r"), ("upperarm_l", "lowerarm_l"), ("upperarm_r", "lowerarm_r"),
+             ("spine_01", "spine_02"), ("index_02_r", "index_03_r")):
+    ja, jb = J(a, b)
+    d = pb.plane_normal(mapping[ja]) * (pos(jb) - pos(ja)).normal()
+    check("T3 normal {0} -> {1}".format(a, b), d > 0.99, round(d, 4))
+
+# ---- T5: Delete 키
+infos, _ = sd.collect(g)
+by_joint = {i.joint: i for i in infos}
+check("hand_l plane parent = lowerarm_l", infos[by_joint[J("hand_l")].parent].joint == J("lowerarm_l"))
+nodes = set(cmds.ls())
+cmds.delete(mapping[J("lowerarm_l")])
+check("T5 Delete lowerarm_l plane: 2 nodes gone (transform + shape), nothing new",
+      len(nodes - set(cmds.ls())) == 2 and not (set(cmds.ls()) - nodes))
+infos, _ = sd.collect(g)
+by_joint = {i.joint: i for i in infos}
+check("T5 hand_l plane parent is now upperarm_l", infos[by_joint[J("hand_l")].parent].joint == J("upperarm_l"))
+
+# ---- T6: Add Planes to Selected (auxJnt 의 twist 조인트)
+tw = J("thigh_twist_01_l")
+res = pb.add_planes([tw], "segPlanes_GRP")
+check("T6 Add Planes: thigh_twist_01_l (in auxJnt) gets a plane on the Root_Body joint",
+      len(res["made"]) == 1 and sd.plane_joint(res["made"][0]) == tw)
+tw_n = pb.plane_normal(res["made"][0]) * (pos(tw) - pos(J("thigh_l"))).normal()
+check("T6 leaf twist plane normal = thigh -> twist", tw_n > 0.99, round(tw_n, 4))
+infos, _ = sd.collect(g)
+by_joint = {i.joint: i for i in infos}
+check("T6 twist plane parent = thigh_l", infos[by_joint[tw].parent].joint == J("thigh_l"))
+
+# ---- Exclude Joints 를 그룹에 저장
+sd.set_exclude(g, aux)
+check("Exclude Joints saved on the group (50, Root_Body paths)", sd.get_exclude(g) == aux)
+
+cmds.file(new=True, force=True)          # 테스트 씬은 저장하지 않는다
+_common.finish()

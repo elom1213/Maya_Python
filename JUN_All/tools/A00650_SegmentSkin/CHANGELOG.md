@@ -3,6 +3,26 @@
 조인트마다 plane 을 두고 메시를 나눠 바인딩하는 툴(Kangaroo Segments 재구현).
 계획서 `docs/plans/A00650_SegmentSkin_plan.md` — 단계 진행표 · 재개 방법이 맨 위에 있다.
 
+## v01.01 (2026-12-01) — S1 core: plane 데이터 · Create · Add · Exclude Joints · 그룹
+
+UI 는 아직 없다(S2). 씬 함수만 — 각자 undo 한 번.
+
+- `app/core/segment_data.py`
+  - plane 그룹: 마커 어트리뷰트 `segPlaneGroup` 으로 찾는다(이름 `_planes` 고정 아님, 그룹 여러 개 가능). t/r/s 잠금.
+  - plane ↔ 조인트: `segJoint` message 링크 — **이름 규칙 없음, 풀패스 · OpenMaya 로 읽어 같은 이름 조인트에도 정확**.
+  - 계층은 저장하지 않고 매번 계산(그 그룹에서 plane 이 있는 가장 가까운 조상). plane 추가 · Delete 가 자동 반영.
+  - **Exclude Joints** 목록을 그룹의 `segExclude[]`(message)에 저장 · 읽기. 세트를 주면 멤버 조인트(세트 안의 세트까지)로 펼친다.
+  - `expand_hierarchy`(Add Hierarchy) · `origin_root`(Skip origin root) · `collect`(PlaneInfo 목록).
+- `app/core/plane_builder.py`
+  - `create_planes` / `add_planes`: plane = 그룹 밑 transform(t/r/s 0 잠금) + 히스토리 없는 nurbsSurface.
+    `joint.worldMatrix[0] → plane.offsetParentMatrix` 직결이라 **Delete 키로 지우면 남는 노드가 없다**.
+  - 법선 `Auto`(자식 방향 평균 / leaf = 부모 → 조인트) · `±X/Y/Z`(로컬 축). CV 는 조인트 로컬 좌표.
+  - 크기 = 뼈 길이 × Size(기본 0.6). 자동 priority = 형제 중 부모 법선 방향으로 멀수록 높게(10 간격).
+  - `rebuild`(CV 수) · `reset_shape` · `reaim` · `flip`. CV 수 4 이상 = 3차, 3 = 2차, 2 = 1차.
+- 시험: `test_planes.py` 48/48(합성 씬 — 임의 이름 · X/Y/Z aim 체인 · 같은 이름 복제본 · 네임스페이스 · 원점 root · 중첩 세트 · undo),
+  `test_tbm_scene.py` 20/20(TBM: auxJnt 50 → 리스트 68 → plane 67, root 건너뜀, Root_Hair 로 새지 않음, 오른쪽 −X 축도 법선 = 자식 방향,
+  Delete 후 잔여 0 · 계층 자동 갱신, twist 조인트에 Add). 전체 81/81.
+
 ## v01.00 (2026-12-01) — S0 뼈대
 
 - 창 `A00650 SegmentSkin v01.00` (Maya 메인 창 부모, 같은 창은 하나만), 테마 `green_dark`(A00275 와 같은 스킨 계열 색).
