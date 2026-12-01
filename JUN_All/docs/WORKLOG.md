@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00060_jointTool_V03` v03.17 — Select / Add Start End 가 찍은 순서대로** `#A00060_jointTool_V03`
+- 보고: Create > Divide 에서 버텍스 vtx_01 → vtx_02 순서로 찍고 Select Start End 를 누르면 Start / End 가 뒤바뀌어 조인트가 반대로 생기는 경우가 있다.
+- 원인: `cmds.ls(sl=True)` 는 컴포넌트를 인덱스 순서로 준다(큰 인덱스를 먼저 찍으면 뒤바뀜, 이웃 인덱스는 `vtx[5:6]` 로 합쳐짐).
+- 수정: Divide · Orient · Chain 의 Start 리스트가 Track Selection Order 를 켜 두고(창을 닫으면 원래대로) `ls(orderedSelection, flatten)` 로 읽는다. Select / Add Start End · Add with Pole 7 곳. 시험 `tests/test_startend_order.py` 11/11.
+
 > [!summary] **`A00630_MotionPathEditor` v01.30 — 탭을 바꿔도 Paths 리스트 높이 그대로** `#A00630_MotionPathEditor`
 - 보고: Path / Speed / Ghost 탭을 누를 때마다 맨 위 Paths 리스트 세로 길이가 바뀜.
 - 원인: 공용 tabFit 이 탭마다 창 높이를 그 탭에 맞추고(화면보다 길면 작업 영역으로 자름), Paths 리스트가 레이아웃 stretch 1 이라 차이를 나눠 가짐(194 / 240 / 210 px). 오프스크린 기본 화면이 작아 모든 탭이 최소로 눌려 처음엔 재현 안 됨 → 화면 높이를 흉내 내 재현.

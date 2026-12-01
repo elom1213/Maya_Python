@@ -3,6 +3,15 @@
 `A00060_jointTool_V02` 를 복제해 갈라낸 **탭 재분류판**이다.
 아래 `v01.xx` 항목은 갈라 나오기 전 V02 의 이력이다.
 
+## v03.17 (2026-12-01)
+
+- **[Fix] `Select Start End` / `Add Start End` 가 찍은 순서대로 채운다** (`Create > Divide` · `Orient` · `Chain`, `Add with Pole` 포함).
+  버텍스 `vtx_01 → vtx_02` 를 찍고 눌러도 Start / End 가 뒤바뀌어 조인트가 반대로 생기는 경우가 있었다 — `cmds.ls(sl=True)` 는
+  컴포넌트를 **인덱스 순서**로 준다(인덱스가 큰 쪽을 먼저 찍으면 뒤바뀜, 이웃 인덱스는 `vtx[5:6]` 한 줄로 합쳐짐).
+- 수정: 각 Start 리스트가 Maya **Track Selection Order** 를 켜 두고(공용 리스트 위젯, 창을 닫으면 원래 값으로) `ls(orderedSelection, flatten)` 로 읽는다.
+  툴 창을 열기 **전에** 한 선택은 순서가 기록되지 않으니 다시 고른다. 오브젝트 선택은 예전과 같다.
+- 시험 `tests/test_startend_order.py` 11/11 (mayapy).
+
 ## v03.16 (2026-10-29)
 
 - **[UI] 탭마다 창 높이가 자동으로 맞춰진다.** 탭(중첩 포함)을 바꾸면 창 높이가 지금 보이는 페이지에 맞게 늘거나 줄어

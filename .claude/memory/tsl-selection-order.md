@@ -39,4 +39,10 @@ metadata:
   `QWidget` 생성 실패. Maya 의미론은 mayapy 로, 위젯 배선은 **stub `maya.cmds` + 시스템 python PySide6** 로 검증.
 - 문서: `JUN_All/docs/Framework_MOD_tsl_qt.md` (공용 위젯 문서, docs/README.md 에 "공용 위젯" 섹션).
 
+- **2026-12-01 A00060_jointTool_V03 v03.17**: Select / Add Start End (Divide · Orient · Chain) 가 `ls(sl=True)` 라 버텍스
+  Start / End 가 뒤바뀌었다(사용자 보고) → 각 Start 리스트를 만들 때 `set_order_tracking(True, quiet=True)` + 핸들러는
+  `tsl.maya_selection()`. 시작 시 순서가 필요한 **버튼**(체크박스를 사용자가 켜길 기대하지 않는 곳)은 이렇게 늘 켜 둔다.
+  위 "mayapy 로 위젯을 못 띄운다" 는 **QApplication 을 standalone 보다 먼저** 만들면 된다(오프스크린 시험
+  `tests/test_startend_order.py` 11/11) — [[qapplication-before-maya-standalone]].
+
 관련: [[wip-tsl-uuid-selection]], [[mayapy-headless-verify]], [[framework-timerange-widget]]
