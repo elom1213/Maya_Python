@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00630_MotionPathEditor` — 메시 고스트(어니언 스킨) 작업 계획서** `#A00630_MotionPathEditor`
+- 요청: 현재 프레임 앞 · 뒤 메시를 고스트로 · 경로만 / 고스트만 보기 · Shaded / Wireframe(T 레이어처럼) · (추가) 손 페이스처럼 **메시 일부만** 고스팅.
+- 계획서 [`plans/A00630_MotionPathEditor_mesh_ghost_plan.md`](plans/A00630_MotionPathEditor_mesh_ghost_plan.md): 결정 D1~D12, `mesh_ghost.py` · 플러그인 2.1 `_draw_mesh_ghost` · Show 줄(탭 밖) · Ghost 탭 · `GhostMeshList`(페이스를 메시 한 줄로) · 시험 M1~M23 / U1~U11 · G0~G5.
+- 사전 mayapy 실측: `MDGContext` 로 `outMesh` + `worldMatrix` = 시간 이동 정답과 오차 0, 3.2 ms/프레임(3,660 정점 스킨), 현재 시간 불변. 코드 변경 없음.
+
 > [!summary] **`A00630_MotionPathEditor` v01.28 — 경로 Range 묶음을 탭 밖으로** `#A00630_MotionPathEditor`
 - 요청: Path 탭의 Range(Playback / Scene / Custom + Start · End) 를 탭 밖에 두어 Path · Speed 어느 탭에서든 보이게.
 - 모드 줄 아래 · 탭 위로 옮김(동작 · 설정 저장 그대로). Speed 탭 안의 그래프 Range 는 별개라 그대로. 시험 `test_ui.py` 58/58(탭 밖 확인 추가) · `test_speed_graph_ui.py` 60/60. 문서 [`A00630_MotionPathEditor.md`](A00630_MotionPathEditor.md) 화면 그림 갱신.

@@ -91,3 +91,8 @@ then move — user's Q4 choice, proportional editing, numeric input), then phase
 Related: [[maya-time-context-traps]] · [[wip-a00380-quad-patch]] · [[mayapy-headless-verify]] · [[feedback-sliders-use-shared-style]]
 
 - **v01.28 (2026-12-01)**: path `Range` group moved out of the Path tab to the root layout (below the mode row, above the tabs) so it shows on Path and Speed tabs (user request). Speed tab keeps its own graph range. test_ui 58/58.
+- **Mesh ghost plan (2026-12-01, not implemented)**: `docs/plans/A00630_MotionPathEditor_mesh_ghost_plan.md` — onion-skin ghosts
+  (before/after N, step), Show: Paths+Ghosts / Paths only / Ghosts only (outside tabs), Shaded / Wireframe (template gray), face
+  subset per mesh via `GhostMeshList` (TSL subclass; shared TSL flattens components = one row per face). Code name `mesh_ghost`
+  because `DATA[key]["ghost"]` is already the Speed-smooth preview path. Pre-measured: MDGContext outMesh + worldMatrix = truth
+  (err 0), 3.2 ms/frame @ 3,660 verts; `displayRGBColor("template")` is None in mayapy (check in GUI).
