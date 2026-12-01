@@ -178,5 +178,10 @@
 #        리그 평가 236 ms/프레임 - 끄는 중에 구우면 타임 슬라이더가 끊긴다). 플러그인 2.1 (_draw_mesh_ghost). 시험 test_mesh_ghost 41/41 ·
 #        test_mesh_ghost_ui 18/18. GUI 확인 OK(2026-12-01, tests/g0_ghost_gui_probe.py).
 
-VERSION = "01.29"
+# 01.30  탭(Path / Speed / Ghost)을 바꿔도 맨 위 Paths 리스트 높이가 그대로 (사용자 요청). tabFit 이 탭마다 창 높이를 맞추고
+#        화면보다 길면 잘리는데, Paths 리스트가 레이아웃 stretch 1 이라 그 차이를 나눠 가져 194 / 240 / 210 px 로 바뀌었다.
+#        → 리스트 세로 정책 Fixed(자기 sizeHint) + stretch 0, 차이는 탭 영역 · 로그창이 받는다. 시험 tests/test_tab_heights.py 6/6
+#        (화면 높이 5000 / 1200 / 700 을 흉내 - 오프스크린 기본 화면은 작아서 모든 탭이 최소로 눌려 재현이 안 됐다).
+
+VERSION = "01.30"
 LAST_UPDATE = "2026-12-01"

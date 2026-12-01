@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00630_MotionPathEditor` v01.30 — 탭을 바꿔도 Paths 리스트 높이 그대로** `#A00630_MotionPathEditor`
+- 보고: Path / Speed / Ghost 탭을 누를 때마다 맨 위 Paths 리스트 세로 길이가 바뀜.
+- 원인: 공용 tabFit 이 탭마다 창 높이를 그 탭에 맞추고(화면보다 길면 작업 영역으로 자름), Paths 리스트가 레이아웃 stretch 1 이라 차이를 나눠 가짐(194 / 240 / 210 px). 오프스크린 기본 화면이 작아 모든 탭이 최소로 눌려 처음엔 재현 안 됨 → 화면 높이를 흉내 내 재현.
+- 수정: 리스트 세로 정책 Fixed + stretch 0 (214 px 고정), 차이는 탭 영역 · 로그창이. 시험 `tests/test_tab_heights.py` 6/6 · test_ui 58 · speed_graph_ui 60 · mesh_ghost_ui 18 · view_mode 21 · speed_falloff 21 · undo_probe 17.
+
 > [!summary] **`A00630_MotionPathEditor` v01.29 — 메시 고스트(어니언 스킨) · Show 경로/고스트 · 페이스 부분 고스트** `#A00630_MotionPathEditor`
 - 요청: 계획서대로 구현. 사용자 답 1 = **경로와 메시 고스트는 서로 독립, 서로의 성능에 영향 없게**(From Paths 버튼 없음), 2~5 = 계획대로.
 - Ghost 탭: Before / After / Step · Clip to Range · Style Shaded(반투명 앞 파랑 / 뒤 주황) / Wireframe (template)(T 레이어 회색, Tint) · Opacity · Hide while playing · Refresh. 페이스(버텍스 · 엣지)를 골라 Set Selected / Add = 그 부분만(메시당 한 줄, `GhostMeshList` 가 공용 TSL 의 펼치기를 막음), Whole Mesh · Select Faces. 탭 밖 Show 줄(Paths + Ghosts / Paths only / Ghosts only - Edit Path 막힘).

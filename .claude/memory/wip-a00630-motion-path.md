@@ -104,3 +104,7 @@ Related: [[maya-time-context-traps]] · [[wip-a00380-quad-patch]] · [[mayapy-he
   and hands picks via `on_picked` callback (Add of an existing mesh adds no row → no model signal). mayapy tests 41 + 18 pass;
   **GUI check OK 2026-12-01** (user: all fine - transparency, template gray, depth, scrub, undo, subset).
   Test-scene trap: `skinCluster(j0, mesh, tsb=True)` binds ONLY j0.
+- **v01.30 (2026-12-01)**: Paths list height changed per tab (194 / 240 / 210 px) because tabFit resizes the window per tab
+  (capped by the screen) and the list had layout stretch 1 → list vertical policy Fixed + stretch 0. **Offscreen did not
+  reproduce at first: the default offscreen screen is small, every tab was squeezed to its minimum** — simulate screens by
+  overriding `win.tab_fit._max_height` (tests/test_tab_heights.py).

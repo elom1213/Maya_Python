@@ -134,7 +134,11 @@ class MainWindow(QWidget):
         model = self.tsl_paths.list_widget.model()
         for sig in (model.rowsInserted, model.rowsRemoved, model.modelReset):
             sig.connect(self._on_paths_changed)
-        root.addWidget(self.tsl_paths, 1)
+        # v01.30 - 탭을 바꿔도 Paths 리스트 높이는 그대로 (사용자 요청). tabFit 이 탭마다 창 높이를 맞추고(화면보다 길면 잘린다)
+        # stretch 를 가진 위젯이 그 차이를 나눠 가져 리스트가 194 / 240 / 210 px 로 바뀌었다 → 세로 고정(자기 sizeHint), stretch 0.
+        # 탭 차이는 탭 영역 · 로그창이 받는다.
+        self.tsl_paths.setSizePolicy(self.tsl_paths.sizePolicy().horizontalPolicy(), QSizePolicy.Fixed)
+        root.addWidget(self.tsl_paths, 0)
         root.addLayout(self._build_mode_row())
         # v01.28 - 경로 Range 는 탭 밖 (사용자 요청: Path · Speed 어느 탭에서든 보이게)
         root.addWidget(self._build_range_group())
