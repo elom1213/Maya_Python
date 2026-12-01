@@ -35,6 +35,12 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00650_Segments` 계획서 — Kangaroo Segments(Create · Mirror · SkinCluster) 재구현** `#A00650`
+- 요청: Kangaroo Segments 탭 분석 + 같은 기능의 새 툴. 원본 조건(`skeleton` 그룹 + `jnt_m/l/r` 접두사) 없이 고른 조인트만으로.
+- 결론: 된다 — 이름이 하던 일 4가지(plane↔조인트 짝 · 계층 · 법선 방향 · 미러 짝)를 message 연결 · DAG 조상 · aim 방향 · mirror_tokens/위치 매칭으로 대신.
+- 원본 버그 13 · 리팩토링 5 · 최적화 6 기록. **B1 실측**: SkinCluster 에 메시 2개 이상이면 `np.copy`(길이 다른 배열 리스트)가 numpy 2.2.6 에서 ValueError.
+- 이름 추천 `A00650_SegmentSkin`. 계획서 [plans/A00650_Segments_plan.md](plans/A00650_Segments_plan.md). 구현 전, 이름 · leftover 기본 · P2 결정 대기.
+
 > [!summary] **`A00440_SetTool` v01.08 — Add Objects to Sets 에 Mode `n -> n` / `1 -> n`** `#A00440_SetTool`
 - 요청: Edit > Add Objects to Sets 가 n -> n 만 된다 → 1 -> n 도 고를 수 있게.
 - `n -> n  (row order)`(기본, 원래 규칙 - 행 순서 1:1, 세트가 하나면 전부 그 하나에) / `1 -> n  (every set)`(Objects 의 오브젝트 전부를 Sets 의 모든 세트에). core `pair_objects_with_sets(mode)` · `run_add_objects_to_sets(mode)`, 전체 undo 한 스텝 그대로.
