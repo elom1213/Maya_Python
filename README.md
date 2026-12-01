@@ -4,7 +4,7 @@
 독립 실행(standalone) Qt 앱을 직접 설계·개발한 포트폴리오 저장소입니다.
 
 > 작성자: **Ji Hun Park (Junny)** · Technical Artist / Rigging & Pipeline Tools Developer
-> 최근 갱신: 2026-12-01 · 툴 폴더 **78개**(템플릿·구버전 포함, **현행 63종**) · 공용 프레임워크 1개
+> 최근 갱신: 2026-12-01 · 툴 폴더 **79개**(템플릿·구버전 포함, **현행 64종**) · 공용 프레임워크 1개
 
 ---
 
@@ -108,6 +108,10 @@ A narrative work summary lives in
   **Copy Weights**(같은 메시 안에서 버텍스 → 버텍스, `Blend` 0~1 로 실리는 정도 조절) ·
   **Smooth**(Kangaroo SkinCluster>Smooth 를 플러그인 없이 이식) ·
   **Flood**(Kangaroo SkinCluster>Flood 이식, 같은 이름 조인트가 있어도 동작, Get Bound Joints · Add Influence).
+- **`A00650_SegmentSkin`** — 조인트마다 **plane** 을 두고 메시를 조인트별 구역으로 나눠 **바인딩**(Kangaroo Segments 의 Create · Mirror · SkinCluster 를
+  원본 코드 없이 재구현). 원본의 `skeleton` 그룹 · `jnt_` 접두사 조건 없이 **리스트한 조인트만**, 같은 이름 조인트가 여러 계층에 있어도 동작.
+  원본과 같은 `Kangaroo` 분할(대조 시험 모든 버텍스 일치) + 손보지 않은 plane 으로도 맞는 **`Auto`**(가까운 뼈 + plane 경계, 실씬 바디 0.13 초) ·
+  Exclude Joints · Mirror · Preview · undo 되는 웨이트 쓰기(19,709 vtx 1.0 초).
 - **`A00460_ControllerTool`** — 조인트 체인에서 `zro > con > ctl > tgt` **FK 컨트롤러 계층**을 만들고
   조인트를 그 계층에 컨스트레인트(Bone Chain / Bone Root 모드).
 - **`A00270_skinMigrate` / `A00020_move_skineWeightTool`** — 스킨 웨이트 이동·전이(토폴로지 다른 메시).
@@ -179,7 +183,7 @@ A narrative work summary lives in
 - PySide 앱은 **PyInstaller로 `.exe` 빌드** 가능.
 
 📖 각 툴의 상세 사용법·구조 문서: **[`JUN_All/docs/`](JUN_All/docs/)** (예: [driverTool](JUN_All/docs/A00170_driverTool.md),
-[skinTool](JUN_All/docs/A00275_skinTool_V01.md), [DemBone](JUN_All/docs/A00430_DemBone.md),
+[skinTool](JUN_All/docs/A00275_skinTool_V01.md), [SegmentSkin](JUN_All/docs/A00650_SegmentSkin.md), [DemBone](JUN_All/docs/A00430_DemBone.md),
 [Wrapper](JUN_All/docs/A00420_Wrapper.md), [RigConnect](JUN_All/docs/A00145_RigConnect.md),
 [animTool V02](JUN_All/docs/A00110_animTool_V02.md), [jointTool V03](JUN_All/docs/A00060_jointTool_V03.md),
 [BSTool V02](JUN_All/docs/A00290_BSTool_V02.md), [FileManager](JUN_All/docs/A00210_FileManager.md))

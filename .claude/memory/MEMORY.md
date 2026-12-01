@@ -137,4 +137,4 @@
 - A00610 — [PmxImporter](wip-a00610-pmximporter.md)
 - A00630 — [MotionPathEditor v01.29 (메시 고스트 · Show 경로/고스트 · 페이스 부분 고스트, 경로와 독립 - GUI OK)](wip-a00630-motion-path.md)
 - A00640 — [AttrSlider](wip-a00640-attrslider.md)
-- A00650 — [SegmentSkin (Kangaroo Segments 재구현, S5 ✅ · 재개 = 계획서 맨 위 진행표)](wip-a00650-segments.md)
+- A00650 — [SegmentSkin (Kangaroo Segments 재구현, S6 ✅ · 재개 = 계획서 맨 위 진행표)](wip-a00650-segments.md)

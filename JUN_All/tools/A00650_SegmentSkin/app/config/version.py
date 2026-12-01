@@ -29,5 +29,9 @@
 #        사이드 = 월드 CV 반전 + V 반전 → 대상 로컬, 가운데 = 위치 기반 CV 짝 대칭, 없는 plane 은 Create 규칙으로 생성,
 #        priority · Normal 복사) · ui/mirror_tab.py (짝 표 · Set Target · Axis · Direction · Create missing · Mirror Selected / All).
 
-VERSION = "01.05"
+# 01.06  S6 P1 - core/preview.py (임시 색 복제본, 원본 숨김, undo 큐 밖, 저장 · 새 씬 · 창 닫기 전에 자동 끔) ·
+#        core/plane_io.py (JSON Export / Import - CV 조인트 공간, 풀패스 → 네임스페이스 뗀 경로 → 유일한 짧은 이름 · Skin Joint) ·
+#        Set / Clear Skin Joint · Select Unassigned(Kangaroo leftover) · 툴 문서 docs/A00650_SegmentSkin.md · 런처 RIG 프로파일.
+
+VERSION = "01.06"
 LAST_UPDATE = "2026-12-01"

@@ -36,7 +36,7 @@ updated: 2026-12-01
 | S3 | core: 분할(Auto · Kangaroo, 평면 · 휜 plane) + 골든 | ✅ | 2026-12-01 · v01.03 `segment_classify` (Auto · Kangaroo · 휜 plane 근사+정밀), test_classify 15/15 · **골든 7/7 (원본과 모든 버텍스 같음)** · TBM T4 분할 62/67 · 0.13 s, 전체 130/130. Auto 법선 보완(plane 받는 자식이 없으면 실제 자식 조인트). 원본 B15 발견(§8) |
 | S4 | core+UI: Skin(새 바인드 · 덮기 · 스무딩 · max inf · 바인드 포즈) | ✅ | 2026-12-01 · v01.04 Skin 탭 + `skin_writer` · `bind_pose` · 웨이트 명령 플러그인. **§7-6 7 결정**: setAttr 5.62 s > 3 s → `segSkinSetWeights`(setWeights + undo) 1.02 s. 전체 174/174 |
 | S5 | core+UI: Mirror | ✅ | 2026-12-01 · v01.05 Mirror 탭 + `plane_mirror`, test_mirror 22/22 · TBM T8 · UI 53/53, 전체 204/204. 메모: 공용 토큰은 `armL` 같은 camelCase 끝 L 을 사이드로 보지 않는다 → 위치 매칭이 잡는다 |
-| S6 | P1: Preview · Export/Import · Skin Joint · 빈 plane 선택 · 문서 · 런처 | ☐ | |
+| S6 | P1: Preview · Export/Import · Skin Joint · 빈 plane 선택 · 문서 · 런처 | ✅ | 2026-12-01 · v01.06 Preview · Export/Import · Skin Joint · Select Unassigned · 문서 · 런처(RIG `Skin & Motion`) · README, test_p1 21/21, 전체 225/225 |
 | S7 | P2: Place Between Chains | ☐ | |
 | S8 | P2: Proxy Meshes (면 나누기) | ☐ | |
 | S9 | P2: Proxy Meshes (plane 으로 자르기, 선택) | ☐ | |

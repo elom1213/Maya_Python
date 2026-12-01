@@ -49,6 +49,7 @@ class MainWindow(QWidget):
         self.setWindowFlags(Qt.Window)
         self.resize(620, 820)
         self.build_ui()
+        self._install_scene_callbacks()
 
     # ==================================================================
     # UI
@@ -118,8 +119,30 @@ class MainWindow(QWidget):
             "An independent implementation of the ideas of the Segments tab of\n"
             "Kangaroo Builder (no original code is used).".format(VERSION, LAST_UPDATE))
 
+    def _install_scene_callbacks(self):
+        """Preview 는 보기 전용 임시 복제본 - 저장 · 새 씬 · 열기 전에 끈다(씬에 남기지 않는다)."""
+        import maya.api.OpenMaya as om
+        self._scene_cbs = []
+        for msg in (om.MSceneMessage.kBeforeSave, om.MSceneMessage.kBeforeNew, om.MSceneMessage.kBeforeOpen):
+            try:
+                self._scene_cbs.append(om.MSceneMessage.addCallback(msg, self._preview_off))
+            except Exception:                              # noqa: BLE001
+                pass
+
+    def _preview_off(self, *_):
+        if getattr(self, "skin_tab", None) is not None:
+            self.skin_tab.preview_off()
+
     def closeEvent(self, event):
         try:
+            self._preview_off()
+            import maya.api.OpenMaya as om
+            for cb in getattr(self, "_scene_cbs", []):
+                try:
+                    om.MMessage.removeCallback(cb)
+                except Exception:                          # noqa: BLE001
+                    pass
+            self._scene_cbs = []
             for page in self.pages.values():
                 if hasattr(page, "shutdown"):
                     page.shutdown()

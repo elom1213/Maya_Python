@@ -54,6 +54,11 @@
       "name": "Skin & Motion",
       "buttons": [
         {
+          "name": "SegmentSkin",
+          "path": "tools/A00650_SegmentSkin",
+          "color": "#3f6fb5"
+        },
+        {
           "name": "DemBone",
           "path": "tools/A00430_DemBone",
           "color": "#3f6fb5"

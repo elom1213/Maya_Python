@@ -16,6 +16,7 @@ from tools.A00650_SegmentSkin.app.core import segment_classify as sc
 from tools.A00650_SegmentSkin.app.core import segment_data as sd
 from tools.A00650_SegmentSkin.app.core import skin_writer as sw
 from tools.A00650_SegmentSkin.app.core import bind_pose as bp
+from tools.A00650_SegmentSkin.app.core import preview
 from tools.A00650_SegmentSkin.app.ui import settings as st
 from tools.A00650_SegmentSkin.app.ui.mesh_list import MeshList
 
@@ -120,6 +121,18 @@ class SkinTab(QWidget):
         lay.addLayout(row)
 
         row = QHBoxLayout()
+        self.btn_preview = QPushButton("Preview")
+        self.btn_preview.setCheckable(True)
+        self.btn_preview.setMinimumHeight(32)
+        self.btn_preview.setToolTip("Show the split as vertex colours on temporary copies (no skinCluster, nothing left\n"
+                                    "in the scene). Press again after editing planes to update; turns off before saving.")
+        self.btn_preview.toggled.connect(self.set_preview)
+        row.addWidget(self.btn_preview)
+        self.btn_unassigned = QPushButton("Select Unassigned")
+        self.btn_unassigned.setMinimumHeight(32)
+        self.btn_unassigned.setToolTip("Kangaroo mode: select the vertices no plane takes (they go to the leftover joint).")
+        self.btn_unassigned.clicked.connect(self.select_unassigned)
+        row.addWidget(self.btn_unassigned)
         self.btn_bind = QPushButton("Bind")
         self.btn_bind.setMinimumHeight(32)
         self.btn_bind.setToolTip("Split the meshes by the planes and write the skin weights (one undo step).")
@@ -191,6 +204,49 @@ class SkinTab(QWidget):
             self.log(m)
         self.log("Moved {0} joint(s) back to the bind pose.".format(len(done)))
         self.check_pose()
+
+    def set_preview(self, on):
+        if not on:
+            preview.hide()
+            self.log("Preview off.")
+            return
+        group = self.planes_tab.group()
+        meshes = self.meshes()
+        if group is None or not meshes:
+            self.log("[Warning] Need a plane group and meshes for Preview.")
+            self.btn_preview.blockSignals(True)
+            self.btn_preview.setChecked(False)
+            self.btn_preview.blockSignals(False)
+            return
+        counts, messages = preview.show(meshes, group, self.mode_group.checkedId(), self.chk_leftover.isChecked())
+        for m in messages:
+            self.log(m)
+        if counts:
+            self.planes_tab.set_vert_counts(counts)
+
+    def preview_off(self):
+        """저장 · 새 씬 · 창 닫기 전에 (창이 부른다)."""
+        if preview.is_active() or self.btn_preview.isChecked():
+            self.btn_preview.blockSignals(True)
+            self.btn_preview.setChecked(False)
+            self.btn_preview.blockSignals(False)
+            preview.hide()
+
+    def select_unassigned(self):
+        group = self.planes_tab.group()
+        if group is None:
+            return
+        geos, _ = sc.read_planes(group)
+        comps = []
+        for mesh, _ids in self.tsl_meshes.entries():
+            pts = sc.mesh_points(mesh)
+            _owner, left = sc.classify(pts, geos, sc.MODE_KANGAROO, return_leftover=True)
+            comps += ["{0}.vtx[{1}]".format(mesh, i) for i in sc.np.where(left)[0]]
+        if comps:
+            cmds.select(comps, replace=True)
+        else:
+            cmds.select(clear=True)
+        self.log("{0} unassigned vertex(es) (Kangaroo mode - Auto has none).".format(len(comps)))
 
     def bind(self):
         entries = self.tsl_meshes.entries()

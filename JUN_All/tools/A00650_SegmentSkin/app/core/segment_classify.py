@@ -259,8 +259,8 @@ def _apply_between(points, geos, owner, A, B, own, pairs, exact):
             owner[back] = own[nearest_segment(points[back], A, B, segs_a)]
 
 
-def classify_kangaroo(points, geos, original_leftover=False, exact=True):
-    """원본 createSkinCluster 의 분할(웨이트 쓰기 전)과 같은 의미."""
+def classify_kangaroo(points, geos, original_leftover=False, exact=True, return_leftover=False):
+    """원본 createSkinCluster 의 분할(웨이트 쓰기 전)과 같은 의미. return_leftover = (owner, 어느 plane 도 안 가져간 버텍스 bool)."""
     owner = np.full(len(points), -1, dtype=int)
 
     def ordered(ids):
@@ -287,6 +287,7 @@ def classify_kangaroo(points, geos, original_leftover=False, exact=True):
         remaining = rec_child(remaining, r)
 
     left = np.where(owner < 0)[0]
+    left_mask = owner < 0
     if len(left) and geos:
         if original_leftover:
             prios = [geos[r].priority for r in [g.index for g in geos if g.parent < 0]]
@@ -295,17 +296,23 @@ def classify_kangaroo(points, geos, original_leftover=False, exact=True):
         else:
             A, B, own, _pairs = bone_segments(geos)
             owner[left] = own[nearest_segment(points[left], A, B)]
-    return owner
+    return (owner, left_mask) if return_leftover else owner
 
 
-def classify(points, geos, mode=MODE_AUTO, original_leftover=False, exact=True):
-    """owner (N,) = geos 인덱스. geos 가 비면 전부 -1."""
+def classify(points, geos, mode=MODE_AUTO, original_leftover=False, exact=True, return_leftover=False):
+    """owner (N,) = geos 인덱스. geos 가 비면 전부 -1.
+
+    return_leftover=True 면 (owner, leftover bool 배열) - Kangaroo 모드에서 어느 plane 도 안 가져간 버텍스(Select Unassigned).
+    Auto 는 가까운 뼈가 늘 있으므로 leftover 가 없다(전부 False).
+    """
     points = np.asarray(points, dtype="float64").reshape(-1, 3)
     if not geos:
-        return np.full(len(points), -1, dtype=int)
+        owner = np.full(len(points), -1, dtype=int)
+        return (owner, np.ones(len(points), bool)) if return_leftover else owner
     if mode == MODE_KANGAROO:
-        return classify_kangaroo(points, geos, original_leftover, exact)
-    return classify_auto(points, geos, exact)
+        return classify_kangaroo(points, geos, original_leftover, exact, return_leftover)
+    owner = classify_auto(points, geos, exact)
+    return (owner, np.zeros(len(points), bool)) if return_leftover else owner
 
 
 # ==================================================================

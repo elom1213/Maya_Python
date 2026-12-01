@@ -18,10 +18,13 @@ from Framework.qt.MOD_treeExpand_qt_v01 import JUN_mod_treeExpand_qt_v01
 
 from tools.A00650_SegmentSkin.app.core import segment_data as sd
 from tools.A00650_SegmentSkin.app.core import plane_builder as pb
+from tools.A00650_SegmentSkin.app.core import plane_io
+from tools.A00650_SegmentSkin.app.core import skin_writer as sw
 from tools.A00650_SegmentSkin.app.ui import settings as st
 from tools.A00650_SegmentSkin.app.ui.joint_lists import JointList, ExcludeList, list_joints
 
-COL_PLANE, COL_JOINT, COL_PRIORITY, COL_NORMAL, COL_CV, COL_VERTS = range(6)
+COL_PLANE, COL_JOINT, COL_PRIORITY, COL_NORMAL, COL_CV, COL_VERTS, COL_SKIN = range(7)
+N_COLS = 7
 PLANE_ROLE = Qt.UserRole + 11
 
 
@@ -128,7 +131,7 @@ class PlanesTab(QWidget):
         lay.addLayout(row)
 
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["Plane", "Joint", "Priority", "Normal", "CV", "Verts"])
+        self.tree.setHeaderLabels(["Plane", "Joint", "Priority", "Normal", "CV", "Verts", "Skin Joint"])
         self.tree.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.tree.setToolTip("Planes of the group, nested by joint hierarchy. Click = select the plane.\n"
                              "Delete a plane with the Delete key in Maya.")
@@ -146,7 +149,13 @@ class PlanesTab(QWidget):
                 ("Flip Normal", "Reverse the normal of the chosen planes.", self.flip),
                 ("Select Empty Planes", "Select planes that got no vertices in the last Bind / Preview.",
                  self.select_empty),
-                ("Refresh", "Read the planes again.", self.refresh_tree))):
+                ("Refresh", "Read the planes again.", self.refresh_tree),
+                ("Set Skin Joint", "Bind the chosen planes' vertices to the joint selected in Maya instead of\n"
+                                   "the plane's own joint (e.g. plane on an FK joint, skin to the bind joint).",
+                 self.set_skin_joint),
+                ("Clear Skin Joint", "The chosen planes skin to their own joints again.", self.clear_skin_joint),
+                ("Export...", "Save the planes of the group to a JSON file (CVs in joint space).", self.export_planes),
+                ("Import...", "Load planes from a JSON file onto the joints of this scene.", self.import_planes))):
             b = QPushButton(label)
             b.setToolTip(tip)
             b.clicked.connect(slot)
@@ -309,8 +318,11 @@ class PlanesTab(QWidget):
                 it.setText(COL_CV, "?")
             n = self.vert_counts.get(info.joint)
             it.setText(COL_VERTS, "" if n is None else str(n))
+            skin = sw.plane_skin_joint(info.plane, info.joint)
+            it.setText(COL_SKIN, "" if skin == info.joint else sd.short_name(skin))
+            it.setToolTip(COL_SKIN, "" if skin == info.joint else skin)
             if n == 0:
-                for c in range(6):
+                for c in range(N_COLS):
                     it.setForeground(c, QBrush(QColor(130, 130, 130)))
             items.append(it)
         for i, info in enumerate(infos):
@@ -322,7 +334,7 @@ class PlanesTab(QWidget):
         for i, info in enumerate(infos):
             self._row_widgets(items[i], info)
         self.tree.expandAll()
-        for c in range(6):
+        for c in range(N_COLS):
             self.tree.resizeColumnToContents(c)
 
     def _row_widgets(self, item, info):
@@ -408,6 +420,51 @@ class PlanesTab(QWidget):
         if empty:
             cmds.select(empty, replace=True)
         self.log("{0} empty plane(s) selected - press Delete to remove them.".format(len(empty)))
+
+    def set_skin_joint(self):
+        planes = self._need()
+        sel = cmds.ls(sl=True, l=True, type="joint") or []
+        if not planes:
+            return
+        if len(sel) != 1:
+            self.log("[Warning] Choose planes in the tree, then select one joint in Maya.")
+            return
+        plane_io.set_skin_joint(planes, sel[0])
+        self.log("{0} plane(s) now skin to '{1}'.".format(len(planes), sd.short_name(sel[0])))
+        self.refresh_tree()
+
+    def clear_skin_joint(self):
+        planes = self._need()
+        if planes:
+            plane_io.set_skin_joint(planes, None)
+            self.log("{0} plane(s) skin to their own joints.".format(len(planes)))
+            self.refresh_tree()
+
+    def export_planes(self, path=None):
+        group = self.group()
+        if group is None:
+            self.log("[Warning] No plane group to export.")
+            return
+        if not path:
+            path, _ = QFileDialog.getSaveFileName(self, "Export Planes", sd.short_name(group) + ".json", "JSON (*.json)")
+        if not path:
+            return
+        n, messages = plane_io.export_planes(group, path)
+        for m in messages:
+            self.log(m)
+        self.log("Exported {0} plane(s) to {1}".format(n, path))
+
+    def import_planes(self, path=None):
+        if not path:
+            path, _ = QFileDialog.getOpenFileName(self, "Import Planes", "", "JSON (*.json)")
+        if not path:
+            return
+        out = plane_io.import_planes(path, self.group_name())
+        for joint, why in out["skipped"]:
+            self.log("Skipped {0}: {1}".format(joint, why))
+        self.log("Imported: {0} made, {1} updated in '{2}'.".format(len(out["made"]), len(out["updated"]),
+                                                                    sd.short_name(out["group"])))
+        self.reload_groups()
 
     def set_vert_counts(self, counts):
         self.vert_counts = dict(counts)

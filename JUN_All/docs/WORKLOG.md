@@ -35,6 +35,10 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00650_SegmentSkin` v01.06 — S6 Preview · Export/Import · Skin Joint · Select Unassigned · 문서 · 런처** `#A00650`
+- Preview(임시 색 복제본, undo 밖, 저장 · 새 씬 · 창 닫기 전 자동 끔) · Export/Import JSON(조인트 공간, 겹치는 짧은 이름은 건너뜀) · Set Skin Joint · Select Unassigned.
+- 툴 문서 `docs/A00650_SegmentSkin.md` · 런처 RIG `Skin & Motion` · README 리깅 목록. 시험 225/225.
+
 > [!summary] **`A00650_SegmentSkin` v01.05 — S5 Mirror 탭** `#A00650`
 - Mirror 탭: 짝 표(Name / Position / Middle / Manual) · Set Target · Axis · Direction · Create missing · Mirror Selected / All.
 - 짝은 경로 조각별 공용 미러 토큰 → 같은 루트 조인트 안 위치(같은 자리의 Root_Hair 로 새지 않음). 사이드 = CV 반전 + V 반전, 없는 plane 은 Create 규칙으로(원본 B6) · priority 복사(B7).

@@ -3,6 +3,17 @@
 조인트마다 plane 을 두고 메시를 나눠 바인딩하는 툴(Kangaroo Segments 재구현).
 계획서 `docs/plans/A00650_SegmentSkin_plan.md` — 단계 진행표 · 재개 방법이 맨 위에 있다.
 
+## v01.06 (2026-12-01) — S6 Preview · Export/Import · Skin Joint · Select Unassigned · 문서 · 런처
+
+- **Preview** (Skin 탭 토글): 스킨 없이 분할을 버텍스 색으로. 원본 메시는 건드리지 않는다 — 메시마다 임시 복제본(`segPreview_GRP`)에 조인트별 색, 원본은 잠시 숨김.
+  undo 큐에 넣지 않는다. **저장 · 새 씬 · 열기 · 창 닫기 전에 저절로 꺼진다**(씬에 남지 않음 — 저장 파일에 없음을 시험으로 확인). 결과 수는 Planes 트리 `Verts` 로.
+- **Export... / Import...** (Planes 탭): plane 세트를 JSON 으로(`CV` = 조인트 공간, priority · Normal · Skin Joint). 불러올 때 조인트 찾기 = 풀패스 → 네임스페이스 뗀 경로 →
+  씬에서 유일한 짧은 이름, 못 찾거나 짧은 이름이 겹치면 **건너뛰고 알림**(엉뚱한 쪽에 붙이지 않는다). 이미 있으면 모양만 덮는다. 원본 Export(.ma)의 B9 대체.
+- **Set Skin Joint / Clear Skin Joint** (Planes 탭, 트리 `Skin Joint` 열): plane 의 버텍스를 다른 조인트에 바인딩(원본 `sSearchReplace` 대체, `segSkinJoint` message).
+- **Select Unassigned** (Skin 탭): Kangaroo 모드에서 어느 plane 도 안 가져간 버텍스 선택. `classify(..., return_leftover=True)`.
+- 툴 문서 `JUN_All/docs/A00650_SegmentSkin.md` · ToolLauncher `RIG` 프로파일 `Skin & Motion` 칸에 `SegmentSkin` · 루트 README 리깅 목록 · 툴 수 79 / 현행 64.
+- 시험 `test_p1.py` 21/21(Preview 잔여 0 · undo 큐 밖 · 저장 전 꺼짐 · Skin Joint 바인드 · Export/Import 왕복 · 네임스페이스 · 겹치는 짧은 이름 건너뜀 · leftover · UI). 전체 225/225.
+
 ## v01.05 (2026-12-01) — S5 Mirror 탭
 
 - **Mirror 탭**: 짝 표(Source · Target · By = Name / Position / Middle / Manual, 못 찾으면 빨강) · `Refresh Pairs` · `Set Target`(행 + 마야에서 고른 조인트, 창이 열린 동안) · `Clear Manual` ·
