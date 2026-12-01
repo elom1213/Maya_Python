@@ -18,7 +18,7 @@ Maya 안에서 도는 **파일 입출력 · 경로** PySide 툴이다(arch B, in
 | **Path** | `Copy Scene Folder` · `Open Scene Folder` | [`A00030_quickTool_V02`](A00030_quickTool_V02.md) `File` |
 | **Reference > Default** (v01.12) | 현재 씬의 레퍼런스를 **중첩(이중 · 삼중)까지 트리**로 → 고른 파일을 탐색기에서 열기 · 경로 복사 | 신규 (§5) |
 
-- **버전**: `app/config/version.py` (v01.22 — Reference > Default 에 **`Import`**: 고른 레퍼런스를 씬으로 임포트, `Include nested` 로 중첩까지(§5) · v01.13 — Import > FBX 에 **`Mocap FBX Import (Exact Rotation)`**: 마야 FBX 임포터가 비 XYZ 회전 순서 조인트의 회전 키를 뒤집는 문제를 FBX 원본 키로 고침 · `Fix Scene From FBX`(§3-2) · v01.12 — **`Reference` 탭**(하위 탭 `Default`): 씬 레퍼런스를 중첩까지 트리로, `Open in Explorer` · `Copy Path`(§5) · v01.11 — Import > CSV 에 **`Value Scale`**: CSV 값 x 배율로 키(AdvancedSkeleton 페이셜 컨트롤 = `x10`, §3-1) · v01.10 — Import 탭이 하위 탭 **CSV / FBX**, CSV = `A00200_CSV_tool` 이식(영어 UI, 아무 노드에 키, §3-1) · v01.09 — Naming 토큰 규칙에 **`Enum`**(정해진 값 중 고르기, A00330 과 같은 공용 규칙, §2-4) · v01.08 — Naming 칸을 고쳐도 저장 안 함, **`Save` 버튼**으로만 프로파일 기본이 된다(§2-4) · v01.07 — 창이 화면보다 커서 **로그창이 두 개처럼** 보이던 문제 수정(탭 스크롤 + 화면 높이에 맞춤) · v01.06 — **Naming 을 A00330 Token 과 같은 토큰 칸 + Profile** 로(§2-4) · v01.05 — 걸린 메시를 **마야에서 선택** · v01.04 — `Check Hide Mesh` 는 **메시 자신만** 본다 · v01.03 — Export **규칙**: 내보내기 전 검사, 첫 규칙 `Check Hide Mesh` · v01.02 — Pin 글자 잘림 수정)
+- **버전**: `app/config/version.py` (v01.23 — Export 때 **File name 이 비었으면 경고 팝업**, 아무것도 안 내보냄(§2-4) · v01.22 — Reference > Default 에 **`Import`**: 고른 레퍼런스를 씬으로 임포트, `Include nested` 로 중첩까지(§5) · v01.13 — Import > FBX 에 **`Mocap FBX Import (Exact Rotation)`**: 마야 FBX 임포터가 비 XYZ 회전 순서 조인트의 회전 키를 뒤집는 문제를 FBX 원본 키로 고침 · `Fix Scene From FBX`(§3-2) · v01.12 — **`Reference` 탭**(하위 탭 `Default`): 씬 레퍼런스를 중첩까지 트리로, `Open in Explorer` · `Copy Path`(§5) · v01.11 — Import > CSV 에 **`Value Scale`**: CSV 값 x 배율로 키(AdvancedSkeleton 페이셜 컨트롤 = `x10`, §3-1) · v01.10 — Import 탭이 하위 탭 **CSV / FBX**, CSV = `A00200_CSV_tool` 이식(영어 UI, 아무 노드에 키, §3-1) · v01.09 — Naming 토큰 규칙에 **`Enum`**(정해진 값 중 고르기, A00330 과 같은 공용 규칙, §2-4) · v01.08 — Naming 칸을 고쳐도 저장 안 함, **`Save` 버튼**으로만 프로파일 기본이 된다(§2-4) · v01.07 — 창이 화면보다 커서 **로그창이 두 개처럼** 보이던 문제 수정(탭 스크롤 + 화면 높이에 맞춤) · v01.06 — **Naming 을 A00330 Token 과 같은 토큰 칸 + Profile** 로(§2-4) · v01.05 — 걸린 메시를 **마야에서 선택** · v01.04 — `Check Hide Mesh` 는 **메시 자신만** 본다 · v01.03 — Export **규칙**: 내보내기 전 검사, 첫 규칙 `Check Hide Mesh` · v01.02 — Pin 글자 잘림 수정)
 - **설치**: `__dragDrop_A00480.py` 를 Maya 뷰포트로 드래그&드롭 → 셸프 버튼 **FileTool** → `tools.A00480_FileTool.run(True)`
 - **테마**: `slate_dark`
 - **원본 두 툴은 그대로 남아 있다.** quickTool 의 File · Import option 버튼도 지워지지 않았다.
@@ -158,6 +158,11 @@ Type Filter : [Include Types v]  Rules : [Rules (1/1) v] [Check]        [      E
   옛 화면의 `Name` 칸을 `Set's Name` 으로 쓰던 방식은 그 칸의 규칙만 `Set's Name` 으로 바꾸면 된다.
 - 막는 것(로그 `[WARN] Set Name : ...`, 파일명 리스트는 그대로): 파일명에 못 쓰는 글자 `\ / : * ? " < > |`,
   Numbering 2 개 이상, 모든 칸이 빈 경우.
+
+**File name 은 꼭 채워야 한다 (v01.23)** — `Export` 를 눌렀을 때 File name 리스트가 비었거나(Set Name 안 누름),
+세트 수보다 모자라거나, 빈 칸이 있으면 **`File name not set` 경고 창**(이름 없는 세트 목록 · Export Path)이 뜨고
+**파일을 하나도 쓰지 않는다**. 로그 `[WARN] Export not started - File name is not set for N of M set(s). Press 'Set Name' first. No file was written.`
+규칙(Rules) 검사보다 먼저 본다. v01.22 까지는 빈 칸을 세트 이름으로 대신해 그대로 내보냈다.
 
 예) 세트 `SET_body`, `SET_head` · 칸 `SK | MANU | CH | Set's Name | Basic | Version | Numbering(Start 1, Pad 2)`
 → `SK_MANU_CH_SET_body_Basic_Version_01`, `SK_MANU_CH_SET_head_Basic_Version_02`

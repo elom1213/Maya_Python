@@ -97,5 +97,9 @@
 #        노드로 지정(file -referenceNode -importReference) - 복사 번호 `{1}` 무관.
 #        core.reference_ops.import_plan / import_references. tests/test_reference_import.py 20 · test_reference.py 47.
 
-VERSION = "01.22"
-LAST_UPDATE = "2026-11-25"
+# 01.23  Export : File name 이 비었으면(Set Name 안 누름 · 세트 수보다 모자람 · 빈 칸) 경고 팝업 + 로그, 파일을 하나도 안 쓴다.
+#        예전엔 빈 칸을 세트 leaf 이름으로 대신해 그대로 내보냈다. 규칙(Rules) 검사보다 먼저.
+#        tests/test_export_filename_required.py.
+
+VERSION = "01.23"
+LAST_UPDATE = "2026-12-01"

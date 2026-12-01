@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-09-17
+# last Update date : 2026-12-01
 # A00480_FileTool - Export 탭 (in-Maya)
 #
 # A00040_file_exporter_V02(v02.09) 의 화면을 **그대로** 옮긴 탭이다.
@@ -186,6 +186,8 @@ class ExportTab(QWidget):
         btn_export.setToolTip(
             "Export each set's members to '<Export Path>/<File name>.fbx'. "
             "Unchecked types in Type Filter are excluded.\n"
+            "Every set needs a File name (press 'Set Name') - otherwise a warning pops up\n"
+            "and nothing is exported.\n"
             "The checked Rules run first, on every set - if any of them fails,\n"
             "no file is exported at all.")
         btn_export.clicked.connect(self.on_export)
@@ -252,6 +254,11 @@ class ExportTab(QWidget):
             return
 
         file_names = self.name_tsl.get_all_items()
+        # v01.23 : File name 이 비었거나(Set Name 안 누름) 세트 수보다 모자라면 내보내지 않고 경고 팝업.
+        # 예전엔 빈 칸을 세트 leaf 이름으로 대신해 그대로 내보냈다(core.export_sets 의 fallback).
+        if not self._confirm_file_names(set_names, file_names, export_path):
+            return
+
         excluded = self.type_filter.excluded_keys()
         keep_hierarchy = not self.cb_move_to_root.isChecked()
         joints_only = self.cb_joints_only.isChecked()
@@ -276,6 +283,41 @@ class ExportTab(QWidget):
                 set_names, file_names, excluded, export_path, keep_hierarchy,
                 joints_only)
         self._log_all(logs)
+
+    @staticmethod
+    def missing_file_names(set_names, file_names):
+        """File name 이 없는 세트 목록 (리스트가 짧거나 칸이 빈 것). 비면 전부 정해진 것."""
+        missing = []
+        for i, set_name in enumerate(set_names):
+            name = file_names[i] if i < len(file_names) else ""
+            if not (name or "").strip():
+                missing.append(set_name)
+        return missing
+
+    def _confirm_file_names(self, set_names, file_names, export_path):
+        """모든 세트에 File name 이 있으면 True. 아니면 경고 팝업 + 로그 후 False (파일 안 씀)."""
+        missing = self.missing_file_names(set_names, file_names)
+        if not missing:
+            return True
+
+        shown = missing[:10]
+        more = len(missing) - len(shown)
+        lines = ["  - " + name for name in shown]
+        if more > 0:
+            lines.append("  ... and {0} more".format(more))
+        message = (
+            "File name is not set for {0} of {1} set(s).\n"
+            "Press 'Set Name' to generate the file names, then Export again.\n\n"
+            "Export path : {2}\n\n"
+            "Sets without a file name :\n{3}\n\n"
+            "No file was written.").format(
+                len(missing), len(set_names), export_path, "\n".join(lines))
+
+        self._log("[WARN] Export not started - File name is not set for {0} of {1} set(s). "
+                  "Press 'Set Name' first. No file was written.".format(
+                      len(missing), len(set_names)))
+        QMessageBox.warning(self, "File name not set", message)
+        return False
 
     def _run_rules(self, ctx):
         """체크된 규칙을 전부 돌려 로그를 남긴다. 모두 통과(또는 켠 규칙 없음)면 True."""

@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00480_FileTool` v01.23 — Export 때 File name 이 비었으면 경고 팝업** `#A00480_FileTool`
+- 요청: Set Name 을 안 눌러 File name 이 비어도 그대로 Export 됨 → 비었으면 경고 팝업, 이름을 세팅하지 않았다고 알리기.
+- 원인: `core.export_sets` 가 빈 파일명을 세트 leaf 이름으로 대신해 내보냈다.
+- 수정: `ExportTab.on_export` 가 규칙 검사 전에 세트마다 File name 확인 — 비었음 · 모자람 · 빈 칸이면 `File name not set` 경고 창(빠진 세트 · Export Path) + `[WARN]` 로그, 파일 0 개. 시험 `tests/test_export_filename_required.py` 11/11.
+
 > [!summary] **`A00650_Segments` 계획서 — Kangaroo Segments(Create · Mirror · SkinCluster) 재구현** `#A00650`
 - 요청: Kangaroo Segments 탭 분석 + 같은 기능의 새 툴. 원본 조건(`skeleton` 그룹 + `jnt_m/l/r` 접두사) 없이 고른 조인트만으로.
 - 결론: 된다 — 이름이 하던 일 4가지(plane↔조인트 짝 · 계층 · 법선 방향 · 미러 짝)를 message 연결 · DAG 조상 · aim 방향 · mirror_tokens/위치 매칭으로 대신.
