@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00440_SetTool` v01.08 — Add Objects to Sets 에 Mode `n -> n` / `1 -> n`** `#A00440_SetTool`
+- 요청: Edit > Add Objects to Sets 가 n -> n 만 된다 → 1 -> n 도 고를 수 있게.
+- `n -> n  (row order)`(기본, 원래 규칙 - 행 순서 1:1, 세트가 하나면 전부 그 하나에) / `1 -> n  (every set)`(Objects 의 오브젝트 전부를 Sets 의 모든 세트에). core `pair_objects_with_sets(mode)` · `run_add_objects_to_sets(mode)`, 전체 undo 한 스텝 그대로.
+- 시험 `tests/test_add_objects_mode.py` 10/10 (규칙 · 씬 · undo · 오프스크린 UI).
+
 > [!summary] **`A00060_jointTool_V03` v03.17 — Select / Add Start End 가 찍은 순서대로** `#A00060_jointTool_V03`
 - 보고: Create > Divide 에서 버텍스 vtx_01 → vtx_02 순서로 찍고 Select Start End 를 누르면 Start / End 가 뒤바뀌어 조인트가 반대로 생기는 경우가 있다.
 - 원인: `cmds.ls(sl=True)` 는 컴포넌트를 인덱스 순서로 준다(큰 인덱스를 먼저 찍으면 뒤바뀜, 이웃 인덱스는 `vtx[5:6]` 로 합쳐짐).

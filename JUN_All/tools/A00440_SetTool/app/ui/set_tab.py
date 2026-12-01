@@ -22,6 +22,8 @@ from Framework.qt.qt import (
     QLineEdit,
     QCheckBox,
     QPushButton,
+    QRadioButton,
+    QButtonGroup,
     Qt,
 )
 from Framework.qt.MOD_tsl_qt_v01 import JUN_mod_tsl_qt_v01
@@ -128,13 +130,33 @@ class SetTab(QWidget):
         ops_layout.addWidget(self._separator_label(
             "Sets  x  Objects   (the list on the right)"))
 
+        # v01.08 - 짝 규칙을 고른다 (사용자 요청: n -> n 만 되고 1 -> n 이 없었다)
+        mode_row = QHBoxLayout()
+        mode_row.addWidget(QLabel("Mode"))
+        self.add_mode_group = QButtonGroup(self)
+        self.rb_add_nn = QRadioButton("n -> n  (row order)")
+        self.rb_add_nn.setToolTip(
+            "Row order, 1:1 - Objects[i] goes into Sets[i].\n"
+            "Different lengths run the shorter count.\n"
+            "Only one set in the list : every object goes into that one set.")
+        self.rb_add_1n = QRadioButton("1 -> n  (every set)")
+        self.rb_add_1n.setToolTip(
+            "Every object of the Objects list goes into EVERY set of the Sets list.\n"
+            "One object + several sets : that object goes into all of them.")
+        self.rb_add_nn.setChecked(True)
+        for value, rb in ((set_manager.ADD_MODE_N_N, self.rb_add_nn), (set_manager.ADD_MODE_1_N, self.rb_add_1n)):
+            rb.setProperty("addMode", value)
+            self.add_mode_group.addButton(rb)
+            mode_row.addWidget(rb)
+        mode_row.addStretch(1)
+        ops_layout.addLayout(mode_row)
+
         self.btn_add_objects = QPushButton("Add Objects to Sets  ( obj -> Set )")
         self.btn_add_objects.setMinimumHeight(30)
         self.btn_add_objects.setToolTip(
-            "Put the objects of the Objects list into the sets of the Sets list.\n"
-            "  One set in the list : every object goes into that one set.\n"
-            "  Several sets        : row order, 1:1 - Objects[i] goes into Sets[i].\n"
-            "                        Different lengths run the shorter count.\n"
+            "Put the objects of the Objects list into the sets of the Sets list (Mode above).\n"
+            "  n -> n : row order, 1:1 - Objects[i] goes into Sets[i] (one set = all objects into it).\n"
+            "  1 -> n : every object goes into every set.\n"
             "Objects already in the set stay as they are. One undo step.")
         self.btn_add_objects.clicked.connect(self.on_add_objects)
         ops_layout.addWidget(self.btn_add_objects)
@@ -284,6 +306,11 @@ class SetTab(QWidget):
         self.capture_label.setText("S : not captured - the live scene selection will be used")
         self.log("Capture cleared.")
 
+    def add_mode(self):
+        """v01.08 - Add Objects to Sets 짝 규칙 (n -> n / 1 -> n)."""
+        button = self.add_mode_group.checkedButton()
+        return button.property("addMode") if button is not None else set_manager.ADD_MODE_N_N
+
     def on_add_objects(self):
         """Objects 리스트의 오브젝트를 Sets 리스트의 세트에 넣는다 (v01.05~).
 
@@ -292,7 +319,7 @@ class SetTab(QWidget):
         추가" 경로는 타지 않는다.
         """
         result = set_manager.run_add_objects_to_sets(
-            self._set_names(), self.tsl_objects.get_all_nodes())
+            self._set_names(), self.tsl_objects.get_all_nodes(), mode=self.add_mode())
         self._report(result)
 
     def on_union(self):
