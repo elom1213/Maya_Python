@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00650_SegmentSkin` v01.03 — S3 분할 코어 (Auto · Kangaroo) + 원본 대조** `#A00650`
+- `segment_classify`: Auto(가까운 뼈 + plane 경계) · Kangaroo(원본 중첩) · 휜 plane 근사 + 경계 띠만 closestPoint.
+- **원본과 대조**: Kangaroo 모드가 원본 createSkinCluster 와 모든 버텍스 같음, 이름 전부 바꾸고 skeleton 그룹 없애도 같음(조건 제거 증명). Auto 법선 = 원본 +X/`_r_` 규칙.
+- 원본 B15 발견: 헤드리스에서 미평가 plane 을 복제하면 원점 plane 으로 판정. TBM Body 분할 62/67 · 0.13 s. 시험 130/130.
+
 > [!summary] **`A00650_SegmentSkin` v01.02 — S2 Planes 탭 UI** `#A00650`
 - Planes 탭: Plane Group · Joints(Add Hierarchy) · **Exclude Joints**(세트 Add = 멤버 펼침, 그룹에 저장) · 옵션(optionVar) · Create / Add Planes to Selected · plane 트리(Priority · Normal = Re-aim · CV · Verts) · 고치기 버튼.
 - Delete 키로 지우면 노드 삭제 콜백이 트리를 다시 읽는다. 시험 104/104.

@@ -33,7 +33,7 @@ updated: 2026-12-01
 | S0 | 툴 뼈대(창 · 탭 · 드롭 · 아이콘 · version) | ✅ | 2026-12-01 · v01.00, 빈 탭 4개 · 로그 · tabFit · `SegSkin` 셸프 · 아이콘, `test_ui_offscreen` 13/13 |
 | S1 | core: plane 데이터 · Create · Add · Exclude Joints · 그룹 | ✅ | 2026-12-01 · v01.01 `segment_data` · `plane_builder`, test_planes 48/48 · test_tbm_scene 20/20 (TBM plane 67 / 0.18 s). 메모: CV 4+ = 3차 · 3 = 2차 · 2 = 1차, 같은 부모 밑 plane 이름은 마야가 번호를 붙인다(링크는 message), `PlaneInfo` 의 법선 · 샘플은 S3 에서 더한다 |
 | S2 | Planes 탭 UI | ✅ | 2026-12-01 · v01.02 Planes 탭(`planes_tab` · `joint_lists` · `settings`), test_ui_offscreen 36/36, 전체 104/104. 버그 잡음: 그룹이 새로 생기는 Create 에서 그룹 다시 읽기가 창의 Exclude 목록을 빈 그룹 값으로 덮었다 → 먼저 저장 |
-| S3 | core: 분할(Auto · Kangaroo, 평면 · 휜 plane) + 골든 | ☐ | |
+| S3 | core: 분할(Auto · Kangaroo, 평면 · 휜 plane) + 골든 | ✅ | 2026-12-01 · v01.03 `segment_classify` (Auto · Kangaroo · 휜 plane 근사+정밀), test_classify 15/15 · **골든 7/7 (원본과 모든 버텍스 같음)** · TBM T4 분할 62/67 · 0.13 s, 전체 130/130. Auto 법선 보완(plane 받는 자식이 없으면 실제 자식 조인트). 원본 B15 발견(§8) |
 | S4 | core+UI: Skin(새 바인드 · 덮기 · 스무딩 · max inf · 바인드 포즈) | ☐ | |
 | S5 | core+UI: Mirror | ☐ | |
 | S6 | P1: Preview · Export/Import · Skin Joint · 빈 plane 선택 · 문서 · 런처 | ☐ | |
@@ -243,7 +243,8 @@ segPlanes_GRP                 transform, segPlaneGroup=True(bool, 마커), t/r/s
 ### 7-2. 법선 · 크기 · 모양 (core `plane_builder.py`)
 
 - `Auto`: 방향 = 조인트 → (같은 그룹에 plane 을 받을 / 받은) 자식 조인트들 방향의 평균(정규화 후). 평균 길이 < 1e-3 이면 첫 자식.
-  자식 없음 → 부모(plane 대상 조상) → 조인트 방향. 그것도 없으면 조인트 로컬 +X.
+  그런 자식이 없으면 **실제 자식 조인트들**(S3 보완 — 끝 조인트에 plane 이 없어도 무릎 plane 이 발 쪽을 본다, 원본 규칙과 일치).
+  자식이 아예 없음 → 부모(plane 대상 조상) → 조인트 방향. 그것도 없으면 조인트 로컬 +X.
 - `±X/Y/Z`: 조인트 로컬 축 고정(원본과 같게 하려면 왼쪽 `+X`, 오른쪽은 원본이 뒤집으므로 `Auto` 가 원본과 같다 — §4-1 축 실측).
 - 생성: `cmds.nurbsPlane(ax=로컬방향, w=크기, lr=1, u=U-3 (최소 1), v=V-3 (최소 1), d=3, ch=False)` → 그룹 밑으로 → `offsetParentMatrix` 연결.
   `ax` 를 **조인트 로컬 좌표**로 주면 CV 가 바로 조인트 로컬에 놓인다(트랜스폼 항등).
@@ -363,6 +364,7 @@ segPlanes_GRP                 transform, segPlaneGroup=True(bool, 마커), t/r/s
 | B12 | `arePointsOnPlane` | 같은 계산 N 번, 일직선 CV 에서 0 법선 | 코드 | SVD |
 | B13 | 전역 | 지금 포즈 기준인데 바인드 포즈 검사 없음 | 코드 | §7-6 1 |
 | B14 | 알고리즘 | 손보지 않은 plane 으로는 갈라지는 가지(다리 좌우 · A 포즈 팔)가 틀림 | **실측** §4-4 | Auto 모드 |
+| B15 | `_createCleanPlane` | 구속된 plane 을 duplicate → freeze. t/r/s 가 아직 평가 안 됐으면 복제본이 0 → **원점 plane(법선 +X)** 으로 판정. 헤드리스에서만(GUI 는 뷰포트가 평가) | **실측** S3 골든(팔꿈치 8 vtx) | plane 을 복제하지 않는다 |
 | R1~R5 | 전역 상태 · 섞인 책임 · 흩어진 이름 규칙 · print · 밀집 행렬 | | 코드 | 순수 `classify` → owner 배열, `segment_data` 한 곳 |
 | O1~O6 | 휜 plane 버텍스별 Python · plane 복제 · 메시별 반복 · 매번 refresh · 큰 인덱스 행렬 · 평면 판정 루프 | | 코드 | §5-2 · 메시 이어 붙이기 · refresh 없음 · SVD |
 

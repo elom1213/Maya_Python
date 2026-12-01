@@ -16,5 +16,10 @@
 #        Select Joint / Select Plane / Rebuild / Reset Shape / Flip Normal / Select Empty Planes / Refresh.
 #        Delete 키로 지우면 노드 삭제 콜백이 트리를 다시 읽는다.
 
-VERSION = "01.02"
+# 01.03  S3 core/segment_classify.py - read_planes(평면 SVD 판정 · 휜 plane 샘플) · side(근사 + 경계 띠만 closestPoint) ·
+#        classify Auto(가까운 뼈 + plane 경계) / Kangaroo(원본 중첩, leftover = 가까운 뼈 · Original leftover).
+#        Auto 법선: plane 받는 자식이 없으면 실제 자식 조인트 쪽 (원본 +X/`_r_` 규칙과 일치 - 골든 시험).
+#        원본 대조 test_golden_kangaroo 7/7 (모든 버텍스 같음, 이름 · skeleton 그룹 없애도 같음).
+
+VERSION = "01.03"
 LAST_UPDATE = "2026-12-01"

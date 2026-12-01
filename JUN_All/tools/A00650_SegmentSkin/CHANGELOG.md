@@ -3,6 +3,22 @@
 조인트마다 plane 을 두고 메시를 나눠 바인딩하는 툴(Kangaroo Segments 재구현).
 계획서 `docs/plans/A00650_SegmentSkin_plan.md` — 단계 진행표 · 재개 방법이 맨 위에 있다.
 
+## v01.03 (2026-12-01) — S3 분할 코어 (Auto · Kangaroo) + 원본 대조
+
+- `app/core/segment_classify.py` (씬을 바꾸지 않는다)
+  - `read_planes(group)` → `PlaneGeo`(월드 중심 · 법선 · 계층 · priority). CV 가 한 평면(SVD)이면 무한 평면, 휘었으면 샘플 격자(CV 당 8).
+  - `side(points, geo)` — 휜 plane 은 가장 가까운 샘플로 근사 → |d| < 2 × 샘플 간격 인 점만 `closestPoint` 정밀(원본 O1). plane 을 복제하지 않는다(원본 O2).
+  - `classify(points, geos, mode)`
+    - **Auto**(기본): 가까운 뼈 선분의 조인트 → 조인트를 깊이 순으로 plane 경계 재판정(관절을 넘은 부모 뼈 쪽 = 자식, 관절 안쪽으로 들어온 자식 뼈 쪽 = 부모). Between Chains 훅(S7).
+    - **Kangaroo**: 원본 중첩 반공간 그대로(형제 = priority 내림차순, 안정 정렬). leftover = 가까운 뼈의 조인트(사용자 결정) / `original_leftover` = 최저 priority 루트.
+    - 메시별 배열 리스트를 `np.copy` 하지 않는다(원본 B1).
+  - `mesh_points` · `counts`(0 인 plane 포함 — Select Empty Planes).
+- **Auto 법선 보완**: plane 을 받는 자식이 없으면 실제 자식 조인트 방향(무릎 plane 이 끝 조인트 쪽을 본다). 원본 규칙(+X, `_r_` 뒤집기)과 같은 방향임을 골든 시험으로 확인.
+- 시험 `test_classify.py` 15/15(뼈 가운데 · 관절 경계 · 좌우 · Delete 후 부모로 · Kangaroo 체인 · leftover 두 방식 · 형제 priority · 휜 plane = 전수 closestPoint),
+  `test_golden_kangaroo.py` 7/7(**원본 createSkinCluster 와 모든 버텍스 같음**, 이름 전부 바꾸고 skeleton 그룹 없애도 같음),
+  `test_tbm_scene.py` 24/24(+T4 분할: Body 62/67 plane, 좌우 교차 0, 0.13 s). 전체 130/130.
+- 원본 발견 B15: 원본 `_createCleanPlane` 은 구속된 plane 을 duplicate → freeze 하는데, plane 의 t/r/s 가 아직 평가되지 않았으면 복제본이 0 값을 받아 원점 plane(법선 +X)으로 판정한다. 헤드리스에서만 재현(GUI 는 뷰포트가 평가). 골든 시험은 원본 실행 전 plane 행렬을 한 번 읽는다.
+
 ## v01.02 (2026-12-01) — S2 Planes 탭 UI
 
 - **Planes 탭**

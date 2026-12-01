@@ -77,6 +77,32 @@ for a, b in (("calf_l", "foot_l"), ("calf_r", "foot_r"), ("upperarm_l", "lowerar
     d = pb.plane_normal(mapping[ja]) * (pos(jb) - pos(ja)).normal()
     check("T3 normal {0} -> {1}".format(a, b), d > 0.99, round(d, 4))
 
+# ---- T4 (분할 부분, S3): Body 메시 Auto 분할
+from tools.A00650_SegmentSkin.app.core import segment_classify as sc   # noqa: E402
+import numpy as np   # noqa: E402
+
+body_mesh = "|TBM_n_All_xx_grp|TBM_n_Body_xx_grp|TBM_n_Body_xx_geo"
+pts = sc.mesh_points(body_mesh)
+t = time.time()
+geos, _ = sc.read_planes(g)
+owner = sc.classify(pts, geos, sc.MODE_AUTO)
+sec = time.time() - t
+cnt = sc.counts(owner, geos)
+owning = sum(1 for v in cnt.values() if v)
+names = [geos[o].joint.split("|")[-1] for o in owner]
+cross = sum(1 for n, p in zip(names, pts) if (n.endswith("_l") and p[0] < -2) or (n.endswith("_r") and p[0] > 2))
+check("T4 Auto split of Body (19,709 vtx): >= 60 of 67 planes get vertices", len(pts) == 19709 and owning >= 60,
+      "{0} owning, {1:.2f} s".format(owning, sec))
+check("T4 no left/right mixing", cross == 0, cross)
+check("T4 split time < 1 s", sec < 1.0, "{0:.2f} s".format(sec))
+check("T4 all owners are Root_Body joints", all(geos[o].joint.startswith(BODY + "|") for o in set(owner.tolist())))
+zero = sorted(sd.short_name(j) for j, v in cnt.items() if v == 0)
+print("Auto split: {0} owning, {1:.2f} s, empty: {2}".format(owning, sec, zero))
+t = time.time()
+owner_k = sc.classify(pts, geos, sc.MODE_KANGAROO)
+print("Kangaroo split (untouched planes): {0} owning, {1:.2f} s".format(
+    sum(1 for v in sc.counts(owner_k, geos).values() if v), time.time() - t))
+
 # ---- T5: Delete 키
 infos, _ = sd.collect(g)
 by_joint = {i.joint: i for i in infos}

@@ -8,7 +8,8 @@ plane = 그룹 밑 transform(t/r/s 0 잠금) + nurbsSurface(히스토리 없음)
 Delete 키로 지우면 남는 노드가 없다(계획서 §4-3 실측).
 
 법선(`segNormal`):
-  Auto - 조인트 → (그 그룹에서 plane 을 받는) 자식 조인트들 방향의 평균. 자식이 없으면 부모 → 조인트, 그것도 없으면 로컬 +X.
+  Auto - 조인트 → (그 그룹에서 plane 을 받는) 자식 조인트들 방향의 평균. 그런 자식이 없으면 실제 자식 조인트들,
+         자식이 아예 없으면 부모 → 조인트, 그것도 없으면 로컬 +X.
          왼쪽 +X · 오른쪽 −X 처럼 축이 미러된 스켈레톤에서도 이름 없이 "자식 쪽" 이 된다(원본의 `_r_` 뒤집기 대신).
   ±X/Y/Z - 조인트 로컬 축 고정.
 씬을 바꾸는 공개 함수는 각자 undo 한 번. CV 는 cmds 로만 쓴다(OpenMaya setCVPositions 는 undo 가 안 된다).
@@ -82,6 +83,12 @@ def aim_direction(joint, targets, mode=NORMAL_AUTO):
         d = sd.joint_world_position(child) - here
         if d.length() > 1e-6:
             dirs.append(d.normal())
+    if not dirs:
+        # plane 을 받는 자식이 없으면 실제 자식 조인트 쪽 (끝 조인트에 plane 이 없어도 무릎 plane 은 발 쪽을 본다 - 원본과 같다)
+        for child in cmds.listRelatives(joint, c=True, type="joint", f=True) or []:
+            d = sd.joint_world_position(child) - here
+            if d.length() > 1e-6:
+                dirs.append(d.normal())
     if dirs:
         mean = om.MVector()
         for d in dirs:

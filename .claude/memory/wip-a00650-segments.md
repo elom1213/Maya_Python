@@ -10,7 +10,7 @@ metadata:
 
 - 결정: 이름 `A00650_SegmentSkin` · leftover = 가까운 뼈 조인트 · P2(Between Chains · Proxy) 포함 · 삭제 = Delete 키 ·
   제외는 **`Exclude Joints` 리스트**(세트 이름 칸 아님, 세트 Add = 멤버 펼침, 그룹 `segExclude` 저장).
-- 진행: S0 ✅ v01.00 · S1 ✅ v01.01 · S2 ✅ v01.02 (2026-12-01, Planes 탭 UI, 104/104). 다음 S3 분할(segment_classify). 시험 `tests/run_all.py`.
+- 진행: S0~S3 ✅ v01.03 (2026-12-01, 분할 코어 + 원본 골든 7/7, 130/130). 다음 S4 Skin(바인드). 시험 `tests/run_all.py`.
 - 트랩: 같은 부모 밑 plane 이름이 겹치면 마야가 번호를 붙인다(링크는 message 라 무관). CV 는 cmds.xform os 로만 쓴다(setCVPositions 는 undo 안 됨).
 - 테스트 씬 `D:\D__02.Art\D__Asset\D__Character\D__TBM\D__Rig\D__Revision\JP__TBM_Basic_1050.mb`(**저장 금지**): Root_Body − auxJnt = 68,
   Root_Hair 와 같은 이름 84 → 풀패스 전용. 원본 중첩 방식 17/68 · 좌우 교차 280 → Auto(가까운 뼈 + plane 경계) 62/68 · 교차 0 · 0.12 s.
@@ -19,3 +19,4 @@ metadata:
   `nurbsPlane` 기본 법선 +X(실측), `_r_` 이름이면 `reverseSurface`. 평평한 plane 은 무한 평면 판정이라 크기 무관.
 - 원본 B1(실측): `createSkinCluster` 의 `np.copy(list of ragged arrays)` → numpy 2.2.6 ValueError — 메시 2개 이상이면 죽는다.
 - 미러 짝은 경로 조각별 [[framework-mirror-tokens]] → 위치 매칭. 골든 대조는 [[kangaroo-headless-golden-test]].
+- 골든 트랩(S3): 원본 segments 를 헤드리스로 import 하면 settings 모듈이 Qt 메인 창을 찾다 죽는다 → 오프스크린 QApplication + `utilFunctionsQt.getMayaWindow = lambda: None`(프로세스 안에서만). 원본 실행 전 `_planes` 행렬을 한 번 읽어야 B15(미평가 plane 복제 = 원점 plane)를 피한다.
