@@ -98,6 +98,9 @@
    (예: 현재 500f, margin 30 → `470f~530f`). **Auto-Focus 토글**을 켜면 **컨트롤러(오브젝트)를
    새로 선택할 때만** 자동으로 프레이밍하고(v01.30~), margin 값은 **스핀박스로 사용자가 지정**한다.
    애니메이션 레이어가 있으면 **`Layer curves`**(v02.25~)로 선택/활성 레이어의 커브만 보이고 그 범위에 맞춘다.
+   **`Range`**(v02.66~, 기본 `Playback range`): 가로 구간 겸 세로 값 계산 구간을 **타임 슬라이더의 재생 구간**
+   (playbackOptions min/max)으로 — 예) 애니메이션 구간 0~100 · 재생 구간 10~20 → `10f~20f` 만 보이고 그 값에 맞춘다.
+   `Current frame +/- margin` 은 예전 동작.
 8. **Hot Key** (v02.19~) — 툴이 **열려 있는 동안만** 거는 키보드 단축키. 창을 닫으면 원래 바인딩으로 돌아간다.
    **Main**: **Hold**(옛 Timing > Hold — 그래프 에디터에서 고른 키 구간을 평평하게, `Shift+A`.
    v02.39~ 옵션 **Layer Blend Key** — Shift+A 가 고른 레이어에 (현재 − N) 레이어 값 키 + 현재 프레임 Pose Key 키도 찍는다) +
@@ -572,6 +575,21 @@
 > 축소**한다. 더불어 공유 리스트 위젯(`MOD_tsl_qt_v01`)에 **최소 높이 바닥값 100px**(명시값 없는
 > 리스트), 공유 로그창에 **최대 높이 160px**(창을 다시 키울 때 로그가 빈 공간을 독식하지 않게)를
 > 추가했다.
+
+> **v02.67 — Force Refresh: 새어 나간 undo chunk 닫기**: v02.65 버튼도, Evaluation mode DG ↔ Parallel 전환도
+> 증상을 못 풀었다는 제보 → EM 그래프가 아니라 **매 편집 뒤 재그리기를 끊는 세션 전역 상태**로 본다.
+> 어떤 툴이 `undoInfo -openChunk` 뒤 예외로 닫기를 건너뛰면 chunk 가 열린 채 남는다(EM 모드와 무관).
+> 이제 클릭 첫 단계(R0)에서 열린 chunk 를 전부 닫고(남는 닫기는 무해), undo 기록이 꺼져 있으면 다시 켠다.
+> 닫힌 chunk 는 그동안의 편집을 묶은 undo 항목 하나가 된다. 로그에 `[Viewport] Undo recording: on | open undo chunk: ...` 줄.
+
+> **v02.65 — Force Refresh (Fix Viewport): 진단 + 단계적 복구**: suspend 해제만으로는 안 풀리는
+> "그래프 에디터 커브를 끌어도 뷰포트가 안 따라오고 프레임을 옮겨야 보이는" 경우(EM Parallel 평가 그래프 낡음 추정)까지 다룬다.
+> 클릭 = 진단 로그 → refresh suspend · Pause 해제 → DG 컨텍스트 normal → 선택 컨트롤의 상류 커브 · 레이어 blend 노드
+> `dgdirty`(선택 없으면 씬 blend 노드 전부) → EM 이 켜져 있으면 `evaluationManager -invalidate` → 캐시가 켜져 있으면 비움
+> → 옆 프레임 갔다 와서 현재 프레임 재평가(`MAnimControl` - undo 큐 밖) → 강제 그리기 → 결과 로그.
+> **Shift+Click = 진단만**(씬 변경 없음). 전 과정 undo 기록 끔 → 직전 편집 Ctrl+Z 그대로. 로그에 A00630 플러그인 · 노드 수도 남긴다.
+> 공용 `Framework/core/maya_refresh.py` 의 `fix_viewport` / `diagnose_viewport` / `format_viewport_report`(기존 `force_refresh` 는 그대로).
+> 계획서 `docs/plans/A00110_animTool_V02_viewport_live_update_plan.md`, 시험 `tests/test_fix_viewport.py`.
 
 > **v01.16 — 뷰포트 프리즈(refresh suspend 누수) 수정 + Force Refresh 버튼**: Bake/Follow 가
 > 쓰는 `cmds.refresh(suspend=True)` 는 **씬 전역 토글**이라, 복원(`suspend=False`)이 어떤 예외에도
@@ -1967,9 +1985,10 @@ Keys    [x]Translate [x]Rotate
 #### Graph Focus (v01.25~)
 
 ```
-┌ Focus Graph Editor around Current Frame ──────────┐
+┌ Focus Graph Editor ───────────────────────────────┐
 │ [ Auto-Focus on Selection : ON ]                  │  ← 체크형 토글 버튼 (ON 이면 연한 빨강, v02.34 · 툴을 열면 ON, v02.46)
-│ Frame margin (±) [ 30 f ]                         │  ← 스핀박스 (기본 30, v02.30~)
+│ Range [ Playback range                v ]         │  ← 구간 모드 (v02.66~, 기본 Playback range)
+│ Frame margin (±) [ 30 f ]                         │  ← 스핀박스 (기본 30, v02.30~) - Current 모드에서만 켜짐
 │ [x] Fit value (vertical) axis too                 │
 │ Value margin (%) [ 10 % ]                         │  ← 세로 위/아래 여백 (v01.29~)
 │ Layer curves [ Selected layers        v ]         │  ← 애니메이션 레이어 필터 (v02.25~)
@@ -1985,7 +2004,13 @@ Keys    [x]Translate [x]Rotate
   프레이밍한다. 켠 순간의 현재 선택에도 즉시 1회 적용된다. 끄면 감시(scriptJob)를 중단한다. 창을
   닫으면 자동 정리된다. (v01.30~) 그래프 에디터의 **키프레임 선택/해제나 undo(`z`)** 로도
   `SelectionChanged` 가 발생하지만, 이때는 씬 오브젝트 선택이 그대로라 **자동 확대되지 않는다**.
-- **Frame margin (±)**: 현재 프레임 앞/뒤로 몇 프레임을 보여줄지. 기본 **30**(v02.30~, 그 전엔 80).
+- **Range**(v02.66~, 기본 `Playback range`): 가로(시간) 구간 — 그리고 `Fit value` · `Value margin` 이 값을 재는 구간 — 을 정한다.
+  - `Playback range` — **타임 슬라이더의 재생 구간**(안쪽 구간, `playbackOptions -minTime ~ -maxTime`). 바깥 애니메이션 구간은 보지 않는다.
+    예) 애니메이션 구간 `[0, 100]` · 재생 구간 `[10, 20]` → 그래프 에디터 `[10f ~ 20f]`, 세로도 그 안의 값으로 맞춘다
+    (구간 밖 50f 의 큰 키는 세로 범위에 안 들어간다). `Frame margin` 은 쓰지 않아 꺼진다.
+    Auto-Focus 가 켜져 있으면 **재생 구간을 바꿀 때도**(선택이 그대로여도) 다시 프레이밍한다(그래프 에디터에서 키를 고른 중이면 건너뜀).
+  - `Current frame +/- margin` — 예전 동작. 현재 프레임 ± `Frame margin`.
+- **Frame margin (±)**: (`Current frame +/- margin` 모드) 현재 프레임 앞/뒤로 몇 프레임을 보여줄지. 기본 **30**(v02.30~, 그 전엔 80).
   예) 현재 500f, margin 30 → `470f ~ 530f`. 토글이 켜진 상태에서 값을 바꾸면 **즉시 다시 프레이밍**된다.
 - **Fit value (vertical) axis too**(기본 ON): 가로(시간) 구간에서 선택 오브젝트의 애니메이션 커브를
   실제로 평가한 값 범위에 맞춰 **세로(값) 축**도 자동으로 프레이밍한다(v01.26~ 구간에 키가 없어도
@@ -2797,6 +2822,11 @@ Euler filter: 3 object(s), 27 key(s) changed in [20-40f].  Anchored to the key b
   Viewport)** 버튼을 누르면 즉시 풀린다. 버튼이 없는 환경이면 Script Editor 에서
   `import maya.cmds as cmds; cmds.refresh(suspend=False); cmds.refresh()`. (v01.16 에서 원인 수정,
   공용 `suspend_refresh()` 로 재발 방지.)
+  **v02.65~** 버튼 이름은 **Force Refresh (Fix Viewport)** — suspend 말고도 평가 그래프 재구축 · blend dgdirty ·
+  현재 프레임 재평가까지 한다. 증상이 났을 때 **컨트롤러를 선택하고** 누르면 로그의 `[Viewport]` 줄에 상태와 한 일이 남는다.
+  Shift+Click 은 진단만.
+  **v02.67~** Evaluation mode 전환으로도 안 풀리는 경우를 위해 **열린 채 남은 undo chunk 를 닫고 꺼진 undo 기록을 켠다**.
+  누른 뒤 그래프 에디터 키를 끌어 보고, 그래도 안 따라오면 `[Viewport]` 로그 전체를 알려 준다.
 - **(Follow) 키가 엉뚱한 레이어/베이스에 들어감** → 실행 전에 원하는 **애니 레이어를 선택**해 둔다.
   선택된 레이어가 없으면 베이스 커브에 들어간다. 로그 끝의 `Layer '...'` / `keys on base curves` 로
   실제 대상 레이어를 확인할 수 있다.

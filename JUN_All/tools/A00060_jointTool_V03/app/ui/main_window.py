@@ -435,6 +435,7 @@ class MainWindow(QWidget):
         layout = QVBoxLayout(tab)
 
         self.tsl_div_start = self._tsl("Start")
+        self.tsl_div_start.set_order_tracking(True, quiet=True)      # v03.17 Select/Add Start End = 찍은 순서
         self.tsl_div_end = self._tsl("End")
 
         list_row = QHBoxLayout()
@@ -496,6 +497,7 @@ class MainWindow(QWidget):
         layout.addWidget(mode_box)
 
         self.tsl_aim_start = self._tsl("Start")
+        self.tsl_aim_start.set_order_tracking(True, quiet=True)      # v03.17 Select/Add Start End = 찍은 순서
         self.tsl_aim_end = self._tsl("End")
         # Root 모드 : Start / End 자리에 리스트 하나
         self.tsl_aim_root = self._tsl("Root")
@@ -859,6 +861,7 @@ class MainWindow(QWidget):
         layout = QVBoxLayout(tab)
 
         self.tsl_ikc_start = self._tsl("Start")
+        self.tsl_ikc_start.set_order_tracking(True, quiet=True)      # v03.17 Select/Add Start End = 찍은 순서
         self.tsl_ikc_end = self._tsl("End")
         self.tsl_ikc_pole = self._tsl("pole tgt")
         self.tsl_ikc_pole.setToolTip(
@@ -1450,15 +1453,26 @@ class MainWindow(QWidget):
 
         self._match_to_objs("Match to Sel ({0})".format(len(objs)), objs)
 
+    def _picked(self, tsl):
+        """v03.17 - 지금 선택을 **찍은 순서 그대로**(컴포넌트는 하나씩 펼쳐서).
+
+        `cmds.ls(sl=True)` 는 버텍스 같은 컴포넌트를 찍은 순서가 아니라 **인덱스 순서**로 준다 - vtx[12] 를 먼저
+        찍고 vtx[5] 를 찍어도 [vtx[5], vtx[12]] 라 Start / End 가 뒤바뀌어 조인트가 반대로 생겼다(사용자 보고).
+        이웃한 인덱스는 `vtx[5:6]` 처럼 한 줄로 합쳐 오기도 한다. Start 리스트가 Maya 의 Track Selection Order 를
+        켜 두고(만들 때 set_order_tracking) 그 리스트의 `maya_selection()` = `ls(orderedSelection, flatten)` 으로 읽는다.
+        (툴 창을 열기 **전에** 한 선택은 순서가 기록되지 않는다 - 다시 고르면 된다.)
+        """
+        return tsl.maya_selection() or []
+
     def on_div_select_startend(self):
-        sel = cmds.ls(sl=True) or []
+        sel = self._picked(self.tsl_div_start)
         starts, ends = div_mgr.pairs_from_selection(sel)
         self.tsl_div_start.set_items(starts)
         self.tsl_div_end.set_items(ends)
         self.log("[OK] Select Start End : {0} pair(s)".format(len(starts)))
 
     def on_div_add_startend(self):
-        sel = cmds.ls(sl=True) or []
+        sel = self._picked(self.tsl_div_start)
         if len(sel) != 2:
             self.log("[ERR] Add Start End : must select exactly 2 objects")
             cmds.warning("Must select 2 objects to Add")
@@ -1479,14 +1493,14 @@ class MainWindow(QWidget):
     # ==============================================================
 
     def on_aim_select_startend(self):
-        sel = cmds.ls(sl=True) or []
+        sel = self._picked(self.tsl_aim_start)
         starts, ends = div_mgr.pairs_from_selection(sel)
         self.tsl_aim_start.set_items(starts)
         self.tsl_aim_end.set_items(ends)
         self.log("[OK] Select Start End : {0} pair(s)".format(len(starts)))
 
     def on_aim_add_startend(self):
-        sel = cmds.ls(sl=True) or []
+        sel = self._picked(self.tsl_aim_start)
         if len(sel) != 2:
             self.log("[ERR] Add Start End : must select exactly 2 objects")
             cmds.warning("Must select 2 objects to Add")
@@ -1580,14 +1594,14 @@ class MainWindow(QWidget):
                   lambda: hair_mgr.reverse_joints(roots, remove_origin))
 
     def on_ikc_select_startend(self):
-        sel = cmds.ls(sl=True) or []
+        sel = self._picked(self.tsl_ikc_start)
         starts, ends = div_mgr.pairs_from_selection(sel)
         self.tsl_ikc_start.set_items(starts)
         self.tsl_ikc_end.set_items(ends)
         self.log("[OK] Select Start End : {0} pair(s)".format(len(starts)))
 
     def on_ikc_add_startend(self):
-        sel = cmds.ls(sl=True) or []
+        sel = self._picked(self.tsl_ikc_start)
         if len(sel) != 2:
             self.log("[ERR] Add Start End : must select exactly 2 objects")
             cmds.warning("Must select 2 objects to Add")
@@ -1602,7 +1616,7 @@ class MainWindow(QWidget):
         MEL 원본에는 없던 경로다. 폴 타깃까지 있는 체인은 세 리스트를 따로 채우는 것이
         번거롭고, 순서가 어긋나면 엉뚱한 체인에 폴이 걸린다.
         """
-        sel = cmds.ls(sl=True) or []
+        sel = self._picked(self.tsl_ikc_start)
         if len(sel) != 3:
             self.log("[ERR] Add with Pole : must select exactly 3 objects "
                      "(start joint, end joint, pole target)")

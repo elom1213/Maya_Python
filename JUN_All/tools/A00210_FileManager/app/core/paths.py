@@ -25,6 +25,30 @@ def ui_path(path):
     return out
 
 
+def path_from_text(text):
+    """클립보드 글 -> 경로 하나 (v01.61 Path Structure 'Recreate To' Paste). 못 찾으면 "".
+
+    - 비어 있지 않은 **첫 줄**만 쓴다 (탐색기 '경로로 복사' 로 여러 개를 복사했어도 첫 것).
+    - 양 끝 따옴표(" ')를 뗀다 - 탐색기 '경로로 복사' 는 경로 양 끝에 따옴표를 붙인다.
+    - `file:///C:/...` · `file://server/share/...` URL 은 경로로.
+    - 표기는 ui_path (슬래시). 있는지 · 폴더인지는 보지 않는다 (호출부가 판단).
+    """
+    if not text:
+        return ""
+    for line in str(text).splitlines():
+        s = line.strip().strip('"').strip("'").strip()
+        if not s:
+            continue
+        low = s.lower()
+        if low.startswith("file:///"):
+            s = s[8:]
+        elif low.startswith("file://"):
+            s = "//" + s[7:]
+        s = s.replace("%20", " ")
+        return ui_path(s)
+    return ""
+
+
 # 드라이브 경로(C:\...) · UNC(\\server\...) 가 시작되는 곳부터 그 줄 끝(또는 따옴표 · <>|*? 앞)까지.
 # 공백이 든 경로("C:\Program Files\Autodesk")도 끊기지 않게 줄 끝까지 본다 - 경로 뒤 글자에 역슬래시가 있을 일은 드물다.
 _PATH_RUN = re.compile(r"(?:\b[A-Za-z]:[\\/]|\\\\(?=[\w.$-]))[^\r\n\"'<>|*?]*")

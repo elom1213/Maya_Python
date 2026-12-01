@@ -153,7 +153,9 @@ A00060_jointTool_V03.run(True)   # True 면 DEV_MODE 에서 reload 후 실행
 시작/끝 오브젝트 쌍 사이를 직선 커브로 잇고, 그 길이를 균등 분할해 조인트를 만든다.
 
 - `Start` / `End` 리스트(좌우)
-- `Select Start End` : 현재 선택 순서로 (sel[0]~sel[n-2]) = Start, (sel[1]~sel[n-1]) = End 자동 구성
+- `Select Start End` : 현재 선택 순서로 (sel[0]~sel[n-2]) = Start, (sel[1]~sel[n-1]) = End 자동 구성.
+  **v03.17~ 찍은 순서 그대로** — 버텍스도 클릭한 순서(예전엔 인덱스 순서라 Start / End 가 뒤바뀌기도 했다). 툴 창이 열려 있는 동안
+  Maya Track Selection Order 를 켜 둔다(닫으면 원래대로). 창을 열기 전에 고른 것은 다시 고른다. `Add Start End` 도 같다.
 - `Add Start End` : **정확히 2개** 선택 → 첫째를 Start, 둘째를 End 리스트에 추가
 - `Joints Number` : 쌍마다 생성할 조인트 수 → `Make Joint Divided`
 - Start/End 리스트의 항목 수는 같아야 한다.

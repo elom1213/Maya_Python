@@ -7,7 +7,7 @@
 
 ## ⏰ 날짜 알림 (해당 날짜가 지났으면 첫 답 맨 앞에서 먼저 말할 것)
 
-- **2026-11-18~** [A00210 데이터 저장소 정리 알림](reminder-a00210-data-cleanup-20261118.md) — 11-19 클론 3개 · 옛 원격 브랜치 4개 정리 완료, **남은 것: 비공개 저장소 Archive(gh…
+- (현재 없음)
 
 ## 작업 방식 · 사용자 선호
 
@@ -36,6 +36,8 @@
 
 ## 검증 · 창 크기
 
+- [Bash heredoc collapses backslashes](bash-heredoc-backslash-collapse.md) — `python - <<'EOF'` 안 백슬래시 두 개가 하나로 줄어듦(문자열에 진짜 줄바꿈), 백슬래시 들어간 패치는 Write 로 스크립트 파일
+- [Smoke test rewrites real profiles](smoke-test-real-prefs-rewrites-profiles.md) — A00210 창으로 프로파일 전환 · 닫기 = 실제 프로파일을 새 코드로 다시 저장(11-27 recreate_to 지움), 스모크는 임시 PREFS_DIR
 - [mayapy headless verify](mayapy-headless-verify.md) — maya.cmds 동작은 mayapy + standalone 으로 실측
 - [offscreen size needs theme](offscreen-size-needs-theme.md) — 테마 입히고 재라, 오프스크린 px > 마야 px (잰 값을 박지 말 것)
 - [tabFit: 탭마다 창 높이 자동](framework-tabfit-widget.md) — `JUN_mod_tabFit_qt_v01(window, tabs)` 한 줄, **★ PySide6 enum…
@@ -65,7 +67,7 @@
 - shapes/curves — [parent -s -add = instance](parent-shape-add-is-instance.md) · [extendToShape picks wrong shape](extendtoshape-picks-wrong-shape.md) · [pointPosition: points only](pointposition-points-only.md) · [cmds -pivot is world](cmds-scale-rotate-pivot-is-world.md) · [referenced curve CV write](referenced-curve-cv-write.md)
 - [Reference parent → click selects shape](maya-reference-parent-selects-shape.md) — 틀이 Reference 면 컨트롤 트랜스폼에도 override normal 을 줄 것
 - [cp949 non-ASCII traps](maya-codepage-nonascii-traps.md) — cp949 밖 글자 경로는 텍스처 못 읽음 · .ma 문자열 `?` · getVertexNormal 은 잠긴…
-- [time-context traps](maya-time-context-traps.md) — **스크립트 `currentTime` = 호출마다 undo 하나(스크럽은 MAnimControl)** · `…
+- [time-context traps](maya-time-context-traps.md) — **undo 뒤 마지막으로 평가한 시간을 다시 읽으면 undo 전 값 → 다른 시간 먼저 한 번 평가(prime)** · **스크립트 `currentTime` = 호출마다 undo 하나(스크럽은 MAnimControl)** · `…
 - [VP2 x-ray · hotkey filter](maya-vp2-xray-and-hotkey-filter.md) — x-ray 는 점만, **3D 선은 전부 가려짐 → 화면 2D 로 투영** · 컨텍스트 중 `b` 등 핫키는…
 - [viewport Tab is MTK](maya-viewport-tab-is-mtk.md) — 뷰포트 Tab 은 hotkey 무시, `nexOpt mayaTabPressCmd` 를 바꿔 끼울 것 (GUI…
 - [Euler closestSolution not equivalent](euler-closest-solution-not-equivalent.md) — 짐벌 근처 다른 회전, closestCut + alternate 로 · 오일러는 축별로 안 더해진다
@@ -98,7 +100,7 @@
 - A00060 — [From Object Match Rotation](wip-a00060-from-object-match-rotation.md) 외 6
 - A00060 · A00130 — [IK Edit keep PV offset](wip-ik-edit-keep-pv-offset.md)
 - A00090 — [PoseWrangler bundle](wip-a00090-posewrangler-bundle.md) 외 1
-- A00110 — [Bake range keeps outside keys v02.51](wip-a00110-bake-range-layers.md) 외 17
+- A00110 — [Bake range keeps outside keys v02.51](wip-a00110-bake-range-layers.md) 외 18
 - A00120 — [FKIK Auto + Dev Mode](wip-a00120-fkik-auto-devmode.md) 외 1
 - A00130 V02 — [Match](wip-a00130-v02-match.md) 외 5
 - A00145 — [Mirror network offsets](wip-a00145-mirror-network-offsets.md) 외 9
@@ -130,7 +132,9 @@
 - A00590 — [SwingTwistNative v01.01](wip-a00590-swingtwist-native.md)
 - A00580 — [FacialBoardBuilder · Ctl_Only_V05](wip-facial-arkit52-ctl-v05.md)
 - JALI 슬라이더 리그 — [A0020_jali_slider_ctl](wip-jali-slider-ctl.md)
+- JALI 메타휴먼 혀 — [JALI_TONGUE_TUNE 계획](wip-jali-mh-tongue-tune.md) (`docs/plans/JALI_MH_TongueTune_plan.md`, 0060 구현 · 검증 완료, GUI 확인 대기 · JUN_All 세션에서 진행 · A00540 매핑이 COARTIC 에 음소 열 중복)
 - A00620 — [NameDecoder](wip-a00620-namedecoder.md)
 - A00610 — [PmxImporter](wip-a00610-pmximporter.md)
-- A00630 — [MotionPathEditor v01.15](wip-a00630-motion-path.md)
+- A00630 — [MotionPathEditor v01.29 (메시 고스트 · Show 경로/고스트 · 페이스 부분 고스트, 경로와 독립 - GUI OK)](wip-a00630-motion-path.md)
 - A00640 — [AttrSlider](wip-a00640-attrslider.md)
+- A00650 — [SegmentSkin (Kangaroo Segments 재구현, S9 ✅ · 재개 = 계획서 맨 위 진행표)](wip-a00650-segments.md)

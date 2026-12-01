@@ -274,13 +274,20 @@ def run_create_one_set(objects, name=None):
                     created_many=[created], members=list(objects))
 
 
-def pair_objects_with_sets(set_names, objects):
+#: Add Objects to Sets 의 짝 규칙 (v01.08)
+ADD_MODE_N_N = "n_n"        # 행 순서 1:1 (세트가 하나면 전부 그 하나에) - 원래 규칙
+ADD_MODE_1_N = "1_n"        # 오브젝트 전부를 **모든 세트**에 (오브젝트 하나 -> 세트 n 개)
+
+
+def pair_objects_with_sets(set_names, objects, mode=ADD_MODE_N_N):
     """`(짝 목록, 메모 목록)` - Add 연산이 무엇을 어디에 넣을지 정하는 규칙.
 
-    규칙(요청 그대로):
+    mode = ADD_MODE_N_N (원래 규칙, 요청 그대로):
       - 세트가 **하나**면 그 하나에 **오브젝트 전부**를 넣는다.
       - 세트가 여럿이면 **행 순서로 1:1** (`objects[i] -> sets[i]`).
         개수가 다르면 **적은 쪽만큼**만 짝이 된다.
+    mode = ADD_MODE_1_N (v01.08, 사용자 요청 - "1 -> n"):
+      - **오브젝트 전부가 모든 세트에** 들어간다. 오브젝트가 하나면 그 하나가 세트 n 개에.
 
     돌려주는 짝은 `[(세트, [오브젝트, ...]), ...]`.
     """
@@ -288,6 +295,9 @@ def pair_objects_with_sets(set_names, objects):
 
     if not set_names or not objects:
         return [], notes
+
+    if mode == ADD_MODE_1_N:
+        return [(name, list(objects)) for name in set_names], notes
 
     if len(set_names) == 1:
         return [(set_names[0], list(objects))], notes
@@ -301,11 +311,11 @@ def pair_objects_with_sets(set_names, objects):
     return [(set_names[i], [objects[i]]) for i in range(count)], notes
 
 
-def run_add_objects_to_sets(set_names, objects):
+def run_add_objects_to_sets(set_names, objects, mode=ADD_MODE_N_N):
     """리스트의 오브젝트를 리스트의 세트에 **넣는다** (v01.05~).
 
-    짝짓는 규칙은 `pair_objects_with_sets` - 세트가 하나면 전부 그 하나에,
-    여럿이면 행 순서로 1:1(개수가 다르면 적은 쪽만큼).
+    짝짓는 규칙은 `pair_objects_with_sets` - mode n_n: 세트가 하나면 전부 그 하나에,
+    여럿이면 행 순서로 1:1(개수가 다르면 적은 쪽만큼). mode 1_n (v01.08): 오브젝트 전부를 모든 세트에.
 
     이미 그 세트에 들어 있는 것은 중복되지 않는다(마야가 무시한다). 몇 개가 새로 들어갔고
     몇 개가 이미 있었는지 세어서 알린다 - 눌렀는데 아무 일도 안 일어난 것처럼 보이는 일이
@@ -332,7 +342,7 @@ def run_add_objects_to_sets(set_names, objects):
         return OpResult(False, "Nothing in the Objects list is in the scene.",
                         warnings=warnings)
 
-    pairs, notes = pair_objects_with_sets(set_names, objects)
+    pairs, notes = pair_objects_with_sets(set_names, objects, mode)
     warnings.extend(notes)
 
     if not pairs:

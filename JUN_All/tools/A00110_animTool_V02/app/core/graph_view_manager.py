@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-29
+# last Update date : 2026-11-30
 # A00110_animTool_V02 - Graph Editor 뷰 프레이밍 로직 (maya.cmds, UI 비의존)
 #
 # 선택 컨트롤러의 전체 키 구간(예: 0~6000f)을 다 보여주는 대신, 현재 프레임을
 # 기준으로 앞/뒤 margin 프레임만 그래프 에디터에 확대해서 보여준다.
 #   예) 현재 500f, margin 30  ->  [470f ~ 530f] 만 표시.
+# v02.66 : 구간 모드 `playback` - 타임 슬라이더의 재생 구간(playbackOptions -minTime/-maxTime)을 그대로
+#   가로 구간 + 세로(값) 계산 구간으로 쓴다. 예) 애니메이션 구간 [0, 100] · 재생 구간 [10, 20] -> [10f ~ 20f].
 
 import maya.cmds as cmds
 
@@ -25,6 +27,14 @@ LAYER_FILTER_MODES = ("selected", "active", "activeAndSelected", "allAffecting",
 LAYER_FILTER_KEEP = "keep"          # GE 설정을 건드리지 않고 지금 값을 읽어서 따른다
 _EDITOR_OPTVAR_TO_MODE = {1: "allAffecting", 2: "active", 3: "selected", 4: "activeAndSelected"}
 _TIME_CURVE_TYPES = ("animCurveTL", "animCurveTA", "animCurveTU", "animCurveTT")
+
+# 가로 구간(= 세로 값 계산 구간) 정하는 방법 (v02.66).
+#   current  : 현재 프레임 ± margin (예전 동작)
+#   playback : 재생 구간 playbackOptions -minTime ~ -maxTime (margin 무시)
+RANGE_CURRENT = "current"
+RANGE_PLAYBACK = "playback"
+RANGE_MODES = (RANGE_CURRENT, RANGE_PLAYBACK)
+DEFAULT_RANGE_MODE = RANGE_PLAYBACK
 
 
 class GraphViewManager:
@@ -233,7 +243,26 @@ class GraphViewManager:
         return (vmin, vmax)
 
     @staticmethod
-    def frame_around_current(margin, fit_value=True, value_pad_pct=10.0, layer_filter="selected"):
+    def focus_window(range_mode=RANGE_CURRENT, margin=DEFAULT_FRAME_MARGIN):
+        """프레이밍할 시간 구간. 반환: (start, end, 설명 문자열).
+
+        playback : 재생 구간 그대로(margin 무시). 구간 길이가 0 이면(min == max) animView 가 범위를 못 만들어
+                   양쪽 0.5 프레임씩 벌린다 - 세로 계산은 그 한 프레임 값만 본다.
+        current  : 현재 프레임 ± margin.
+        """
+        if range_mode == RANGE_PLAYBACK:
+            start = float(cmds.playbackOptions(q=True, minTime=True))
+            end = float(cmds.playbackOptions(q=True, maxTime=True))
+            if end <= start:
+                start, end = start - 0.5, start + 0.5
+            return (start, end, "playback range")
+        margin = abs(int(margin))
+        cur = cmds.currentTime(q=True)
+        return (cur - margin, cur + margin, "current {0}f  ±{1}f".format(int(cur), margin))
+
+    @staticmethod
+    def frame_around_current(margin, fit_value=True, value_pad_pct=10.0, layer_filter="selected",
+                             range_mode=RANGE_CURRENT):
         """그래프 에디터를 현재 프레임 ± margin 구간으로 프레이밍한다.
 
         value_pad_pct : 세로(값) 축 위/아래 여백을 값 범위의 몇 %로 둘지(기본 10%).
@@ -245,12 +274,13 @@ class GraphViewManager:
                         **그 필터로 보이는 커브만** 잰다 - 예전엔 활성 레이어 커브만 재서,
                         Layer1 을 선택하면 ±200 에 맞추는데 화면엔 베이스 ±400 커브도 겹쳐
                         보여 "너무 확대" 됐다.
+        range_mode    : RANGE_MODES. 'playback' 이면 가로 구간 · 세로 값 계산 구간 모두 재생 구간
+                        (playbackOptions -minTime ~ -maxTime) 이고 margin 은 쓰지 않는다(v02.66).
         반환: (성공한 에디터 수, 메시지)
         """
-        margin = abs(int(margin))
-        cur = cmds.currentTime(q=True)
-        start = cur - margin
-        end = cur + margin
+        if range_mode not in RANGE_MODES:
+            range_mode = RANGE_CURRENT
+        start, end, where = GraphViewManager.focus_window(range_mode, margin)
 
         editors = GraphViewManager.graph_editors()
         if not editors:
@@ -294,7 +324,7 @@ class GraphViewManager:
         if not applied:
             return (0, "Graph Editor is not open.")
 
-        msg = f"Graph focus: [{int(start)}-{int(end)}f]  (current {int(cur)}f  ±{margin}f)"
+        msg = f"Graph focus: [{start:g}-{end:g}f]  ({where})"
         if layers is not None:
             msg += "  layers: " + ", ".join(layers)
         elif GraphViewManager.anim_layers():

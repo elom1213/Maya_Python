@@ -46,3 +46,5 @@ mayapy 실측:
 
 검증: mayapy 2024 헤드리스 71 + 34항목. 관련: [[mayapy-headless-verify]], [[undo-chunk-by-default]],
 [[wip-tsl-uuid-selection]], [[qapplication-before-maya-standalone]]
+- **v01.08 (2026-12-01)**: Edit > Add Objects to Sets Mode — `n -> n` (row 1:1, one set = all into it; default, old rule) /
+  `1 -> n` (every object into EVERY set). core `ADD_MODE_N_N` / `ADD_MODE_1_N`. tests/test_add_objects_mode.py 10/10.

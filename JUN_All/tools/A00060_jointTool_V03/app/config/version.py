@@ -25,5 +25,11 @@
 #        스크롤 없이 다 보이고 짧은 페이지로 가면 줄어든다. 페이지가 화면보다 길면 화면 높이에서 멈춤.
 #        공용 Framework/qt/MOD_tabFit_qt_v01 (A00275 v01.38 과 같은 방식)
 
-VERSION = "03.16"
-LAST_UPDATE = "2026-10-29"
+# 03.17  Select / Add Start End (Create > Divide · Orient · Chain) 가 **찍은 순서대로**. 예전엔 cmds.ls(sl=True) 가 버텍스를
+#        인덱스 순서로 줘서 vtx_01 → vtx_02 로 찍어도 인덱스가 큰 쪽을 먼저 찍었으면 Start / End 가 뒤바뀌어 조인트가 반대로
+#        생겼다(사용자 보고). Start 리스트가 Track Selection Order 를 켜 두고(창을 닫으면 원래대로) ls(orderedSelection, flatten)
+#        으로 읽는다 - 이웃 인덱스가 vtx[5:6] 한 줄로 합쳐 오던 것도 풀린다. 툴 창을 열기 전에 한 선택은 순서가 없다 → 다시 고를 것.
+#        시험 tests/test_startend_order.py 11/11.
+
+VERSION = "03.17"
+LAST_UPDATE = "2026-12-01"

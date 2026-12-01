@@ -1,6 +1,6 @@
 ---
 name: maya-time-context-traps
-description: Maya traps found 2026-11-19 - getAttr -time worldMatrix can return stale values after the node's own curve changes; currentTime(update=False)+plug read is stale; doNotWrite nodes still write the plugin requires line; scripted cmds.currentTime adds an undo entry per call
+description: Maya traps found 2026-11-19 - getAttr -time worldMatrix can return stale values after the node's own curve changes; currentTime(update=False)+plug read is stale; doNotWrite nodes still write the plugin requires line; scripted cmds.currentTime adds an undo entry per call; after undo the last-evaluated time re-reads stale (prime another time first)
 metadata:
   type: reference
 ---
@@ -30,5 +30,11 @@ Measured in mayapy 2024 while building [[wip-a00630-motion-path]]:
    move buries the user's last real edit — Ctrl+Z then only steps time back (A00630 v01.05 bug). For UI scrubbing use
    `oma.MAnimControl.setCurrentTime(om.MTime(f, om.MTime.uiUnit()))`: no undo entry, still fires `timeChanged` and evaluates.
    Skip the call when the frame is unchanged.
+8. **After undo, re-reading the time that was evaluated last returns the PRE-UNDO value** (GUI Maya 2024, EM parallel, cached playback off;
+   confirmed 2026-11-30 with A00630 Undo probe). Method does not matter — `MDGContext` and `getAttr -time` both stale; waiting 700 ms and
+   `dgdirty -allPlugs` on every upstream node do not help. **Evaluating any other time once first fixes it.** Key edits clear it, undo does not.
+   Bit hard when the undo changes one frame only (keys on every frame): the tool re-reads exactly the time it read during the edit.
+   Fix = prime: evaluate the same plugs once at a time not being baked, then bake. **Not reproducible in mayapy** — diagnose in GUI with
+   independent truth (go to another frame, then to f) and log the read ORDER (an early wrong conclusion came from probe read order).
 
 Related: [[mayapy-headless-verify]] · [[parentmatrix-includes-offsetparentmatrix]]

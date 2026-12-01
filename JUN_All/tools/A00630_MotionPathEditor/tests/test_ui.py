@@ -42,6 +42,8 @@ check("defaults: playback range, view plane, dots and keys on",
 check("custom range fields and Get buttons are off unless Custom",
       not win.range_edit.start_edit.isEnabled() and not any(
           b.isEnabled() for b in win.range_edit.findChildren(QPushButton)))
+check("v01.28: path Range is outside the tabs (seen on Path and Speed)",
+      not win.tabs.isAncestorOf(win.range_edit) and win.isAncestorOf(win.range_edit))
 check("range row has Get Current x2 + Get Sel Range (same widget as A00110)",
       [b.text() for b in win.range_edit.findChildren(QPushButton)] == ["Get Current", "Get Current", "Get Sel Range"])
 check("Edit Path button turns light red when on (shared pin style)", "#f2a0a0" in win.btn_edit.styleSheet())
@@ -55,6 +57,44 @@ check("one draw node per path", len(cmds.ls(type="junMotionPath")) == 3)
 check("bake is logged", any(m.startswith("[OK] Baked 3 path(s)") for m in logs), logs)
 check("locked path reason is logged", any("driven by" in m for m in logs))
 
+# ---- v01.23 / v01.24 Mode (View / Edit) - live upstream 계획서 §9 V1, 사용자 요청: 기본 View, 지금 모드 버튼이 연한 빨강
+lw = win.tsl_paths.list_widget
+
+
+def item_of(suffix):
+    for i in range(lw.count()):
+        if lw.item(i).text().endswith(suffix):
+            return lw.item(i)
+    return None
+
+
+ctrl_c = [c for c in win.manager.cache_list() if c.node.endswith("|ctrl")][0]
+check("v01.24: New paths: View is checked by default (window default)", win.cb_new_view.isChecked())
+check("v01.24: new paths start as View", win.lbl_mode.text() == "3 of 3 view only", win.lbl_mode.text())
+check("v01.24: View / Edit are light red toggles (pin style)", win.btn_view.isCheckable() and
+      "#f2a0a0" in win.btn_view.styleSheet() and "#f2a0a0" in win.btn_edit_mode.styleSheet())
+check("v01.24: all View -> View button on, Edit off", win.btn_view.isChecked() and not win.btn_edit_mode.isChecked())
+check("view paths are italic in the list", item_of("driven").font().italic() and item_of("ctrl").font().italic())
+lw.clearSelection()
+item_of("ctrl").setSelected(True)
+win.btn_edit_mode.click()
+check("Edit on the selected path only", ctrl_c.editable and win.lbl_mode.text() == "2 of 3 view only", win.lbl_mode.text())
+check("... buttons follow the selection's mode (Edit on)", win.btn_edit_mode.isChecked() and not win.btn_view.isChecked())
+check("... not italic now, logged", not item_of("ctrl").font().italic() and any("set to Edit" in m for m in logs))
+lw.clearSelection()
+item_of("driven").setSelected(True)
+check("selecting a View path -> View button on", win.btn_view.isChecked() and not win.btn_edit_mode.isChecked())
+item_of("ctrl").setSelected(True)
+check("mixed selection -> both off", not win.btn_view.isChecked() and not win.btn_edit_mode.isChecked())
+win.btn_edit_mode.click()
+check("Edit: driven stays view, j3 untouched (logged)", win.lbl_mode.text() == "2 of 3 view only" and
+      any("Still view only" in m for m in logs), win.lbl_mode.text())
+lw.clearSelection()
+win.btn_edit_mode.click()                       # 아무것도 안 고름 = 전부 Edit (뒤의 편집 시험이 예전처럼 돌게)
+check("nothing selected -> applies to every path", win.lbl_mode.text() == "1 of 3 view only")
+win.cb_new_view.setChecked(False)
+check("New paths: View off is remembered", cmds.optionVar(q=mw.OPTVAR + "new_paths_view") == 0)
+
 # ---- 표시 옵션 → 그리기 데이터 · optionVar
 ctrl_key = [c.key for c in win.manager.cache_list() if c.node.endswith("|ctrl")][0]
 win.cb_dots.setChecked(False)
@@ -67,6 +107,36 @@ win.cb_numbers.setChecked(True)
 check("Frame numbers adds a label per key", len(draw_bridge.DATA[ctrl_key]["labels"]) ==
       len(win.manager.caches[ctrl_key].keys))
 win.cb_numbers.setChecked(False)
+
+# ---- v01.16 Follow upstream edits (live upstream 계획서 G1-5)
+check("Follow upstream edits is on by default", win.cb_follow.isChecked() and win.manager.settings["follow_upstream"])
+ctrl_cache = win.manager.caches[ctrl_key]
+win.cb_follow.setChecked(False)
+check("turning it off is remembered", cmds.optionVar(q=mw.OPTVAR + "follow_upstream") == 0)
+old_pt = ctrl_cache.point_at(60).copy()
+drv_curve = cmds.listConnections("driver.translateX", s=True, d=False, type="animCurve")[0]
+cmds.keyframe(drv_curve, edit=True, index=(1, 1), relative=True, valueChange=3.0)
+win.watcher.flush()
+check("off: a constraint-target edit leaves the path as it was",
+      max(abs(a - b) for a, b in zip(ctrl_cache.point_at(60), old_pt)) < 1e-9)
+del logs[:]
+win.cb_follow.setChecked(True)
+win.manager.finish_queue()          # v01.26 창은 나눠 굽기 - 가까운 행만 바로, 나머지는 idle (배치엔 idle 이 없다)
+ctrl_cache = win.manager.caches[ctrl_key]
+real = _common.world_pivot(ctrl_cache.node, 60)
+check("on again: the path catches up (Maya measured)",
+      max(abs(a - b) for a, b in zip(ctrl_cache.point_at(60), real)) < 1e-6)
+check("catching up is logged", any(m.startswith("[OK] Caught up with upstream edits") for m in logs), logs)
+cmds.keyframe(drv_curve, edit=True, index=(1, 1), relative=True, valueChange=-3.0)
+win.watcher.flush()
+
+# ---- v01.19 Debug > Undo probe (live upstream 계획서 §10-3 U0)
+check("Debug menu has Undo probe, off by default", not win.act_undo_probe.isChecked() and win.watcher.on_after_undo is None)
+win.act_undo_probe.setChecked(True)
+check("turning it on hooks the watcher and says what to do",
+      win.watcher.on_after_undo is not None and any("Undo probe on" in m for m in logs))
+win.act_undo_probe.setChecked(False)
+check("turning it off unhooks", win.watcher.on_after_undo is None)
 
 # ---- 드래그 평면 옵션 (v01.13 - 줄은 숨김, 숨긴 동안 View. 코드 · 저장은 그대로라 버튼을 누르면 예전처럼 저장된다)
 check("Drag in row is hidden and the drag plane is View", not win.plane_row.isVisible() and

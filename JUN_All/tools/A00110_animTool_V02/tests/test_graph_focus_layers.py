@@ -110,7 +110,7 @@ for mode in gvm.LAYER_FILTER_MODES:
 from tools.A00110_animTool_V02.app.core.graph_focus_manager import GraphFocusManager   # noqa: E402
 seen = {}
 orig = GVM.frame_around_current
-def spy(margin, fit_value=True, value_pad_pct=10.0, layer_filter="selected"):
+def spy(margin, fit_value=True, value_pad_pct=10.0, layer_filter="selected", **kw):
     seen["layer_filter"] = layer_filter
     return (1, "spy")
 GVM.frame_around_current = staticmethod(spy)

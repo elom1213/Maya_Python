@@ -2,7 +2,7 @@
 title: A00630_MotionPathEditor 사용법
 aliases: [A00630, Motion Path Editor, MotionPathEditor, 모션 경로 편집, editable motion path, motion trail 대체]
 tags: [maya-python, tool-guide, animation, motion-path, motion-trail, viewport-draw]
-updated: 2026-11-20
+updated: 2026-11-30
 ---
 
 # A00630_MotionPathEditor 사용법
@@ -10,7 +10,7 @@ updated: 2026-11-20
 오브젝트 · 조인트가 **프레임마다 어디에 있는지를 뷰포트에 경로로 그리고**, 경로 위의 **키 점을 끌어 애니메이션을 고치는** in-Maya PySide 툴(arch B).
 그래프 에디터를 열지 않고 궤적 모양을 보면서 위치 애니메이션을 고친다.
 
-- **버전**: `app/config/version.py` (v01.15 — **Edit 묶음을 Speed 탭 맨 아래로**(Path 탭 = Range · Layer · Display) · v01.14 — 매니퓰레이터 호버(마우스를 올린 부분이 굵어짐) · v01.13 — Path 탭 `Drag in` 줄 숨김(매니퓰레이터가 대신) · v01.12 — **Speed 탭 Edit Path · 그래프 폴오프 [a, b] 띠 · Frames > Falloff · 폴오프 범위 위치 Smooth** · 기즈모 1.5배 굵게 · v01.11 — **이동 · 회전 매니퓰레이터**(w / e) · 놓기 4배 빠름 · v01.10 — **프레임 점 · 폴오프 끌기** · 선이 메시에 안 가리게 화면 2D 로 · v01.09 — **프레임 점 고르기 + 폴오프**(b 톡 = 켜기/끄기, b + 끌기 = 반경, 가중치 색) · v01.08 — **Acceleration 그래프 스무딩**(브러시 Smooth Acceleration) · v01.07 — 마야에 남은 옛 플러그인 때문에 키 끌기가 `junMotionPathDirty` 에러로 실패하던 것 수정 · v01.06 — Speed 탭 Frames 에 **Custom**(Start / End / Get Sel Range 로 그 구간만 그래프) · v01.05 — 그래프 스크럽이 undo 큐에 쌓여 Ctrl+Z 가 획을 못 되돌리던 것 수정 · 그래프 키 선 끌기(키 시간 이동) 없앰 · v01.04 — **Speed 탭: 속도 그래프 + Smooth 브러시 · 속도 끌기**(§2-2) · v01.03 — **애니메이션 레이어**: 고른 레이어의 키만 끌어 고친다(경로는 합친 움직임) · v01.02 — Edit Path 를 켜도 버튼이 연한 빨강이 안 되던 것 수정 · v01.01 — 키 드래그 에러 수정 · Custom 범위에 Get Current / Get Sel Range · Edit Path 켜짐 = 연한 빨강 · v01.00 — 첫 버전: 위치 경로 표시 + 키 드래그)
+- **버전**: `app/config/version.py` (v01.30 — 탭을 바꿔도 Paths 리스트 높이 고정 · v01.29 — **메시 고스트(어니언 스킨)** Ghost 탭 · Show 줄 · 페이스 부분 고스트 · v01.28 — **경로 Range 묶음을 탭 밖으로**(Path · Speed 어느 탭에서든 보임) · v01.15 — **Edit 묶음을 Speed 탭 맨 아래로**(Path 탭 = Range · Layer · Display) · v01.14 — 매니퓰레이터 호버(마우스를 올린 부분이 굵어짐) · v01.13 — Path 탭 `Drag in` 줄 숨김(매니퓰레이터가 대신) · v01.12 — **Speed 탭 Edit Path · 그래프 폴오프 [a, b] 띠 · Frames > Falloff · 폴오프 범위 위치 Smooth** · 기즈모 1.5배 굵게 · v01.11 — **이동 · 회전 매니퓰레이터**(w / e) · 놓기 4배 빠름 · v01.10 — **프레임 점 · 폴오프 끌기** · 선이 메시에 안 가리게 화면 2D 로 · v01.09 — **프레임 점 고르기 + 폴오프**(b 톡 = 켜기/끄기, b + 끌기 = 반경, 가중치 색) · v01.08 — **Acceleration 그래프 스무딩**(브러시 Smooth Acceleration) · v01.07 — 마야에 남은 옛 플러그인 때문에 키 끌기가 `junMotionPathDirty` 에러로 실패하던 것 수정 · v01.06 — Speed 탭 Frames 에 **Custom**(Start / End / Get Sel Range 로 그 구간만 그래프) · v01.05 — 그래프 스크럽이 undo 큐에 쌓여 Ctrl+Z 가 획을 못 되돌리던 것 수정 · 그래프 키 선 끌기(키 시간 이동) 없앰 · v01.04 — **Speed 탭: 속도 그래프 + Smooth 브러시 · 속도 끌기**(§2-2) · v01.03 — **애니메이션 레이어**: 고른 레이어의 키만 끌어 고친다(경로는 합친 움직임) · v01.02 — Edit Path 를 켜도 버튼이 연한 빨강이 안 되던 것 수정 · v01.01 — 키 드래그 에러 수정 · Custom 범위에 Get Current / Get Sel Range · Edit Path 켜짐 = 연한 빨강 · v01.00 — 첫 버전: 위치 경로 표시 + 키 드래그)
 - **설치**: `__dragDrop_A00630.py` 를 Maya 뷰포트로 드래그&드롭 → 셸프 버튼 **MPath** → `tools.A00630_MotionPathEditor.run(True)`.
   툴 런처(A00370) ANIM 프로파일에도 **MotionPath** 버튼이 있다.
 - **계획서**: [plans/A00630_MotionPathEditor_plan.md](plans/A00630_MotionPathEditor_plan.md) — 단계별 계획 · 0단계 실측 결과 · 다음 단계
@@ -29,15 +29,17 @@ updated: 2026-11-20
 │ ctrl                                │   담으면 바로 경로가 생긴다
 │ j3                                  │
 └─────────────────────────────────────┘
-[ Path ] [ Speed ]                         ← v01.04 탭 (Speed = §2-2)
-┌ Range ─ ( ) Playback ( ) Scene (o) Custom                          ┐
+┌ Range ─ ( ) Playback ( ) Scene (o) Custom                          ┐   ← v01.28 탭 밖 (어느 탭에서든 보임)
 │  Start [ 1 ] [Get Current]  End [ 120 ] [Get Current] [Get Sel Range] │
+Show (o) Paths + Ghosts ( ) Paths only ( ) Ghosts only     ← v01.29 탭 밖
+[ Path ] [ Speed ] [ Ghost ]               ← v01.04 탭 (Speed = §2-2) · v01.29 Ghost (§2-3)
 ┌ Display ─ [x] Frame dots [x] Keys [ ] Frame numbers     │
 │   Line width [==|-----] 2   Dot size [===|---] 4   Key size [====|--] 9
 ┌ Edit ─ [   Edit Path   ] [Refresh]   (켜지면 Edit Path 가 연한 빨강) │
 │   Manipulator (o) Move ( ) Rotate   Axes (o) World ( ) Path │   ← v01.11
 │   [x] Falloff  Radius [ 8.0 fr] [Curve...]              │   ← v01.09
 │   3 point(s) selected - falloff [36, 54]                │
+│   [x] Follow upstream edits                             │   ← v01.16
 [Log]
 ```
 
@@ -92,11 +94,12 @@ updated: 2026-11-20
    마우스를 올리면 그 부분이 굵어진다(v01.14, 잡을 곳 표시). 기즈모는 화면 크기 고정이고 메시에 안 가린다. 고른 점 위를 누르면 가운데 사각형이 잡힌다(= 예전처럼 점 끌기).
 5. (v01.13 부터 이 줄은 숨김 — 점 · 가운데 사각형 끌기는 View. 축 · 평면 고정은 매니퓰레이터로) **Drag in** 으로 움직이는 평면을 고른다: **View**(화면과 평행, 기본) · **Ground**(수평면) · **X / Y / Z**(그 월드 축으로만).
 6. 놓으면 **Ctrl+Z 한 번**에 그 드래그 전체가 되돌아간다.
-- **Range** : Playback(타임 슬라이더 재생 범위) · Scene(애니메이션 시작/끝) · **Custom**. Custom 은 아래 줄에 시작 · 끝을 넣는다 —
+- **Range** (v01.28 부터 탭 위 — Path · Speed 어느 탭에서든 보인다) : Playback(타임 슬라이더 재생 범위) · Scene(애니메이션 시작/끝) · **Custom**. Custom 은 아래 줄에 시작 · 끝을 넣는다 —
   **Get Current** 는 그 칸을 현재 프레임으로, **Get Sel Range** 는 그래프 에디터 · 타임 슬라이더에서 고른 키의 처음 · 끝으로 두 칸을 함께 채운다
   (A00110 animTool 과 같은 공용 위젯). 범위가 실제로 바뀔 때만 경로를 다시 굽는다.
 5. 그래프 에디터에서 키를 고치거나 undo 하면 경로가 따라 바뀐다.
-   **부모 · 컨스트레인트 · 드라이버** 애니메이션을 바꿨으면 **Refresh** 를 누른다(§3).
+   (v01.16) **부모 · 컨스트레인트 대상 · 드라이버 · 레이어 가중치**의 키를 고쳐도 따라온다 — `Follow upstream edits`(기본 켬)가
+   **값이 달라진 프레임만** 다시 굽는다(§3-1). 범위 · 레이어 구성 · 부모/컨스트레인트 자체를 바꿨으면 **Refresh**.
 
 ---
 
@@ -144,7 +147,7 @@ Brush [Smooth Speed ▾]  Radius [ 8.0 fr]  Strength [====|---] 0.50
 **Acceleration** = 속도가 얼마나 바뀌나(튀는 곳 · 떨림이 솟는다). **Path** 콤보의 경로가 편집 대상이고 다른 경로는 흐리게 함께 그린다.
 Frames: **Whole Path** · **Selected Keys**(선택 키 사이, 하나면 양쪽 구간) · **Around Current**(현재 프레임 앞뒤 키) ·
 **Custom**(v01.06) — **[Start, End] 구간만** 그래프로. Start · End 칸, Get Current(현재 프레임), **Get Sel Range**(그래프 에디터 · 타임 슬라이더에서 고른 키의 첫 · 끝 프레임)
-은 Path 탭 Range 와 같은 공용 위젯이다. 경로 범위를 넘는 부분은 잘라 보이고, 경로와 전혀 안 겹치면 그래프 자리에 그렇다고 쓴다. 값은 기억된다.
+은 경로 Range(탭 위)와 같은 공용 위젯이다. 경로 범위를 넘는 부분은 잘라 보이고, 경로와 전혀 안 겹치면 그래프 자리에 그렇다고 쓴다. 값은 기억된다.
 Smooth Range 도 이 구간에 칠한다(브러시 반경만큼 구간 끝 바깥도 조금 함께 고르게 된다 — 다른 Frames 모드와 같다).
 
 | 그래프 위에서 | 동작 |
@@ -179,6 +182,37 @@ Smooth Range 도 이 구간에 칠한다(브러시 반경만큼 구간 끝 바�
 바뀐 키와 그 구간 양 끝 키의 탄젠트는 **fixed** 가 된다(auto · spline 은 값이 바뀌면 마야가 이웃까지 다시 계산한다). 안 바뀐 구간 쪽 탄젠트는 원래 그대로
 (그래서 정지 경계의 flat 이 남는다 — 그 키의 탄젠트 묶음이 풀릴 수 있다).
 
+## 2-3. Ghost 탭 — 메시 고스트 (어니언 스킨, v01.29)
+
+현재 프레임 **앞 · 뒤 프레임의 메시**를 뷰포트에 겹쳐 그려, 그 구간 동안 메시가 어떻게 움직이는지 본다.
+계획서 [`plans/A00630_MotionPathEditor_mesh_ghost_plan.md`](plans/A00630_MotionPathEditor_mesh_ghost_plan.md).
+
+```
+┌ Ghost Meshes ─ Set Selected / Add / Del ┐
+│ body           (툴팁: 1,240 of 7,316 faces) │
+Faces   [Whole Mesh] [Select Faces]    body: 1,240 of 7,316 faces
+Frames  Before [3] After [3] Step [1]  [x] Clip to Range
+Style   (o) Shaded ( ) Wireframe (template)
+        Opacity [====|-----] 0.35
+[ ] Tint wireframe  [x] Hide while playing                 [Refresh]
+6 ghost(s) on 1 mesh(es) - 21,960 points
+```
+
+- **대상**: 메시(트랜스폼)를 고르고 `Set Selected` / `Add`. **페이스만 고르면 그 부분만** 고스트가 된다(손 페이스 → 손만).
+  버텍스 · 엣지를 고르면 그것이 닿는 페이스. 같은 메시를 다시 `Add` 하면 페이스가 합쳐진다. 리스트는 **메시당 한 줄**.
+  `Whole Mesh` = 다시 메시 전체, `Select Faces` = 고스트 중인 페이스를 마야에서 선택(확인용).
+- **Frames**: 앞 `Before` 개 · 뒤 `After` 개, `Step` 프레임 간격. 현재 프레임은 그리지 않는다(진짜 메시가 있다). `Clip to Range` = 위 Range 밖은 안 그림.
+- **Style**: `Shaded` = 반투명 면(앞 파랑 · 뒤 주황, 멀수록 옅게, `Opacity` = 가장 가까운 것) / `Wireframe (template)` = 디스플레이 레이어 **T** 오브젝트처럼 회색 선(`Tint wireframe` 을 켜면 앞 · 뒤 색).
+  고스트는 보통 물체처럼 다른 메시에 가려진다.
+- **Show 줄(탭 밖)**: `Paths + Ghosts` / `Paths only`(고스트 계산 안 함) / `Ghosts only`(경로를 안 그리고 Edit Path 가 꺼진다 - Speed 그래프는 그대로).
+- **갱신**: 키 편집(그래프 에디터 · 다른 툴, 경로와 무관한 컨트롤러 포함) · Ctrl+Z / 재실행 · 뷰포트에서 조작하고 놓기 · 시간 이동에 따라온다.
+  이미 구한 프레임은 다시 계산하지 않고, 새로 필요한 프레임만 쉬는 시간(idle)에 조금씩(30 ms) 구한다 — 가까운 프레임부터.
+  재생 중에는 숨긴다(`Hide while playing`). **채널 박스에 키 없는 값을 직접 넣은 변화는 못 잡는다 → `Refresh`**.
+- **경로와 독립**: 고스트는 계산 · 캐시 · 감시가 경로와 따로라, 고스트가 무거워도 경로 갱신 · 드래그가 느려지지 않고 그 반대도 없다
+  (경로 드래그 · Speed 획 중에는 고스트 계산을 미룬다).
+- 무거우면(정점 x 고스트 수 > 200 만) 로그에 경고 — `Before / After` 를 줄이거나 `Step` 을 늘리거나 **일부 페이스만** 고스팅한다.
+- 고스트 그리기 노드도 씬에 저장되지 않는다(경로 노드와 같음).
+
 ---
 
 ## 3. 동작 (왜 빠른가)
@@ -204,10 +238,73 @@ P(f) = (c + T(f)) · parentMatrix(f)
 
 처음 만들기는 둘 다 프레임마다 리그를 평가해야 해서 비슷하고, **편집할 때 약 70 ~ 90배** 빠르다.
 
-- 부모 · 컨스트레인트 애니메이션이 바뀌면 구운 행렬이 낡는다 → **Refresh**(v01.00 은 수동, 자동은 계획서 2단계).
+- 부모 · 컨스트레인트 애니메이션이 바뀌면 구운 행렬이 낡는다 → v01.16 부터 자동(아래 §3-1). 꺼 두었으면 **Refresh**.
 - 자기 회전 · 스케일 키를 바꾸는 것은 경로에 영향이 없다(회전 피벗은 회전 · 스케일과 무관) — Refresh 필요 없음.
 
 ---
+
+### 3-1. 위쪽 컨트롤러 편집 따라가기 (v01.16)
+
+자기 키가 아니라 위쪽 컨트롤러가 움직이는 오브젝트(무기 컨트롤 아래 로케이터처럼)는 그 컨트롤 키를 고치면 부모 공간이 바뀐다.
+경로를 만들 때 **부모 공간의 상류 애님 커브**(DAG 부모 · 입력 연결을 거슬러, 메시지 · 레이어 멤버 연결 제외)와 그 값을 기억해 두고,
+커브가 바뀌면 **그 커브의 값이 달라진 프레임만** 시간 문맥으로 다시 굽는다. 상관없는 커브 편집은 아무것도 굽지 않는다.
+
+| 실제 씬 (Vivian 공격, 74 프레임, `knifEnd_loc`) | 이 툴 | 마야 Motion Trail |
+|---|---|---|
+| 상류 걷기 + 지문 | 739 노드 · 398 커브, 약 0.01 s | — |
+| 공간 전환 가중치 키 하나 | 28 프레임만 **0.34 s** | 0.83 s (전 프레임) |
+| 컨트롤 translate 키 하나 | 1 프레임 **0.014 s** | 0.83 s |
+| undo / redo (전부 비교, 바뀐 것 없음) | 0.015 s | — |
+
+- 비용은 다시 굽는 프레임 수에 비례한다(이 씬은 캐릭터 손목 계산이 프레임당 약 11 ms).
+- (v01.18 체인 분할) 대상 위로 **키로만 움직이는 컨트롤**은 굽지 않고 커브로 직접 계산한다. 그 컨트롤 키를 고치면 굽기 없이 다시 합성
+  (`spear_xx_ctl` translate 키 **0.002 s**). 굽는 것은 처음 만나는 컨스트레인트 · 레이어 · 드리븐 키 · IK 등이 구동하는 조상의 월드 행렬뿐.
+  그 조상 위쪽(손목 · 공간 전환 가중치)을 고치면 위처럼 바뀐 프레임만 다시 굽는다.
+- 체인 컨트롤에 컨스트레인트 · 애니메이션 레이어를 새로 걸었으면 **Refresh**(다시 분류). 키를 처음 찍는 것은 자동.
+- undo / redo 는 무엇이 바뀌었는지 모르므로 상류 커브 전부를 비교한다(그래도 바뀐 프레임만 굽는다).
+  (v01.22) undo / redo 직후에는 굽기 전에 경로에 없는 다른 시간을 한 번 평가해 버린다 — GUI 마야에서 undo 직후 **바로 전에 평가한 시간**을 다시 읽으면
+  undo 전 값이 나왔다(진단 로그로 확인, v01.21 의 getAttr -time 전환은 효과 없음).
+  (v01.17) 마야가 undo 를 끝낸 뒤 idle 에서, 바뀐 커브를 다시 계산하게 한 다음 굽는다. 따라가면 로그에 `[Info] Undo / redo ...` 한 줄.
+  굽고 나서 현재 프레임을 한 번 더 구워 맞춰 보고, 어긋나면 그 경로를 전부 다시 굽고 `[WARN] ... did not match the scene after undo / redo` 를 남긴다.
+- (v01.19) **`Debug > Undo probe (log)`** — Ctrl+Z 뒤 경로가 안 따라올 때 원인을 찾는 진단. 켜 두고 컨트롤 키를 고친 뒤 Ctrl+Z 하면
+  `[UndoProbe ...]` 줄이 찍힌다: 프레임마다 `tool`(그려진 값) · `ctx`(시간 문맥 굽기) · `move`(그 프레임으로 시간을 옮겨 읽은 값 = 정답) ·
+  `normal`(뷰포트) 의 차이, 바로 · 100 ms · 500 ms 뒤 · 상류 dirty 뒤. (v01.20) `move` 는 다른 프레임에 갔다가 와서 읽고,
+  `getAttr`(getAttr -time) · `ctx2`(그 프레임에 다녀온 뒤 다시) 열 · 이웃 프레임 · 머리 줄 EM / 캐시 재생 상태가 붙는다. 씬 · 시간 · undo 는 바꾸지 않는다. 진단이 끝나면 끈다(저장 안 됨).
+- 키를 **끄는 동안**에는 갱신되지 않는다 — 마야가 커브 편집을 놓을 때 알려 준다. 끄는 중 실시간은 계획서 G3.
+- 정적 채널에 처음 키를 찍으면(새 커브) 상류를 다시 걷고 그 경로를 전부 굽는다(한 번).
+- 키를 안 찍고 컨트롤을 끄는 동안은 애니메이션이 바뀐 게 아니라서 경로는 그대로다.
+
+### 3-2. 보기 전용 경로 (View, v01.23)
+
+Paths 목록 아래 `Mode  [View] [Edit]  [x] New paths: View` — 목록에서 고른 경로(없으면 전부)를 보기 전용으로 / 다시 편집으로.
+(v01.24) **새 경로는 기본 View**(`New paths: View` 기본 체크 - 끄면 기억). View / Edit 는 토글 버튼이라 **지금 대상의 모드가 연한 빨강**
+(고른 경로가 섞여 있으면 둘 다 꺼짐, 목록 선택을 바꾸면 따라감). 경로가 없을 때 누르면 새 경로의 모드를 바꾼다.
+
+- View 경로는 계산 · 갱신(위쪽 편집 · undo 따라가기)은 그대로지만 **키 점이 없고** 고르기 · 끌기 · 매니퓰레이터 · Speed 획을 받지 않는다.
+  목록에서 기울임 글씨, 오른쪽에 `n of m view only`. 목록에서 뺐다 다시 넣어도 View 는 기억한다.
+- **자기 translate 가 컨스트레인트 · 표현식 등으로 구동되는 대상은 늘 View** 이고(Edit 로 바꿔도 그대로, 로그로 알림), 회색이 아니라 제 색으로 그린다.
+  v01.22 까지는 이런 대상의 translate 를 현재 값 상수로 그려 경로가 틀렸다 — v01.23 부터 translate 도 굽고, 구동하는 쪽을 고치면 따라온다.
+
+### 3-3. 키가 아닌 수정도 따라온다 (v01.25)
+
+키 없는 정적 값(`setAttr`) · 컨스트레인트 오프셋 / 가중치 · 새 연결 · IK/FK 전환처럼 마야가 "커브가 바뀌었다" 고 알려 주지 않는 수정도 따라온다.
+대상과 그 위 계층이 바뀌면 쉬는 시간에 현재 프레임 실제 위치와 경로를 맞춰 보고, 다르면 먼 프레임 3개를 다시 계산해:
+
+- 먼 프레임도 다르면 **애니메이션 자체가 바뀐 것** → 경로를 다시 굽고 로그 `[Info] ... something other than keys changed ... re-baked the path.`
+- 먼 프레임은 같으면 **키 없이 지금 프레임만 만진 포즈** → 경로는 그대로, **View 경로는 현재 프레임 점만 실제 위치로**(시간을 바꾸면 돌아온다). Edit 경로는 그대로.
+- 재생 중에는 보지 않는다.
+
+### 3-4. 무거운 다시 굽기는 나눠서 (v01.26)
+
+다시 구울 프레임이 많으면(위쪽 리그를 고친 경우 등) **현재 프레임 근처 몇 프레임만 바로** 고치고, 나머지는 마야가 쉬는 동안 조금씩(약 30 ms 씩,
+가까운 프레임부터) 굽는다. 아직 안 구운 구간은 **회색 선**으로 겹쳐 보인다. 키를 끌거나 매니퓰레이터 · Speed 브러시를 쓰기 시작하면 남은 것을 먼저 다 굽는다.
+Refresh 는 늘 한 번에 전부. 실제 씬: 편집 직후 멈추는 시간 0.31 → 0.037 초.
+
+### 3-5. 끄는 동안에도 따라온다 (v01.27)
+
+그래프 에디터에서 키를 끄는 동안 마야는 "커브가 바뀌었다" 를 알려 주지 않는다(놓을 때 알린다). 그래서 쉬는 틈마다 위쪽 커브를 직접 비교해 바뀐 프레임을 고친다.
+키로만 움직이는 바로 위 컨트롤(예: `spear_xx_ctl`)은 계산이 1/100 초 대라 **끄는 동안 경로 전체**가 따라오고, 무거운 리그 쪽은 가까운 프레임부터 따라온다.
+타임 슬라이더를 끌 때(시간만 바뀔 때)는 이 비교를 하지 않는다.
 
 ## 4. 편집할 수 없는 경로 (회색)
 
@@ -276,7 +373,19 @@ mayapy 2024 (`tests/`, `-u` 로 실행):
 | `test_plugin_reload.py` | 12 | (v01.07) **같은 경로**의 옛 플러그인(1.0, Dirty · 버전 명령 없음)으로 사용자 에러 재현 → 새 내용으로 바꾸고 툴 창 열기 = 교체(그리기 노드 · undo 큐에 옛 명령이 있어도) · pluginInfo 버전 이름표는 낡은 채(그래서 버전 명령) · 로그 한 번 · 다시 열면 그대로 · 끌기 · undo 한 번 · 반쯤 만든 창 닫기 |
 | `test_watcher.py` | 20 | 다른 곳의 커브 편집 · undo 뒤 경로 · 소수 키 → 다시 굽기 · 선택 · 저장 파일에 노드/requires 없음 · 그리기 노드가 undo 큐 밖 · 새 씬 정리 |
 | `test_layers.py` | 27 | (v01.03) 경로 = 레이어 합친 실제 움직임(Base · additive 가중치 애니 · override 0.5 · 뮤트 · lock · 부모 애니), 키 = 고른 레이어, 레이어 바꿀 때 굽지 않음, 레이어별 끌기 정확 · **그 레이어 커브만** 바뀜 · undo 한 번에 커브와 **실제 움직임** 복원, override 의 커브 없던 축, 잠금 이유 3종, 관리자 레이어 바꾸기 · 지운 레이어 → Base |
-| `test_ui.py` | 35 | 오프스크린 창: 경로 추가/빼기 · 표시 옵션 → 그리기 데이터 · optionVar · 범위(Custom · Get Current · Get Sel Range · 같은 범위면 안 굽기) · 슬라이더 색 · Edit Path 빨강 · 툴 바뀌면 버튼 끔 · Refresh · 닫으면 정리 |
+| `test_upstream_follow.py` | 55 | (v01.16) 상류 = 컨스트레인트 대상 커브 포함 · 자기/상관없는 커브 제외, 대상 키 편집 → 부분 굽기 = 마야 실측 = 전부 굽기, 컨스트레인트 아래 조상 편집, 상관없는 · 자기 커브 = 안 굽기, undo / redo, 새 상류 커브(전부 → 그 뒤 부분), 드리븐 키(전 행), 조인트 체인, Follow 끄기 / 다시 켜 따라잡기, 기본 `refresh_all()` 은 상류 무시, 레이어(같은 레이어 다른 오브젝트 제외 · 레이어 커브 · 가중치) |
+| `bench_upstream.py` | 실측 | (v01.16) 실제 씬: 상류 걷기 · 전부 / 부분 굽기 · dirty = 실제 바뀐 프레임 · 마야 Motion Trail 재계산 · 체인 분할 시제품 정확도 · 툴 갱신 시간 |
+| `test_local_chain.py` | 18 | (v01.18) 체인 합성 골든 = 마야 parentMatrix: transform 6 회전 순서 × 피벗 · rpt · spt · shear · rotateAxis · OPM · 비균일 스케일, 조인트 JO · rotateAxis · SSC/inverseScale, 컨스트레인트 경계, 분류(레이어 · 드리븐 키 · inheritsTransform · 대상 OPM 연결 · 월드 직속), 1,000 프레임 속도 |
+| `test_undo_probe.py` | 17 | (v01.19) Undo probe: undo/redo 뒤에만 · 요약 줄 · 프레임마다 한 줄(현재 + 다시 구운 행) · 헤드리스 tool = ctx = move · 시간 · busy 그대로 · dgdirty 단계 · redo 안 깨짐 · 끄면 안 돎 |
+| `test_undo_upstream.py` | 12 | (v01.17) GUI 순서(idle 큐)로 위쪽 키 편집 · 이동 + 키 → undo → redo, 경로 = 새로 구운 값, 키 없이 남은 속성 값에 헛경고 없음 |
+| `test_live_drag.py` | 12 | (v01.27) 끄는 중(API, 알림 없음): 체인 컨트롤 = 굽지 않고 경로 전체, 경계 상류 = 그 행 굽기, 진행형 = 가까운 행 + 큐, 놓을 때 알림 = 다시 안 굽기, 커브 패스 없으면 못 봄, Watcher 시간 틱 · 방금 알림 = 건너뜀 |
+| `test_progressive.py` | 22 | (v01.26) 큐(가까운 행 바로 · 나머지 큐 · 회색 선 · 조각마다 가까운 순 · 도중 편집 합침 · 끝나면 = 바로 굽기 · 편집 전 끝내기 · undo prime), 그림자 캐시(영구 변화 · 바꿔 끼움 · View · 지문), Refresh · clear 가 비움, progressive 꺼짐 = 예전 |
+| `test_live_detect.py` | 19 | (v01.25) 대상 + 조상 dirty 콜백 · 시간 이동 = 안 굽기 · 조상 정적 값 / 컨스트레인트 오프셋 / 새 연결 = 다시 굽기(경로 = 마야) · undo · 키 없는 포즈 = 경로 그대로 + View 현재 점만 · 시간 바뀌면 지움 · Edit 경로 포즈 · 커브 편집은 영구로 안 봄 · 목록 · stop 정리 |
+| `test_view_mode.py` | 21 | (v01.23) 구동 translate(pointConstraint · 표현식 · 키 부모 + 컨스트레인트) 경로 = 마야, 구동하는 쪽 편집 · undo 따라옴, View 로그 · 색 · 키 점 없음 · 고르기 없음, 사용자 View / Edit · 기억 · 새 경로 기본값 · 구동 대상은 Edit 로 안 바뀜 |
+| `test_tab_heights.py` | 6 | (v01.30) Path / Speed / Ghost 탭을 바꿔도 Paths 리스트 높이가 같다 — 화면 높이 5000 / 1200 / 700 흉내 |
+| `test_mesh_ghost.py` | 41 | (v01.29) 고스트 점 = 정답(스킨 · 부모 스케일 · 트랜스폼 애니 · 블렌드셰이프) · 캐시 · 키 편집 · undo · Show 3 모드 · **경로와 독립** · 색 · 예산 · 저장 · 이름 바꿈 / 삭제 · 페이스 부분집합(점 · 삼각형 · 모서리) · 선택 → 페이스 · 위상 바뀜 · 재생 중 숨김 |
+| `test_mesh_ghost_ui.py` | 18 | (v01.29) Show 탭 밖 · Ghost 탭 · 페이스 Set Selected = 한 줄 · Add 합집합 · Whole Mesh · Select Faces · Ghosts only 에서 Edit Path 막힘 · Wireframe 은 다시 굽지 않음 · 설정 저장 · 닫으면 정리 |
+| `test_ui.py` | 58 | 오프스크린 창: 경로 추가/빼기 · 표시 옵션 → 그리기 데이터 · optionVar · 범위(Custom · Get Current · Get Sel Range · 같은 범위면 안 굽기) · 슬라이더 색 · Edit Path 빨강 · 툴 바뀌면 버튼 끔 · Refresh · (v01.16) Follow upstream edits(기본 켬 · 기억 · 끄면 안 따라옴 · 다시 켜면 따라잡기 · 로그) · 닫으면 정리 |
 | `test_picking.py` | 13 | 투영 · 고르기 · 박스 · 카메라 뒤 · 평면 / 축 드래그 |
 | `test_speed_engine.py` | 40 | (v01.04) 속도 · 가속도 · dab 보존 · τ 단조 · 모양 유지 · 정지 유지 · 속도 바꾸기 · Taubin, **마야 커브 골든**(24/30/60 fps · cm/m · 가중/비가중 < 1e-11) · refit(같은 목표 = 안 바꿈, 키 추가, 끝 밖 불변, 쓰기 = 마야, undo, 가중 커브, 매 프레임 키, 첫 키 앞 앵커) |
 | `test_speed_session.py` | 49 | (v01.04) 칠하는 동안 커브 · undo 큐 불변 → 놓으면 쓰기 · **원래 경로 위**(< 0.2%) · 브러시 밖 불변 · 키 프레임 유지 · 속도 고르게 · 두 번째 획 / 여러 획 흘러가지 않음 · **획마다 undo 하나** · 바깥 undo 감지 · 취소 · 정지 유지 · 회전하는 부모 · 레이어(Base 불변) · Whole Pose(회전 = 옛 회전(τ)) · 모양 Smooth · 속도 바꾸기 · (v01.08) 가속도 Smooth(최대 · 평균 절반 이하 · 미리보기 = 쓴 결과 · 밖 불변 · undo) · 잠긴 경로 |

@@ -216,6 +216,10 @@ class EditContext(object):
         return picking.nearest(px, front, x, y)
 
     def _press(self):
+        self.manager.finish_queue()                        # v01.26 편집은 정확한 값이 필요 - 나눠 굽던 것을 먼저 끝낸다
+        return self._press_body()
+
+    def _press_body(self):
         try:
             self.view = picking.ViewState()
             x, y = self._query("anchorPoint")[:2]
@@ -380,7 +384,7 @@ class EditContext(object):
         items = []
         for cache in self.manager.cache_list():
             times = self.manager.selection.get(cache.key)
-            if not times or cache.locked or cache.points is None:
+            if not times or not cache.editable or cache.points is None:
                 continue
             w = self.manager.weights_for(cache)
             if w is None:

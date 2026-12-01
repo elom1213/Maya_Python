@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-20
+# last Update date : 2026-12-01
 # A00630_MotionPathEditor - 플러그인 (OpenMaya 2.0): 그리기 노드 + VP2 draw override + undo 명령
 """
 cmds.loadPlugin(<이 파일>) 로 읽는다 (툴의 plugin_loader 가 한다).
@@ -40,9 +40,9 @@ COMMANDS = (COMMAND_NAME, DIRTY_COMMAND_NAME, VERSION_COMMAND_NAME)
 #: 읽힌 코드의 버전과 이 값을 비교해 다르면 다시 읽는다. v01.00~02 의 플러그인은 "1.0" 이었다(junMotionPathDirty · ghost 그리기 없음).
 #: 읽힌 버전은 **명령 junMotionPathVersion 으로 묻는다** - `pluginInfo -q -version` 은 같은 경로에서 다시 읽어도 처음 읽은 값을 계속
 #: 돌려준다(실측: 새 코드인데 "1.0") → v01.07 첫 판이 교체 뒤에도 "옛것" 으로 보고 툴 창을 못 열었다.
-PLUGIN_VERSION = "2.0"          # 1.6 = v01.09 폴오프 색 · 고른 프레임 점 · HUD 글자 / 1.7 = v01.10 선을 화면 2D 로(메시에 안 가린다)
+PLUGIN_VERSION = "2.1"          # 1.6 = v01.09 폴오프 색 · 고른 프레임 점 · HUD 글자 / 1.7 = v01.10 선을 화면 2D 로(메시에 안 가린다)
                                 # 1.8 = v01.11 매니퓰레이터 (draw_bridge.GIZMO, core/gizmo) / 1.9 = v01.12 기즈모 굵기 1.5 배
-                                # 2.0 = v01.14 기즈모 호버 = 굵게
+                                # 2.0 = v01.14 기즈모 호버 = 굵게 / 2.1 = v01.29 메시 고스트 (payload kind "mesh_ghost")
 
 
 def _dirty(nodes):
@@ -175,6 +175,12 @@ class JunMotionPathDrawOverride(omr.MPxDrawOverride):
 
     def addUIDrawables(self, obj_path, dm, frame_context, data):
         p = getattr(data, "payload", None)
+        if p and p.get("kind") == "mesh_ghost":            # v01.29 메시 고스트 노드 - 경로와 따로 그린다
+            try:
+                self._draw_mesh_ghost(dm, p)
+            except Exception:                              # noqa: BLE001
+                pass
+            return
         if p:
             self._draw_path(dm, p)
             try:
@@ -206,6 +212,29 @@ class JunMotionPathDrawOverride(omr.MPxDrawOverride):
             dm.setFontSize(omr.MUIDrawManager.kDefaultFontSize)
             dm.text2d(om.MPoint(x + 14, y + 10), label, omr.MUIDrawManager.kLeft)
             dm.endDrawable()
+
+    @staticmethod
+    def _draw_mesh_ghost(dm, p):
+        """메시 고스트 (v01.29). x-ray 를 쓰지 않는다 - 보통 물체처럼 다른 메시에 가려진다(템플릿처럼).
+        Shaded = 삼각형 + 법선(kShaded, 반투명), Wireframe = 모서리 선(kLines). 점 · 인덱스는 툴이 미리 만든다."""
+        wire = p.get("style") == "wire"
+        dm.beginDrawable(omr.MUIDrawManager.kNonSelectable)
+        if wire:
+            dm.setDepthPriority(omr.MRenderItem.sDormantWireDepthPriority)
+            dm.setLineWidth(1.0)
+            dm.setLineStyle(omr.MUIDrawManager.kSolid)
+        else:
+            dm.setDepthPriority(omr.MRenderItem.sDormantFilledDepthPriority)
+            dm.setPaintStyle(omr.MUIDrawManager.kShaded)
+        for g in p.get("items") or ():
+            dm.setColor(g["color"])
+            if wire:
+                dm.mesh(omr.MUIDrawManager.kLines, g["pts"], None, None, g["index"])
+            else:
+                dm.mesh(omr.MUIDrawManager.kTriangles, g["pts"], g["nrm"], None, g["index"])
+        if not wire:
+            dm.setPaintStyle(omr.MUIDrawManager.kFlat)
+        dm.endDrawable()
 
     @staticmethod
     def _draw_path(dm, p):

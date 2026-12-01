@@ -131,12 +131,28 @@ def delete_node(transform):
     mod.doIt()
 
 
-def delete_all():
-    """이 툴이 만든 그리기 노드를 모두 지운다(이전 세션이 남긴 것 포함)."""
+def delete_all(keep=()):
+    """이 툴이 만든 그리기 노드를 모두 지운다(이전 세션이 남긴 것 포함).
+
+    keep (v01.29) : 남길 pathKey 들 - 경로 정리가 메시 고스트 노드 · 데이터를 지우지 않게 (두 기능 독립).
+    """
+    keep = set(keep or ())
     for shape in cmds.ls(type=NODE_TYPE, long=True) or []:
+        if keep:
+            try:
+                if cmds.getAttr(shape + ".pathKey") in keep:
+                    continue
+            except Exception:                              # noqa: BLE001
+                pass
         parents = cmds.listRelatives(shape, parent=True, fullPath=True) or [shape]
         delete_node(parents[0])
-    draw_bridge.clear()
+    if not keep:
+        draw_bridge.clear()
+        return
+    for key in [k for k in draw_bridge.DATA if k not in keep]:
+        draw_bridge.drop(key)
+    draw_bridge.HUD.clear()
+    draw_bridge.GIZMO.clear()
 
 
 def _safe(label):
@@ -150,6 +166,20 @@ def _points(rows):
     return arr
 
 
+STALE_COLOR = (0.55, 0.55, 0.55, 1.0)
+
+
+def _runs(rows):
+    """정렬된 행 → [(처음, 끝)] 연속 구간."""
+    out = []
+    for r in rows:
+        if out and r == out[-1][1] + 1:
+            out[-1][1] = r
+        else:
+            out.append([r, r])
+    return [(a, b) for a, b in out]
+
+
 def _colors(rows):
     arr = om.MColorArray()
     for r, g, b in rows:
@@ -158,7 +188,8 @@ def _colors(rows):
 
 
 def payload(cache, color, selected_times, current_frame, show_dots=True, show_keys=True, show_numbers=False,
-            line_width=2.0, dot_size=4.0, key_size=9.0, points=None, ghost=None, weights=None):
+            line_width=2.0, dot_size=4.0, key_size=9.0, points=None, ghost=None, weights=None, current_point=None,
+            stale_rows=None):
     """경로 하나의 그리기 데이터 (draw_bridge.DATA 형식).
 
     points : cache.points 대신 그릴 점 (그래프 Smooth 미리보기, v01.04) · ghost : 함께 회색으로 그릴 원래 선
@@ -177,6 +208,11 @@ def payload(cache, color, selected_times, current_frame, show_dots=True, show_ke
         for level, rows in falloff.line_runs(weights):
             r, g, b = falloff.level_color(level)
             fall_lines.append((om.MColor((r, g, b, 1.0)), np.asarray(pts[rows], dtype="float64")))
+    if stale_rows:                                     # v01.26 아직 다시 굽지 않은 구간 - 회색 선 (폴오프 색 선 그리기 재사용)
+        for a, b in _runs(sorted(stale_rows)):
+            seg = np.asarray(pts[max(a - 1, 0):min(b + 2, len(pts))], dtype="float64")
+            if len(seg) >= 2:
+                fall_lines.append((om.MColor(STALE_COLOR), seg))
     keys, chosen, labels = [], [], []
     if show_keys:
         for k in cache.keys:
@@ -186,7 +222,9 @@ def payload(cache, color, selected_times, current_frame, show_dots=True, show_ke
                 labels.append((om.MPoint(float(p[0]), float(p[1]), float(p[2])), " {0:g}".format(k.t)))
     current = []
     row = cache.row_of(current_frame)
-    if row is not None:
+    if current_point is not None:                      # v01.25 View 경로 - 키 없는 포즈의 실제 위치
+        current.append(current_point)
+    elif row is not None:
         current.append(pts[row])
     return {
         "line": np.asarray(pts, dtype="float64"),          # v01.10 선은 플러그인이 화면 2D 로 투영해 그린다
@@ -201,7 +239,7 @@ def payload(cache, color, selected_times, current_frame, show_dots=True, show_ke
         "fall_colors": _colors(fall_cols),
         "fall_lines": fall_lines,
         "color": om.MColor((color[0], color[1], color[2], 1.0)),
-        "locked": cache.locked,
+        "locked": cache.locked and not cache.is_view,      # v01.23 보기 전용(구동되는 대상 포함)은 제 색으로 - 경로가 맞다
         "line_width": float(line_width),
         "dot_size": float(dot_size),
         "key_size": float(key_size),

@@ -8,7 +8,7 @@
 **`Create`**(오브젝트마다 세트를 하나씩, 또는 **전부를 담은 세트 하나**를 만든다, v01.01 · v01.05) ·
 **`Find`**(오브젝트들이 **어느 세트에 들어 있는지** 찾는다, v01.04).
 
-- 버전: `v01.05` (`app/config/version.py`) — `Create` 에 **Mode**(오브젝트마다 / **전부를 담은 세트 하나**, §7) · `Edit` 에 **`Objects` 리스트 + `Add Objects to Sets`**(§2.1) · v01.04 는 **탭 3개 : `Edit` / `Create` / `Find`** (§7, §9)
+- 버전: `v01.08` (`app/config/version.py`) — `Add Objects to Sets` 에 **Mode `n -> n` / `1 -> n`**(§2.1) · v01.05 — `Create` 에 **Mode**(오브젝트마다 / **전부를 담은 세트 하나**, §7) · `Edit` 에 **`Objects` 리스트 + `Add Objects to Sets`**(§2.1) · v01.04 는 **탭 3개 : `Edit` / `Create` / `Find`** (§7, §9)
 - 위치: `JUN_All/tools/A00440_SetTool`
 - 형태: 아키텍처 (B) — Maya 내 PySide 툴. 집합 연산 로직은 `maya.cmds` 무의존
 
@@ -59,7 +59,22 @@ A00440_SetTool.run(True)     # True 면 DEV_MODE 에서 리로드
 |------|---------|
 | `Add Objects to Sets  ( obj -> Set )` | `Objects` 의 오브젝트를 `Sets` 의 세트에 **넣는다**(새 세트를 만들지 않는다) |
 
-**짝 규칙**
+**Mode (v01.08~)** — 버튼 위 라디오로 짝 규칙을 고른다.
+
+| Mode | 규칙 |
+|------|------|
+| `n -> n  (row order)` (기본) | 아래 **짝 규칙** 그대로 — 행 순서 1:1, 세트가 하나면 전부 그 하나에 |
+| `1 -> n  (every set)` | `Objects` 의 오브젝트 **전부가 `Sets` 의 모든 세트**에 들어간다. 오브젝트가 하나면 그 하나가 세트 n 개에 |
+
+```
+Mode 1 -> n
+Sets            Objects              결과
+[ setA ]        [ a ]                setA <- a
+[ setB ]                             setB <- a
+[ setC ]                             setC <- a
+```
+
+**짝 규칙 (`n -> n`)**
 
 - `Sets` 에 **세트가 하나**면 → `Objects` 의 **오브젝트 전부**가 그 하나에 들어간다.
 - `Sets` 가 **여럿**이면 → **행 순서로 1:1** (`Objects[i]` → `Sets[i]`).

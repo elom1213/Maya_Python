@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-12
+# last Update date : 2026-11-30
 # A00110_animTool_V02 - Qt UI
 
 from Framework.qt.MOD_treeExpand_qt_v01 import JUN_mod_treeExpand_qt_v01
@@ -14,7 +14,7 @@ from Framework.qt import JUN_mod_viewZoom_qt
 from Framework.qt import JUN_mod_checkList_qt
 from Framework.qt import JUN_mod_progress_qt
 from Framework.qt.maya_window import maya_main_window
-from Framework.core.maya_refresh import force_refresh
+from Framework.core.maya_refresh import force_refresh, fix_viewport, diagnose_viewport, format_viewport_report
 from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
 from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 
@@ -41,7 +41,7 @@ from tools.A00110_animTool_V02.app.core import StaggerOffsetSession
 from tools.A00110_animTool_V02.app.core import EulerFilterManager
 from tools.A00110_animTool_V02.app.core import GraphViewManager
 from tools.A00110_animTool_V02.app.core import GraphFocusManager
-from tools.A00110_animTool_V02.app.core.graph_view_manager import DEFAULT_FRAME_MARGIN
+from tools.A00110_animTool_V02.app.core.graph_view_manager import DEFAULT_FRAME_MARGIN, DEFAULT_RANGE_MODE
 from tools.A00110_animTool_V02.app.core import FillKeyManager
 from tools.A00110_animTool_V02.app.core import CURRENT_LAYER
 from tools.A00110_animTool_V02.app.core import LayerKeyManager
@@ -318,14 +318,18 @@ class MainWindow(QWidget):
         main_layout.addWidget(self.te_log)
 
         # -------------------------
-        # Force Refresh : 뷰포트가 멈춰(커브 편집이 프레임 이동 전까지 반영 안 됨) 있을 때
-        # 막힌 전역 refresh suspend 를 풀고 한 번 다시 그린다.
+        # Force Refresh : 뷰포트가 멈춰(커브 편집이 프레임 이동 전까지 반영 안 됨) 있을 때.
+        # v02.65 : suspend 해제만으로 안 풀리는 경우(EM parallel 평가 그래프 낡음 등)까지 -
+        # 진단 → 단계적 복구 → 재진단을 로그로 (Framework maya_refresh.fix_viewport). Shift+클릭 = 진단만.
         # -------------------------
 
-        self.btn_force_refresh = QPushButton("Force Refresh (Unfreeze Viewport)")
+        self.btn_force_refresh = QPushButton("Force Refresh (Fix Viewport)")
         self.btn_force_refresh.setToolTip(
-            "Clear a stuck viewport refresh-suspend and redraw once.\n"
-            "Use if Graph Editor edits don't show until you scrub frames.")
+            "Use if Graph Editor edits don't show in the viewport until you change frames.\n"
+            "Click: diagnose, then clear refresh-suspend / pause, reset the DG context,\n"
+            "dirty the selected controls' curves and layer blend nodes, rebuild the evaluation graph,\n"
+            "flush the playback cache (if on) and re-evaluate the current frame. Nothing goes in the undo queue.\n"
+            "Shift+Click: diagnose only (no changes). Results are written to the log.")
         self.btn_force_refresh.clicked.connect(self.on_force_refresh)
         main_layout.addWidget(self.btn_force_refresh)
 
@@ -3424,6 +3428,12 @@ class MainWindow(QWidget):
         return page
 
     # Graph Focus > Layer curves 콤보 (표시 라벨, graph_view_manager.LAYER_FILTER_MODES 값). 첫 줄이 기본.
+    # View > Graph Focus 구간 모드 (v02.66). 값 = graph_view_manager.RANGE_MODES
+    GRAPH_RANGE_MODES = (
+        ("Playback range", "playback"),
+        ("Current frame +/- margin", "current"),
+    )
+
     GRAPH_LAYER_FILTERS = (
         ("Selected layers", "selected"),
         ("Active layer", "active"),
@@ -3443,7 +3453,7 @@ class MainWindow(QWidget):
         tab = JUN_mod_collapsible_qt.JUN_mod_fit_tab_page_v01()
         tab_layout = QVBoxLayout(tab)
 
-        grp = QGroupBox("Focus Graph Editor around Current Frame")
+        grp = QGroupBox("Focus Graph Editor")
         grp_layout = QVBoxLayout(grp)
 
         # -------------------------
@@ -3455,10 +3465,33 @@ class MainWindow(QWidget):
         # 켜진 동안 연한 빨강 - Pin 과 같은 공용 pin_style (v02.34, 사용자 요청)
         apply_pin_style(self.btn_graph_focus)
         self.btn_graph_focus.setToolTip(
-            "When ON, selecting a controller frames the Graph Editor to\n"
-            "[current frame - margin, current frame + margin] instead of its\n"
-            "whole keyed range.")
+            "When ON, selecting a controller frames the Graph Editor to the\n"
+            "range chosen below (playback range, or current frame +/- margin)\n"
+            "instead of its whole keyed range.\n"
+            "In Playback range mode it also re-frames when the playback range changes.")
         grp_layout.addWidget(self.btn_graph_focus)
+
+        # -------------------------
+        # 구간 모드 (v02.66, 사용자 요청): 재생 구간(playbackOptions -minTime ~ -maxTime) 을 가로 구간 겸
+        # 세로(값) 계산 구간으로 / 예전처럼 현재 프레임 ± margin. 기본 = 재생 구간.
+        # 예) 애니메이션 구간 [0, 100] · 재생 구간 [10, 20] -> 그래프 에디터 [10, 20], Value margin 도 [10, 20] 값으로.
+        # -------------------------
+
+        range_row = QHBoxLayout()
+        range_row.addWidget(QLabel("Range"))
+        self.cmb_graph_range = QComboBox()
+        for label, mode in self.GRAPH_RANGE_MODES:
+            self.cmb_graph_range.addItem(label, mode)
+        self.cmb_graph_range.setCurrentIndex(max(0, self.cmb_graph_range.findData(DEFAULT_RANGE_MODE)))
+        self.cmb_graph_range.setToolTip(
+            "Time range to frame (and to measure the value axis in).\n"
+            "  Playback range : the Time Slider playback range (inner range,\n"
+            "                   playbackOptions min/max). e.g. animation 0-100,\n"
+            "                   playback 10-20 -> shows and fits 10-20 only.\n"
+            "  Current frame +/- margin : current frame +/- Frame margin.")
+        range_row.addWidget(self.cmb_graph_range)
+        range_row.addStretch(1)
+        grp_layout.addLayout(range_row)
 
         # -------------------------
         # margin(± 프레임) 입력. 기본 30(graph_view_manager.DEFAULT_FRAME_MARGIN), 사용자가 여기서 바꾼다.
@@ -3540,7 +3573,7 @@ class MainWindow(QWidget):
 
         self.btn_graph_focus_now = QPushButton("Focus Now")
         self.btn_graph_focus_now.setToolTip(
-            "Frame the Graph Editor around the current frame once, without\n"
+            "Frame the Graph Editor to the chosen range once, without\n"
             "turning on the auto-focus toggle.")
         grp_layout.addWidget(self.btn_graph_focus_now)
 
@@ -3558,6 +3591,8 @@ class MainWindow(QWidget):
         self.cb_graph_fit_value.toggled.connect(self._graph_focus_reapply)
         self.sb_graph_value_pad.valueChanged.connect(self._graph_focus_reapply)
         self.cmb_graph_layer_filter.currentIndexChanged.connect(self._graph_focus_reapply)
+        self.cmb_graph_range.currentIndexChanged.connect(self._graph_range_changed)
+        self._graph_range_changed(reapply=False)
 
         return tab
 
@@ -3872,9 +3907,19 @@ class MainWindow(QWidget):
         self.te_log.append(text)
 
     def on_force_refresh(self):
-        """막힌 전역 refresh suspend 를 풀고 뷰포트를 한 번 강제로 그린다."""
-        force_refresh()
-        self.log("Viewport refresh restored.")
+        """뷰포트 실시간 반영 진단 + 복구 (v02.65). Shift+클릭이면 진단만(씬 변경 없음)."""
+        diagnose_only = bool(QApplication.keyboardModifiers() & Qt.ShiftModifier)
+        try:
+            if diagnose_only:
+                lines = format_viewport_report(diagnose_viewport(), diagnose_only=True)
+            else:
+                lines = format_viewport_report(fix_viewport())
+        except Exception as exc:                           # noqa: BLE001
+            # 진단이 깨져도 예전 동작(suspend 해제 + 그리기)은 보장한다.
+            force_refresh()
+            lines = ["[Warning] Viewport diagnosis failed ({0}); refresh-suspend cleared only.".format(exc)]
+        for line in lines:
+            self.log(line)
 
     def _read_range(self):
         """start, end 파싱. 실패 시 None."""
@@ -6625,6 +6670,17 @@ class MainWindow(QWidget):
         """현재 margin 스핀박스 값(±프레임)."""
         return self.sb_graph_margin.value()
 
+    def _graph_range_mode(self):
+        """구간 모드(v02.66) - 'playback' / 'current'."""
+        mode = self.cmb_graph_range.currentData()
+        return mode if mode else DEFAULT_RANGE_MODE
+
+    def _graph_range_changed(self, *args, reapply=True):
+        """구간 모드가 바뀜: margin 칸은 current 모드에서만 쓰므로 그때만 켠다. 켜져 있으면 다시 프레이밍."""
+        self.sb_graph_margin.setEnabled(self._graph_range_mode() == "current")
+        if reapply:
+            self._graph_focus_reapply()
+
     def _graph_fit_value(self):
         """세로(값) 축도 맞출지 여부."""
         return self.cb_graph_fit_value.isChecked()
@@ -6649,17 +6705,18 @@ class MainWindow(QWidget):
         if checked:
             ok, msg = self.graph_focus_mgr.install(
                 self._graph_margin, self._graph_fit_value, self._graph_value_pad,
-                self._graph_layer_filter)
+                self._graph_layer_filter, self._graph_range_mode)
             self.log(msg)
         else:
             self.graph_focus_mgr.uninstall()
             self.log("Graph focus: OFF")
 
     def on_graph_focus_now(self):
-        """토글과 무관하게 지금 한 번만 현재 프레임 ± margin 으로 프레이밍."""
+        """토글과 무관하게 지금 한 번만 고른 구간(재생 구간 / 현재 프레임 ± margin)으로 프레이밍."""
         count, msg = GraphViewManager.frame_around_current(
             self._graph_margin(), fit_value=self._graph_fit_value(),
-            value_pad_pct=self._graph_value_pad(), layer_filter=self._graph_layer_filter())
+            value_pad_pct=self._graph_value_pad(), layer_filter=self._graph_layer_filter(),
+            range_mode=self._graph_range_mode())
         self.log(msg)
 
     def _graph_focus_reapply(self, *args):
@@ -6667,7 +6724,8 @@ class MainWindow(QWidget):
         if self.graph_focus_mgr.is_active():
             GraphViewManager.frame_around_current(
                 self._graph_margin(), fit_value=self._graph_fit_value(),
-                value_pad_pct=self._graph_value_pad(), layer_filter=self._graph_layer_filter())
+                value_pad_pct=self._graph_value_pad(), layer_filter=self._graph_layer_filter(),
+                range_mode=self._graph_range_mode())
 
     # --------------------------------------------------
     # Teardown

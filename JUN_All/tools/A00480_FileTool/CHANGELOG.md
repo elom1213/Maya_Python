@@ -1,5 +1,13 @@
 # Changelog — A00480_FileTool
 
+## v01.23 (2026-12-01)
+
+- **[Change] Export — File name 이 비었으면 경고 팝업, 파일을 하나도 안 쓴다.** `Set Name` 을 누르지 않아 File name 리스트가
+  비었거나, 세트 수보다 모자라거나, 빈 칸이 있으면 `File name not set` 경고 창(빠진 세트 목록)과
+  `[WARN] Export not started - File name is not set ...` 로그를 남기고 멈춘다. 예전엔 빈 칸을 세트 leaf 이름으로 대신해
+  그대로 내보냈다. 규칙(Rules) 검사보다 먼저 본다.
+- 검증 `tests/test_export_filename_required.py` **11 항목**(빈 리스트 · 모자람 · 빈 칸 · 전부 있음 · Set Name 후 Export). **마야 GUI 확인 아직.**
+
 ## v01.20 (2026-11-05)
 
 - **[UI] 트리 펼치기 규칙.** 화살표(더블클릭 · `→` 키)로 펼치면 **한 단계만** 보인다 — 접었다 다시 펼쳐도
