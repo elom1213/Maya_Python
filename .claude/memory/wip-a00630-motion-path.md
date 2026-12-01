@@ -102,5 +102,5 @@ Related: [[maya-time-context-traps]] · [[wip-a00380-quad-patch]] · [[mayapy-he
   path code never calls ghost. `PathManager.clear()` used `draw_nodes.delete_all()` which also killed the ghost node →
   `delete_all(keep=(GHOST_KEY,))`. Face subset: `GhostMeshList` overrides shared TSL `_maya_selection/_on_select/_on_add`
   and hands picks via `on_picked` callback (Add of an existing mesh adds no row → no model signal). mayapy tests 41 + 18 pass;
-  **GUI check pending** (`tests/g0_ghost_gui_probe.py`: transparency, template gray, depth, scrub, undo, subset).
+  **GUI check OK 2026-12-01** (user: all fine - transparency, template gray, depth, scrub, undo, subset).
   Test-scene trap: `skinCluster(j0, mesh, tsb=True)` binds ONLY j0.

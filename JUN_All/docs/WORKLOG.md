@@ -40,7 +40,7 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 - Ghost 탭: Before / After / Step · Clip to Range · Style Shaded(반투명 앞 파랑 / 뒤 주황) / Wireframe (template)(T 레이어 회색, Tint) · Opacity · Hide while playing · Refresh. 페이스(버텍스 · 엣지)를 골라 Set Selected / Add = 그 부분만(메시당 한 줄, `GhostMeshList` 가 공용 TSL 의 펼치기를 막음), Whole Mesh · Select Faces. 탭 밖 Show 줄(Paths + Ghosts / Paths only / Ghosts only - Edit Path 막힘).
 - 독립: 고스트 전용 감시 `core/ghost_watcher.py`(커브 편집 · undo + prime · DragRelease · timeChanged · 재생 · 저장) · 캐시 · idle 30 ms 나눠 굽기, 경로 코드는 고스트를 부르지 않는다. `PathManager.clear()` 가 고스트 노드까지 지우던 것 → `draw_nodes.delete_all(keep=)`. 경로 드래그 중엔 고스트 굽기를 미룬다(busy 읽기만).
 - 굽기 = `MDGContext` 로 `outMesh` + `worldMatrix` (정답 대비 오차 0), 위상은 numpy 한 번(모서리 = `getVertices` 쌍 → unique, `getEdgeVertices` 루프와 같음). 플러그인 2.1 `_draw_mesh_ghost`(kTriangles + kShaded / kLines, x-ray 안 씀).
-- 시험 `test_mesh_ghost` **41/41** · `test_mesh_ghost_ui` **18/18** · 기존 A00630 시험 전부 통과(`test_speed_graph_ui` 탭 목록 기대값만 Ghost 추가). **마야 GUI 확인 대기** — `tests/g0_ghost_gui_probe.py`(반투명 · 템플릿 색 · 깊이 · 스크럽 · undo · 부분 고스트).
+- 시험 `test_mesh_ghost` **41/41** · `test_mesh_ghost_ui` **18/18** · 기존 A00630 시험 전부 통과(`test_speed_graph_ui` 탭 목록 기대값만 Ghost 추가). **마야 GUI 확인 OK**(사용자 "다 잘 된다", `tests/g0_ghost_gui_probe.py` 항목 전부).
 - 시험 씬 함정: `skinCluster(j0, mesh, tsb=True)` 는 j0 하나만 영향 → 자식 조인트 키가 메시를 안 움직여 undo 시험이 헛돌았다.
 
 > [!summary] **`A00630_MotionPathEditor` — 메시 고스트(어니언 스킨) 작업 계획서** `#A00630_MotionPathEditor`

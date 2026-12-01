@@ -176,7 +176,7 @@
 #        굽기 = MDGContext 로 outMesh + worldMatrix (정답 대비 오차 0). 재생 중 숨김, 커브 편집 · undo(prime) · 뷰포트 조작 놓기 ·
 #        시간 변경에 갱신, 채널 박스 직접 입력은 Refresh. 스크럽 중엔 굽지 않고 시간이 0.25 초 멈추면 굽는다(Vivian 씬 실측
 #        리그 평가 236 ms/프레임 - 끄는 중에 구우면 타임 슬라이더가 끊긴다). 플러그인 2.1 (_draw_mesh_ghost). 시험 test_mesh_ghost 41/41 ·
-#        test_mesh_ghost_ui 18/18. GUI(반투명 · 템플릿 색 · 깊이) 확인 대기 - tests/g0_ghost_gui_probe.py.
+#        test_mesh_ghost_ui 18/18. GUI 확인 OK(2026-12-01, tests/g0_ghost_gui_probe.py).
 
 VERSION = "01.29"
 LAST_UPDATE = "2026-12-01"
