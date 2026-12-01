@@ -131,12 +131,28 @@ def delete_node(transform):
     mod.doIt()
 
 
-def delete_all():
-    """이 툴이 만든 그리기 노드를 모두 지운다(이전 세션이 남긴 것 포함)."""
+def delete_all(keep=()):
+    """이 툴이 만든 그리기 노드를 모두 지운다(이전 세션이 남긴 것 포함).
+
+    keep (v01.29) : 남길 pathKey 들 - 경로 정리가 메시 고스트 노드 · 데이터를 지우지 않게 (두 기능 독립).
+    """
+    keep = set(keep or ())
     for shape in cmds.ls(type=NODE_TYPE, long=True) or []:
+        if keep:
+            try:
+                if cmds.getAttr(shape + ".pathKey") in keep:
+                    continue
+            except Exception:                              # noqa: BLE001
+                pass
         parents = cmds.listRelatives(shape, parent=True, fullPath=True) or [shape]
         delete_node(parents[0])
-    draw_bridge.clear()
+    if not keep:
+        draw_bridge.clear()
+        return
+    for key in [k for k in draw_bridge.DATA if k not in keep]:
+        draw_bridge.drop(key)
+    draw_bridge.HUD.clear()
+    draw_bridge.GIZMO.clear()
 
 
 def _safe(label):

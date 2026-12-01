@@ -96,3 +96,11 @@ Related: [[maya-time-context-traps]] · [[wip-a00380-quad-patch]] · [[mayapy-he
   subset per mesh via `GhostMeshList` (TSL subclass; shared TSL flattens components = one row per face). Code name `mesh_ghost`
   because `DATA[key]["ghost"]` is already the Speed-smooth preview path. Pre-measured: MDGContext outMesh + worldMatrix = truth
   (err 0), 3.2 ms/frame @ 3,660 verts; `displayRGBColor("template")` is None in mayapy (check in GUI).
+- **v01.29 (2026-12-01) mesh ghost implemented** (plan §10): user decided paths and ghosts must be **independent** (no cross
+  calls, neither slows the other) → own `core/mesh_ghost.py` (MeshGhostManager, cache, idle 30 ms budget) + own
+  `core/ghost_watcher.py` (curve edit, Undo/Redo + prime, `DragRelease`, timeChanged, `playingBack` condition = GUI only, save);
+  path code never calls ghost. `PathManager.clear()` used `draw_nodes.delete_all()` which also killed the ghost node →
+  `delete_all(keep=(GHOST_KEY,))`. Face subset: `GhostMeshList` overrides shared TSL `_maya_selection/_on_select/_on_add`
+  and hands picks via `on_picked` callback (Add of an existing mesh adds no row → no model signal). mayapy tests 41 + 18 pass;
+  **GUI check pending** (`tests/g0_ghost_gui_probe.py`: transparency, template gray, depth, scrub, undo, subset).
+  Test-scene trap: `skinCluster(j0, mesh, tsb=True)` binds ONLY j0.

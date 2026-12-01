@@ -167,5 +167,16 @@
 # 01.28  경로 `Range`(Playback / Scene / Custom + Start · End) 묶음을 Path 탭에서 **탭 밖**(모드 줄 아래 · 탭 위)으로 옮겼다
 #        (사용자 요청: Path · Speed 어느 탭에서든 보이게). 동작 · 설정 저장은 그대로. Speed 탭 안의 그래프 Range 는 별개라 그대로.
 
-VERSION = "01.28"
+# 01.29  메시 고스트 (어니언 스킨) - 계획서 docs/plans/A00630_MotionPathEditor_mesh_ghost_plan.md.
+#        Ghost 탭: 현재 프레임 앞 · 뒤(Before / After / Step, Clip to Range) 메시를 고스트로. Style = Shaded(반투명, 앞 파랑 · 뒤 주황,
+#        멀수록 옅게) / Wireframe (template)(T 레이어처럼 회색 선, Tint 선택). 페이스(버텍스 · 엣지)를 골라 Set Selected / Add 하면
+#        **그 부분만** 고스팅(메시당 한 줄, Whole Mesh · Select Faces). 탭 밖 Show 줄: Paths + Ghosts / Paths only / Ghosts only
+#        (Ghosts only = Edit Path 막힘). **경로와 독립**(사용자 결정): 고스트 전용 감시 core/ghost_watcher · 캐시 · idle 30 ms 나눠 굽기,
+#        경로 갱신이 고스트를 굽지 않고 그 반대도 없다. 경로 정리(clear)가 고스트 노드를 지우던 것 → delete_all(keep=).
+#        굽기 = MDGContext 로 outMesh + worldMatrix (정답 대비 오차 0). 재생 중 숨김, 커브 편집 · undo(prime) · 뷰포트 조작 놓기 ·
+#        시간 변경에 갱신, 채널 박스 직접 입력은 Refresh. 스크럽 중엔 굽지 않고 시간이 0.25 초 멈추면 굽는다(Vivian 씬 실측
+#        리그 평가 236 ms/프레임 - 끄는 중에 구우면 타임 슬라이더가 끊긴다). 플러그인 2.1 (_draw_mesh_ghost). 시험 test_mesh_ghost 41/41 ·
+#        test_mesh_ghost_ui 18/18. GUI(반투명 · 템플릿 색 · 깊이) 확인 대기 - tests/g0_ghost_gui_probe.py.
+
+VERSION = "01.29"
 LAST_UPDATE = "2026-12-01"

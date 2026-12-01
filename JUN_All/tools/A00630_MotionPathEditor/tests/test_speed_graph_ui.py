@@ -73,7 +73,7 @@ app.processEvents()
 
 panel = win.speed_panel
 graph = panel.graph
-check("tabs: Path and Speed", [win.tabs.tabText(i) for i in range(win.tabs.count())] == ["Path", "Speed"])
+check("tabs: Path, Speed (+ v01.29 Ghost)", [win.tabs.tabText(i) for i in range(win.tabs.count())] == ["Path", "Speed", "Ghost"])
 check("empty graph says what to do", "Add paths" in graph.data.get("empty", ""))
 win.tsl_paths.set_items([node, other])
 app.processEvents()

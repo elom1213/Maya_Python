@@ -135,5 +135,5 @@
 - JALI 메타휴먼 혀 — [JALI_TONGUE_TUNE 계획](wip-jali-mh-tongue-tune.md) (`docs/plans/JALI_MH_TongueTune_plan.md`, 0060 구현 · 검증 완료, GUI 확인 대기 · JUN_All 세션에서 진행 · A00540 매핑이 COARTIC 에 음소 열 중복)
 - A00620 — [NameDecoder](wip-a00620-namedecoder.md)
 - A00610 — [PmxImporter](wip-a00610-pmximporter.md)
-- A00630 — [MotionPathEditor v01.22 (위쪽 컨트롤러 편집 추종 · 체인 분할 · Ctrl+Z 복구 GUI 확인, 다음 V1 보기 전용 모드)](wip-a00630-motion-path.md)
+- A00630 — [MotionPathEditor v01.29 (메시 고스트 · Show 경로/고스트 · 페이스 부분 고스트, 경로와 독립 - GUI 확인 대기)](wip-a00630-motion-path.md)
 - A00640 — [AttrSlider](wip-a00640-attrslider.md)

@@ -66,7 +66,22 @@ DEFAULT_SETTINGS = {
     "follow_upstream": True,
     # v01.23 새로 올린 경로를 보기 전용(View)으로
     "new_paths_view": False,
+    # v01.29 메시 고스트 (mesh ghost 계획서 §2-1) - 고스트 계산은 mesh_ghost.MeshGhostManager 가 따로 한다
+    "show": "both",                 # both / paths / ghosts - 경로는 ghosts 면 안 그린다
+    "ghost_before": 3,
+    "ghost_after": 3,
+    "ghost_step": 1,
+    "ghost_clip": True,             # 경로 Range 밖 프레임은 안 그림
+    "ghost_style": "shaded",        # shaded / wire
+    "ghost_opacity": 0.35,
+    "ghost_tint_wire": False,
+    "ghost_hide_playing": True,
 }
+
+#: v01.29 Show: Ghosts only 면 경로를 그리지 않는다 (mesh_ghost.SHOW_GHOSTS 와 같은 값 - 서로 import 하지 않게 글자로)
+SHOW_GHOSTS = "ghosts"
+#: 메시 고스트 그리기 노드의 pathKey (mesh_ghost.GHOST_KEY) - 경로 정리가 지우지 않는다
+GHOST_KEY = "__mesh_ghost__"
 
 
 class PathManager(object):
@@ -166,7 +181,7 @@ class PathManager(object):
             self._remove(key)
         self.order = []
         draw_bridge.GIZMO.clear()
-        draw_nodes.delete_all()
+        draw_nodes.delete_all(keep=(GHOST_KEY,))        # v01.29 메시 고스트는 따로 (두 기능 독립)
 
     def _log_mode(self, c):
         if c.t_baked:
@@ -523,16 +538,24 @@ class PathManager(object):
             self.selection[key] = {t for t in times if round(t, 3) in have}
 
     # ---------------------------------------------------------------- 그리기
+    def paths_hidden(self):
+        """v01.29 Show: Ghosts only - 경로를 그리지도 고르지도 않는다 (경로 캐시 · Speed 그래프는 그대로)."""
+        return self.settings.get("show") == SHOW_GHOSTS
+
     def redraw(self):
         if self.saving:
             return
         frame = cmds.currentTime(q=True)
         s = self.settings
+        hidden = self.paths_hidden()
         for i, cache in enumerate(self.cache_list()):
             if cache.points is None:
                 continue
             if cache.key not in self.nodes or not cmds.objExists(self.nodes[cache.key]):
                 self.nodes[cache.key] = draw_nodes.create_node(cache.key, cache.label)[0]
+            if hidden:                                     # v01.29 빈 데이터 = 아무것도 안 그림 (노드는 둔다)
+                draw_bridge.put(cache.key, {})
+                continue
             color = draw_nodes.PALETTE[i % len(draw_nodes.PALETTE)]
             preview = self.preview.get(cache.key)
             draw_bridge.put(cache.key, draw_nodes.payload(
@@ -542,6 +565,8 @@ class PathManager(object):
                 ghost=cache.points if preview is not None else None, weights=self.weights_for(cache),
                 current_point=self.live.get(cache.key), stale_rows=self.queued_rows(cache.key)))
         self._update_gizmo()
+        if hidden:
+            draw_bridge.GIZMO.clear()
         if self.view_refresh is not None:
             self.view_refresh()
         for fn in list(self.listeners):
@@ -562,8 +587,10 @@ class PathManager(object):
 
     # ---------------------------------------------------------------- 선택
     def pickable(self):
-        """[(cache, key)] - 그려진 키 전부 (잠긴 경로 제외)."""
+        """[(cache, key)] - 그려진 키 전부 (잠긴 경로 제외). v01.29 경로를 안 그리면(Ghosts only) 없음."""
         out = []
+        if self.paths_hidden():
+            return out
         for c in self.cache_list():
             if not c.editable or c.points is None:
                 continue
@@ -574,7 +601,7 @@ class PathManager(object):
     def pickable_frames(self):
         """[(cache, PathKey(partial=None))] - 키가 아닌 프레임 점 (v01.09). Frame dots 를 끄면 고르지 않는다(안 보이는 것)."""
         out = []
-        if not self.settings["show_dots"]:
+        if not self.settings["show_dots"] or self.paths_hidden():
             return out
         for c in self.cache_list():
             if not c.editable or c.points is None:

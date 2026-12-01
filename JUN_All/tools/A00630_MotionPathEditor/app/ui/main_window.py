@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-20
+# last Update date : 2026-12-01
 # A00630_MotionPathEditor - 툴 창 (계획서 §4-9)
 """
 고른 오브젝트 · 조인트의 프레임별 월드 위치를 뷰포트에 경로로 그리고, 경로 위 키를 끌어 애니메이션을 고친다.
@@ -29,11 +29,14 @@ from tools.A00630_MotionPathEditor.app.config.version import VERSION, LAST_UPDAT
 from tools.A00630_MotionPathEditor.app.core import anim_channels as ch
 from tools.A00630_MotionPathEditor.app.core import draw_nodes
 from tools.A00630_MotionPathEditor.app.core import falloff
+from tools.A00630_MotionPathEditor.app.core import mesh_ghost
+from tools.A00630_MotionPathEditor.app.core.ghost_watcher import GhostWatcher
 from tools.A00630_MotionPathEditor.app.core import path_manager as pm
 from tools.A00630_MotionPathEditor.app.core import picking
 from tools.A00630_MotionPathEditor.app.core import undo_probe
 from tools.A00630_MotionPathEditor.app.core.watcher import Watcher
 from tools.A00630_MotionPathEditor.app.ui.speed_graph import SpeedPanel
+from tools.A00630_MotionPathEditor.app.ui.ghost_mesh_list import GhostMeshList
 
 WINDOW_OBJECT_NAME = "JUN_A00630_MotionPathEditor_window"
 OPTVAR = "JUN_A00630_"
@@ -70,6 +73,11 @@ class MainWindow(QWidget):
         self.manager.progressive = True                     # v01.26 무거운 다시 굽기는 idle 에 나눠서 (계획서 §9 V3)
         self._load_settings()
         self.watcher = Watcher(self.manager, on_scene_change=self._on_scene_change)
+        # v01.29 메시 고스트 - 경로와 독립(사용자 결정): 따로 계산 · 캐시 · 콜백. 같이 보는 것은 설정 dict 와 Range 뿐.
+        # 경로 편집 세션(드래그 · 획) 중에는 고스트 굽기를 미룬다 - 경로 Watcher 의 busy 를 읽기만 한다.
+        self.ghost = mesh_ghost.MeshGhostManager(self.manager.settings, frame_range=self.manager.frame_range,
+                                                 log=self.log)
+        self.ghost_watcher = GhostWatcher(self.ghost, is_busy=lambda: self.watcher.busy)
         self.context = None                     # 편집 컨텍스트 (Edit Path 를 처음 켤 때 만든다)
         self.curve_dialog = None                # v01.09 폴오프 커브 팝업 (처음 열 때 만든다)
         self._syncing = False
@@ -78,6 +86,10 @@ class MainWindow(QWidget):
         self._show_modes()                                  # v01.24 View / Edit 버튼 처음 상태
         self.manager.view_refresh = self._refresh_view
         self.watcher.start()
+        self.ghost.view_refresh = self._refresh_ghost_view
+        self.ghost.listeners.append(self._show_ghost_status)
+        self.ghost_watcher.start()
+        self._sync_show()
         # v01.01 - Q 를 누르거나 다른 마야 툴로 바꾸면 편집 모드가 꺼진다 → 버튼(빨강)도 따라 끈다
         self._tool_cb = om.MEventMessage.addEventCallback("ToolChanged", self._on_tool_changed)
         self.slider_style = JUN_mod_sliderStyle_qt_v01(self)
@@ -126,6 +138,8 @@ class MainWindow(QWidget):
         root.addLayout(self._build_mode_row())
         # v01.28 - 경로 Range 는 탭 밖 (사용자 요청: Path · Speed 어느 탭에서든 보이게)
         root.addWidget(self._build_range_group())
+        # v01.29 - 무엇을 그릴지 (경로 / 메시 고스트) - Range 처럼 어느 탭에서든 보이게
+        root.addLayout(self._build_show_row())
 
         # v01.04 - 탭: Path (기존 설정 · 편집) / Speed (속도 그래프 · Smooth)
         self.tabs = QTabWidget()
@@ -145,6 +159,9 @@ class MainWindow(QWidget):
         self.speed_panel.layout().addWidget(self._build_edit_group())
         self.speed_panel.btn_edit.setVisible(False)
         self.tabs.addTab(self.speed_panel, "Speed")
+        # v01.29 - 메시 고스트 (어니언 스킨) 탭
+        self.tabs.addTab(self._build_ghost_tab(), "Ghost")
+        self.tabs.setTabToolTip(2, "Ghost meshes before / after the current frame (onion skin).")
         self.tabs.setTabToolTip(1, "Speed graph (timing, smoothing) and Edit Path: edit the paths in the viewport "
                                    "(points, falloff, manipulator) while the graph follows.")
         root.addWidget(self.tabs, 2)
@@ -154,6 +171,138 @@ class MainWindow(QWidget):
         self.log_view.setMinimumHeight(90)
         root.addWidget(self.log_view, 1)
         self.tab_fit = JUN_mod_tabFit_qt_v01(self, self.tabs)
+
+    # ---------------------------------------------------------------- v01.29 Show · Ghost 탭 (mesh ghost 계획서 §3-8)
+    def _build_show_row(self):
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Show"))
+        self.show_buttons = QButtonGroup(self)
+        for label, value, tip in (
+                ("Paths + Ghosts", mesh_ghost.SHOW_BOTH, "Draw the motion paths and the ghost meshes."),
+                ("Paths only", mesh_ghost.SHOW_PATHS, "Draw the motion paths only. Ghosts are not computed."),
+                ("Ghosts only", mesh_ghost.SHOW_GHOSTS,
+                 "Draw the ghost meshes only. Paths are hidden and Edit Path is turned off.")):
+            rb = QRadioButton(label)
+            rb.setToolTip(tip)
+            rb.setProperty("show", value)
+            rb.setChecked(self.manager.settings.get("show", mesh_ghost.SHOW_BOTH) == value)
+            self.show_buttons.addButton(rb)
+            row.addWidget(rb)
+        row.addStretch(1)
+        self.show_buttons.buttonClicked.connect(self._on_show_changed)
+        return row
+
+    def _build_ghost_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(2, 2, 2, 2)
+        s = self.manager.settings
+        self.tsl_ghost = GhostMeshList(
+            title="Ghost Meshes", select_label="Set Selected", show_order=False, show_sort=False,
+            list_hint_height=80, log_callback=self.log)
+        self.tsl_ghost.list_widget.setToolTip(
+            "Meshes to ghost. Select faces (or vertices / edges) to ghost only that part of a mesh.")
+        self.tsl_ghost.on_picked = self._on_ghost_picked
+        model = self.tsl_ghost.list_widget.model()
+        model.rowsRemoved.connect(self._on_ghost_rows_removed)
+        self.tsl_ghost.list_widget.itemSelectionChanged.connect(self._show_ghost_status)
+        lay.addWidget(self.tsl_ghost, 1)
+
+        faces = QHBoxLayout()
+        faces.addWidget(QLabel("Faces"))
+        self.btn_ghost_whole = QPushButton("Whole Mesh")
+        self.btn_ghost_whole.setToolTip("Ghost the whole mesh again (the picked meshes, or all).")
+        self.btn_ghost_whole.clicked.connect(lambda *_: self.on_ghost_whole())
+        self.btn_ghost_faces = QPushButton("Select Faces")
+        self.btn_ghost_faces.setToolTip("Select in Maya the faces that are ghosted (the picked meshes, or all).")
+        self.btn_ghost_faces.clicked.connect(lambda *_: self.on_ghost_select_faces())
+        faces.addWidget(self.btn_ghost_whole)
+        faces.addWidget(self.btn_ghost_faces)
+        self.lbl_ghost_faces = QLabel("")
+        faces.addWidget(self.lbl_ghost_faces, 1)
+        lay.addLayout(faces)
+
+        frames = QHBoxLayout()
+        frames.addWidget(QLabel("Frames"))
+        self.sp_ghost_before = self._ghost_spin(frames, "Before", "ghost_before", 0, mesh_ghost.MAX_COUNT,
+                                                "Ghosts before the current frame.")
+        self.sp_ghost_after = self._ghost_spin(frames, "After", "ghost_after", 0, mesh_ghost.MAX_COUNT,
+                                               "Ghosts after the current frame.")
+        self.sp_ghost_step = self._ghost_spin(frames, "Step", "ghost_step", 1, mesh_ghost.MAX_STEP,
+                                              "Frames between ghosts.")
+        self.cb_ghost_clip = QCheckBox("Clip to Range")
+        self.cb_ghost_clip.setToolTip("No ghosts outside the Range above.")
+        self.cb_ghost_clip.setChecked(bool(s.get("ghost_clip", True)))
+        self.cb_ghost_clip.toggled.connect(lambda on: self._set_ghost("ghost_clip", bool(on)))
+        frames.addWidget(self.cb_ghost_clip)
+        frames.addStretch(1)
+        lay.addLayout(frames)
+
+        style = QHBoxLayout()
+        style.addWidget(QLabel("Style"))
+        self.ghost_style_buttons = QButtonGroup(self)
+        for label, value, tip in (
+                ("Shaded", mesh_ghost.STYLE_SHADED, "See-through shaded meshes - blue before, orange after."),
+                ("Wireframe (template)", mesh_ghost.STYLE_WIRE,
+                 "Gray wireframe, like an object in a display layer set to T (template).")):
+            rb = QRadioButton(label)
+            rb.setToolTip(tip)
+            rb.setProperty("ghostStyle", value)
+            rb.setChecked(s.get("ghost_style", mesh_ghost.STYLE_SHADED) == value)
+            self.ghost_style_buttons.addButton(rb)
+            style.addWidget(rb)
+        style.addStretch(1)
+        self.ghost_style_buttons.buttonClicked.connect(self._on_ghost_style)
+        lay.addLayout(style)
+
+        opacity = QHBoxLayout()
+        title = QLabel("Opacity")
+        title.setMinimumWidth(80)
+        self.sl_ghost_opacity = QSlider(Qt.Horizontal)
+        self.sl_ghost_opacity.setRange(5, 100)
+        self.sl_ghost_opacity.setValue(int(round(float(s.get("ghost_opacity", 0.35)) * 100)))
+        self.sl_ghost_opacity.setToolTip("Opacity of the nearest shaded ghost (farther ones fade).")
+        self.lbl_ghost_opacity = QLabel("{0:.2f}".format(self.sl_ghost_opacity.value() / 100.0))
+        self.lbl_ghost_opacity.setMinimumWidth(32)
+        self.sl_ghost_opacity.valueChanged.connect(self._on_ghost_opacity)
+        opacity.addWidget(title)
+        opacity.addWidget(self.sl_ghost_opacity, 1)
+        opacity.addWidget(self.lbl_ghost_opacity)
+        lay.addLayout(opacity)
+
+        checks = QHBoxLayout()
+        self.cb_ghost_tint = QCheckBox("Tint wireframe")
+        self.cb_ghost_tint.setToolTip("Color the wireframe ghosts blue before / orange after instead of gray.")
+        self.cb_ghost_tint.setChecked(bool(s.get("ghost_tint_wire", False)))
+        self.cb_ghost_tint.toggled.connect(lambda on: self._set_ghost("ghost_tint_wire", bool(on), bake=False))
+        self.cb_ghost_playing = QCheckBox("Hide while playing")
+        self.cb_ghost_playing.setToolTip("No ghosts during playback (keeps playback fast).")
+        self.cb_ghost_playing.setChecked(bool(s.get("ghost_hide_playing", True)))
+        self.cb_ghost_playing.toggled.connect(lambda on: self._set_ghost("ghost_hide_playing", bool(on)))
+        self.btn_ghost_refresh = QPushButton("Refresh")
+        self.btn_ghost_refresh.setToolTip("Compute the ghosts again (after a change the tool did not notice, "
+                                          "e.g. an unkeyed value typed in the Channel Box).")
+        self.btn_ghost_refresh.clicked.connect(lambda *_: self.on_ghost_refresh())
+        checks.addWidget(self.cb_ghost_tint)
+        checks.addWidget(self.cb_ghost_playing)
+        checks.addStretch(1)
+        checks.addWidget(self.btn_ghost_refresh)
+        lay.addLayout(checks)
+
+        self.lbl_ghost_status = QLabel("")
+        lay.addWidget(self.lbl_ghost_status)
+        self._sync_ghost_style_enabled()
+        return page
+
+    def _ghost_spin(self, layout, label, key, lo, hi, tip):
+        layout.addWidget(QLabel(label))
+        sp = QSpinBox()
+        sp.setRange(lo, hi)
+        sp.setValue(int(self.manager.settings.get(key, lo)))
+        sp.setToolTip(tip)
+        sp.valueChanged.connect(lambda v, k=key: self._set_ghost(k, int(v)))
+        layout.addWidget(sp)
+        return sp
 
     def _build_range_group(self):
         box = QGroupBox("Range")
@@ -554,6 +703,125 @@ class MainWindow(QWidget):
         else:
             cmds.optionVar(stringValue=(name, str(value)))
 
+    # ---------------------------------------------------------------- v01.29 메시 고스트 동작
+    def _refresh_ghost_view(self):
+        try:
+            cmds.refresh(currentView=True, force=True)
+        except Exception:                                  # noqa: BLE001
+            pass
+
+    def _set_ghost(self, key, value, bake=True):
+        """고스트 설정 - 경로는 다시 그리지 않는다 (독립). bake=False 면 그리기 데이터만."""
+        self.manager.settings[key] = value
+        self._save(key)
+        if bake:
+            self.ghost_watcher.schedule()
+        else:
+            self.ghost.refresh_payload()
+        self._show_ghost_status()
+
+    def _on_ghost_style(self, button):
+        self._set_ghost("ghost_style", button.property("ghostStyle"), bake=False)
+        self._sync_ghost_style_enabled()
+
+    def _on_ghost_opacity(self, value):
+        self.lbl_ghost_opacity.setText("{0:.2f}".format(value / 100.0))
+        self._set_ghost("ghost_opacity", value / 100.0, bake=False)
+
+    def _sync_ghost_style_enabled(self):
+        wire = self.manager.settings.get("ghost_style") == mesh_ghost.STYLE_WIRE
+        self.sl_ghost_opacity.setEnabled(not wire)
+        self.cb_ghost_tint.setEnabled(wire)
+
+    def _on_show_changed(self, button):
+        value = button.property("show")
+        self.manager.settings["show"] = value
+        self._save("show")
+        self._sync_show()
+        self.manager.redraw()                              # 경로: Ghosts only 면 안 그림
+        self.ghost_watcher.schedule()                      # 고스트: Paths only 면 숨김 (계산 안 함)
+        self._show_ghost_status()
+
+    def _sync_show(self):
+        """Ghosts only 면 Edit Path 를 끄고 막는다 (안 보이는 경로를 끌 수 없게)."""
+        hidden = self.manager.paths_hidden()
+        if hidden and any(b.isChecked() for b in self._edit_buttons()):
+            self.set_edit_mode(False)
+        for btn in self._edit_buttons():
+            if not hasattr(btn, "_jun_tip"):
+                btn._jun_tip = btn.toolTip()               # 원래 툴팁 (다시 켤 때 되돌린다)
+            btn.setEnabled(not hidden)
+            btn.setToolTip("Paths are hidden (Show: Ghosts only)." if hidden else btn._jun_tip)
+
+    def _on_ghost_picked(self, action, entries, skipped):
+        """GhostMeshList Set Selected / Add 직후 - 메시 한 줄 + 페이스 부분집합 (계획서 §3-10)."""
+        for name in skipped:
+            self.log("[WARN] Ghost: {0} has no mesh - skipped.".format(name))
+        try:
+            count, warnings = self.ghost.set_entries(entries, mode="add" if action == "add" else "set")
+        except Exception as exc:                           # noqa: BLE001
+            self.log("[FAIL] Ghost meshes : {0}".format(exc))
+            return
+        for w in warnings:
+            self.log("[WARN] Ghost: {0}".format(w))
+        parts = [it.label() + (" ({0})".format(it.describe()) if it.faces is not None else "") for it in self.ghost.items]
+        if count:
+            self.log("[OK] Ghost meshes: {0}.".format(", ".join(parts)))
+        self.ghost_watcher.schedule()
+        self._show_ghost_status()
+
+    def _on_ghost_rows_removed(self, *args):
+        """Del - 리스트에 남은 메시만 둔다 (Set Selected 가 리스트를 비우는 중이면 곧 on_picked 가 다시 맞춘다)."""
+        self.ghost.keep_transforms(self.tsl_ghost.get_all_nodes())
+        self.ghost_watcher.schedule()
+        self._show_ghost_status()
+
+    def on_ghost_whole(self):
+        n = self.ghost.set_whole(self.tsl_ghost.selected_nodes())
+        self.log("[OK] Ghost: {0} mesh(es) back to the whole mesh.".format(n) if n else
+                 "[Info] Ghost: already whole meshes.")
+        if n:
+            self.ghost_watcher.schedule()
+        self._show_ghost_status()
+
+    def on_ghost_select_faces(self):
+        names = self.ghost.face_selection(self.tsl_ghost.selected_nodes())
+        if not names:
+            self.log("[WARN] Ghost: no ghost meshes.")
+            return
+        cmds.select(names, replace=True)
+        self.log("[OK] Selected the ghosted part ({0} item(s)).".format(len(names)))
+
+    def on_ghost_refresh(self):
+        if not self.ghost.items:
+            self.log("[WARN] Ghost: add meshes to the Ghost Meshes list first.")
+            return
+        self.ghost.invalidate()
+        self.ghost_watcher.schedule()
+        self.log("[OK] Ghosts recomputed.")
+
+    def _show_ghost_status(self):
+        try:
+            self.lbl_ghost_status.setText(self.ghost.status())
+            picked = self.ghost.items_of(self.tsl_ghost.selected_nodes())
+            if len(picked) == 1:
+                self.lbl_ghost_faces.setText("{0}: {1}".format(picked[0].label(), picked[0].describe()))
+            elif picked:
+                n_part = sum(1 for it in picked if it.faces is not None)
+                self.lbl_ghost_faces.setText("{0} mesh(es), {1} partial".format(len(picked), n_part))
+            else:
+                self.lbl_ghost_faces.setText("")
+            lw = self.tsl_ghost.list_widget
+            for i in range(lw.count()):
+                item = lw.item(i)
+                its = self.ghost.items_of([item.text()]) if item.text() else []
+                if its:
+                    item.setToolTip(", ".join(it.describe() for it in its))
+        except RuntimeError:
+            pass                                            # 창이 닫히는 중
+        except Exception:                                  # noqa: BLE001
+            pass
+
     def _set(self, key, value, redraw=True):
         self.manager.settings[key] = value
         self._save(key)
@@ -700,6 +968,8 @@ class MainWindow(QWidget):
         self._sync_range_enabled()
         if self.manager.caches and self.manager.frame_range() != before:
             self.on_refresh()
+        if self.manager.frame_range() != before and self.manager.settings.get("ghost_clip", True):
+            self.ghost_watcher.schedule()                  # v01.29 Clip to Range - 고스트 프레임이 바뀐다
 
     def _edit_buttons(self):
         out = [self.btn_edit]
@@ -772,6 +1042,8 @@ class MainWindow(QWidget):
             self.tsl_paths.set_items([])
         finally:
             self._syncing = False
+        self.ghost.clear()                                 # v01.29 메시 고스트도 (새 씬엔 그 메시가 없다)
+        self.tsl_ghost.set_items([])
         cmds.evalDeferred(self.reload_layers, lowestPriority=True)      # 새 씬이 열린 뒤 그 씬의 레이어로
 
     def closeEvent(self, event):
@@ -788,6 +1060,10 @@ class MainWindow(QWidget):
                 self._tool_cb = None
             if getattr(self, "watcher", None) is not None:
                 self.watcher.stop()
+            if getattr(self, "ghost_watcher", None) is not None:
+                self.ghost_watcher.stop()
+            if getattr(self, "ghost", None) is not None:
+                self.ghost.clear()
             if getattr(self, "manager", None) is not None:
                 self.manager.clear()
         finally:

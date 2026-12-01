@@ -7,7 +7,7 @@ updated: 2026-12-01
 
 # A00630_MotionPathEditor — 메시 고스트(어니언 스킨) · 경로/고스트 보기 전환
 
-> 작성 2026-12-01 (같은 날 요청 3 = 페이스 부분집합 추가) · 상태: **계획 (구현 전)** · 대상 버전 **v01.29** (현재 v01.28) · 플러그인 `PLUGIN_VERSION` **2.0 → 2.1**
+> 작성 2026-12-01 (같은 날 요청 3 = 페이스 부분집합 추가) · 상태: **G1~G4 구현 v01.29 (mayapy 시험 통과), G0-b · G5 GUI 확인 대기** — §10 사용자 답 반영 · 대상 버전 **v01.29** (현재 v01.28) · 플러그인 `PLUGIN_VERSION` **2.0 → 2.1**
 > · 상위 계획서 [`A00630_MotionPathEditor_plan.md`](A00630_MotionPathEditor_plan.md) §4-5(그리기 노드) · §4-8(Watcher)
 > · 툴 문서 [`../A00630_MotionPathEditor.md`](../A00630_MotionPathEditor.md)
 >
@@ -62,7 +62,7 @@ updated: 2026-12-01
 | # | 항목 | 결정 | 이유 |
 |---|------|------|------|
 | D1 | 무엇을 그릴지 | **Show** 라디오 3개, 탭 밖(Range 묶음 바로 아래): `Paths + Ghosts`(기본) · `Paths only` · `Ghosts only` | 요청 1. v01.28 에서 Range 를 탭 밖으로 뺀 것과 같은 이유 — 어느 탭에서든 보여야 한다 |
-| D2 | 고스트 대상 메시 | 고스트 탭의 **Ghost Meshes 리스트**(공용 TSL: Set Selected / Add / Del) + **`From Paths`** 버튼(경로 대상 조인트에 스킨된 메시를 찾아 넣기) | 경로 대상은 컨트롤러 · 조인트라 메시가 아니다. 캐릭터 메시를 자동으로 고르면 틀리기 쉽다 → 명시 + 도우미 |
+| D2 | 고스트 대상 메시 | 고스트 탭의 **Ghost Meshes 리스트**(Set Selected / Add / Del) **만**. ~~`From Paths`~~ 는 **넣지 않는다**(§10 사용자 답 1 - 경로와 고스트는 서로 독립) | 경로 대상은 컨트롤러 · 조인트라 메시가 아니다. 두 기능을 잇는 도우미도 두지 않는다 |
 | D3 | 고스트 프레임 | 현재 프레임 기준 **Before N · After N · Step S** (기본 3 · 3 · 1), **현재 프레임은 그리지 않는다**(진짜 메시가 있다). 경로 Range 밖 프레임은 자른다(`Clip to Range`, 기본 켬) | 요청 그대로. Step 으로 넓은 구간을 적은 개수로 |
 | D4 | 표시 방식 | `Style`: **Shaded**(면, 반투명, 조명) / **Wireframe**(템플릿처럼: 회색 1px 모서리, 깊이 판정) | 요청 2 |
 | D5 | 색 | Shaded = **앞(과거) 파랑 계열 · 뒤(미래) 주황 계열**, 현재에서 멀수록 옅게(`Opacity` 가 가장 가까운 것, 끝은 그 1/3). Wireframe = **템플릿 회색 하나**(기본), `Tint wireframe` 켜면 Shaded 와 같은 앞/뒤 색 | 어니언 스킨 관례 + "T 레이어처럼" 은 회색 한 색이 정답 |
@@ -303,8 +303,9 @@ Style    (o) Shaded  ( ) Wireframe (template)
 | 파일 | 변경 |
 |------|------|
 | `app/core/mesh_ghost.py` | **신규** — §3-1 ~ 3-3, 3-5, 색 상수, `template_color()` |
-| `app/core/path_manager.py` | 설정 키(§2-1), `self.ghost`, `redraw` · `refresh_all` · `check_live` · `pickable*` · `hide_for_save` / `show_after_save` 연결 |
-| `app/core/watcher.py` | idle 처리에 `ghost.update`, 새 씬에 `ghost.clear` (`_scene_change` 는 창이 처리하면 거기서) |
+| `app/core/path_manager.py` | 설정 키(§2-1), Show: Ghosts only 면 경로 payload 빈 dict · `pickable*` 빈 목록 · 기즈모 없음, `clear()` 가 고스트를 남김 (**고스트 호출 없음 - §10**) |
+| ~~`app/core/watcher.py`~~ → `app/core/ghost_watcher.py` | **신규** 고스트 전용 감시 (§10). 경로 Watcher 는 고치지 않는다 |
+| `app/core/draw_nodes.py` | `delete_all(keep=())` — 경로 정리가 고스트 노드를 남긴다 |
 | `app/plugin/jun_motion_path.py` | `_draw_mesh_ghost`, `PLUGIN_VERSION = "2.1"` — **플러그인 파일을 고치면 버전 필수**(옛 플러그인이 남아 안 그려진다, 메모 maya-loaded-plugin-stays-stale) |
 | `app/core/draw_bridge.py` | 독스트링에 `GHOST_KEY` payload 설명(§3-5) 추가 — 코드는 그대로 |
 | `app/ui/main_window.py` | Show 줄, Ghost 탭(Faces 줄 포함), Edit Path 비활성 처리, 닫을 때 `ghost.clear()` |
@@ -492,12 +493,12 @@ G1~G4 를 한 버전(v01.29)으로 낸다. 단계마다 §8 진행표를 갱신�
 | 단계 | 날짜 | 결과 |
 |------|------|------|
 | 사전 실측 | 2026-12-01 | §0 표 (mayapy, 3,660 정점 스킨 실린더): 오차 0 · 3.2 ms/프레임 · 시간 불변 · 템플릿 색 질의 None |
-| G0-a | | |
+| G0-a | 2026-12-01 | `tests/bench_mesh_ghost.py` + Vivian 씬(`0020_vivian_attack_0110.mb`, mayapy · EM off): 본체 31,701 정점 · 우산 8,255 · 1,810 — **한 프레임 문맥에서 셋 = 236 ms/프레임**(따로면 203 · 43 · 153 - 리그 평가가 거의 전부, 메시 크기와 무관). 처음 6 고스트 2.0 초(idle 나눠 굽기), 1 프레임 이동 0.66 초(새 2 프레임), 캐시만 다시 그리기 0 ms. MPointArray 변환 45 ms(31k), 법선 10 ms, 위상 65 ms(한 번 - `np.unique(axis=0)` 116 ms 를 1 차원 키로). → **스크럽 중엔 굽지 않음(SETTLE 0.25 초)** 추가. 부분 고스트는 그리기 · 변환만 줄고 리그 평가는 그대로 |
 | G0-b | | |
-| G1 | | |
-| G2 | | |
-| G3 | | |
-| G4 | | |
+| G1 | 2026-12-01 | `mesh_ghost.py` · `ghost_watcher.py` (경로와 독립 §10), `test_mesh_ghost.py` 41/41 |
+| G2 | 2026-12-01 | 플러그인 2.1 `_draw_mesh_ghost`, `test_plugin_reload` 12/12 |
+| G3 | 2026-12-01 | Show 줄 · Ghost 탭 · `GhostMeshList`, `test_mesh_ghost_ui.py` 18/18 |
+| G4 | 2026-12-01 | v01.29, 문서 · WORKLOG · 메모, 기존 A00630 시험 전부 통과(`test_speed_graph_ui` 탭 기대값만 Ghost 추가) |
 | G5 | | |
 
 ---
@@ -509,15 +510,35 @@ G1~G4 를 한 버전(v01.29)으로 낸다. 단계마다 §8 진행표를 갱신�
 | 단계 | 상태 | 커밋 | 메모 |
 |------|------|------|------|
 | 계획서 | 완료 | | 이 문서 |
-| G0-a | 대기 | | |
+| G0-a | 완료 | | §7 |
 | G0-b | 대기 (사용자 GUI) | | |
-| G1 | 대기 | | |
-| G2 | 대기 | | |
-| G3 | 대기 | | |
-| G4 | 대기 | | |
+| G1 | 완료 | v01.29 커밋 | |
+| G2 | 완료 | v01.29 커밋 | |
+| G3 | 완료 | v01.29 커밋 | |
+| G4 | 완료 | v01.29 커밋 | |
 | G5 | 대기 (사용자 GUI) | | |
 
 ---
+
+## 10. 사용자 답 (2026-12-01) 과 반영
+
+| # | 답 | 반영 |
+|---|----|------|
+| 1 | "From Path 를 돕는 방식이라기보다 **패스와 메시 고스팅은 서로 독립**이어야 한다. 서로의 기능 때문에 **서로의 성능에 영향**을 미치지 않았으면" | ① `From Paths` 버튼 없음(D2). ② **고스트 전용 감시 `app/core/ghost_watcher.py`** — 경로 `Watcher` 와 콜백 · idle 예약이 따로(§3-7 의 "PathManager 에 연결" 은 **하지 않았다**). 경로 `refresh_all` · `redraw` · `check_live` 는 고스트를 부르지 않고, 고스트 갱신도 경로를 부르지 않는다. ③ `PathManager.clear()` 의 `draw_nodes.delete_all()` 이 고스트 노드 · 데이터까지 지우던 것 → `delete_all(keep=(GHOST_KEY,))`. ④ 같이 보는 것은 **설정 dict(읽기)** · **Range(Clip 용 `frame_range`, 읽기)** · 경로 편집 세션의 `busy`(읽기 - 드래그 중 고스트 굽기를 미뤄 **드래그를 느리게 하지 않게**) 뿐. 시험: 경로 다시 굽기 = 고스트 굽기 0 · 경로 정리 뒤 고스트 노드 · 데이터 유지 |
+| 2~5 | 계획대로 | 기본 3 · 3 · 1, 앞 파랑 / 뒤 주황, Ghost 탭, 페이스 지정 방식 그대로 |
+
+### 10-1. 구현하며 정한 것 (계획과 다른 점)
+
+- **고스트 갱신 신호** (`ghost_watcher.py`): 커브 편집 · undo/redo(+ prime, idle 두 번 미룸) · **`DragRelease`**(뷰포트에서 키 없는 컨트롤러를 옮기고 놓을 때도 다시) · `timeChanged`(있는 프레임은 바로, 없는 것만 idle) · 재생 조건 `playingBack`(GUI 전용 - mayapy 목록엔 없어 실패해도 건너뜀) · 저장 전후.
+  채널 박스에 키 없는 값을 쳐 넣는 변화는 못 잡는다 → Ghost 탭 **`Refresh`** 버튼.
+- `GhostMeshList` 는 Set Selected / Add 직후 **콜백 `on_picked`** 로 넘긴다 — 이미 있는 메시를 Add 하면 공용 위젯이 줄을 늘리지 않아 모델 신호가 오지 않는다. `Del` 만 `rowsRemoved` 신호.
+- 시험 씬 함정: `skinCluster(j0, mesh, tsb=True)` 는 **j0 하나만** 영향으로 묶는다(toSelectedBones) — 자식 조인트 키를 바꿔도 메시가 안 움직여 undo 시험이 헛돌았다. 조인트를 모두 넘긴다.
+
+### 10-2. 시험 결과 (mayapy 2024)
+
+- `tests/test_mesh_ghost.py` **41/41** — 정답 대비 오차 0(스킨 · 부모 스케일 · 트랜스폼 애니 · 블렌드셰이프), 경로 대상 아닌 컨트롤러 키 편집 · undo 따라감, 캐시(1 프레임 이동 = 새 프레임만), Show 3 모드, **독립성 2건**, 색 · 투명도, 예산 나눠 굽기, 저장 파일에 노드 · requires 없음, 이름 바꿈 · 삭제, 부분집합 점 · 삼각형 · 모서리(경계 포함) 정답 비교, 선택 → 페이스(범위 합집합 · 버텍스 → 페이스 · 오브젝트 이김 · 메시 아님), numpy 모서리 = `getEdgeVertices`, 위상 바뀜 경고, 재생 중 숨김, 6,000 페이스 선택 0.5 ms.
+- `tests/test_mesh_ghost_ui.py` **18/18** — Show 탭 밖 · Ghost 탭 · 페이스 Set Selected = 한 줄 · Add 합집합 · Whole Mesh · Select Faces · 메시 아님 경고 · Ghosts only 에서 Edit Path 막힘 / 복귀 · Paths only 고스트 없음 · Wireframe 은 굽지 않음 · 설정 저장 · 복원 · 닫으면 정리.
+- **GUI 미확인**: 반투명 · 조명 · 템플릿 회색 · 깊이(가림) · 깜빡임 · 무거운 씬 체감 → `tests/g0_ghost_gui_probe.py`.
 
 ## 9. 사용자에게 확인할 것 (답이 없으면 §2 기본값으로 진행)
 
