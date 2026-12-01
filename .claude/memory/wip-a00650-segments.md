@@ -1,16 +1,18 @@
 ---
 name: wip-a00650-segments
-description: A00650 Segments(Kangaroo Segments 재구현) 계획 상태 — 이름 · 링크 설계 · 원본 버그(B1 다중 메시 np.copy 실측)
+description: A00650_SegmentSkin(Kangaroo Segments 재구현) — 계획 확정 · 재개는 계획서 맨 위 진행표, Auto 분할 · opm 직결 plane · TBM 테스트 씬
 metadata:
   type: project
 ---
 
-2026-12-01 계획서만 작성(구현 전): `JUN_All/docs/plans/A00650_Segments_plan.md`.
+2026-12-01 계획 확정(구현 전): `JUN_All/docs/plans/A00650_SegmentSkin_plan.md` — **재개 = 그 문서 맨 위 '재개 방법' · §0 진행표**.
 원본 `0020_maya_plugin/0010_kangaroo/scripts/kangarooTabTools/segments.py` (읽기 전용, [[kangaroo-plugin-external-readonly]]).
 
-- 사용자 결정 대기: 툴 이름(추천 `A00650_SegmentSkin`, 폴더 `A00650_Segments` 는 비어 있고 git 밖) · leftover 기본 · P2.
+- 결정: 이름 `A00650_SegmentSkin` · leftover = 가까운 뼈 조인트 · P2(Between Chains · Proxy) 포함 · 삭제 = Delete 키.
+- 테스트 씬 `D:\D__02.Art\D__Asset\D__Character\D__TBM\D__Rig\D__Revision\JP__TBM_Basic_1050.mb`(**저장 금지**): Root_Body − auxJnt = 68,
+  Root_Hair 와 같은 이름 84 → 풀패스 전용. 원본 중첩 방식 17/68 · 좌우 교차 280 → Auto(가까운 뼈 + plane 경계) 62/68 · 교차 0 · 0.12 s.
+- plane 구속 = `joint.worldMatrix[0] → plane.offsetParentMatrix` 직결 + 조인트 로컬 CV(유틸 노드 없음 → Delete 후 잔여 0, 실측). 계층은 씬에 저장 안 하고 매번 계산.
 - 핵심 사실: 원본 분할 = 계층형 반공간(plane 법선 쪽을 그 조인트가, 자식 plane 이 덮어씀, 형제는 priority 내림차순, 나머지는 최저 priority 루트).
   `nurbsPlane` 기본 법선 +X(실측), `_r_` 이름이면 `reverseSurface`. 평평한 plane 은 무한 평면 판정이라 크기 무관.
 - 원본 B1(실측): `createSkinCluster` 의 `np.copy(list of ragged arrays)` → numpy 2.2.6 ValueError — 메시 2개 이상이면 죽는다.
-- 설계: plane.segJoint message 링크 · offsetParentMatrix = multMatrix(오프셋, joint.worldMatrix, plane.parentInverseMatrix) (재부모 안전) ·
-  미러 짝은 [[framework-mirror-tokens]] → 위치 매칭. 골든 대조는 [[kangaroo-headless-golden-test]].
+- 미러 짝은 경로 조각별 [[framework-mirror-tokens]] → 위치 매칭. 골든 대조는 [[kangaroo-headless-golden-test]].

@@ -40,11 +40,18 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 - 원인: `core.export_sets` 가 빈 파일명을 세트 leaf 이름으로 대신해 내보냈다.
 - 수정: `ExportTab.on_export` 가 규칙 검사 전에 세트마다 File name 확인 — 비었음 · 모자람 · 빈 칸이면 `File name not set` 경고 창(빠진 세트) + `[WARN]` 로그, 파일 0 개. 시험 `tests/test_export_filename_required.py` 11/11.
 
+> [!summary] **`A00650_SegmentSkin` 계획서 확정 — 테스트 씬 실측 · Auto 분할 · 재개 절차** `#A00650`
+- 결정: 이름 `A00650_SegmentSkin` · leftover = 가까운 뼈 조인트 · P2(Between Chains · Proxy) 포함 · 삭제는 Delete 키.
+- 테스트 씬 `JP__TBM_Basic_1050.mb` 실측: Root_Body 118 조인트 − auxJnt 50 = 68, Root_Hair 와 같은 이름 84 → 풀패스 전용.
+- plane 구속 = `joint.worldMatrix[0] → offsetParentMatrix` 직결, CV 는 조인트 로컬 → **Delete 후 잔여 노드 0**(실측).
+- 원본 중첩 방식은 손보지 않은 plane 으로 17/68 조인트 · 좌우 교차 280 → **Auto(가까운 뼈 + plane 경계) 62/68 · 교차 0 · 0.12 s** 를 기본으로, 원본은 Kangaroo 모드로.
+- 계획서 [plans/A00650_SegmentSkin_plan.md](plans/A00650_SegmentSkin_plan.md) (진행표 · 재개 방법 맨 위), 스파이크 `tools/A00650_SegmentSkin/tests/spike_tbm_auto_classify.py`.
+
 > [!summary] **`A00650_Segments` 계획서 — Kangaroo Segments(Create · Mirror · SkinCluster) 재구현** `#A00650`
 - 요청: Kangaroo Segments 탭 분석 + 같은 기능의 새 툴. 원본 조건(`skeleton` 그룹 + `jnt_m/l/r` 접두사) 없이 고른 조인트만으로.
 - 결론: 된다 — 이름이 하던 일 4가지(plane↔조인트 짝 · 계층 · 법선 방향 · 미러 짝)를 message 연결 · DAG 조상 · aim 방향 · mirror_tokens/위치 매칭으로 대신.
 - 원본 버그 13 · 리팩토링 5 · 최적화 6 기록. **B1 실측**: SkinCluster 에 메시 2개 이상이면 `np.copy`(길이 다른 배열 리스트)가 numpy 2.2.6 에서 ValueError.
-- 이름 추천 `A00650_SegmentSkin`. 계획서 [plans/A00650_Segments_plan.md](plans/A00650_Segments_plan.md). 구현 전, 이름 · leftover 기본 · P2 결정 대기.
+- 이름 추천 `A00650_SegmentSkin`. 계획서 [plans/A00650_SegmentSkin_plan.md](plans/A00650_SegmentSkin_plan.md)(이름 변경). 구현 전, 이름 · leftover 기본 · P2 결정 대기.
 
 > [!summary] **`A00440_SetTool` v01.08 — Add Objects to Sets 에 Mode `n -> n` / `1 -> n`** `#A00440_SetTool`
 - 요청: Edit > Add Objects to Sets 가 n -> n 만 된다 → 1 -> n 도 고를 수 있게.
