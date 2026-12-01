@@ -3,6 +3,21 @@
 조인트마다 plane 을 두고 메시를 나눠 바인딩하는 툴(Kangaroo Segments 재구현).
 계획서 `docs/plans/A00650_SegmentSkin_plan.md` — 단계 진행표 · 재개 방법이 맨 위에 있다.
 
+## v01.02 (2026-12-01) — S2 Planes 탭 UI
+
+- **Planes 탭**
+  - `Plane Group` 콤보(편집 가능, 씬의 마커 그룹 목록 · 새 이름이면 Create 때 생성) · `Reload`.
+  - `Joints` 리스트(공용 TSL, 조인트만 풀패스로) + `Add Hierarchy`(고른 조인트 + 자손, Exclude Joints 제외).
+  - **`Exclude Joints` 리스트** — Set / Add / Del / Clear. **세트를 골라 Add 하면 멤버 조인트**(세트 안의 세트까지), 조인트 아닌 것은 로그 후 건너뜀.
+    목록은 plane 그룹(`segExclude[]`)에 저장, 그룹을 바꾸면 다시 읽는다. 그룹이 새로 생기는 Create 에서는 창 목록을 먼저 저장한다.
+  - 옵션 `Skip origin root` · `Recreate existing` · `U` · `V` · `Size` · `Normal` — optionVar `JUN_A00650_*` 에 저장.
+  - `Create Planes` / `Add Planes to Selected`(마야에서 고른 조인트, 리스트 무관). 건너뛴 이유별로 로그.
+  - plane 트리: 조인트 계층대로 중첩(아웃라이너는 평평), 열 Plane · Joint(툴팁 풀패스) · Priority(스핀 → segPriority) · Normal(콤보 → Re-aim) · CV · Verts(Bind/Preview 결과, 0 은 회색).
+    행 클릭 = plane 선택. 버튼 Select Joint · Select Plane · Rebuild · Reset Shape · Flip Normal · Select Empty Planes · Refresh. 트리 펼치기 공용 treeExpand.
+  - **삭제 버튼 없음 — Delete 키.** plane 노드 삭제 콜백 · 새 씬/열기 콜백으로 트리를 다시 읽는다(창 닫을 때 해제).
+- `app/ui/joint_lists.py`(공용 TSL 하위 클래스 — 풀패스 조인트만, Exclude 는 세트 펼침) · `app/ui/settings.py`(optionVar).
+- 시험 `test_ui_offscreen.py` 36/36(+23). 전체 104/104.
+
 ## v01.01 (2026-12-01) — S1 core: plane 데이터 · Create · Add · Exclude Joints · 그룹
 
 UI 는 아직 없다(S2). 씬 함수만 — 각자 undo 한 번.

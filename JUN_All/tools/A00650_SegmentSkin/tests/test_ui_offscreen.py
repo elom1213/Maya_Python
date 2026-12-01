@@ -64,4 +64,151 @@ for ext in ("svg", "png"):
     check("icon ." + ext, os.path.isfile(os.path.join(tool_dir, "icon", "A00650_SegmentSkin." + ext)))
 
 win2.close()
+
+# ---- S2: Planes 탭
+import scene_builder as sb   # noqa: E402
+from tools.A00650_SegmentSkin.app.core import segment_data as sd   # noqa: E402
+from tools.A00650_SegmentSkin.app.ui import settings as st   # noqa: E402
+
+
+def pump(n=5):
+    for _ in range(n):
+        app.processEvents()
+
+
+st.reset_all()
+cmds.file(new=True, force=True)
+cmds.undoInfo(state=True, infinity=True)
+A = sb.body("grpA")
+B = sb.duplicate_body("grpA", "grpB")
+win = launch.run(reload_module=False)
+pump()
+pt = win.planes_tab
+logs = []
+orig_log = win.log
+win.log = lambda text: (logs.append(text), orig_log(text))
+pt.log = win.log
+pt.tsl_joints.log_callback = win.log
+pt.tsl_exclude.log_callback = win.log
+check("Planes tab defaults (U 4, V 4, Size 0.6, Auto, Skip origin root on)",
+      pt.spn_u.value() == 4 and pt.spn_v.value() == 4 and abs(pt.spn_size.value() - 0.6) < 1e-9
+      and pt.cmb_normal.currentText() == "Auto" and pt.chk_skip_root.isChecked())
+check("Plane Group defaults to segPlanes_GRP", pt.group_name() == "segPlanes_GRP" and pt.group() is None)
+
+# Exclude Joints: 세트를 골라 Add → 멤버 조인트 (같은 이름 grpB 는 안 들어간다)
+aux = cmds.sets([A["spineA"], A["headA"]], name="auxLike")
+cmds.select(aux, noExpand=True)
+pt.tsl_exclude._on_add()
+pump()
+check("Exclude Joints: set + Add = its member joints (full paths)",
+      sorted(pt.tsl_exclude.joints()) == sorted([A["spineA"], A["headA"]]), pt.tsl_exclude.joints())
+cmds.polyCube(name="boxNotJoint")
+cmds.select([A["armL_3"], "boxNotJoint"], replace=True)
+pt.tsl_exclude._on_add()
+pump()
+check("Exclude Joints: joint added, mesh skipped with a log line",
+      A["armL_3"] in pt.tsl_exclude.joints() and any("boxNotJoint" in l for l in logs))
+row = pt.tsl_exclude.get_all_nodes().index(A["armL_3"]) if A["armL_3"] in pt.tsl_exclude.get_all_nodes() else -1
+pt.tsl_exclude.list_widget.setCurrentRow(row)
+pt.tsl_exclude._on_del()
+pump()
+check("Exclude Joints: Del removes it", A["armL_3"] not in pt.tsl_exclude.joints())
+
+# Joints: Add Hierarchy (Exclude 반영)
+cmds.select(A["hipsA"], replace=True)
+pt.add_hierarchy()
+pump()
+joints = pt.tsl_joints.get_all_nodes()
+check("Add Hierarchy: hips + descendants minus Exclude Joints (13)", len(joints) == 13
+      and A["spineA"] not in joints and all(j.startswith("|grpA|") for j in joints), len(joints))
+
+# Create
+pt.create_planes()
+pump()
+g = pt.group()
+mapping, _ = sd.joint_planes(g)
+check("Create Planes makes the group and 13 planes", g is not None and len(mapping) == 13, len(mapping))
+check("Exclude Joints saved on the new group", sorted(sd.get_exclude(g)) == sorted([A["spineA"], A["headA"]]))
+
+
+def tree_items():
+    out = []
+    stack = [pt.tree.topLevelItem(i) for i in range(pt.tree.topLevelItemCount())]
+    while stack:
+        it = stack.pop()
+        out.append(it)
+        stack += [it.child(i) for i in range(it.childCount())]
+    return out
+
+
+items = tree_items()
+check("tree lists every plane, nested by joint (top = hips)",
+      len(items) == 13 and pt.tree.topLevelItemCount() == 1 and pt.tree.topLevelItem(0).text(1) == "hipsA")
+chest_item = [it for it in items if it.text(1) == "chestA"][0]
+check("excluded spine is passed through: chestA sits under hipsA", chest_item.parent().text(1) == "hipsA")
+
+# 트리 클릭 = plane 선택, priority · normal 편집
+leg = [it for it in items if it.text(1) == "legLeft_1"][0]
+pt.tree.clearSelection()
+leg.setSelected(True)
+pump()
+check("tree click selects the plane", cmds.ls(sl=True, l=True) == [mapping[A["legLeft_1"]]])
+spin = pt.tree.itemWidget(leg, 2)
+spin.setValue(77)
+check("Priority spin writes segPriority", cmds.getAttr(mapping[A["legLeft_1"]] + ".segPriority") == 77)
+combo = pt.tree.itemWidget(leg, 3)
+combo.setCurrentIndex(3)
+check("Normal combo re-aims the plane (+Y)", cmds.getAttr(mapping[A["legLeft_1"]] + ".segNormal") == 3)
+pt.select_joints()
+check("Select Joint", cmds.ls(sl=True, l=True) == [A["legLeft_1"]])
+
+# Rebuild / Flip
+leg = [it for it in tree_items() if it.text(1) == "legLeft_1"][0]
+pt.tree.clearSelection()
+leg.setSelected(True)
+pt.spn_u.setValue(6)
+pt.rebuild()
+pump()
+check("Rebuild uses U / V and the CV column updates",
+      [it for it in tree_items() if it.text(1) == "legLeft_1"][0].text(4) == "6x4")
+
+# Delete 키 → 트리 자동 갱신
+cmds.delete(mapping[A["armL_2"]])
+pump(10)
+names = [it.text(1) for it in tree_items()]
+check("Delete key: the tree drops the plane by itself", "armL_2" not in names and len(names) == 12, len(names))
+arm3 = [it for it in tree_items() if it.text(1) == "armL_3"][0]
+check("... and armL_3 now nests under armL_1", arm3.parent().text(1) == "armL_1")
+
+# Add Planes to Selected (같은 이름 grpB 조인트)
+cmds.select(B["armL_2"], replace=True)
+pt.add_planes()
+pump()
+mapping, _ = sd.joint_planes(g)
+check("Add Planes to Selected: the grpB joint (same name) gets a plane", B["armL_2"] in mapping)
+
+# 설정 저장
+pt.spn_v.setValue(5)
+check("settings saved to optionVar", st.get("u") == 6 and st.get("v") == 5)
+
+# 그룹 바꾸기: 새 이름이면 비어 있다가, 돌아오면 Exclude 를 다시 읽는다
+pt.cmb_group.setEditText("otherPlanes_GRP")
+pump()
+check("another group name: empty tree", pt.tree.topLevelItemCount() == 0)
+pt.cmb_group.setEditText("segPlanes_GRP")
+pump()
+check("back to segPlanes_GRP: Exclude Joints read from the group (tree tops: hipsA + grpB armL_2)",
+      sorted(pt.tsl_exclude.joints()) == sorted([A["spineA"], A["headA"]]) and pt.tree.topLevelItemCount() == 2,
+      (pt.tsl_exclude.joints(), pt.tree.topLevelItemCount(), pt.group_name()))
+
+# Select Empty Planes (Bind 결과 흉내)
+pt.set_vert_counts({j: (0 if j == A["headA"] or j == A["chestA"] else 5) for j in mapping})
+pt.select_empty()
+check("Select Empty Planes selects planes with 0 verts", cmds.ls(sl=True, l=True) == [mapping[A["chestA"]]])
+
+# 새 씬 → 그룹 다시 읽기
+cmds.file(new=True, force=True)
+pump(10)
+check("new scene: tree is empty", pt.tree.topLevelItemCount() == 0)
+win.close()
 _common.finish()

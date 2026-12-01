@@ -10,7 +10,7 @@ metadata:
 
 - 결정: 이름 `A00650_SegmentSkin` · leftover = 가까운 뼈 조인트 · P2(Between Chains · Proxy) 포함 · 삭제 = Delete 키 ·
   제외는 **`Exclude Joints` 리스트**(세트 이름 칸 아님, 세트 Add = 멤버 펼침, 그룹 `segExclude` 저장).
-- 진행: S0 ✅ v01.00 · S1 ✅ v01.01 (2026-12-01, core segment_data · plane_builder, 81/81). 다음 S2 Planes 탭 UI. 시험 `tests/run_all.py`.
+- 진행: S0 ✅ v01.00 · S1 ✅ v01.01 · S2 ✅ v01.02 (2026-12-01, Planes 탭 UI, 104/104). 다음 S3 분할(segment_classify). 시험 `tests/run_all.py`.
 - 트랩: 같은 부모 밑 plane 이름이 겹치면 마야가 번호를 붙인다(링크는 message 라 무관). CV 는 cmds.xform os 로만 쓴다(setCVPositions 는 undo 안 됨).
 - 테스트 씬 `D:\D__02.Art\D__Asset\D__Character\D__TBM\D__Rig\D__Revision\JP__TBM_Basic_1050.mb`(**저장 금지**): Root_Body − auxJnt = 68,
   Root_Hair 와 같은 이름 84 → 풀패스 전용. 원본 중첩 방식 17/68 · 좌우 교차 280 → Auto(가까운 뼈 + plane 경계) 62/68 · 교차 0 · 0.12 s.

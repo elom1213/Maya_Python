@@ -35,6 +35,10 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00650_SegmentSkin` v01.02 — S2 Planes 탭 UI** `#A00650`
+- Planes 탭: Plane Group · Joints(Add Hierarchy) · **Exclude Joints**(세트 Add = 멤버 펼침, 그룹에 저장) · 옵션(optionVar) · Create / Add Planes to Selected · plane 트리(Priority · Normal = Re-aim · CV · Verts) · 고치기 버튼.
+- Delete 키로 지우면 노드 삭제 콜백이 트리를 다시 읽는다. 시험 104/104.
+
 > [!summary] **`A00650_SegmentSkin` v01.01 — S1 core: plane 데이터 · Create · Add · Exclude Joints** `#A00650`
 - `segment_data`: 마커 그룹 · `segJoint` message 링크(이름 규칙 없음, 같은 이름 안전) · 계층은 매번 계산 · Exclude Joints 를 그룹 `segExclude[]` 에 저장 · 세트 펼치기.
 - `plane_builder`: Create / Add(plane = `joint.worldMatrix[0] → offsetParentMatrix` 직결, 조인트 로컬 CV) · Auto/±XYZ 법선 · 크기 · 자동 priority · Rebuild / Reset / Re-aim / Flip.

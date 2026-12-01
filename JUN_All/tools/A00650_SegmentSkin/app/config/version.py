@@ -10,5 +10,11 @@
 #        Rebuild / Reset / Re-aim / Flip). plane = joint.worldMatrix[0] → offsetParentMatrix 직결(유틸 노드 없음).
 #        시험 test_planes 48/48 · test_tbm_scene 20/20 (TBM: 68 조인트 → plane 67, 0.18 s).
 
-VERSION = "01.01"
+# 01.02  S2 Planes 탭 - Plane Group 콤보 · Joints 리스트(Add Hierarchy) · Exclude Joints 리스트(세트 Add = 멤버 펼침,
+#        그룹에 저장) · 옵션(Skip origin root / Recreate / U / V / Size / Normal, optionVar) · Create Planes /
+#        Add Planes to Selected · plane 트리(조인트 계층, Priority 스핀 · Normal 콤보 = Re-aim · CV · Verts) ·
+#        Select Joint / Select Plane / Rebuild / Reset Shape / Flip Normal / Select Empty Planes / Refresh.
+#        Delete 키로 지우면 노드 삭제 콜백이 트리를 다시 읽는다.
+
+VERSION = "01.02"
 LAST_UPDATE = "2026-12-01"

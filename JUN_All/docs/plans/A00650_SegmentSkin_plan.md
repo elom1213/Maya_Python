@@ -32,7 +32,7 @@ updated: 2026-12-01
 | P | 계획 · 테스트 씬 실측 · 설계 스파이크 | ✅ | 2026-12-01 · Auto 분할 62/68, 좌우 교차 0, 0.12 s (§4) |
 | S0 | 툴 뼈대(창 · 탭 · 드롭 · 아이콘 · version) | ✅ | 2026-12-01 · v01.00, 빈 탭 4개 · 로그 · tabFit · `SegSkin` 셸프 · 아이콘, `test_ui_offscreen` 13/13 |
 | S1 | core: plane 데이터 · Create · Add · Exclude Joints · 그룹 | ✅ | 2026-12-01 · v01.01 `segment_data` · `plane_builder`, test_planes 48/48 · test_tbm_scene 20/20 (TBM plane 67 / 0.18 s). 메모: CV 4+ = 3차 · 3 = 2차 · 2 = 1차, 같은 부모 밑 plane 이름은 마야가 번호를 붙인다(링크는 message), `PlaneInfo` 의 법선 · 샘플은 S3 에서 더한다 |
-| S2 | Planes 탭 UI | ☐ | |
+| S2 | Planes 탭 UI | ✅ | 2026-12-01 · v01.02 Planes 탭(`planes_tab` · `joint_lists` · `settings`), test_ui_offscreen 36/36, 전체 104/104. 버그 잡음: 그룹이 새로 생기는 Create 에서 그룹 다시 읽기가 창의 Exclude 목록을 빈 그룹 값으로 덮었다 → 먼저 저장 |
 | S3 | core: 분할(Auto · Kangaroo, 평면 · 휜 plane) + 골든 | ☐ | |
 | S4 | core+UI: Skin(새 바인드 · 덮기 · 스무딩 · max inf · 바인드 포즈) | ☐ | |
 | S5 | core+UI: Mirror | ☐ | |

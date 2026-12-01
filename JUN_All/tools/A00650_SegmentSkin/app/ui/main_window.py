@@ -6,7 +6,7 @@
 조인트마다 plane 을 두고, plane 으로 메시를 나눠 바인딩한다 (Kangaroo Segments 의 Create · Mirror · SkinCluster 재구현).
 원본 코드는 쓰지 않았다 - 알고리즘을 다시 구현한다. 계획서 docs/plans/A00650_SegmentSkin_plan.md.
 
-탭: Planes(S1~S2) · Mirror(S5) · Skin(S4) · Proxy(S8~S9). S0 에서는 빈 페이지만 둔다.
+탭: Planes(S2) · Mirror(S5) · Skin(S4) · Proxy(S8~S9). 아직 없는 탭은 안내 문구만 둔다.
 모든 UI 문자열은 영어. (한국어는 주석/독스트링만)
 """
 
@@ -19,20 +19,25 @@ from Framework.qt.MOD_tabFit_qt_v01 import JUN_mod_tabFit_qt_v01
 from tools.A00650_SegmentSkin.app.config.version import VERSION, LAST_UPDATE
 
 WINDOW_OBJECT_NAME = "JUN_A00650_SegmentSkin_window"
-#: 설정 optionVar 접두 (계획서 §7)
-OPTVAR = "JUN_A00650_"
 
-#: 탭 (이름, 툴팁, S0 안내 문구) - 순서 = 작업 흐름
+#: 탭 (이름, 툴팁) - 순서 = 작업 흐름
 TABS = (
-    ("Planes", "Make a plane on each joint, edit their shape, priority and normal.",
-     "Planes: joint list, Exclude Joints, Create / Add planes, plane tree.\n(Coming in the next update.)"),
-    ("Mirror", "Mirror plane shapes left <-> right (pairs found by name or position).",
-     "Mirror: joint pairs, Mirror Selected / All.\n(Coming in a later update.)"),
-    ("Skin", "Split the meshes by the planes and bind them (new or existing skinCluster).",
-     "Skin: meshes, Auto / Kangaroo split, smoothing, Bind.\n(Coming in a later update.)"),
-    ("Proxy", "Make a proxy mesh per joint from the same split.",
-     "Proxy: one mesh per joint that follows the joint.\n(Coming in a later update.)"),
+    ("Planes", "Make a plane on each joint, edit their shape, priority and normal."),
+    ("Mirror", "Mirror plane shapes left <-> right (pairs found by name or position)."),
+    ("Skin", "Split the meshes by the planes and bind them (new or existing skinCluster)."),
+    ("Proxy", "Make a proxy mesh per joint from the same split."),
 )
+
+
+def _placeholder(note):
+    page = QWidget()
+    lay = QVBoxLayout(page)
+    label = QLabel(note)
+    label.setAlignment(Qt.AlignCenter)
+    label.setEnabled(False)
+    lay.addWidget(label)
+    lay.addStretch(1)
+    return page
 
 
 class MainWindow(QWidget):
@@ -42,7 +47,7 @@ class MainWindow(QWidget):
         self.setObjectName(WINDOW_OBJECT_NAME)
         self.setWindowTitle("A00650 SegmentSkin v{0}".format(VERSION))
         self.setWindowFlags(Qt.Window)
-        self.resize(560, 640)
+        self.resize(620, 820)
         self.build_ui()
 
     # ==================================================================
@@ -63,26 +68,32 @@ class MainWindow(QWidget):
         desc.setAlignment(Qt.AlignCenter)
         root.addWidget(desc)
 
+        # 로그를 먼저 만든다 - 탭들이 만들 때부터 로그를 쓴다
+        self.log_view = JUN_mod_log_qt_v01(window_title="SegmentSkin - Log",
+                                           object_name="JUN_A00650_SegmentSkin_log_window")
+        self.log_view.setMinimumHeight(90)
+
         self.tabs = QTabWidget()
         self.pages = {}
-        for index, (name, tip, note) in enumerate(TABS):
-            page = QWidget()
-            lay = QVBoxLayout(page)
-            label = QLabel(note)
-            label.setAlignment(Qt.AlignCenter)
-            label.setEnabled(False)
-            lay.addWidget(label)
-            lay.addStretch(1)
+        for index, (name, tip) in enumerate(TABS):
+            page = self._build_page(name)
             self.tabs.addTab(page, name)
             self.tabs.setTabToolTip(index, tip)
             self.pages[name] = page
         root.addWidget(self.tabs, 2)
-
-        self.log_view = JUN_mod_log_qt_v01(window_title="SegmentSkin - Log",
-                                           object_name="JUN_A00650_SegmentSkin_log_window")
-        self.log_view.setMinimumHeight(90)
         root.addWidget(self.log_view, 1)
         self.tab_fit = JUN_mod_tabFit_qt_v01(self, self.tabs)
+
+    def _build_page(self, name):
+        if name == "Planes":
+            from tools.A00650_SegmentSkin.app.ui.planes_tab import PlanesTab
+            self.planes_tab = PlanesTab(self.log)
+            return self.planes_tab
+        if name == "Mirror":
+            return _placeholder("Mirror: joint pairs, Mirror Selected / All.\n(Coming in a later update.)")
+        if name == "Skin":
+            return _placeholder("Skin: meshes, Auto / Kangaroo split, smoothing, Bind.\n(Coming in a later update.)")
+        return _placeholder("Proxy: one mesh per joint that follows the joint.\n(Coming in a later update.)")
 
     # ==================================================================
     # 공용
@@ -104,5 +115,9 @@ class MainWindow(QWidget):
             "Kangaroo Builder (no original code is used).".format(VERSION, LAST_UPDATE))
 
     def closeEvent(self, event):
-        # S1~ 에서 콜백 · 미리보기 정리를 여기에 더한다 (없는 것은 건너뛴다)
-        super().closeEvent(event)
+        try:
+            for page in self.pages.values():
+                if hasattr(page, "shutdown"):
+                    page.shutdown()
+        finally:
+            super().closeEvent(event)
