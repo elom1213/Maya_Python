@@ -42,11 +42,17 @@ def export_planes(group, path):
             "priority": cmds.getAttr(plane + "." + sd.PRIORITY_ATTR),
             "normal": cmds.getAttr(plane + "." + sd.NORMAL_ATTR),
             "skin_joint": skin if skin != joint else None,
+            "between": _between_of(plane),
         })
     data = {"version": VERSION, "tool": "A00650_SegmentSkin", "group": sd.short_name(group), "planes": planes}
     with io.open(path, "w", encoding="utf-8") as f:
         f.write(json.dumps(data, indent=1, ensure_ascii=False))
     return len(planes), messages
+
+
+def _between_of(plane):
+    from tools.A00650_SegmentSkin.app.core import between as bt
+    return bt.between_joint(plane)
 
 
 def _strip_ns(path):
@@ -108,6 +114,11 @@ def import_planes(path, group_name=None):
                 sk = find_joint({"joint": entry["skin_joint"]})
                 if sk:
                     set_skin_joint([plane], sk)
+            if entry.get("between"):
+                from tools.A00650_SegmentSkin.app.core import between as bt
+                a = find_joint({"joint": entry["between"]})
+                if a:
+                    bt.set_between_joint(plane, a)
     return out
 
 

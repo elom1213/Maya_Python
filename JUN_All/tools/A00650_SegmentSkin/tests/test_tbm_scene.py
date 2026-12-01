@@ -199,5 +199,29 @@ pairs = pm.pairs_for_group(g)
 check("T8 every pair stays in Root_Body", all((t is None) or t.startswith(BODY + "|") for _, t, _ in pairs),
       [sd.short_name(s) for s, t, _ in pairs if t is None])
 
+# ---- T10: 검지 · 중지 사이 Place Between Chains
+from tools.A00650_SegmentSkin.app.core import between as bt   # noqa: E402
+geos0, _ = sc.read_planes(g)
+own0 = sc.classify(pts, geos0)
+names0 = [geos0[o].joint for o in own0]
+ix, md = J("index_01_l", "middle_01_l")
+plane, msgs = bt.place_between(ix, md, "segPlanes_GRP")
+check("T10 Place Between index_01_l / middle_01_l", bt.between_joint(plane) == ix and pb.cv_counts(plane)[1] == 3, msgs)
+shift = (np.array(cmds.xform(ix, q=True, ws=True, t=True)) - np.array(cmds.xform(md, q=True, ws=True, t=True))) * 0.3
+nu_, nv_ = pb.cv_counts(plane)
+for u_ in range(nu_):
+    for v_ in range(nv_):
+        cmds.xform("{0}.cv[{1}][{2}]".format(pb.plane_shape(plane), u_, v_), r=True, ws=True, t=list(shift))   # 검지 쪽으로 30%
+geos1, _ = sc.read_planes(g)
+own1 = sc.classify(pts, geos1)
+names1 = [geos1[o].joint for o in own1]
+fingers = set(x for x in (cmds.listRelatives(ix, ad=True, type="joint", f=True) or []) + [ix]
+              + (cmds.listRelatives(md, ad=True, type="joint", f=True) or []) + [md])
+changed = [i for i, (a, b) in enumerate(zip(names0, names1)) if a != b]
+check("T10 sheet moved toward the index: some index vertices go to the middle finger, nothing else changes",
+      len(changed) > 0 and all(names0[i] in fingers and names1[i] in fingers for i in changed), len(changed))
+print("T10 between index/middle: {0} vertices changed".format(len(changed)))
+cmds.undo()
+
 cmds.file(new=True, force=True)          # 테스트 씬은 저장하지 않는다
 _common.finish()

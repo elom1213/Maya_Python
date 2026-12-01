@@ -35,6 +35,10 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00650_SegmentSkin` v01.07 — S7 Place Between Chains** `#A00650`
+- Place Between Chains: 두 체인 사이 휜 판(원본 공식, 폭은 행별), Auto 에서는 판 반대편 버텍스만 상대 체인으로(체인 안 관절 경계 유지), Kangaroo 에서는 판이 B 의 plane.
+- Mirror · Export/Import 에 짝 포함. TBM 검지/중지: 판을 30% 옮기면 152 vtx 이동, 다른 조인트 변화 0. 시험 249/249.
+
 > [!summary] **`A00650_SegmentSkin` v01.06 — S6 Preview · Export/Import · Skin Joint · Select Unassigned · 문서 · 런처** `#A00650`
 - Preview(임시 색 복제본, undo 밖, 저장 · 새 씬 · 창 닫기 전 자동 끔) · Export/Import JSON(조인트 공간, 겹치는 짧은 이름은 건너뜀) · Set Skin Joint · Select Unassigned.
 - 툴 문서 `docs/A00650_SegmentSkin.md` · 런처 RIG `Skin & Motion` · README 리깅 목록. 시험 225/225.

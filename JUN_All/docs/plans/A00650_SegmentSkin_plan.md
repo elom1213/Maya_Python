@@ -37,7 +37,7 @@ updated: 2026-12-01
 | S4 | core+UI: Skin(새 바인드 · 덮기 · 스무딩 · max inf · 바인드 포즈) | ✅ | 2026-12-01 · v01.04 Skin 탭 + `skin_writer` · `bind_pose` · 웨이트 명령 플러그인. **§7-6 7 결정**: setAttr 5.62 s > 3 s → `segSkinSetWeights`(setWeights + undo) 1.02 s. 전체 174/174 |
 | S5 | core+UI: Mirror | ✅ | 2026-12-01 · v01.05 Mirror 탭 + `plane_mirror`, test_mirror 22/22 · TBM T8 · UI 53/53, 전체 204/204. 메모: 공용 토큰은 `armL` 같은 camelCase 끝 L 을 사이드로 보지 않는다 → 위치 매칭이 잡는다 |
 | S6 | P1: Preview · Export/Import · Skin Joint · 빈 plane 선택 · 문서 · 런처 | ✅ | 2026-12-01 · v01.06 Preview · Export/Import · Skin Joint · Select Unassigned · 문서 · 런처(RIG `Skin & Motion`) · README, test_p1 21/21, 전체 225/225 |
-| S7 | P2: Place Between Chains | ☐ | |
+| S7 | P2: Place Between Chains | ✅ | 2026-12-01 · v01.07 `between` + 분할 연동(Auto = 판 반대편만 상대 체인 Auto 재판정, Kangaroo = 판이 B plane) · Mirror · Export/Import, test_between 19/19 · TBM T10(152 vtx 이동, 다른 조인트 0), 전체 249/249 |
 | S8 | P2: Proxy Meshes (면 나누기) | ☐ | |
 | S9 | P2: Proxy Meshes (plane 으로 자르기, 선택) | ☐ | |
 

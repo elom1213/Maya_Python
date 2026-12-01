@@ -47,6 +47,8 @@ Skin 탭     Meshes 리스트업 → Preview 로 색 확인 → Bind (New 또는
 | `Select Empty Planes` | 버텍스를 못 받은 plane 선택 → Delete |
 | `Set Skin Joint` / `Clear Skin Joint` | 그 plane 의 버텍스를 다른 조인트에 바인딩(예: plane 은 FK 조인트에, 스킨은 바인드 조인트에) |
 | `Export...` / `Import...` | plane 세트를 JSON 으로(CV 는 조인트 공간). 다른 씬 · 네임스페이스로 들어온 같은 스켈레톤에 다시 쓴다 |
+| **`Place Between Chains`** | 마야에서 체인 루트 두 개를 **A, B 순서로** 고른다(예: `index_01_l` → `middle_01_l`). B 의 plane 이 두 체인 사이의 휜 판(체인 길이 × 3 CV, 최대 5 조인트)이 된다. 판을 한쪽으로 옮기면 손가락 사이 살이 그쪽으로 넘어간다 |
+| `Clear Between` | Between 짝을 지운다(모양은 그대로 - `Reset Shape` 로 평평하게) |
 
 **plane 삭제 = Delete 키.** plane 은 유틸 노드 없이 조인트를 따라가서(`joint.worldMatrix → plane.offsetParentMatrix`) 지워도 남는 노드가 없다.
 계층은 저장하지 않고 매번 조인트에서 계산하므로, plane 을 지우면 그 구역은 다음 Bind 때 부모 plane 쪽으로 합쳐진다.
@@ -83,6 +85,8 @@ Skin 탭     Meshes 리스트업 → Preview 로 색 확인 → Bind (New 또는
   테스트 씬(TBM)에서 손보지 않은 plane 으로는 68 조인트 중 17개만 웨이트를 받고 좌우가 섞였다(왼 허벅지 plane 이 양쪽 다리를 가져감).
 - **Auto** — 버텍스를 **가장 가까운 뼈 선분**의 조인트에 주고, 각 조인트의 plane 으로 **관절 경계만** 다시 가른다.
   손보지 않은 plane 으로 TBM 바디 62/67 조인트, 좌우 섞임 0, 0.13 초. plane 을 다듬으면 그 관절 경계가 그대로 반영된다.
+- **Between Chains** — Auto: 두 체인에 속한 버텍스 중 판의 반대편에 있는 것만 상대 체인으로 옮긴다(체인 안 관절 경계는 그대로).
+  B 와 부모 사이 관절 경계는 조인트 자리의 평면이 맡는다. Kangaroo: 원본처럼 판이 B 의 plane 그 자체.
 
 ## 6. 원본과 다른 점 (고친 것)
 

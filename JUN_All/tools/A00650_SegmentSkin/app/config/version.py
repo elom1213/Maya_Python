@@ -33,5 +33,9 @@
 #        core/plane_io.py (JSON Export / Import - CV 조인트 공간, 풀패스 → 네임스페이스 뗀 경로 → 유일한 짧은 이름 · Skin Joint) ·
 #        Set / Clear Skin Joint · Select Unassigned(Kangaroo leftover) · 툴 문서 docs/A00650_SegmentSkin.md · 런처 RIG 프로파일.
 
-VERSION = "01.06"
+# 01.07  S7 Place Between Chains - core/between.py (두 체인 사이 휜 판 U = n, V = 3, 원본 공식 + 행별 길이, 법선 = B 쪽,
+#        segBetween ← A) · 분할: Auto = 판 반대편 버텍스만 상대 체인으로(체인 안 Auto 재판정), Kangaroo = 판이 B 의 plane ·
+#        Mirror · Export/Import 에 짝 포함 · Planes 탭 Place Between Chains / Clear Between.
+
+VERSION = "01.07"
 LAST_UPDATE = "2026-12-01"

@@ -19,6 +19,7 @@ from Framework.qt.MOD_treeExpand_qt_v01 import JUN_mod_treeExpand_qt_v01
 from tools.A00650_SegmentSkin.app.core import segment_data as sd
 from tools.A00650_SegmentSkin.app.core import plane_builder as pb
 from tools.A00650_SegmentSkin.app.core import plane_io
+from tools.A00650_SegmentSkin.app.core import between as bt
 from tools.A00650_SegmentSkin.app.core import skin_writer as sw
 from tools.A00650_SegmentSkin.app.ui import settings as st
 from tools.A00650_SegmentSkin.app.ui.joint_lists import JointList, ExcludeList, list_joints
@@ -155,7 +156,13 @@ class PlanesTab(QWidget):
                  self.set_skin_joint),
                 ("Clear Skin Joint", "The chosen planes skin to their own joints again.", self.clear_skin_joint),
                 ("Export...", "Save the planes of the group to a JSON file (CVs in joint space).", self.export_planes),
-                ("Import...", "Load planes from a JSON file onto the joints of this scene.", self.import_planes))):
+                ("Import...", "Load planes from a JSON file onto the joints of this scene.", self.import_planes),
+                ("Place Between Chains", "Select two chain roots in Maya, A then B (e.g. index_01 then middle_01):\n"
+                                         "B's plane becomes a curved sheet between the two chains (up to 5 joints).\n"
+                                         "Auto split: vertices near both chains go to B in front of it, to A behind it.",
+                 self.place_between),
+                ("Clear Between", "Forget the Between pair of the chosen planes (shape stays; Reset Shape to flatten).",
+                 self.clear_between))):
             b = QPushButton(label)
             b.setToolTip(tip)
             b.clicked.connect(slot)
@@ -319,6 +326,9 @@ class PlanesTab(QWidget):
             n = self.vert_counts.get(info.joint)
             it.setText(COL_VERTS, "" if n is None else str(n))
             skin = sw.plane_skin_joint(info.plane, info.joint)
+            partner = bt.between_joint(info.plane)
+            if partner:
+                it.setText(COL_PLANE, "{0}  (between {1})".format(sd.short_name(info.plane), sd.short_name(partner)))
             it.setText(COL_SKIN, "" if skin == info.joint else sd.short_name(skin))
             it.setToolTip(COL_SKIN, "" if skin == info.joint else skin)
             if n == 0:
@@ -420,6 +430,30 @@ class PlanesTab(QWidget):
         if empty:
             cmds.select(empty, replace=True)
         self.log("{0} empty plane(s) selected - press Delete to remove them.".format(len(empty)))
+
+    def place_between(self):
+        sel = cmds.ls(sl=True, l=True, type="joint") or []
+        if len(sel) != 2:
+            self.log("[Warning] Select two chain root joints in Maya - A first, then B.")
+            return
+        try:
+            plane, messages = bt.place_between(sel[0], sel[1], self.group_name())
+        except ValueError as e:
+            self.log("[Error] {0}".format(e))
+            return
+        for m in messages:
+            self.log(m)
+        if self.cmb_group.findText(self.group_name()) < 0:
+            self.reload_groups()
+        else:
+            self.refresh_tree()
+
+    def clear_between(self):
+        planes = self._need()
+        if planes:
+            bt.clear_between(planes)
+            self.log("Cleared the Between pair of {0} plane(s).".format(len(planes)))
+            self.refresh_tree()
 
     def set_skin_joint(self):
         planes = self._need()

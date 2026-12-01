@@ -37,7 +37,7 @@ class PlaneGeo(object):
     """plane 하나의 월드 형상 + 계층 (계획서 §5-1)."""
 
     __slots__ = ("index", "plane", "shape", "joint", "parent", "children", "priority", "pos", "center", "normal",
-                 "flat", "samples", "snormals", "spacing", "between")
+                 "flat", "samples", "snormals", "spacing", "between", "between_geo")
 
     def __repr__(self):
         return "PlaneGeo({0}, {1}, parent={2}, flat={3})".format(self.index, sd.short_name(self.joint), self.parent,
@@ -67,6 +67,7 @@ def read_planes(group):
         g.priority = int(info.priority)
         g.pos = np.array([info.pos.x, info.pos.y, info.pos.z])
         g.between = -1
+        g.between_geo = None
         fn = _surface_fn(g.shape)
         cvs = np.array([[p.x, p.y, p.z] for p in fn.cvPositions(om.MSpace.kWorld)], dtype="float64")
         g.center = cvs.mean(axis=0)
@@ -86,7 +87,39 @@ def read_planes(group):
             g.normal = surf_n
             g.samples, g.snormals, g.spacing = _sample_surface(fn)
         geos.append(g)
+    _link_between(geos, messages)
     return geos, messages
+
+
+def _link_between(geos, messages):
+    """Between Chains plane(§7-7): 휜 면은 between_geo 로 옮기고, 이 plane 자리에는 관절 경계용 가상 평면(조인트 위치 · Auto 법선)."""
+    from tools.A00650_SegmentSkin.app.core import between as bt
+    index = {g.joint: g.index for g in geos}
+    targets = set(index)
+    for g in geos:
+        a = bt.between_joint(g.plane)
+        if a is None:
+            continue
+        if a not in index:
+            messages.append("[Warning] '{0}': its Between partner '{1}' has no plane in the group - ignored.".format(
+                sd.short_name(g.plane), sd.short_name(a)))
+            continue
+        bg = PlaneGeo()
+        for slot in ("index", "plane", "shape", "joint", "parent", "children", "priority", "pos", "center", "normal",
+                     "flat", "samples", "snormals", "spacing"):
+            setattr(bg, slot, getattr(g, slot))
+        bg.between, bg.between_geo = -1, None
+        g.between = index[a]
+        g.between_geo = bg
+        n = pb.aim_direction(g.joint, targets, pb.NORMAL_AUTO)
+        g.flat, g.center, g.normal = True, g.pos.copy(), np.array([n.x, n.y, n.z])
+        g.samples = g.snormals = None
+        g.spacing = 0.0
+
+
+def _kgeo(g):
+    """Kangaroo 모드에서 쓸 형상 - Between plane 이면 휜 면 그 자체(원본과 같다)."""
+    return g.between_geo if g.between_geo is not None else g
 
 
 def _sample_surface(fn):
@@ -201,18 +234,21 @@ def _depth(geos, i):
     return d
 
 
-def classify_auto(points, geos, exact=True):
+def classify_auto(points, geos, exact=True, allowed=None):
+    """Auto 분할. allowed = 쓸 plane 인덱스 집합(없으면 전부) - Between 재판정이 한 체인 안에서만 다시 돌릴 때."""
     A, B, own, pairs = bone_segments(geos)
-    nseg = nearest_segment(points, A, B)
+    seg_ok = None if allowed is None else np.array([i for i, (j, _k) in enumerate(pairs) if j in allowed], dtype=int)
+    nseg = nearest_segment(points, A, B, seg_ok)
     owner = own[nseg].copy()
     segs_of = {}
     pair_index = {}
     for si, (j, k) in enumerate(pairs):
         segs_of.setdefault(j, []).append(si)
         pair_index[(j, k)] = si
-    for c in sorted(range(len(geos)), key=lambda i: (_depth(geos, i), -geos[i].priority, i)):
+    order = sorted(range(len(geos)), key=lambda i: (_depth(geos, i), -geos[i].priority, i))
+    for c in order:
         p = geos[c].parent
-        if p < 0:
+        if p < 0 or (allowed is not None and (c not in allowed or p not in allowed)):
             continue
         spc = pair_index.get((p, c))
         cand = np.where(((nseg == spc) & (owner == p)) | ((owner == c) & np.isin(nseg, segs_of.get(c, []))))[0] \
@@ -225,7 +261,8 @@ def classify_auto(points, geos, exact=True):
             owner[cand[m]] = c
         m = np.isin(nseg[cand], segs_of.get(c, [])) & (owner[cand] == c) & (d < 0)
         owner[cand[m]] = p
-    _apply_between(points, geos, owner, A, B, own, pairs, exact)
+    if allowed is None:
+        _apply_between(points, geos, owner, exact)
     return owner
 
 
@@ -236,27 +273,28 @@ def _subtree(geos, i):
     return out
 
 
-def _apply_between(points, geos, owner, A, B, own, pairs, exact):
-    """Between Chains plane(§7-7): 두 체인 선분에 가까운 버텍스를 그 plane 앞 = B 체인 / 뒤 = A 체인으로 다시 가른다."""
+def _apply_between(points, geos, owner, exact):
+    """Between Chains plane(§7-7): 두 체인에 속한 버텍스 중 면의 **반대편에 있는 것만** 상대 체인으로 옮긴다.
+
+    옮길 때는 상대 체인 안에서 같은 Auto 절차(가까운 뼈 + 관절 plane)로 주인을 정한다 - 체인 안 관절 경계가 그대로 산다.
+    이미 맞는 편에 있는 버텍스는 그대로 둔다.
+    """
     for g in geos:
         if g.between < 0:
             continue
         chain_b = set(_subtree(geos, g.index))
         chain_a = set(_subtree(geos, g.between))
-        segs_b = [si for si, (j, _k) in enumerate(pairs) if j in chain_b]
-        segs_a = [si for si, (j, _k) in enumerate(pairs) if j in chain_a]
-        if not segs_a or not segs_b:
-            continue
         cand = np.where(np.isin(owner, list(chain_a | chain_b)))[0]
         if not len(cand):
             continue
-        d = side(points[cand], g, exact)
-        front = cand[d >= 0]
-        back = cand[d < 0]
-        if len(front):
-            owner[front] = own[nearest_segment(points[front], A, B, segs_b)]
-        if len(back):
-            owner[back] = own[nearest_segment(points[back], A, B, segs_a)]
+        d = side(points[cand], g.between_geo, exact)
+        in_a = np.isin(owner[cand], list(chain_a))
+        to_b = cand[(d >= 0) & in_a]
+        to_a = cand[(d < 0) & ~in_a]
+        if len(to_b):
+            owner[to_b] = classify_auto(points[to_b], geos, exact, allowed=chain_b)
+        if len(to_a):
+            owner[to_a] = classify_auto(points[to_a], geos, exact, allowed=chain_a)
 
 
 def classify_kangaroo(points, geos, original_leftover=False, exact=True, return_leftover=False):
@@ -269,7 +307,7 @@ def classify_kangaroo(points, geos, original_leftover=False, exact=True, return_
     def rec_child(mine, c):
         """mine 중 plane c 의 앞쪽을 c 에 주고, c 의 자식들이 그 안에서 차례로(priority 순) 다시 가져간다.
         돌려주는 것 = c 의 뒤쪽 (원본 xBackIds - 다음 형제가 이것을 받는다)."""
-        d = side(points[mine], geos[c], exact)
+        d = side(points[mine], _kgeo(geos[c]), exact)
         took = mine[d >= 0]
         owner[took] = c
         rest = took

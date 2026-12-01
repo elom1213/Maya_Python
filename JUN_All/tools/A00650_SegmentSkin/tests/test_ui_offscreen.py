@@ -292,5 +292,19 @@ mt.set_target()
 r = [i for i in range(mt.table.rowCount()) if mt.table.item(i, 0).text() == "tailZ_1"][0]
 check("Set Target: manual pair shown", mt.table.item(r, 1).text() == "armL_3" and mt.table.item(r, 2).text() == "Manual")
 mt.clear_manual()
+
+# ---- S7: Place Between Chains 버튼
+from tools.A00650_SegmentSkin.app.core import between as bt   # noqa: E402
+cmds.select([A["legLeft_1"], A["legRight_1"]], replace=True)
+pt.place_between()
+pump()
+mapping, _ = sd.joint_planes(pt.group())
+check("Place Between Chains button (A then B selected)", bt.between_joint(mapping[A["legRight_1"]]) == A["legLeft_1"])
+item = [it for it in tree_items() if it.text(1) == "legRight_1"][0]
+check("tree shows the Between pair", "between legLeft_1" in item.text(0), item.text(0))
+pt.tree.clearSelection()
+item.setSelected(True)
+pt.clear_between()
+check("Clear Between button", bt.between_joint(mapping[A["legRight_1"]]) is None)
 win.close()
 _common.finish()

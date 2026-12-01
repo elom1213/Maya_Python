@@ -3,6 +3,18 @@
 조인트마다 plane 을 두고 메시를 나눠 바인딩하는 툴(Kangaroo Segments 재구현).
 계획서 `docs/plans/A00650_SegmentSkin_plan.md` — 단계 진행표 · 재개 방법이 맨 위에 있다.
 
+## v01.07 (2026-12-01) — S7 Place Between Chains
+
+- **Place Between Chains** (Planes 탭): 마야에서 체인 루트 A, B 를 순서대로 고르고 누른다 → B 의 plane 이 두 체인 사이의 휜 판.
+  - `app/core/between.py`: 체인 = 루트에서 첫 자식(plane 있는 자식 우선) 최대 5 조인트, 짧은 쪽 길이 n(>= 2). CV U = n, V = 3 —
+    원본 `_placePlaneBetweenHierarchies` 공식(중점 ± (A − 중점) × (다음 중점 − 중점)). 판 폭은 **행마다** 0.25 × 체인 거리(원본은 행렬 전체 노름이라 체인이 길수록 넓어졌다).
+    법선 = B 쪽. `segBetween` ← A.message. `Clear Between`.
+  - 분할: **Auto** = 두 체인 버텍스 중 판의 반대편에 있는 것만 상대 체인으로, 상대 체인 안에서 같은 Auto 절차(가까운 뼈 + 관절 plane)로 주인을 정한다 — 체인 안 관절 경계 유지.
+    B 와 부모 사이 경계는 조인트 자리의 가상 평면(Auto 법선). **Kangaroo** = 원본처럼 판이 B 의 plane 그 자체.
+  - Mirror 가 짝도 미러(idx_l → idx_r), Export / Import 에 짝 저장. 트리에 `(between A)` 표시.
+- 시험 `test_between.py` 19/19(CV 위치 · 폭 · 법선 · 판을 옮기면 가까운 뼈보다 판이 우선 · 체인 안 관절 경계 · B 관절 경계 · Kangaroo · Clear · Export/Import · undo · 미러),
+  `test_tbm_scene.py` 36/36(+T10: index_01_l / middle_01_l, 판을 검지 쪽으로 30% 옮기면 152 vtx 가 중지로, 다른 조인트 변화 0), UI 56/56. 전체 249/249.
+
 ## v01.06 (2026-12-01) — S6 Preview · Export/Import · Skin Joint · Select Unassigned · 문서 · 런처
 
 - **Preview** (Skin 탭 토글): 스킨 없이 분할을 버텍스 색으로. 원본 메시는 건드리지 않는다 — 메시마다 임시 복제본(`segPreview_GRP`)에 조인트별 색, 원본은 잠시 숨김.

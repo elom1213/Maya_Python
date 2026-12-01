@@ -164,6 +164,11 @@ def mirror_side(src_plane, dst_plane, axis=0):
     if np.array(list(pb.plane_normal(dst_plane))) @ want < 0:
         cmds.reverseSurface(pb.plane_shape(dst_plane), d=0, rpo=True, ch=False)
     _copy_attrs(src_plane, dst_plane)
+    from tools.A00650_SegmentSkin.app.core import between as bt
+    a = bt.between_joint(src_plane)
+    if a is not None:
+        target, _by = mirror_pair(a, axis)
+        bt.set_between_joint(dst_plane, target)
 
 
 def mirror_middle(plane, axis=0, direction=LEFT_TO_RIGHT, tol=None):
