@@ -35,6 +35,10 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00650_SegmentSkin` v01.09 — S9 Proxy Cut at planes · 계획 완료** `#A00650`
+- Proxy `Cut at planes`: 주인이 다른 에지를 자식 plane / Between 판 교점에서 잘라(polySubdivideEdge → 이동 → polyConnectComponents) 조각이 plane 위에서 끝남, 넓이 보존.
+- TBM Body Cut 1,977 에지 · 63 조각 5.5 s. **계획서 S0~S9 완료, 시험 279/279.** 포트폴리오 EN/KR 3-6 추가. 마야 GUI 확인은 아직.
+
 > [!summary] **`A00650_SegmentSkin` v01.08 — S8 Proxy Meshes (면 나누기)** `#A00650`
 - Proxy 탭: 분할 → 면 주인 다수결 → 조인트별 메시(여러 메시 합치기, Skin Joint 따름), 유틸 노드 없이 조인트를 따라감.
 - 마야는 한 undo 묶음에서 복제 + 면 지우기를 여러 번 하면 redo 를 재현 못 함(실측) → 기록 밖에서 만들고 `segRecordCreated`(MDagModifier) 로 undo/redo 등록.

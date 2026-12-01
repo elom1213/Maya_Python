@@ -465,6 +465,32 @@ Default Distance attribute (driver signal x)
 
 ---
 
+### 3-6. Splitting a mesh by planes to bind it — a commercial rigging feature re-built without its constraints, checked vertex by vertex
+`A00650_SegmentSkin`
+
+- **Problem**: the Segments feature of a commercial rig builder (a plane on each joint, the mesh split into per-joint regions by those
+  planes, then bound) only works when the joints sit in a fixed group and are named `jnt_m_/l_/r_`. A real production skeleton
+  (UE-mannequin names, a helper-joint set, and **the same joint names in two hierarchies — body and hair — in one scene**) could not use it.
+- **Analysis first**: reading the source showed the naming rule did exactly four jobs (plane↔joint pairing, plane hierarchy, normal
+  direction, left/right pairing). Each was replaced by a name-free method — a message link, a hierarchy recomputed from the joint DAG,
+  **a normal aimed at the child joints** (same result when mirror-behaviour flips the right side's axes), and per-path-token side
+  matching falling back to position matching inside the same root joint.
+- **Locked to the original**: the original was run headless in `mayapy` and its weights compared with this tool's equivalent mode —
+  **every vertex identical** — then all joints were renamed and the group removed, with the same result. Along the way it surfaced a
+  bug in the original: headless, it duplicates a not-yet-evaluated plane and **classifies against a plane at the origin**.
+- **Fixed a design limit the real scene exposed**: with untouched planes the original approach weighted only 17 of 68 joints and mixed
+  left and right (the left thigh plane takes both legs; A-pose arms fall behind the spine planes). Five spikes narrowed it down to a
+  default of **"nearest bone, planes only for the joint boundaries"** — 62/67 joints, zero left/right mixing, 0.13 s on the same scene.
+- **Constraint without utility nodes**: planes and proxies are driven by `joint.worldMatrix → offsetParentMatrix` directly, so deleting
+  one with the Delete key leaves nothing behind (measured), and since the hierarchy is never stored, adding or deleting planes is
+  picked up by the next bind automatically.
+- **Writes that keep undo**: per-vertex `setAttr` took 5.6 s on the real body (19,709 vertices) → an undoable command wrapping
+  `setWeights` takes 1.0 s. For proxies, Maya was measured to **fail to redo** several "duplicate + delete faces" steps inside one undo
+  chunk, so the result nodes are registered by a small `MDagModifier` command and both undo and redo work.
+- **On top**: mirroring (creating the missing opposite planes), a skin-free colour Preview, curved planes between fingers, and per-joint
+  proxy meshes (whole faces or cut at the planes — the cut pieces end exactly on the plane and keep the surface area). 279 tests across
+  synthetic scenes, the production scene and the original-tool comparison.
+
 ## 4. Animation tooling
 
 ### 4-1. The animator's repetitive work in one window

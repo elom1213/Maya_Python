@@ -41,5 +41,9 @@
 #        opm 직결 + 로컬 = 바인드 조인트 역행렬로 따라감) · undo/redo = 기록 밖에서 만들고 플러그인 명령 segRecordCreated
 #        (app/plugin/jun_seg_record_created.py, MDagModifier) 로 등록 · ui/proxy_tab.py (Cut at planes 는 S9).
 
-VERSION = "01.08"
+# 01.09  S9 Proxy `Cut at planes` - core/proxy_cut.py (주인이 다른 에지를 자식 plane · Between 판 교점에서 자르기:
+#        polySubdivideEdge → 점 이동 → polyConnectComponents, 새 점은 면 투표에서 제외) · Proxy 탭 Cut 사용 가능.
+#        계획서 S0~S9 완료. 전체 시험 279/279.
+
+VERSION = "01.09"
 LAST_UPDATE = "2026-12-01"

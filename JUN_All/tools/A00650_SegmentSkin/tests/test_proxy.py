@@ -104,4 +104,44 @@ fo = proxy.face_owners(shape, vo, geos)
 check("face owner = majority of its vertices (cube: 2 faces each side fully, 4 side faces split 2:2 -> tie by centre)",
       len(fo) == 6 and set(fo.tolist()) <= {0, 1})
 
+# ---- S9: Cut at planes - 한 다리(직선 체인)
+cmds.file(new=True, force=True)
+cmds.undoInfo(state=True, infinity=True)
+A = sb.body("grpA")
+leg = sb.tube_mesh([(A["legLeft_1"], A["legLeft_3"])], "legTube", radius=0.6)
+g = pb.create_planes([A["legLeft_1"], A["legLeft_2"], A["legLeft_3"]], "leg_GRP")["group"]
+geos, _ = sc.read_planes(g)
+knee = [x for x in geos if x.joint == A["legLeft_2"]][0]
+area0 = cmds.polyEvaluate(leg, area=True)
+
+
+def thigh_shin(made):
+    th = world_points(made[A["legLeft_1"]])
+    sh = world_points(made[A["legLeft_2"]])
+    return sc.side(th, knee), sc.side(sh, knee)
+
+
+out = proxy.make_proxies([leg], g, split=proxy.SPLIT_FACES)
+d_th, d_sh = thigh_shin(proxy.current_proxies())
+check("Faces: the thigh piece pokes past the knee plane (whole faces)", d_th.max() > 0.01, round(float(d_th.max()), 4))
+proxy.delete_proxies()
+
+before = set(cmds.ls())
+out = proxy.make_proxies([leg], g, split=proxy.SPLIT_CUT)
+made = proxy.current_proxies()
+d_th, d_sh = thigh_shin(made)
+check("Cut: thigh piece ends on the knee plane (all its vertices behind or on it)", d_th.max() < 1e-4,
+      round(float(d_th.max()), 6))
+check("Cut: shin piece starts on the knee plane", d_sh.min() > -1e-4, round(float(d_sh.min()), 6))
+on_plane = np.abs(d_th) < 1e-4
+check("Cut: there is a boundary ring on the plane", on_plane.sum() >= 10, int(on_plane.sum()))
+area = sum(cmds.polyEvaluate(p, area=True) for p in made.values())
+check("Cut keeps the surface area", abs(area - area0) / area0 < 1e-3, (round(area, 4), round(area0, 4)))
+check("original mesh untouched by Cut", abs(cmds.polyEvaluate(leg, area=True) - area0) < 1e-9
+      and cmds.polyEvaluate(leg, f=True) == cmds.polyEvaluate(leg, f=True))
+cmds.undo()
+check("Cut: undo removes everything", set(cmds.ls()) == before, sorted(set(cmds.ls()) ^ before)[:4])
+cmds.redo()
+check("Cut: redo brings it back", len(proxy.current_proxies()) == len(made))
+
 _common.finish()

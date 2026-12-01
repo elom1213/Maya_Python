@@ -239,6 +239,18 @@ cmds.setAttr(ua + ".rz", cmds.getAttr(ua + ".rz") + 30)
 p1 = np.array(cmds.xform(made[ua], q=True, ws=True, bb=True))
 check("T11 the upperarm proxy follows the joint", not np.allclose(p0, p1, atol=1e-3))
 print("T11 proxies: {0} meshes, {1:.2f} s".format(len(made), sec))
+cmds.setAttr(ua + ".rz", cmds.getAttr(ua + ".rz") - 30)
+proxy.delete_proxies()
+area0 = cmds.polyEvaluate(body_mesh, area=True)
+t = time.time()
+out = proxy.make_proxies([body_mesh], g, split=proxy.SPLIT_CUT)
+sec = time.time() - t
+made = proxy.current_proxies()
+area = sum(cmds.polyEvaluate(p, area=True) for p in made.values())
+check("T11 Cut on Body: surface area kept, no warnings", abs(area - area0) / area0 < 1e-3
+      and not [m for m in out["messages"] if "[Warning]" in m], "{0} proxies, {1:.2f} s, {2}".format(
+          len(made), sec, [m for m in out["messages"] if "Cut" in m][:1]))
+print("T11 Cut proxies: {0} meshes, {1:.2f} s".format(len(made), sec))
 
 cmds.file(new=True, force=True)          # 테스트 씬은 저장하지 않는다
 _common.finish()

@@ -14,8 +14,8 @@ from tools.A00650_SegmentSkin.app.core import segment_classify as sc
 from tools.A00650_SegmentSkin.app.ui import settings as st
 from tools.A00650_SegmentSkin.app.ui.mesh_list import MeshList
 
-#: S9 에서 True (Cut at planes)
-CUT_READY = False
+#: Cut at planes 사용 가능 (S9)
+CUT_READY = True
 
 
 class ProxyTab(QWidget):

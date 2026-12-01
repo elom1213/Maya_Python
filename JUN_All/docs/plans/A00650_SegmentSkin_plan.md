@@ -7,7 +7,7 @@ updated: 2026-12-01
 
 # A00650_SegmentSkin — 조인트마다 plane 을 두고 메시를 나눠 바인딩하는 툴 계획서
 
-> 작성 2026-12-01 · 상태: **구현 중 — §0 진행표 참고** · 아키텍처 (B) Maya 내 PySide 툴 · 경로 `JUN_All/tools/A00650_SegmentSkin/`
+> 작성 2026-12-01 · 상태: **S0~S9 구현 완료 (v01.09, 시험 279/279) — 마야 GUI 확인 대기** · 아키텍처 (B) Maya 내 PySide 툴 · 경로 `JUN_All/tools/A00650_SegmentSkin/`
 > 원본: `C:\Users\USER\Desktop\JP\0020_maya_plugin\0010_kangaroo\scripts\kangarooTabTools\segments.py` — **읽기 전용 참고**.
 > 원본 헤더상 코드 추출 · 재배포 금지 → **코드를 복사하지 않고 알고리즘을 우리 코드로 다시 쓴다.** 사내 사용만.
 
@@ -39,7 +39,7 @@ updated: 2026-12-01
 | S6 | P1: Preview · Export/Import · Skin Joint · 빈 plane 선택 · 문서 · 런처 | ✅ | 2026-12-01 · v01.06 Preview · Export/Import · Skin Joint · Select Unassigned · 문서 · 런처(RIG `Skin & Motion`) · README, test_p1 21/21, 전체 225/225 |
 | S7 | P2: Place Between Chains | ✅ | 2026-12-01 · v01.07 `between` + 분할 연동(Auto = 판 반대편만 상대 체인 Auto 재판정, Kangaroo = 판이 B plane) · Mirror · Export/Import, test_between 19/19 · TBM T10(152 vtx 이동, 다른 조인트 0), 전체 249/249 |
 | S8 | P2: Proxy Meshes (면 나누기) | ✅ | 2026-12-01 · v01.08 Proxy 탭 + `proxy`(면 다수결 · 합치기 · opm 직결) + undo/redo 명령 `segRecordCreated`(마야 redo 한계 실측 → 기록 밖 생성 + MDagModifier 등록), test_proxy 14/14 · TBM T11 63 proxies 4.2 s, 전체 268/268 |
-| S9 | P2: Proxy Meshes (plane 으로 자르기, 선택) | ☐ | |
+| S9 | P2: Proxy Meshes (plane 으로 자르기, 선택) | ✅ | 2026-12-01 · v01.09 `proxy_cut`(자식 plane · Between 판 교점에서 자르기, polySubdivideEdge + polyConnectComponents), test_proxy 22/22 · TBM Body Cut 1,977 에지 넓이 보존 5.5 s, **전체 279/279 — 계획 완료** |
 
 ---
 

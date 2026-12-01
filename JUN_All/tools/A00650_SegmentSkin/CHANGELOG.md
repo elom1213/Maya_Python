@@ -3,6 +3,18 @@
 조인트마다 plane 을 두고 메시를 나눠 바인딩하는 툴(Kangaroo Segments 재구현).
 계획서 `docs/plans/A00650_SegmentSkin_plan.md` — 단계 진행표 · 재개 방법이 맨 위에 있다.
 
+## v01.09 (2026-12-01) — S9 Proxy Cut at planes · 계획 완료
+
+- **Proxy `Cut at planes`**: 조각이 plane 위에서 정확히 끝나게 메시를 먼저 자른다.
+  - `app/core/proxy_cut.py`: 주인이 다른 두 버텍스를 잇는 에지 → 자를 위치 t = 두 주인이 부모 · 자식이면 **자식 plane 과의 교점**(부호 거리 비율),
+    Between 짝 체인이면 그 판, 그 밖(가까운 뼈 경계)이나 plane 이 그 에지를 실제로 가르지 않으면 가운데. `polySubdivideEdge` 로 점 하나씩 → 그 자리로 이동 →
+    `polyConnectComponents` 로 같은 면의 새 점끼리 이어 면을 가른다. 새 점은 면 주인 투표에서 뺀다. 기존 버텍스 번호가 바뀌면(검사) 면 단위로 돌아가고 경고.
+  - 원본 GeoCut 처럼 plane 마다 복제 · polySplit 하지 않고, 휜 plane 도 컴파일 플러그인 없이(§5-2 판정).
+  - undo 기록 밖에서 하고 S8 의 `segRecordCreated` 로 등록 — undo / redo 됨.
+- Proxy 탭 `Cut at planes` 사용 가능.
+- 시험 `test_proxy.py` 22/22(+Cut: 허벅지 조각이 무릎 plane 에서 끝남(최대 거리 0) · 정강이는 거기서 시작 · 경계 링이 plane 위 · 넓이 보존 · 원본 그대로 · undo/redo),
+  `test_tbm_scene.py` 39/39(+Body Cut: 1,977 에지, 넓이 보존, 63 조각 5.5 s), UI 61/61. **전체 279/279.** 계획서 S0~S9 완료.
+
 ## v01.08 (2026-12-01) — S8 Proxy Meshes (면 나누기)
 
 - **Proxy 탭**: `Meshes` · `Mode` · `Split`(`Faces (no cut)` — `Cut at planes` 는 S9) · **`Make Proxies`** · `Delete Proxies`.
