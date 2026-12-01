@@ -60,7 +60,7 @@ run([])
 check("F1 empty -> popup", len(POPUPS) == 1, POPUPS)
 check("F1 empty -> no export", not EXPORTS)
 check("F1 popup lists both sets", POPUPS and "SET_A" in POPUPS[0][1] and "SET_B" in POPUPS[0][1])
-check("F1 popup has export path", POPUPS and TMP in POPUPS[0][1])
+check("F1 popup has no export path", POPUPS and TMP not in POPUPS[0][1] and "Export path" not in POPUPS[0][1])
 check("F1 warn log", any("[WARN]" in l and "File name is not set" in l for l in LOGS), LOGS)
 
 # F2 : 세트보다 모자람

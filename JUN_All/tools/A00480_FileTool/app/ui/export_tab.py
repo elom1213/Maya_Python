@@ -256,7 +256,7 @@ class ExportTab(QWidget):
         file_names = self.name_tsl.get_all_items()
         # v01.23 : File name 이 비었거나(Set Name 안 누름) 세트 수보다 모자라면 내보내지 않고 경고 팝업.
         # 예전엔 빈 칸을 세트 leaf 이름으로 대신해 그대로 내보냈다(core.export_sets 의 fallback).
-        if not self._confirm_file_names(set_names, file_names, export_path):
+        if not self._confirm_file_names(set_names, file_names):
             return
 
         excluded = self.type_filter.excluded_keys()
@@ -294,7 +294,7 @@ class ExportTab(QWidget):
                 missing.append(set_name)
         return missing
 
-    def _confirm_file_names(self, set_names, file_names, export_path):
+    def _confirm_file_names(self, set_names, file_names):
         """모든 세트에 File name 이 있으면 True. 아니면 경고 팝업 + 로그 후 False (파일 안 씀)."""
         missing = self.missing_file_names(set_names, file_names)
         if not missing:
@@ -308,10 +308,9 @@ class ExportTab(QWidget):
         message = (
             "File name is not set for {0} of {1} set(s).\n"
             "Press 'Set Name' to generate the file names, then Export again.\n\n"
-            "Export path : {2}\n\n"
-            "Sets without a file name :\n{3}\n\n"
+            "Sets without a file name :\n{2}\n\n"
             "No file was written.").format(
-                len(missing), len(set_names), export_path, "\n".join(lines))
+                len(missing), len(set_names), "\n".join(lines))
 
         self._log("[WARN] Export not started - File name is not set for {0} of {1} set(s). "
                   "Press 'Set Name' first. No file was written.".format(

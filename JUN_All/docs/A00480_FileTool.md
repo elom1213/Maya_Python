@@ -160,7 +160,7 @@ Type Filter : [Include Types v]  Rules : [Rules (1/1) v] [Check]        [      E
   Numbering 2 개 이상, 모든 칸이 빈 경우.
 
 **File name 은 꼭 채워야 한다 (v01.23)** — `Export` 를 눌렀을 때 File name 리스트가 비었거나(Set Name 안 누름),
-세트 수보다 모자라거나, 빈 칸이 있으면 **`File name not set` 경고 창**(이름 없는 세트 목록 · Export Path)이 뜨고
+세트 수보다 모자라거나, 빈 칸이 있으면 **`File name not set` 경고 창**(이름 없는 세트 목록)이 뜨고
 **파일을 하나도 쓰지 않는다**. 로그 `[WARN] Export not started - File name is not set for N of M set(s). Press 'Set Name' first. No file was written.`
 규칙(Rules) 검사보다 먼저 본다. v01.22 까지는 빈 칸을 세트 이름으로 대신해 그대로 내보냈다.
 
