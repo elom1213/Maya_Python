@@ -1,6 +1,6 @@
 ---
 name: wip-a00110-fix-viewport
-description: "A00110 V02 v02.65 Force Refresh (Fix Viewport) - GE curve edits stop updating the viewport until a frame change; diagnose + staged repair in Framework maya_refresh, cause not yet confirmed (EM parallel stale graph suspected, A00630 API curve edits likely source), GUI check pending"
+description: "A00110 V02 Force Refresh (Fix Viewport) - GE curve edits stop updating the viewport until a frame change; v02.65 staged repair did NOT fix it and DG<->Parallel switch did not either (EM graph ruled out); v02.67 closes leaked undo chunks + re-enables undo (suspected, GUI check pending)"
 metadata:
   node_type: memory
   type: project
@@ -26,3 +26,14 @@ viewport live; changing frames shows the edit; the old Force Refresh (`refresh s
 decides it. **How to apply:** when the user reports the GUI result, record it in the plan
 (`docs/plans/A00110_animTool_V02_viewport_live_update_plan.md` F2), and if A00630 is confirmed, prevention (F3) goes in A00630
 (SetKeysCmd), as a separate request. Related: [[maya-time-context-traps]] · [[wip-a00630-motion-path]]
+
+**2026-12-01 v02.67 (F2 result + next step):** user: in the symptom state the v02.65 button did not help, and switching
+Evaluation mode DG <-> Parallel back and forth did not either → **C1 (stale EM graph) ruled out**. The button / a frame change
+fix only that moment; the next drag is stale again → suspect a session-global state that breaks "redraw after each
+interactive edit": **a leaked open undo chunk** (EM-independent). A00630 `DragSession` opens a chunk on press and closes on
+release; `cancel()` skips `_close_chunk` if `change.undoIt()` raises (not in finally).
+- `close_leaked_undo_chunks()` = closeChunk x64 as step R0 (before `_no_undo`), plus turn undo recording back on if off.
+- mayapy facts: `undoInfo -q -chunkName` = outermost **named** open chunk, unnamed chunk reads `""`; extra closeChunk is a
+  no-op (later and nested chunks still work); closing a leaked chunk makes its edits one undo step. Tests 43/43.
+- **Still unverified that an open chunk causes the symptom.** If v02.67 fixes it in GUI → F3 = make A00630
+  `DragSession.cancel` close the chunk in `finally` (separate request). If not → next: `ogs -reset` (VP2), GE interactive path.

@@ -576,6 +576,12 @@
 > 리스트), 공유 로그창에 **최대 높이 160px**(창을 다시 키울 때 로그가 빈 공간을 독식하지 않게)를
 > 추가했다.
 
+> **v02.67 — Force Refresh: 새어 나간 undo chunk 닫기**: v02.65 버튼도, Evaluation mode DG ↔ Parallel 전환도
+> 증상을 못 풀었다는 제보 → EM 그래프가 아니라 **매 편집 뒤 재그리기를 끊는 세션 전역 상태**로 본다.
+> 어떤 툴이 `undoInfo -openChunk` 뒤 예외로 닫기를 건너뛰면 chunk 가 열린 채 남는다(EM 모드와 무관).
+> 이제 클릭 첫 단계(R0)에서 열린 chunk 를 전부 닫고(남는 닫기는 무해), undo 기록이 꺼져 있으면 다시 켠다.
+> 닫힌 chunk 는 그동안의 편집을 묶은 undo 항목 하나가 된다. 로그에 `[Viewport] Undo recording: on | open undo chunk: ...` 줄.
+
 > **v02.65 — Force Refresh (Fix Viewport): 진단 + 단계적 복구**: suspend 해제만으로는 안 풀리는
 > "그래프 에디터 커브를 끌어도 뷰포트가 안 따라오고 프레임을 옮겨야 보이는" 경우(EM Parallel 평가 그래프 낡음 추정)까지 다룬다.
 > 클릭 = 진단 로그 → refresh suspend · Pause 해제 → DG 컨텍스트 normal → 선택 컨트롤의 상류 커브 · 레이어 blend 노드
@@ -2818,8 +2824,9 @@ Euler filter: 3 object(s), 27 key(s) changed in [20-40f].  Anchored to the key b
   공용 `suspend_refresh()` 로 재발 방지.)
   **v02.65~** 버튼 이름은 **Force Refresh (Fix Viewport)** — suspend 말고도 평가 그래프 재구축 · blend dgdirty ·
   현재 프레임 재평가까지 한다. 증상이 났을 때 **컨트롤러를 선택하고** 누르면 로그의 `[Viewport]` 줄에 상태와 한 일이 남는다.
-  그래도 안 풀리면 Preferences > Settings > Animation 의 Evaluation mode 를 DG 로 바꿨다 되돌려 보고, 풀렸는지와
-  로그를 함께 알려 준다(원인 확정용). Shift+Click 은 진단만.
+  Shift+Click 은 진단만.
+  **v02.67~** Evaluation mode 전환으로도 안 풀리는 경우를 위해 **열린 채 남은 undo chunk 를 닫고 꺼진 undo 기록을 켠다**.
+  누른 뒤 그래프 에디터 키를 끌어 보고, 그래도 안 따라오면 `[Viewport]` 로그 전체를 알려 준다.
 - **(Follow) 키가 엉뚱한 레이어/베이스에 들어감** → 실행 전에 원하는 **애니 레이어를 선택**해 둔다.
   선택된 레이어가 없으면 베이스 커브에 들어간다. 로그 끝의 `Layer '...'` / `keys on base curves` 로
   실제 대상 레이어를 확인할 수 있다.

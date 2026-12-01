@@ -273,5 +273,14 @@
 #        frame_around_current(range_mode) · GraphFocusManager(range_getter). 시험 tests/test_graph_focus_range.py 21/21 ·
 #        test_graph_focus_layers 37/37.
 
-VERSION = "02.66"
-LAST_UPDATE = "2026-11-30"
+# 02.67  하단 `Force Refresh (Fix Viewport)` 에 R0 단계 - **새어 나간 undo chunk 닫기 · 꺼진 undo 기록 켜기**.
+#        사용자 GUI 확인(2026-12-01): v02.65 버튼도, Evaluation mode DG <-> Parallel 전환도 증상(그래프 에디터 드래그가
+#        뷰포트에 안 따라오고 프레임을 옮겨야 보임)을 못 풀었다 → EM 그래프 낡음 가설 탈락. 버튼의 재평가는 그 순간만 고치고
+#        다음 드래그부터 다시 끊기므로, "매 편집 뒤 재그리기" 를 끊는 세션 전역 상태를 의심 - 툴이 openChunk 뒤 예외로
+#        closeChunk 를 건너뛴 열린 undo chunk(EM 과 무관). 클릭마다 closeChunk 를 64 번(남는 닫기는 무해, mayapy 실측),
+#        닫힌 chunk 는 Ctrl+Z 한 번짜리 항목. 진단 로그에 `Undo recording` · `open undo chunk` 줄 추가(이름 없는 chunk 는
+#        질의로 안 보임). 공용 Framework/core/maya_refresh.py close_leaked_undo_chunks. 시험 tests/test_fix_viewport.py 43/43.
+#        GUI 에서 실제로 풀리는지는 미확인.
+
+VERSION = "02.67"
+LAST_UPDATE = "2026-12-01"

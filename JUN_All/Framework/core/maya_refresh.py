@@ -8,6 +8,9 @@
 #   생긴다(EM parallel 평가 그래프 낡음 · 레이어 blend 사슬 · 캐시 · DG 컨텍스트 누수 · Pause 추정).
 #   진단 → 단계적 복구(전부 무해, undo 큐 밖) → 재진단. 기존 force_refresh() 는 그대로 둔다(다른 툴 동작 불변).
 #   계획서 docs/plans/A00110_animTool_V02_viewport_live_update_plan.md
+# 2026-12-01 : R0 - 새어 나간 undo chunk 닫기 · 꺼진 undo 기록 켜기 (A00110_V02 v02.67). 사용자 GUI 확인:
+#   v02.65 버튼도, Evaluation mode DG <-> Parallel 전환도 안 풀렸다 → EM 그래프 낡음(C1) 아님.
+#   EM 과 무관하게 "매 편집 뒤 재그리기" 를 끊는 세션 전역 상태로 열린 undo chunk 를 의심(C6).
 #
 # cmds.refresh(suspend=True) 는 "씬 전역(session-wide)" 토글이다. 켜진 채로 남으면
 # 커브/어트리뷰트를 편집해도 화면이 갱신되지 않고, 프레임을 옮겨야(currentTime 변경이
@@ -129,6 +132,9 @@ def diagnose_viewport(nodes=None):
     a00630_nodes = len(_safe(lambda: cmds.ls(type=_A00630_NODE_TYPE), []) or []) if a00630_loaded else 0
     curves, blends = collect_upstream(nodes)
     return {
+        # 2026-12-01: undo 기록 상태 · 열린 undo chunk(이름 있는 것만 질의로 보인다, 없으면 "")
+        "undo_on": _safe(lambda: bool(cmds.undoInfo(q=True, state=True))),
+        "open_chunk": _safe(lambda: cmds.undoInfo(q=True, chunkName=True) or ""),
         "em_mode": em_mode,
         "cache": _safe(lambda: bool(cmds.evaluator(name="cache", q=True, enable=True))),
         "suspended": _safe(lambda: cmds.refresh(q=True, suspend=True)),
@@ -177,10 +183,30 @@ def _scene_blends():
     return sorted(found)
 
 
+#: 새어 나간 undo chunk 를 닫는 최대 횟수. 남는 closeChunk 는 무해하다(mayapy 실측 2026-12-01).
+_MAX_CHUNK_CLOSE = 64
+
+
+def close_leaked_undo_chunks():
+    """열린 채 남은 undo chunk 를 전부 닫는다. 반환: 닫기 전 바깥 chunk 이름("" = 이름 없음 또는 없음).
+
+    어떤 툴이 openChunk 뒤 예외로 closeChunk 를 건너뛰면 chunk 가 세션 내내 열려 있다. 그러면 그 뒤
+    모든 편집이 "끝나지 않은 한 명령" 안에 쌓여, 그래프 에디터 드래그 같은 인터랙티브 편집 뒤의
+    재그리기가 빠지고(프레임을 옮기면 보임), Ctrl+Z 도 이상해진다. EM 모드와 무관하다.
+    이름 없는 chunk 는 질의로 안 보이므로 항상 여러 번 닫는다. 남는 closeChunk 는 아무 일도 안 하고,
+    닫힌 chunk 는 undo 항목 하나가 된다(Ctrl+Z 한 번에 그동안의 편집). 버튼 클릭 중엔 정상 chunk 가 없다.
+    """
+    name = _safe(lambda: cmds.undoInfo(q=True, chunkName=True) or "", "")
+    for _ in range(_MAX_CHUNK_CLOSE):
+        cmds.undoInfo(closeChunk=True)
+    return name
+
+
 def fix_viewport(nodes=None):
     """진단 → 단계적 복구 → 재진단. 반환: {"before", "after", "actions", "errors"}.
 
-    단계(전부 무해 · 조건이 맞을 때만, 모두 undo 큐 밖):
+    단계(전부 무해 · 조건이 맞을 때만, R0 뒤로는 undo 큐 밖):
+      R0 새어 나간 undo chunk 닫기 · 꺼진 채 남은 undo 기록 켜기 (2026-12-01, v02.67)
       R1 refresh suspend 해제 · Pause 해제   R2 DG 컨텍스트 normal 로
       R3 선택(없으면 씬 전체 blend 노드)의 상류 커브 · blend · 대상 dgdirty
       R4 EM 이 off 가 아니면 평가 그래프 재구축(invalidate)   R5 캐시가 켜져 있으면 비움
@@ -196,6 +222,15 @@ def fix_viewport(nodes=None):
             actions.append(name)
         except Exception as exc:                           # noqa: BLE001
             errors.append("{0}: {1}".format(name, str(exc).strip()))
+
+    # R0 - undo 쪽 누수. _no_undo 보다 먼저(undo 가 켜진 상태에서 닫아야 chunk 가 큐에 정리된다).
+    if before["undo_on"] is False:
+        step("undo recording turned back on", lambda: cmds.undoInfo(stateWithoutFlush=True))
+    try:
+        leaked = close_leaked_undo_chunks()
+        actions.append("leaked undo chunk '{0}' closed".format(leaked) if leaked else "undo chunks closed (if any)")
+    except Exception as exc:                               # noqa: BLE001
+        errors.append("close undo chunks: {0}".format(str(exc).strip()))
 
     with _no_undo():
         # R1 - 기존 force_refresh 와 같은 해제. Pause 는 토글이라 켜져 있다고 확인될 때만.
@@ -232,6 +267,10 @@ def _fmt(value, yes="yes", no="no"):
 
 def _abnormal(d, prefix):
     out = []
+    if d.get("open_chunk"):
+        out.append("undo chunk '" + d["open_chunk"] + "' " + prefix + " left open")
+    if d.get("undo_on") is False:
+        out.append("undo recording " + prefix + " off")
     if d["suspended"]:
         out.append("refresh " + prefix + " suspended")
     if d["paused"]:
@@ -253,6 +292,10 @@ def format_viewport_report(report, diagnose_only=False):
         "[Viewport] A00630: {0}".format(
             "plugin loaded, {0} junMotionPath node(s)".format(d["a00630_nodes"])
             if d["a00630_loaded"] else "plugin not loaded"),
+        "[Viewport] Undo recording: {0} | open undo chunk: {1}".format(
+            _fmt(d.get("undo_on"), "on", "OFF"),
+            ("'" + d["open_chunk"] + "'") if d.get("open_chunk") else
+            ("none named" if d.get("open_chunk") is not None else "unknown")),
     ]
     abnormal = _abnormal(d, "was")
     if diagnose_only:
@@ -268,7 +311,6 @@ def format_viewport_report(report, diagnose_only=False):
     if abnormal and not still:
         lines.append("[Viewport] Fixed: " + ", ".join(abnormal) + ".")
     else:
-        lines.append("[Viewport] Nothing abnormal found; evaluation refreshed anyway. If curves still do not "
-                     "update live, switch Evaluation mode to DG and back (Preferences > Settings > Animation) "
-                     "and report the result.")
+        lines.append("[Viewport] Nothing abnormal found; undo chunks closed and evaluation refreshed anyway. "
+                     "Drag a Graph Editor key now - if the viewport still does not follow, report this log.")
     return lines

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# A00110_animTool_V02 v02.65 - Force Refresh (Fix Viewport) 시험 (mayapy + 오프스크린 PySide2)
+# A00110_animTool_V02 v02.65 / v02.67 - Force Refresh (Fix Viewport) 시험 (v02.67: V19~V26 undo chunk · undo off 누수) (mayapy + 오프스크린 PySide2)
 #   "C:\Program Files\Autodesk\Maya2024\bin\mayapy.exe" test_fix_viewport.py
 # Framework.core.maya_refresh.diagnose_viewport / fix_viewport / format_viewport_report + 버튼 핸들러.
 # 뷰포트 반영 자체는 headless 로 볼 수 없다 → 상태 불변 · undo 큐 불변 · 에러 없음 · 상류 수집 · 컨텍스트 복구만 본다.
@@ -61,7 +61,7 @@ d = MR.diagnose_viewport()
 check("V4 diagnose uses selection", d["nodes"] and d["nodes"][0].endswith("ctl"), d["nodes"])
 check("V5 diagnose : context normal, A00630 not loaded", d["context_normal"] is True and d["a00630_loaded"] is False, d)
 lines = MR.format_viewport_report(d, diagnose_only=True)
-check("V6 diagnose-only report : 4 English lines", len(lines) == 4 and all(l.isascii() for l in lines), lines)
+check("V6 diagnose-only report : 5 English lines", len(lines) == 5 and all(l.isascii() for l in lines), lines)
 
 # ---------------------------------------------------------------- 모든 EM 모드에서 상태 · undo 불변
 for mode in ("off", "serial", "parallel"):
@@ -108,6 +108,43 @@ check("V17 fix resets context to normal", rep["after"]["context_normal"] is True
 lines = MR.format_viewport_report(rep)
 check("V18 report says context was fixed", any("Fixed:" in l and "DG context" in l for l in lines), lines)
 om.MDGContext.kNormal.makeCurrent()
+
+# ---------------------------------------------------------------- v02.67 이름 있는 undo chunk 누수 → 닫기
+cmds.undoInfo(openChunk=True, chunkName="LeakedDrag")      # 일부러 닫지 않는다 (툴 예외 흉내)
+cmds.setAttr(other + ".ty", 3.0)
+leak = MR.diagnose_viewport([])
+check("V19 leaked named chunk detected", leak["open_chunk"] == "LeakedDrag", leak["open_chunk"])
+rep = MR.fix_viewport([])
+check("V20 fix closes the chunk", rep["after"]["open_chunk"] == "" and
+      any("'LeakedDrag' closed" in a for a in rep["actions"]), rep["actions"])
+lines = MR.format_viewport_report(rep)
+check("V21 report says chunk was fixed", any("Fixed:" in l and "LeakedDrag" in l for l in lines), lines)
+cmds.undo()
+check("V22 edits made inside the leaked chunk undo as one step", abs(cmds.getAttr(other + ".ty")) < 1e-9,
+      cmds.getAttr(other + ".ty"))
+
+# ---------------------------------------------------------------- 이름 없는 chunk 누수 + 이후 chunk 정상
+cmds.undoInfo(openChunk=True)
+cmds.setAttr(other + ".tz", 4.0)
+MR.fix_viewport([])
+cmds.undo()
+check("V23 unnamed leaked chunk also closed (undo reverts it)", abs(cmds.getAttr(other + ".tz")) < 1e-9,
+      cmds.getAttr(other + ".tz"))
+cmds.undoInfo(openChunk=True, chunkName="AfterFix")
+cmds.setAttr(other + ".tx", 1.0)
+cmds.setAttr(other + ".ty", 1.0)
+cmds.undoInfo(closeChunk=True)
+cmds.undo()
+check("V24 chunks still work after the extra closes", abs(cmds.getAttr(other + ".tx")) < 1e-9 and
+      abs(cmds.getAttr(other + ".ty")) < 1e-9, (cmds.getAttr(other + ".tx"), cmds.getAttr(other + ".ty")))
+
+# ---------------------------------------------------------------- undo 기록 꺼진 채 누수 → 켜기
+cmds.undoInfo(stateWithoutFlush=False)
+leak = MR.diagnose_viewport([])
+check("V25 undo-off leak detected", leak["undo_on"] is False, leak["undo_on"])
+rep = MR.fix_viewport([])
+check("V26 fix turns undo recording back on", cmds.undoInfo(q=True, state=True) and
+      "undo recording turned back on" in rep["actions"], rep["actions"])
 
 # ---------------------------------------------------------------- UI 버튼
 from tools.A00110_animTool_V02.app.ui import main_window as MW   # noqa: E402

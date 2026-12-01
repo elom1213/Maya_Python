@@ -161,3 +161,27 @@ F0 에서 재현이 안 되면 F1 을 먼저 배포해, **증상이 실제로 �
    `evaluationManager -invalidate` 또는 범위를 넓힌 dgdirty. 이건 A00630 작업으로 따로 요청받아 진행한다.
 4. F0 재현 순서: Parallel · 캐시 끔 → A00630 으로 컨트롤러 경로를 드래그 편집(+ undo/redo) → 그 컨트롤러와 **다른** 컨트롤러를 그래프 에디터에서 편집해 실시간 반영 확인.
    A00110 Mirror Key · Euler 만 쓴 세션에서도 같은 시험을 한 번 해 대조군으로 쓴다.
+
+---
+
+## 10. F2 결과 (2026-12-01) — C1 탈락, C6 (열린 undo chunk) 추가 · v02.67
+
+| 사용자 GUI 확인 | 결론 |
+|-----------------|------|
+| 증상 환경에서 v02.65 버튼 → 안 풀림 | R1~R6 (suspend · 컨텍스트 · dgdirty · EM invalidate · 캐시 · 옆 프레임 재평가) 로는 안 된다 |
+| Evaluation mode DG ↔ Parallel 번갈아 전환 → 증상 같음 | **C1 (EM 그래프 낡음) 탈락** — 모드 전환 = 그래프 재구축인데도 남는다 |
+
+- 버튼 · 프레임 이동은 **그 순간의 평가**는 고친다. 그런데 **다음 드래그부터 다시 안 따라온다** → 끊긴 건 데이터가 아니라
+  "인터랙티브 편집 한 번이 끝날 때마다 재그리기" 로 이어지는 **세션 전역 상태**.
+- **C6 — 열린 채 남은 undo chunk** (새 1순위, 추정): `undoInfo -openChunk` 뒤 예외로 `-closeChunk` 가 건너뛰어지면 세션 내내 열려 있다.
+  그 뒤 모든 편집이 끝나지 않은 한 명령 안에 쌓인다. EM 모드와 무관하고 프레임 이동으로는 그 순간만 보인다 — 증상과 맞는다.
+  - 출처 후보: A00630 `DragSession` (`edit_session.py`) 은 **누를 때 openChunk · 놓을 때 closeChunk**. `cancel()` 은
+    `self.change.undoIt()` 이 예외를 던지면 `_close_chunk()` 를 건너뛴다(finally 아님). 놓기 이벤트가 안 오는 경우도
+    다음 누르기 · 툴 전환까지 열린 채다.
+- **C7 — undo 기록이 꺼진 채 남음** (추정, 싸서 같이 처리).
+- mayapy 실측 (Maya 2024): `undoInfo -q -chunkName` = 열린 **바깥** chunk 이름(없으면 `""`), **이름 없는 chunk 는 `""`** 라 안 보인다.
+  남는 `closeChunk` 는 무해(이후 chunk · 중첩 chunk 정상), 새어 나간 chunk 를 닫으면 그 안 편집이 undo 한 번으로 되돌려진다.
+- **v02.67 구현**: R0 = undo 꺼짐이면 켜기 + `closeChunk` 64 번(`close_leaked_undo_chunks`), `_no_undo` 보다 먼저. 진단 줄
+  `[Viewport] Undo recording: on | open undo chunk: 'X' / none named`. 시험 V19~V26 (43/43).
+- **남은 것**: GUI 에서 풀리는지(F2 재확인). 풀리면 F3 = A00630 `DragSession.cancel` 의 `_close_chunk` 를 finally 로 (별도 요청).
+  안 풀리면 다음 후보: VP2 자체(`ogs -reset`), 그래프 에디터 인터랙티브 갱신 경로.
