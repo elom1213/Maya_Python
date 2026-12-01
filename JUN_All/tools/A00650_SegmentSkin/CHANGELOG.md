@@ -3,6 +3,18 @@
 조인트마다 plane 을 두고 메시를 나눠 바인딩하는 툴(Kangaroo Segments 재구현).
 계획서 `docs/plans/A00650_SegmentSkin_plan.md` — 단계 진행표 · 재개 방법이 맨 위에 있다.
 
+## v01.08 (2026-12-01) — S8 Proxy Meshes (면 나누기)
+
+- **Proxy 탭**: `Meshes` · `Mode` · `Split`(`Faces (no cut)` — `Cut at planes` 는 S9) · **`Make Proxies`** · `Delete Proxies`.
+- `app/core/proxy.py`
+  - 분할(Skin 과 같은 classify) → **면의 주인 = 그 면 버텍스의 다수결**(동률은 면 중심의 분할 결과) → 스킨 조인트마다 원본 복제본에서 다른 면을 지운 조각 → 메시가 여럿이면 같은 조인트 조각을 `polyUnite`.
+  - `segProxy_GRP`(마커 `segProxyGroup`) 밑 `<조인트>_proxy`, `segProxyJoint` 연결. **유틸 노드 없이 따라간다**: `joint.worldMatrix → offsetParentMatrix`, 로컬 행렬 = 만들 때 조인트 월드의 역 → 만들 때 제자리.
+  - `current_proxies()`(연결로 찾기) · `delete_proxies()`.
+- **undo / redo**: 마야는 한 undo 묶음 안에서 복제 + 면 지우기를 두 번 이상 하면 **redo 를 재현하지 못한다**(실측: 그룹만 남음). → 만들기는 undo 기록 밖에서,
+  결과 최상위 노드만 새 명령 `segRecordCreated`(`app/plugin/jun_seg_record_created.py`)로 등록 — `MDagModifier.deleteNode`(DAG 는 즉시 지운다 → 바로 undoIt 으로 되살려 둠) 로 undo = 지움, redo = 연결까지 되살림. 그룹이 이미 있으면 새 프록시만.
+- 시험 `test_proxy.py` 14/14(면 수 보존 · 제자리 · 원본 그대로 · undo/redo · 따라감 · 두 메시 합치기 · 두 번째 실행 undo · Skin Joint · 다수결),
+  `test_tbm_scene.py` 38/38(+T11: Body 프록시 63개 4.2 s, 면 수 합 = 원본, upperarm 이 따라감), UI 59/59. 전체 268/268.
+
 ## v01.07 (2026-12-01) — S7 Place Between Chains
 
 - **Place Between Chains** (Planes 탭): 마야에서 체인 루트 A, B 를 순서대로 고르고 누른다 → B 의 plane 이 두 체인 사이의 휜 판.

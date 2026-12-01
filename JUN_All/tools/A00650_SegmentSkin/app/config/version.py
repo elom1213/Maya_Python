@@ -37,5 +37,9 @@
 #        segBetween ← A) · 분할: Auto = 판 반대편 버텍스만 상대 체인으로(체인 안 Auto 재판정), Kangaroo = 판이 B 의 plane ·
 #        Mirror · Export/Import 에 짝 포함 · Planes 탭 Place Between Chains / Clear Between.
 
-VERSION = "01.07"
+# 01.08  S8 Proxy - core/proxy.py (분할 → 면 주인 다수결 → 조인트별 메시, 여러 메시 합치기, Skin Joint 따름,
+#        opm 직결 + 로컬 = 바인드 조인트 역행렬로 따라감) · undo/redo = 기록 밖에서 만들고 플러그인 명령 segRecordCreated
+#        (app/plugin/jun_seg_record_created.py, MDagModifier) 로 등록 · ui/proxy_tab.py (Cut at planes 는 S9).
+
+VERSION = "01.08"
 LAST_UPDATE = "2026-12-01"

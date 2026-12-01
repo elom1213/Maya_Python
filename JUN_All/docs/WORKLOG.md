@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00650_SegmentSkin` v01.08 — S8 Proxy Meshes (면 나누기)** `#A00650`
+- Proxy 탭: 분할 → 면 주인 다수결 → 조인트별 메시(여러 메시 합치기, Skin Joint 따름), 유틸 노드 없이 조인트를 따라감.
+- 마야는 한 undo 묶음에서 복제 + 면 지우기를 여러 번 하면 redo 를 재현 못 함(실측) → 기록 밖에서 만들고 `segRecordCreated`(MDagModifier) 로 undo/redo 등록.
+- TBM Body 프록시 63개 4.2 s. 시험 268/268.
+
 > [!summary] **`A00650_SegmentSkin` v01.07 — S7 Place Between Chains** `#A00650`
 - Place Between Chains: 두 체인 사이 휜 판(원본 공식, 폭은 행별), Auto 에서는 판 반대편 버텍스만 상대 체인으로(체인 안 관절 경계 유지), Kangaroo 에서는 판이 B 의 plane.
 - Mirror · Export/Import 에 짝 포함. TBM 검지/중지: 판을 30% 옮기면 152 vtx 이동, 다른 조인트 변화 0. 시험 249/249.

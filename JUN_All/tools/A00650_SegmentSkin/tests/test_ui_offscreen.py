@@ -306,5 +306,20 @@ pt.tree.clearSelection()
 item.setSelected(True)
 pt.clear_between()
 check("Clear Between button", bt.between_joint(mapping[A["legRight_1"]]) is None)
+
+# ---- S8: Proxy 탭
+from tools.A00650_SegmentSkin.app.core import proxy   # noqa: E402
+px = win.proxy_tab
+px.log = win.log
+px.tsl_meshes.log_callback = win.log
+check("Proxy tab defaults (Auto, Faces)", px.mode_group.checkedId() == 0 and px.split_group.checkedId() == 0)
+cmds.select(mesh, replace=True)
+px.tsl_meshes._on_select()
+px.make()
+pump()
+made = proxy.current_proxies()
+check("Make Proxies button", len(made) > 3 and all(j.startswith("|grpA|") for j in made), len(made))
+px.delete()
+check("Delete Proxies button", not proxy.current_proxies())
 win.close()
 _common.finish()

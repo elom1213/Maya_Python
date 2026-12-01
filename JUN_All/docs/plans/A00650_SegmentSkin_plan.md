@@ -38,7 +38,7 @@ updated: 2026-12-01
 | S5 | core+UI: Mirror | ✅ | 2026-12-01 · v01.05 Mirror 탭 + `plane_mirror`, test_mirror 22/22 · TBM T8 · UI 53/53, 전체 204/204. 메모: 공용 토큰은 `armL` 같은 camelCase 끝 L 을 사이드로 보지 않는다 → 위치 매칭이 잡는다 |
 | S6 | P1: Preview · Export/Import · Skin Joint · 빈 plane 선택 · 문서 · 런처 | ✅ | 2026-12-01 · v01.06 Preview · Export/Import · Skin Joint · Select Unassigned · 문서 · 런처(RIG `Skin & Motion`) · README, test_p1 21/21, 전체 225/225 |
 | S7 | P2: Place Between Chains | ✅ | 2026-12-01 · v01.07 `between` + 분할 연동(Auto = 판 반대편만 상대 체인 Auto 재판정, Kangaroo = 판이 B plane) · Mirror · Export/Import, test_between 19/19 · TBM T10(152 vtx 이동, 다른 조인트 0), 전체 249/249 |
-| S8 | P2: Proxy Meshes (면 나누기) | ☐ | |
+| S8 | P2: Proxy Meshes (면 나누기) | ✅ | 2026-12-01 · v01.08 Proxy 탭 + `proxy`(면 다수결 · 합치기 · opm 직결) + undo/redo 명령 `segRecordCreated`(마야 redo 한계 실측 → 기록 밖 생성 + MDagModifier 등록), test_proxy 14/14 · TBM T11 63 proxies 4.2 s, 전체 268/268 |
 | S9 | P2: Proxy Meshes (plane 으로 자르기, 선택) | ☐ | |
 
 ---

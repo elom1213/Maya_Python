@@ -223,5 +223,22 @@ check("T10 sheet moved toward the index: some index vertices go to the middle fi
 print("T10 between index/middle: {0} vertices changed".format(len(changed)))
 cmds.undo()
 
+# ---- T11: Proxy Faces (Body)
+from tools.A00650_SegmentSkin.app.core import proxy   # noqa: E402
+nf = cmds.polyEvaluate(body_mesh, f=True)
+t = time.time()
+out = proxy.make_proxies([body_mesh], g)
+sec = time.time() - t
+made = proxy.current_proxies()
+check("T11 Proxy Faces on Body: faces add up, all Root_Body joints",
+      sum(cmds.polyEvaluate(p, f=True) for p in made.values()) == nf and all(j.startswith(BODY + "|") for j in made),
+      "{0} proxies, {1:.2f} s".format(len(made), sec))
+ua = J("upperarm_l")
+p0 = np.array(cmds.xform(made[ua], q=True, ws=True, bb=True))
+cmds.setAttr(ua + ".rz", cmds.getAttr(ua + ".rz") + 30)
+p1 = np.array(cmds.xform(made[ua], q=True, ws=True, bb=True))
+check("T11 the upperarm proxy follows the joint", not np.allclose(p0, p1, atol=1e-3))
+print("T11 proxies: {0} meshes, {1:.2f} s".format(len(made), sec))
+
 cmds.file(new=True, force=True)          # 테스트 씬은 저장하지 않는다
 _common.finish()

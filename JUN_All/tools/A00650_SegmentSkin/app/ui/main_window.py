@@ -98,7 +98,9 @@ class MainWindow(QWidget):
             from tools.A00650_SegmentSkin.app.ui.skin_tab import SkinTab
             self.skin_tab = SkinTab(self.log, self.planes_tab)
             return self.skin_tab
-        return _placeholder("Proxy: one mesh per joint that follows the joint.\n(Coming in a later update.)")
+        from tools.A00650_SegmentSkin.app.ui.proxy_tab import ProxyTab
+        self.proxy_tab = ProxyTab(self.log, self.planes_tab)
+        return self.proxy_tab
 
     # ==================================================================
     # 공용

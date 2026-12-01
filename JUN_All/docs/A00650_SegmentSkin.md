@@ -78,6 +78,21 @@ Skin 탭     Meshes 리스트업 → Preview 로 색 확인 → Bind (New 또는
 | `Select Unassigned` | Kangaroo 모드에서 leftover 버텍스 선택 |
 | **`Bind`** | undo 한 번 |
 
+## 4-1. Proxy 탭
+
+같은 분할로 **조인트마다 메시 하나**(`<조인트>_proxy`)를 `segProxy_GRP` 밑에 만든다 — 애니메이션용 가벼운 프록시. 원본 메시는 그대로.
+
+| 위젯 | 설명 |
+|---|---|
+| `Meshes` · `Mode` | Skin 탭과 따로 고른다. 분할은 같다 |
+| `Split` | `Faces (no cut)` — 면 단위(면의 주인 = 그 면 버텍스의 다수결). `Cut at planes` — 먼저 plane 경계에서 메시를 잘라 조각 끝이 plane 위에 놓인다 |
+| **`Make Proxies`** | 메시가 여럿이면 같은 조인트 조각을 합친다. 스킨 조인트(Skin Joint 지정)를 따른다. undo / redo 한 번 |
+| `Delete Proxies` | `segProxy_GRP` 삭제 |
+
+프록시는 유틸 노드 없이 조인트를 따라간다(`joint.worldMatrix → offsetParentMatrix`, 로컬 = 만들 때 조인트 행렬의 역).
+마야는 한 undo 묶음에서 복제 + 면 지우기를 여러 번 하면 redo 를 재현하지 못해서, 만들기는 undo 기록 밖에서 하고 결과 노드만 이 툴의 명령
+`segRecordCreated` 로 등록한다(undo = 지움, redo = 연결까지 되살림).
+
 ## 5. Auto 와 Kangaroo
 
 - **Kangaroo** — 원본과 같은 중첩 반공간: plane 의 법선 쪽을 그 조인트가 가져가고, 자식 plane 이 그 안에서 다시 가져간다(형제는 priority 순).
