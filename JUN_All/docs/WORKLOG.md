@@ -35,6 +35,10 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00650_SegmentSkin` v01.00 — S0 툴 뼈대 + 계획서 `Exclude Joints`** `#A00650`
+- 계획서: 제외를 세트 이름 칸(`Exclude Sets`)에서 **`Exclude Joints` 리스트**(리스트업 · 추가 · 삭제, 세트를 골라 Add 하면 멤버 조인트로 펼침, plane 그룹 `segExclude` 에 저장)로 — 사용자 요청.
+- S0: 창 · 탭 4개(Planes / Mirror / Skin / Proxy, 빈 페이지) · 로그 · tabFit · `__dragDrop_A00650.py`(셸프 `SegSkin`) · 아이콘 · `tests/run_all.py`. 시험 13/13.
+
 > [!summary] **`A00480_FileTool` v01.23 — Export 때 File name 이 비었으면 경고 팝업** `#A00480_FileTool`
 - 요청: Set Name 을 안 눌러 File name 이 비어도 그대로 Export 됨 → 비었으면 경고 팝업, 이름을 세팅하지 않았다고 알리기.
 - 원인: `core.export_sets` 가 빈 파일명을 세트 leaf 이름으로 대신해 내보냈다.

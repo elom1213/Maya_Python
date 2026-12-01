@@ -7,7 +7,7 @@ updated: 2026-12-01
 
 # A00650_SegmentSkin — 조인트마다 plane 을 두고 메시를 나눠 바인딩하는 툴 계획서
 
-> 작성 2026-12-01 · 상태: **계획 확정, 구현 전** · 아키텍처 (B) Maya 내 PySide 툴 · 경로 `JUN_All/tools/A00650_SegmentSkin/`
+> 작성 2026-12-01 · 상태: **구현 중 — §0 진행표 참고** · 아키텍처 (B) Maya 내 PySide 툴 · 경로 `JUN_All/tools/A00650_SegmentSkin/`
 > 원본: `C:\Users\USER\Desktop\JP\0020_maya_plugin\0010_kangaroo\scripts\kangarooTabTools\segments.py` — **읽기 전용 참고**.
 > 원본 헤더상 코드 추출 · 재배포 금지 → **코드를 복사하지 않고 알고리즘을 우리 코드로 다시 쓴다.** 사내 사용만.
 
@@ -30,8 +30,8 @@ updated: 2026-12-01
 | 단계 | 내용 | 상태 | 날짜 · 결과 |
 |---|---|---|---|
 | P | 계획 · 테스트 씬 실측 · 설계 스파이크 | ✅ | 2026-12-01 · Auto 분할 62/68, 좌우 교차 0, 0.12 s (§4) |
-| S0 | 툴 뼈대(창 · 탭 · 드롭 · 아이콘 · version) | ☐ | |
-| S1 | core: plane 데이터 · Create · Add · 제외 세트 · 그룹 | ☐ | |
+| S0 | 툴 뼈대(창 · 탭 · 드롭 · 아이콘 · version) | ✅ | 2026-12-01 · v01.00, 빈 탭 4개 · 로그 · tabFit · `SegSkin` 셸프 · 아이콘, `test_ui_offscreen` 13/13 |
+| S1 | core: plane 데이터 · Create · Add · Exclude Joints · 그룹 | ☐ | |
 | S2 | Planes 탭 UI | ☐ | |
 | S3 | core: 분할(Auto · Kangaroo, 평면 · 휜 plane) + 골든 | ☐ | |
 | S4 | core+UI: Skin(새 바인드 · 덮기 · 스무딩 · max inf · 바인드 포즈) | ☐ | |
@@ -53,6 +53,7 @@ updated: 2026-12-01
 | plane 추가 · 삭제 | 원하는 조인트에 plane 추가 기능 필요. 삭제는 **Delete 키로 충분하면 별도 기능 없음** → 실측으로 충분함을 확인(§4-3) |
 | 같은 이름 조인트 | 씬에 같은 이름 조인트가 있어도 동작해야 한다(테스트 씬 `Root_Body` / `Root_Hair`) |
 | 제외 | `Root_Body` 하위 중 **`auxJnt` 세트의 조인트는 plane 을 만들지 않는다** |
+| 제외 방식 (2026-12-01 추가) | 세트 이름 칸(`Exclude Sets`)이 아니라 **`Exclude Joints` 리스트** — 제외할 조인트를 리스트업 · 추가 · 삭제(더 유연). 세트를 골라 Add 하면 그 멤버 조인트가 펼쳐져 들어간다(auxJnt 는 한 번에) |
 
 ---
 
@@ -201,6 +202,7 @@ leftover = **가장 가까운 뼈 선분의 조인트**(§1 결정). `Original l
 
 ```
 segPlanes_GRP                 transform, segPlaneGroup=True(bool, 마커), t/r/s 잠금(항등 유지)
+│     .segExclude[]  message ← 제외 조인트.message   (Exclude Joints 리스트, §7-1)
 ├─ spine_01_segPlane          transform: t/r/s 0 잠금, offsetParentMatrix ← spine_01.worldMatrix[0]
 │     shape: nurbsSurface (CV = 조인트 로컬 좌표, 히스토리 없음)
 │     .segJoint      message ← spine_01.message      (필수)
@@ -222,7 +224,7 @@ segPlanes_GRP                 transform, segPlaneGroup=True(bool, 마커), t/r/s
 
 창: `A00650 SegmentSkin vXX.XX`. 탭 `Planes` · `Mirror` · `Skin` · `Proxy`. 아래 공용 로그(`JUN_mod_log_qt_v01`). 탭 높이 공용 `MOD_tabFit_qt_v01`.
 뼈대는 `A00630_MotionPathEditor` 의 `launch.py` · `app/ui/main_window.py` 구조를 복제한다(Maya 메인 창 부모, 단일 인스턴스, 닫을 때 콜백 정리).
-모든 씬 변경 버튼 = **undo 한 번**(`Framework.core.maya_undo.undo_chunk`). 설정은 `QSettings("JUN", "A00650_SegmentSkin")` 에 저장.
+모든 씬 변경 버튼 = **undo 한 번**(`Framework.core.maya_undo.undo_chunk`). 설정(U · V · Size · Normal · 체크박스 · 마지막 그룹)은 A00630 과 같이 `optionVar`(접두 `JUN_A00650_`)에 저장.
 
 ### 7-1. Planes 탭 — 만들기
 
@@ -230,12 +232,12 @@ segPlanes_GRP                 transform, segPlaneGroup=True(bool, 마커), t/r/s
 |---|---|
 | `Plane Group` 콤보(편집 가능) + `New` | 씬의 마커 그룹 목록. 새 이름이면 Create 때 만든다 |
 | Joints 리스트 (공용 TSL, Order 꺼짐) | `Add Selected` · `Add Hierarchy`(고른 조인트 + 자손 조인트) · `Remove` · `Clear`. 풀패스 보관, 표시는 짧은 이름(공용 TSL name_display) |
-| `Exclude Sets` 줄 입력 + `Pick` | 쉼표 구분 세트 이름(예 `auxJnt`). `Pick` = 지금 고른 세트를 넣는다. 세트 안의 세트도 펼친다. **Add Hierarchy · Create 둘 다 적용**. 설정에 저장 |
+| **`Exclude Joints` 리스트** (공용 TSL, Joints 리스트 옆) | 제외할 조인트. 공용 TSL 의 `Set` · `Add` · `Del` · `Clear`(리스트업 · 추가 · 삭제). 마야에서 **세트를 골라 Add/Set 하면 그 멤버 조인트**(세트 안의 세트까지)를 펼쳐 넣는다 → `auxJnt` 세트 클릭 + Add 한 번. 조인트가 아닌 것은 건너뛰고 로그. **Add Hierarchy · Create 둘 다 적용.** 목록은 **plane 그룹 노드에 저장**(`segExclude` multi message ← joint.message) — 씬과 함께 저장되고 그룹을 고르면 다시 읽힌다. 그룹이 아직 없으면 창에만 들고 있다가 Create 때 같이 쓴다 |
 | `Skip origin root` 체크(기본 켬) | 리스트의 최상위 조인트가 월드 원점(거리 < bbox × 0.001)에 있으면 plane 을 만들지 않는다 |
 | `U` · `V` 스핀(기본 4 · 4, 2~20) · `Size` 슬라이더(0.2~2.0, 기본 0.6) | CV 수 · 크기(뼈 길이 비율) |
 | `Normal` 콤보 `Auto / +X / -X / +Y / -Y / +Z / -Z` | §7-2 |
 | **`Create Planes`** | 리스트 조인트(제외 · 원점 루트 뺀 것)마다 plane. 그 그룹에 같은 조인트 plane 이 있으면 건너뜀(`Recreate existing` 체크 시 모양 다시) |
-| **`Add Planes to Selected`** | **마야에서 고른 조인트**마다 지금 그룹에 plane 을 추가(리스트 · 제외 세트 무관 — 사용자 의도 우선). 원하는 조인트에 plane 을 더하는 기능 |
+| **`Add Planes to Selected`** | **마야에서 고른 조인트**마다 지금 그룹에 plane 을 추가(리스트 · Exclude Joints 무관 — 사용자 의도 우선). 원하는 조인트에 plane 을 더하는 기능 |
 | 삭제 | **Delete 키**(별도 버튼 없음). 툴 트리는 노드 삭제 콜백으로 자동 갱신 |
 
 ### 7-2. 법선 · 크기 · 모양 (core `plane_builder.py`)
@@ -381,7 +383,8 @@ JUN_All/tools/A00650_SegmentSkin/
 │   │     find_groups() -> [group]                         ensure_group(name) -> group
 │   │     planes_in(group) -> [plane]                       plane_joint(plane) -> 풀패스|None
 │   │     collect(group) -> [PlaneInfo]  (부모/자식 계산, 월드 법선 · 샘플)
-│   │     expand_hierarchy(joints) -> [풀패스]              excluded_by_sets(set_names) -> set(풀패스)
+│   │     expand_hierarchy(joints) -> [풀패스]              joints_from_selection(items) -> [풀패스]  (세트 = 멤버 조인트로 펼침)
+│   │     get_exclude(group) -> [풀패스]                set_exclude(group, joints)  (segExclude multi message)
 │   │     origin_root(joints, tol) -> 풀패스|None
 │   ├── plane_builder.py
 │   │     create_planes(joints, group, u, v, size, normal_mode, recreate=False) -> (made, skipped, messages)
@@ -428,7 +431,7 @@ JUN_All/tools/A00650_SegmentSkin/
 
 | # | 확인 | 기준 (2026-12-01 실측값) |
 |---|---|---|
-| T1 | `Add Hierarchy`(Root_Body 의 `root`) + `Exclude Sets: auxJnt` | 리스트 68, 전부 `|TBM_n_All_xx_grp|Root_Body|` 로 시작 |
+| T1 | `Add Hierarchy`(Root_Body 의 `root`) + `Exclude Joints` 에 `auxJnt` 세트를 골라 Add | 리스트 68, 전부 `|TBM_n_All_xx_grp|Root_Body|` 로 시작 |
 | T2 | `Create Planes`(Skip origin root 켬) | plane 67, `root` 없음, 모든 `segJoint` 가 Root_Body 쪽(Root_Hair 0) |
 | T3 | plane 이 조인트를 따라감 | plane 월드 행렬 = 조인트(1e-5), 법선 · aim 내적 > 0.99 |
 | T4 | Bind Auto — 중복 메시(`duplicate` + 히스토리 삭제한 Body) | 웨이트 받은 조인트 ≥ 60(스파이크 62), 좌우 교차 0, 인플루언스 전부 Root_Body, 분할 < 1 s |
@@ -448,7 +451,7 @@ JUN_All/tools/A00650_SegmentSkin/
 - 같은 씬을 임의 이름 + 그룹 없음으로 바꿔도 새 툴 결과 동일(조건 제거의 증명).
 
 ### 10-4. UI 오프스크린 (`test_ui_offscreen.py`, QApplication 을 standalone 보다 먼저 [[qapplication-before-maya-standalone]])
-탭 4개, 버튼 배선, 트리 priority 편집 → 어트리뷰트, Exclude Sets 저장 · 복원.
+탭 4개, 버튼 배선, 트리 priority 편집 → 어트리뷰트, Exclude Joints 리스트(세트 펼침 · 그룹 저장 · 그룹 바꾸면 다시 읽기).
 
 ---
 

@@ -8,7 +8,9 @@ metadata:
 2026-12-01 계획 확정(구현 전): `JUN_All/docs/plans/A00650_SegmentSkin_plan.md` — **재개 = 그 문서 맨 위 '재개 방법' · §0 진행표**.
 원본 `0020_maya_plugin/0010_kangaroo/scripts/kangarooTabTools/segments.py` (읽기 전용, [[kangaroo-plugin-external-readonly]]).
 
-- 결정: 이름 `A00650_SegmentSkin` · leftover = 가까운 뼈 조인트 · P2(Between Chains · Proxy) 포함 · 삭제 = Delete 키.
+- 결정: 이름 `A00650_SegmentSkin` · leftover = 가까운 뼈 조인트 · P2(Between Chains · Proxy) 포함 · 삭제 = Delete 키 ·
+  제외는 **`Exclude Joints` 리스트**(세트 이름 칸 아님, 세트 Add = 멤버 펼침, 그룹 `segExclude` 저장).
+- 진행: S0 ✅ v01.00 (2026-12-01). 시험 `tests/run_all.py`.
 - 테스트 씬 `D:\D__02.Art\D__Asset\D__Character\D__TBM\D__Rig\D__Revision\JP__TBM_Basic_1050.mb`(**저장 금지**): Root_Body − auxJnt = 68,
   Root_Hair 와 같은 이름 84 → 풀패스 전용. 원본 중첩 방식 17/68 · 좌우 교차 280 → Auto(가까운 뼈 + plane 경계) 62/68 · 교차 0 · 0.12 s.
 - plane 구속 = `joint.worldMatrix[0] → plane.offsetParentMatrix` 직결 + 조인트 로컬 CV(유틸 노드 없음 → Delete 후 잔여 0, 실측). 계층은 씬에 저장 안 하고 매번 계산.
