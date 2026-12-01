@@ -92,7 +92,9 @@ class MainWindow(QWidget):
         if name == "Mirror":
             return _placeholder("Mirror: joint pairs, Mirror Selected / All.\n(Coming in a later update.)")
         if name == "Skin":
-            return _placeholder("Skin: meshes, Auto / Kangaroo split, smoothing, Bind.\n(Coming in a later update.)")
+            from tools.A00650_SegmentSkin.app.ui.skin_tab import SkinTab
+            self.skin_tab = SkinTab(self.log, self.planes_tab)
+            return self.skin_tab
         return _placeholder("Proxy: one mesh per joint that follows the joint.\n(Coming in a later update.)")
 
     # ==================================================================

@@ -93,3 +93,27 @@ def origin_chain():
     cmds.select(clear=True)
     cmds.delete(root)
     return [cmds.ls(r, l=True)[0], cmds.ls(c, l=True)[0]]
+
+
+def tube_mesh(pairs, name="segBody", radius=0.6, offset=(0.0131, 0.0217, 0.0173)):
+    """[(조인트 a, 조인트 b), ...] 뼈를 감싼 원기둥들을 합친 메시 하나 (풀패스). offset = plane 위 동률 피하기."""
+    import numpy as np
+    parts = []
+    for a, b in pairs:
+        pa = np.array(cmds.xform(a, q=True, ws=True, t=True))
+        pb_ = np.array(cmds.xform(b, q=True, ws=True, t=True))
+        length = float(np.linalg.norm(pb_ - pa))
+        cyl = cmds.polyCylinder(r=radius, h=length + 0.8, sx=10, sy=max(2, int(length * 3)), ch=False)[0]
+        cmds.delete(cmds.aimConstraint(b, cyl, aimVector=(0, 1, 0), upVector=(0, 0, 1), worldUpVector=(0, 0, 1)))
+        cmds.xform(cyl, ws=True, t=list((pa + pb_) * 0.5))
+        parts.append(cyl)
+    mesh = cmds.polyUnite(parts, ch=False, name=name)[0] if len(parts) > 1 else cmds.rename(parts[0], name)
+    cmds.xform(mesh, r=True, t=offset)
+    cmds.makeIdentity(mesh, apply=True, t=True, r=True, s=True)
+    return cmds.ls(mesh, l=True)[0]
+
+
+def body_tubes(A):
+    """body() 조인트를 감싼 메시 (다리 · 척추 · 팔)."""
+    return [(A["hipsA"], A["headA"]), (A["legLeft_1"], A["legLeft_3"]), (A["legRight_1"], A["legRight_3"]),
+            (A["armL_1"], A["armL_3"])]

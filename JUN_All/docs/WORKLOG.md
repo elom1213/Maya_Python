@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00650_SegmentSkin` v01.04 — S4 Skin 탭 · Bind (새 · 기존 skinCluster)** `#A00650`
+- Skin 탭: Meshes(컴포넌트 가능) · Auto/Kangaroo · Smooth · Max Influences · New/Existing(Joint Locks · Blend) · 바인드 포즈 Check / Go to Bind Pose · Bind. Bind 뒤 plane 트리 Verts 열.
+- 웨이트 쓰기를 undo 되는 플러그인 명령 `segSkinSetWeights` 로(setAttr 5.62 s → 1.02 s, 실씬 Body 19,709 vtx). 원본 B1(메시 여러 개) 해결.
+- TBM: Hair plane 그룹이 있어도 Body 결과 동일, 원본 Body skinCluster(92)에 Existing OK. 시험 174/174.
+
 > [!summary] **`A00650_SegmentSkin` v01.03 — S3 분할 코어 (Auto · Kangaroo) + 원본 대조** `#A00650`
 - `segment_classify`: Auto(가까운 뼈 + plane 경계) · Kangaroo(원본 중첩) · 휜 plane 근사 + 경계 띠만 closestPoint.
 - **원본과 대조**: Kangaroo 모드가 원본 createSkinCluster 와 모든 버텍스 같음, 이름 전부 바꾸고 skeleton 그룹 없애도 같음(조건 제거 증명). Auto 법선 = 원본 +X/`_r_` 규칙.

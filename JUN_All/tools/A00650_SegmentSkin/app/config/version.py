@@ -21,5 +21,9 @@
 #        Auto 법선: plane 받는 자식이 없으면 실제 자식 조인트 쪽 (원본 +X/`_r_` 규칙과 일치 - 골든 시험).
 #        원본 대조 test_golden_kangaroo 7/7 (모든 버텍스 같음, 이름 · skeleton 그룹 없애도 같음).
 
-VERSION = "01.03"
+# 01.04  S4 Skin - core/skin_writer.py (분할 → 원-핫 → 이웃 평균 스무딩 → Joint Locks · Blend → Max Influences →
+#        undo 되는 일괄 쓰기 명령 segSkinSetWeights(app/plugin/jun_seg_skin_weights.py)) · core/bind_pose.py (bindPreMatrix 로
+#        바인드 포즈 검사 · 복귀) · ui/skin_tab.py · ui/mesh_list.py. 실씬 Body 19,709 vtx 바인드 1.02 s (setAttr 방식 5.62 s).
+
+VERSION = "01.04"
 LAST_UPDATE = "2026-12-01"

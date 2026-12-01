@@ -130,5 +130,57 @@ check("T6 twist plane parent = thigh_l", infos[by_joint[tw].parent].joint == J("
 sd.set_exclude(g, aux)
 check("Exclude Joints saved on the group (50, Root_Body paths)", sd.get_exclude(g) == aux)
 
+# ---- T4 (바인드, S4): 복제한 Body 에 New
+from tools.A00650_SegmentSkin.app.core import skin_writer as sw   # noqa: E402
+from Framework.core import maya_skin   # noqa: E402
+
+dup = cmds.duplicate(body_mesh, name="segTestBody")[0]
+dup = cmds.ls(dup, l=True)[0]
+cmds.delete(dup, ch=True)
+for a in ("t", "r", "s", "tx", "ty", "tz", "rx", "ry", "rz", "sx", "sy", "sz"):
+    cmds.setAttr("{0}.{1}".format(dup, a), lock=False)
+t = time.time()
+out = sw.bind([(dup, None)], g, smooth_iterations=2)
+sec = time.time() - t
+skin = sw.skin_clusters(dup)[0]
+infl = maya_skin.influence_paths(maya_skin.skin_fn(skin))
+W = sw.read_weights(skin, sw.mesh_shape(dup), np.arange(19709))
+check("T4 Bind New on the Body copy (19,709 vtx)", len(out["meshes"]) == 1 and np.allclose(W.sum(1), 1.0),
+      "{0:.2f} s, {1} joints".format(sec, len(infl)))
+check("T4 influences all Root_Body joints (same names in Root_Hair untouched)", all(j.startswith(BODY + "|") for j in infl))
+check("T4 bind time < 10 s", sec < 10, "{0:.2f} s".format(sec))
+print("bind Body copy: {0:.2f} s, {1} influences".format(sec, len(infl)))
+
+# ---- T7: Root_Hair plane 이 다른 그룹에 있어도 Body 결과는 같다
+hair_root = HAIR + "|root|pelvis|spine_01"
+res_h = pb.create_planes(sd.expand_hierarchy([hair_root])[:20], "segPlanesHair_GRP")
+check("T7 Root_Hair planes in their own group", len(res_h["made"]) > 0
+      and all(sd.plane_joint(p).startswith(HAIR + "|") for p in res_h["made"]))
+cmds.undo()                                  # T7 그룹 만들기는 그대로 두고 바인드만 되돌리면 순서가 꼬이므로 다시 한다
+res_h = pb.create_planes(sd.expand_hierarchy([hair_root])[:20], "segPlanesHair_GRP")
+cmds.delete(dup)
+dup2 = cmds.duplicate(body_mesh, name="segTestBody2")[0]
+dup2 = cmds.ls(dup2, l=True)[0]
+cmds.delete(dup2, ch=True)
+sw.bind([(dup2, None)], g, smooth_iterations=2)
+skin2 = sw.skin_clusters(dup2)[0]
+W2 = sw.read_weights(skin2, sw.mesh_shape(dup2), np.arange(19709))
+infl2 = maya_skin.influence_paths(maya_skin.skin_fn(skin2))
+check("T7 Body bind is the same with the Hair group in the scene", infl2 == infl and np.allclose(W2, W, atol=1e-9))
+cmds.delete(dup2)
+
+# ---- T12: 원래 Body skinCluster(92 인플루언스)에 Existing
+skin0 = sw.skin_clusters(body_mesh)[0]
+n0 = len(maya_skin.influence_paths(maya_skin.skin_fn(skin0)))
+t = time.time()
+out = sw.bind([(body_mesh, None)], g, target=sw.TARGET_EXISTING, smooth_iterations=2)
+sec = time.time() - t
+W0 = sw.read_weights(skin0, sw.mesh_shape(body_mesh), np.arange(19709))
+n1 = len(maya_skin.influence_paths(maya_skin.skin_fn(skin0)))
+check("T12 Existing on the original Body skinCluster: no error, rows sum to 1",
+      len(out["meshes"]) == 1 and np.allclose(W0.sum(1), 1.0), "{0} -> {1} influences, {2:.2f} s".format(n0, n1, sec))
+cmds.undo()
+check("T12 undo restores the influence count", len(maya_skin.influence_paths(maya_skin.skin_fn(skin0))) == n0)
+
 cmds.file(new=True, force=True)          # 테스트 씬은 저장하지 않는다
 _common.finish()

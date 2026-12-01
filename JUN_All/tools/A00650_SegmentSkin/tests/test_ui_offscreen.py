@@ -210,5 +210,55 @@ check("Select Empty Planes selects planes with 0 verts", cmds.ls(sl=True, l=True
 cmds.file(new=True, force=True)
 pump(10)
 check("new scene: tree is empty", pt.tree.topLevelItemCount() == 0)
+
+# ---- S4: Skin 탭
+import numpy as np   # noqa: E402
+from tools.A00650_SegmentSkin.app.core import skin_writer as sw   # noqa: E402
+
+A = sb.body("grpA")
+mesh = sb.tube_mesh(sb.body_tubes(A), "segBody")
+cmds.select(A["hipsA"], replace=True)
+pt.cmb_group.setEditText("segPlanes_GRP")
+pt.tsl_joints.set_items([])
+pt.tsl_exclude.set_items([])
+pt.add_hierarchy()
+pt.create_planes()
+pump()
+sk = win.skin_tab
+sk.log = win.log
+sk.tsl_meshes.log_callback = win.log
+check("Skin tab defaults (Auto, Smooth 2, Max 0, New, Locks off)", sk.mode_group.checkedId() == 0
+      and sk.spn_smooth.value() == 2 and sk.spn_max.value() == 0 and sk.target_group.checkedId() == 0
+      and not sk.cmb_locks.isEnabled() and not sk.chk_leftover.isEnabled())
+check("Skin tab shows the Planes tab's group", "segPlanes_GRP" in sk.lbl_group.text())
+cmds.select(mesh + ".f[0:9]", replace=True)
+sk.tsl_meshes._on_select()
+pump()
+ent = sk.tsl_meshes.entries()
+check("Meshes list: faces -> one row for the mesh with its vertex ids", len(ent) == 1 and ent[0][0] == mesh
+      and isinstance(ent[0][1], set) and sk.tsl_meshes.list_widget.count() == 1)
+cmds.select(mesh, replace=True)
+sk.tsl_meshes._on_add()
+pump()
+check("Add the whole mesh -> whole mesh wins", sk.tsl_meshes.entries() == [(mesh, None)])
+sk.bind()
+pump()
+check("Bind (New) from the tab makes a skinCluster", bool(sw.skin_clusters(mesh)))
+check("Bind fills the Verts column of the plane tree",
+      any(it.text(5) not in ("", None) for it in tree_items()) and pt.vert_counts)
+check("bind pose label OK", sk.lbl_pose.text() == "Bind pose: OK")
+cmds.setAttr(A["legLeft_1"] + ".rz", 20)
+sk.check_pose()
+check("Check: moved joints are reported", "moved" in sk.lbl_pose.text())
+sk.go_to_bind_pose()
+check("Go to Bind Pose button", sk.lbl_pose.text() == "Bind pose: OK" and abs(cmds.getAttr(A["legLeft_1"] + ".rz")) < 1e-6)
+sk.target_group.button(1).setChecked(True)
+sk._sync()
+check("Existing enables Joint Locks / Blend", sk.cmb_locks.isEnabled() and sk.spn_blend.isEnabled())
+sk.spn_smooth.setValue(0)
+sk.bind()
+W = sw.read_weights(sw.skin_clusters(mesh)[0], sw.mesh_shape(mesh), np.arange(cmds.polyEvaluate(mesh, v=True)))
+check("Bind (Existing, smooth 0) rewrites one-hot weights", np.allclose(W.max(1), 1.0))
+check("Skin settings saved", st.get("skin_target") == 1 and st.get("smooth") == 0)
 win.close()
 _common.finish()

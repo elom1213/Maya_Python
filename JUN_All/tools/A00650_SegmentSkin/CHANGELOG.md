@@ -3,6 +3,24 @@
 조인트마다 plane 을 두고 메시를 나눠 바인딩하는 툴(Kangaroo Segments 재구현).
 계획서 `docs/plans/A00650_SegmentSkin_plan.md` — 단계 진행표 · 재개 방법이 맨 위에 있다.
 
+## v01.04 (2026-12-01) — S4 Skin 탭 · Bind (새 · 기존 skinCluster)
+
+- **Skin 탭**: `Meshes` 리스트(메시 한 줄, 컴포넌트를 고르고 Add/Set 하면 그 버텍스만 — 전체가 이긴다) · `Mode` Auto / Kangaroo · `Original leftover`(Kangaroo) ·
+  `Smooth`(기본 2) · `Max Influences`(0 = 제한 없음) · `Target` New / Existing(+ `Joint Locks` 4모드 · `Blend`) · 바인드 포즈 줄(`Check` · `Go to Bind Pose`) · **`Bind`**.
+  plane 그룹은 Planes 탭 것(라벨). Bind 뒤 조인트별 버텍스 수를 Planes 트리 `Verts` 열로 → `Select Empty Planes`.
+- `app/core/skin_writer.py`
+  - New: 메시에 skinCluster 가 있으면 거절. **실제로 쓰인 조인트만** 인플루언스(풀패스 - 같은 이름 안전). 메시 전체.
+  - Existing: 히스토리의 첫 skinCluster, 빠진 인플루언스는 웨이트 0 으로 추가, 고른 버텍스만. Joint Locks(A00275 · Kangaroo 와 같은 공식) · Blend.
+  - 스무딩 = 이웃 평균(자기 포함) n 회, numpy CSR 이웃. Max Influences = 큰 순 n 개 + 재정규화.
+  - 메시 여러 개(정점 수 달라도) 한 번에 — 원본 B1 해결. 전체가 undo 한 번.
+  - **웨이트 쓰기 = 새 명령 `segSkinSetWeights`**(`app/plugin/jun_seg_skin_weights.py` + `core/weights_bridge.py`): `MFnSkinCluster.setWeights` + 옛 값 보관 → undo / redo 됨.
+    계획서 §7-6 7 기준(3 s) 을 버텍스별 setAttr 가 넘어서(실씬 5.62 s) 바꿨다 → **1.02 s**. 플러그인을 못 읽으면 setAttr 로.
+    마야가 새 skinCluster 에 넣는 초기 웨이트 칸까지 덮는다(안 그러면 합이 1 을 넘는다 — 시험이 잡았다).
+- `app/core/bind_pose.py`: 바인드 포즈 = skinCluster `bindPreMatrix` 의 역행렬(dagPose 가 여러 개인 씬 대비). `moved_joints` · `go_to_bind_pose`(부모 먼저, 잠김 · 연결 채널은 건너뛰고 알림, undo 한 번).
+- 시험 `test_skin.py` 25/25(메시 2개 · 원-핫 = 분할 · 스무딩 · Max · 거절 · 컴포넌트 · Locks · Blend · undo/redo · 바인드 포즈 · 16k vtx 0.24 s),
+  `test_tbm_scene.py` 31/31(+T4 바인드 1.02 s · T7 Hair 그룹 공존 같은 결과 · T12 원본 Body skinCluster 92 인플루언스에 Existing),
+  `test_ui_offscreen.py` 48/48(+Skin 탭). 전체 174/174.
+
 ## v01.03 (2026-12-01) — S3 분할 코어 (Auto · Kangaroo) + 원본 대조
 
 - `app/core/segment_classify.py` (씬을 바꾸지 않는다)

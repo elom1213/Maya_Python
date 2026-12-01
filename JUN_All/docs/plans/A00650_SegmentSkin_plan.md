@@ -34,7 +34,7 @@ updated: 2026-12-01
 | S1 | core: plane 데이터 · Create · Add · Exclude Joints · 그룹 | ✅ | 2026-12-01 · v01.01 `segment_data` · `plane_builder`, test_planes 48/48 · test_tbm_scene 20/20 (TBM plane 67 / 0.18 s). 메모: CV 4+ = 3차 · 3 = 2차 · 2 = 1차, 같은 부모 밑 plane 이름은 마야가 번호를 붙인다(링크는 message), `PlaneInfo` 의 법선 · 샘플은 S3 에서 더한다 |
 | S2 | Planes 탭 UI | ✅ | 2026-12-01 · v01.02 Planes 탭(`planes_tab` · `joint_lists` · `settings`), test_ui_offscreen 36/36, 전체 104/104. 버그 잡음: 그룹이 새로 생기는 Create 에서 그룹 다시 읽기가 창의 Exclude 목록을 빈 그룹 값으로 덮었다 → 먼저 저장 |
 | S3 | core: 분할(Auto · Kangaroo, 평면 · 휜 plane) + 골든 | ✅ | 2026-12-01 · v01.03 `segment_classify` (Auto · Kangaroo · 휜 plane 근사+정밀), test_classify 15/15 · **골든 7/7 (원본과 모든 버텍스 같음)** · TBM T4 분할 62/67 · 0.13 s, 전체 130/130. Auto 법선 보완(plane 받는 자식이 없으면 실제 자식 조인트). 원본 B15 발견(§8) |
-| S4 | core+UI: Skin(새 바인드 · 덮기 · 스무딩 · max inf · 바인드 포즈) | ☐ | |
+| S4 | core+UI: Skin(새 바인드 · 덮기 · 스무딩 · max inf · 바인드 포즈) | ✅ | 2026-12-01 · v01.04 Skin 탭 + `skin_writer` · `bind_pose` · 웨이트 명령 플러그인. **§7-6 7 결정**: setAttr 5.62 s > 3 s → `segSkinSetWeights`(setWeights + undo) 1.02 s. 전체 174/174 |
 | S5 | core+UI: Mirror | ☐ | |
 | S6 | P1: Preview · Export/Import · Skin Joint · 빈 plane 선택 · 문서 · 런처 | ☐ | |
 | S7 | P2: Place Between Chains | ☐ | |
@@ -307,7 +307,7 @@ segPlanes_GRP                 transform, segPlaneGroup=True(bool, 마커), t/r/s
 5. 웨이트 행 = 원-핫(owner) → 스무딩: 이웃 평균 반복(같은 메시 위상, 컴포넌트 선택이면 그 버텍스만 갱신, 이웃은 전체에서 읽음) — numpy.
    Existing 이면 Joint Locks(A00275 의 4모드 공식과 같은 값) · Blend(옛 웨이트와 섞기).
 6. Max Influences > 0: 행마다 큰 순 N 개만 남기고 재정규화.
-7. 쓰기: 구간 `setAttr skin.weightList[v].weights[a:b]`(undo 됨, A00275 `skin_weights_common._write_weights` 와 같은 방식, 코드는 이 툴 core 에 둔다 —
+7. 쓰기 (**S4 결정: 플러그인 명령 `segSkinSetWeights` — 실씬 Body 1.02 s, setAttr 는 5.62 s**): 처음 계획은 구간 `setAttr skin.weightList[v].weights[a:b]`(undo 됨, A00275 `skin_weights_common._write_weights` 와 같은 방식, 코드는 이 툴 core 에 둔다 —
    툴끼리 import 금지: 릴리스 빌더가 툴 + Framework 만 복사). **S4 에서 Body 19,709 vtx 쓰기 시간을 잰다. 3 초 넘으면**
    `MFnSkinCluster.setWeights` + 옛 웨이트를 들고 undo 하는 방식(`Framework` 에 undoable 명령 추가)을 S4 안에서 결정 · 기록.
 8. 로그: `Bound <mesh>: <n> verts, <k> joints (<sec> s). Empty planes: a, b, c` · 트리 `Verts` 갱신.
