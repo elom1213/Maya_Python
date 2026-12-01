@@ -35,6 +35,10 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-01 (오늘)
 
+> [!summary] **`A00630_MotionPathEditor` v01.28 — 경로 Range 묶음을 탭 밖으로** `#A00630_MotionPathEditor`
+- 요청: Path 탭의 Range(Playback / Scene / Custom + Start · End) 를 탭 밖에 두어 Path · Speed 어느 탭에서든 보이게.
+- 모드 줄 아래 · 탭 위로 옮김(동작 · 설정 저장 그대로). Speed 탭 안의 그래프 Range 는 별개라 그대로. 시험 `test_ui.py` 58/58(탭 밖 확인 추가) · `test_speed_graph_ui.py` 60/60. 문서 [`A00630_MotionPathEditor.md`](A00630_MotionPathEditor.md) 화면 그림 갱신.
+
 > [!summary] **`A00110_animTool_V02` v02.67 — Force Refresh: 새어 나간 undo chunk 닫기 · 꺼진 undo 기록 켜기** `#A00110_animTool_V02` `#Framework`
 - 보고: 증상(그래프 에디터 키를 끌어도 뷰포트가 안 따라오고 프레임을 옮겨야 보임) 환경에서 v02.65 버튼이 안 들었고, Evaluation mode 를 DG ↔ Parallel 로 번갈아 바꿔도 같았다.
 - 판단: 모드 전환 = 평가 그래프 재구축이므로 **EM 그래프 낡음(C1) 탈락**. 버튼 · 프레임 이동은 그 순간만 고치고 다음 드래그부터 다시 끊김 → "편집 뒤 재그리기" 를 끊는 세션 전역 상태로 **열린 채 남은 undo chunk** 를 의심(추정). A00630 `DragSession` 은 누를 때 openChunk · 놓을 때 closeChunk 이고 `cancel()` 은 예외 시 닫기를 건너뛴다.

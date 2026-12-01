@@ -89,3 +89,5 @@ then move — user's Q4 choice, proportional editing, numeric input), then phase
   v01.16 traps: animLayer node takes every member channel via dagSetMembers → skip message / dagSetMembers / dnSetMembers / blendNodes when walking (else other layer members become upstream); API 2.0 MFnAnimCurve has no unitlessInput (input(i) returns float for driven keys).
 
 Related: [[maya-time-context-traps]] · [[wip-a00380-quad-patch]] · [[mayapy-headless-verify]] · [[feedback-sliders-use-shared-style]]
+
+- **v01.28 (2026-12-01)**: path `Range` group moved out of the Path tab to the root layout (below the mode row, above the tabs) so it shows on Path and Speed tabs (user request). Speed tab keeps its own graph range. test_ui 58/58.

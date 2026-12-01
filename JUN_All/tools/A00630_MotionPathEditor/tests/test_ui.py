@@ -42,6 +42,8 @@ check("defaults: playback range, view plane, dots and keys on",
 check("custom range fields and Get buttons are off unless Custom",
       not win.range_edit.start_edit.isEnabled() and not any(
           b.isEnabled() for b in win.range_edit.findChildren(QPushButton)))
+check("v01.28: path Range is outside the tabs (seen on Path and Speed)",
+      not win.tabs.isAncestorOf(win.range_edit) and win.isAncestorOf(win.range_edit))
 check("range row has Get Current x2 + Get Sel Range (same widget as A00110)",
       [b.text() for b in win.range_edit.findChildren(QPushButton)] == ["Get Current", "Get Current", "Get Sel Range"])
 check("Edit Path button turns light red when on (shared pin style)", "#f2a0a0" in win.btn_edit.styleSheet())
