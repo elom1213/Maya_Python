@@ -1,5 +1,21 @@
 # Changelog — A00220_BackupTool
 
+## [01.22] - 2026-12-02
+### Added
+- **Status animation "Marble" — observer pattern + debounce as a ReactiveX marble diagram** (`app/ui/marble_widget.py`).
+  The tool watches files and reacts to the save event, then waits for `Save Delay` of quiet before backing up — the diagram shows exactly that:
+  - one **lane per watched file** (name on the left), time flows left, the **observer eye** at "now" sweeps the lanes and drops a faint poll dot every second;
+  - **save detected** → a red marble flashes on that file's lane (expanding ring) and a wait bar + **clock ring** in the `debounce(Ns)` operator box fills over the Save Delay;
+  - **saved again while waiting** → the earlier marble turns into a hollow **✕ (cancelled)** and the ring restarts (debounce, visible);
+  - **backup done** → a **gold star falls onto the `backup` lane** (light beam + burst), linked to its save marble by a dotted line; the file lane flashes gold;
+  - Auto Backup off → the operator reads `interval(m:ss)` and the ring shows progress to the next periodic backup; stopped → frozen and dimmed (`stopped`).
+- **`View > Status Animation`** — `Marble` (default) / `Dino`. Both widgets live in one `QStackedWidget` that moves between the normal slot and the
+  shrunk slot, and both always receive the same signals (`set_running` / `notify_save(path)` / `spin(paths)`), so switching keeps the state.
+  Saved as `status_anim` in `prefs.json`. Dark forest-green panel (A00240 navy, A00210 plum). Overview: `docs/Shrink_Animations.md`.
+- Verified offscreen (PySide6) 20/20: menu, default, lanes from the file list, start/stop, save → pending, re-save → cancel, backup → star linked
+  to its save, Dino/Marble switch keeps running state, prefs save/restore, shrink 272 x 155, Pin toggle, interval progress, history pruning; about 1.2 ms/frame.
+  **Not yet checked in the real GUI.**
+
 ## [01.21] - 2026-10-23
 ### Changed
 - **`Pin` turns light red while pinned.** The checkable `Pin` button had only its label change to

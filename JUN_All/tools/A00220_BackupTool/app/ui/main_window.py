@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-23
+# last Update date : 2026-12-02
 # A00220_BackupTool - main window (Qt, standalone)
 #
 # 컴퓨터 비정상 종료에 대비해 지정 파일들을 주기적으로 자동 백업한다.
@@ -9,6 +9,8 @@
 #    저장 감지=강조색 톡 점프 / 백업 성공=공중 360° 회전)
 #  - 대상 파일은 Add... 외에 탐색기에서 Target Files 로 드래그&드롭해도 담긴다(v01.18)
 #  - File > Add to Start Menu : 시작 메뉴 바로가기 (공용 shell_integration, Windows 10 · 11) (v01.19)
+#  - View > Status Animation (v01.22) : Marble(기본, 옵저버 + 디바운스 마블 다이어그램 - app/ui/marble_widget.py) / Dino.
+#    둘을 QStackedWidget(`status_anim`)에 담아 평소 자리 · Shrink 자리로 함께 옮기고, 상태 신호는 둘 다에 보낸다.
 
 import os
 import time
@@ -39,6 +41,8 @@ from Framework.qt.qt import (
     QApplication,
     QIcon,
     QAction,
+    QActionGroup,
+    QStackedWidget,
     Qt,
 )
 from Framework.core import shell_integration
@@ -53,6 +57,16 @@ from ..config.app_meta import (
     icon_path, APP_NAME, APP_USER_MODEL_ID, APP_DESCRIPTION, start_menu_launch_spec)
 from ..core import backup_manager, prefs as prefs_mod
 from .dino_widget import DinoWidget
+from .marble_widget import MarbleWidget
+
+#: 상태 애니메이션 (v01.22) - (prefs 값, 메뉴 라벨, 툴팁). 첫 항목이 기본.
+STATUS_ANIMS = (
+    ("marble", "Marble",
+     "Observer + debounce marble diagram: each save drops a marble on its file lane,\n"
+     "waits for the Save Delay, then a gold star falls on the backup lane."),
+    ("dino", "Dino",
+     "The classic running dino."),
+)
 
 
 # 상태 상수
@@ -165,6 +179,23 @@ class MainWindow(QWidget):
         self.act_start_menu.setEnabled(shell_integration.is_supported())
         self.act_start_menu.triggered.connect(self.add_to_start_menu)
         file_menu.addAction(self.act_start_menu)
+
+        # View 메뉴 (v01.22) - 상태 애니메이션 고르기(평소 자리 · Shrink 자리 모두). A00240 · A00210 의 Shrink Animation 과 같은 모양.
+        view_menu = self.menu_bar.addMenu("View")
+        anim_menu = view_menu.addMenu("Status Animation")
+        anim_menu.setToolTipsVisible(True)
+        self.anim_group = QActionGroup(self)
+        self.anim_group.setExclusive(True)
+        self.anim_actions = {}
+        for key, label, tip in STATUS_ANIMS:
+            act = QAction(label, self)
+            act.setCheckable(True)
+            act.setToolTip(tip)
+            act.setData(key)
+            self.anim_group.addAction(act)
+            anim_menu.addAction(act)
+            self.anim_actions[key] = act
+        self.anim_group.triggered.connect(lambda act: self.set_status_anim(act.data()))
 
         # -------------------------
         # 상단 헤더 행 : Always on Top(Pin) 토글(우측). A00110_animTool 과 동일 패턴 —
@@ -413,10 +444,25 @@ class MainWindow(QWidget):
         # 정지면 가만히 서 있는다. 저장 감지 순간엔 강조색 톡 점프(notify_save),
         # 실제 백업 순간엔 360° 스핀(spin)으로 구분해 알린다.
         self.dino = DinoWidget(px=3)
-        # Shrink 때 공룡만 창에 남기려면 이 자리에서 빼내야 한다 - 돌려놓을 자리를 기억해 둔다.
+        # v01.22 : 마블 다이어그램 - 공룡과 같은 신호를 받는다. 둘을 한 묶음(status_anim)으로 두고 고른 것만 보인다.
+        self.marble = MarbleWidget()
+        self.marble.set_sources(
+            files_fn=self._files,
+            # Control 그룹이 Settings 보다 먼저 만들어진다 - 위젯은 그릴 때 읽는다(람다).
+            auto_fn=lambda: self.chk_auto.isChecked(),
+            delay_fn=lambda: self.spn_delay.value(),
+            interval_fn=self._interval_progress)
+        self.anim_widgets = {"marble": self.marble, "dino": self.dino}
+        self.status_anim = QStackedWidget()
+        for key, _label, _tip in STATUS_ANIMS:
+            self.status_anim.addWidget(self.anim_widgets[key])
+        self._anim_kind = None
+        saved = self._prefs.get("status_anim", STATUS_ANIMS[0][0])
+        self.set_status_anim(saved if saved in self.anim_widgets else STATUS_ANIMS[0][0], save=False)
+        # Shrink 때 애니메이션만 창에 남기려면 이 자리에서 빼내야 한다 - 돌려놓을 자리를 기억해 둔다.
         self._dino_layout = layout
         self._dino_index = layout.count()
-        layout.addWidget(self.dino)
+        layout.addWidget(self.status_anim)
 
         # 다음 저장까지 남은 시간 카운트다운
         self.lbl_countdown = QLabel()
@@ -472,6 +518,28 @@ class MainWindow(QWidget):
 
     # ============================================================== shrink
 
+    # ============================================================ status animation (v01.22)
+
+    def current_anim(self):
+        """지금 고른 상태 애니메이션 위젯."""
+        return self.anim_widgets[self._anim_kind]
+
+    def set_status_anim(self, kind, save=True):
+        """상태 애니메이션을 바꾼다 ('marble' / 'dino'). 둘 다 같은 신호를 늘 받으므로 보이는 것만 바꾸면 된다."""
+        if kind not in self.anim_widgets:
+            return
+        self._anim_kind = kind
+        self.status_anim.setCurrentWidget(self.anim_widgets[kind])
+        self.anim_actions[kind].setChecked(True)
+        if save:
+            self._save_prefs()
+
+    def _interval_progress(self):
+        """(지난 초, 주기 초) - 주기 백업(Auto Backup 끔)일 때 마블의 interval 링."""
+        period = self._interval_ms() / 1000.0
+        remaining = max(0.0, self._next_save_ts - time.monotonic())
+        return max(0.0, period - remaining), period
+
     def toggle_shrink(self, enabled):
         """Shrink 토글 — 공룡(과 Shrink · Pin 버튼)만 남기고 창을 SHRINK_WIDTH x SHRINK_HEIGHT 로.
 
@@ -494,17 +562,17 @@ class MainWindow(QWidget):
             for widget in self._shrink_hidden:
                 widget.hide()
             self.button_grid.addWidget(self.pin_button, 1, 0)
-            self._dino_layout.removeWidget(self.dino)
-            self.header_row.insertWidget(0, self.dino)     # 버튼 왼쪽
-            self.dino.show()
+            self._dino_layout.removeWidget(self.status_anim)
+            self.header_row.insertWidget(0, self.status_anim)     # 버튼 왼쪽
+            self.status_anim.show()
         else:
-            self.header_row.removeWidget(self.dino)
-            self._dino_layout.insertWidget(self._dino_index, self.dino)
+            self.header_row.removeWidget(self.status_anim)
+            self._dino_layout.insertWidget(self._dino_index, self.status_anim)
             self.button_grid.addWidget(self.pin_button, 0, 1)
             for widget in self._shrink_hidden:
                 # 접혀 있던 Settings 본문까지 펼치지 않도록 섹션 자체만 보이게 한다.
                 widget.show()
-            self.dino.show()
+            self.status_anim.show()
 
         self.shrink_button.setText("Shrunk" if enabled else "Shrink")
 
@@ -546,6 +614,7 @@ class MainWindow(QWidget):
             "seconds": self.spn_sec.value(),
             "save_delay": self.spn_delay.value(),
             "auto_backup": self.chk_auto.isChecked(),
+            "status_anim": self._anim_kind or STATUS_ANIMS[0][0],
         }
 
     def _save_prefs(self):
@@ -778,6 +847,7 @@ class MainWindow(QWidget):
         max_versions = self.spn_max.value()
 
         ok = 0
+        done = []
         for src in targets:
             try:
                 dst = backup_manager.backup_one(
@@ -787,6 +857,7 @@ class MainWindow(QWidget):
                 self._last_mtimes[src] = self._safe_mtime(src)
                 self.log(f"Backed up: {os.path.basename(dst)}")
                 ok += 1
+                done.append(src)
             except FileNotFoundError:
                 self.log(f"[skip] File not found: {src}")
             except Exception as exc:  # noqa: BLE001 - 어떤 IO 오류도 다음 파일로 진행
@@ -797,6 +868,7 @@ class MainWindow(QWidget):
         # 파일이 실제로 한 개라도 백업됐으면 공룡이 공중에서 360° 회전해 알린다.
         if ok:
             self.dino.spin()
+            self.marble.spin(done)        # 마블: 백업된 파일마다 출력 레인에 금색 별
 
         # 백업 종료 후 다시 Active 로(정지되지 않았다면).
         if self._backup_timer.isActive() or self._state == STATE_SAVING:
@@ -881,6 +953,7 @@ class MainWindow(QWidget):
         # 사용자가 파일을 저장한 '순간' 을 공룡이 강조색 톡 점프로 알린다(실제 백업 순간의
         # 360° 스핀과 눈으로 구분되게). 실제 백업은 Save Delay 뒤 _backup_targets 에서 일어난다.
         self.dino.notify_save()
+        self.marble.notify_save(path)     # 마블: 그 파일 레인에 저장 구슬 + 디바운스 대기
         # 임시파일 교체식 저장은 감시 경로를 떨궈내므로, 다음 저장을 놓치지 않도록
         # 지연을 기다리지 말고 곧바로 다시 등록한다.
         self._rewatch_files()
@@ -937,15 +1010,18 @@ class MainWindow(QWidget):
         self._state = state
         if state == STATE_DEACTIVE:
             self.dino.set_running(False)             # 공룡 정지(서 있음)
+            self.marble.set_running(False)
             self.lbl_countdown.setText("Next save in  --:--")
         elif state == STATE_SAVING:
             self.dino.set_running(True)
+            self.marble.set_running(True)
             # 회전(360° spin)은 파일이 '실제로' 백업된 순간(_backup_targets)에 트리거한다.
             # Auto Backup 모드는 카운트다운 대신 'Auto save' 문구.
             self.lbl_countdown.setText(
                 "Auto save" if self.chk_auto.isChecked() else "Next save in  00:00")
         else:                                        # ACTIVE: 달리기 + 주기적 점프
             self.dino.set_running(True)
+            self.marble.set_running(True)
             self._tick_countdown()
 
     def _tick_countdown(self):

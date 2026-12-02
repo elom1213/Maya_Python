@@ -128,6 +128,7 @@
   미끄러진다. 바꿀 가지는 미리 새 탐색에서 빼 두고 지나던 탐색이 끝난 뒤에 바꾸므로 **탐색이 끊기지 않는다.** Shrink 를 켤 때마다 새 트리로 시작한다.
   (v01.36 까지는 9초마다 그래프 전체가 사라졌다 새로 자랐다.)
 - 노드(드라이브 · 폴더 · 파일 · 별)는 v01.37 에 2 배로 키웠다.
+- 툴별 애니메이션이 어떤 알고리즘을 표현하는지: [`Shrink_Animations.md`](Shrink_Animations.md) (이 툴 = 깊이 우선 탐색 DFS).
 - 배경은 테마와 무관하게 늘 짙은 남색 — 빛 표현이 밝은 테마 바탕에 묻히지 않게.
 - 계획서: [`plans/A00240_PathTool_shrink_search_anim_plan.md`](plans/A00240_PathTool_shrink_search_anim_plan.md).
 

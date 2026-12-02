@@ -9,6 +9,11 @@
 
 ---
 
+> **상태 애니메이션 (v01.22~)** — 메뉴 `View > Status Animation` 에서 **Marble**(기본) / **Dino**. Marble 은 이 툴의 동작
+> (파일 관찰 → 저장 이벤트 → Save Delay 동안 조용하면 백업)을 **옵저버 패턴 + 디바운스 마블 다이어그램**으로 그린다 —
+> 저장하면 그 파일 레인에 빨간 구슬이 번쩍이고 `debounce` 시계 링이 차오르며, 그 사이 다시 저장하면 앞 구슬이 ✕ 로 취소되고,
+> 백업되면 금색 별이 `backup` 레인으로 떨어진다. 평소 자리 · Shrink 자리 모두. 자세히: [`Shrink_Animations.md`](Shrink_Animations.md).
+
 ## 1. 핵심 개념
 
 | 개념 | 설명 |
