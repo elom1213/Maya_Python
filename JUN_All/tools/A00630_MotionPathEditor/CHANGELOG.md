@@ -1,5 +1,15 @@
 # Changelog — A00630_MotionPathEditor
 
+## v01.32 (2026-12-02)
+
+- **[New] Paths 리스트 행 잠금**(사용자 요청). 행마다 작은 박스가 있고, 켜면 **자물쇠 아이콘**이 붙어 그 행이 잠긴다.
+  - 잠긴 행은 `Set Selected` · `Add` · `Del` · `Up` · `Down` 을 눌러도 **그 자리(행 번호)에 그대로** 있고 빠지지 않는다. 잠기지 않은 행만 바뀌어 잠긴 행 사이 빈 자리를 채운다.
+  - `Up` / `Down` 은 잠긴 행을 **건너뛴다**. 잠긴 행을 골라 누르면 그대로 두고 로그에 `locked row(s) stay in place`.
+  - `Set Selected` 에 잠긴 오브젝트를 다시 고르면 두 번 넣지 않는다. 리스트가 잠긴 행 번호보다 짧아지면 가장 가까운 자리로 간다(빈 줄은 둘 수 없다).
+  - 여러 행을 고르고 박스 하나를 누르면(또는 Space) 고른 행 전부 잠금 / 풀기 — 공용 `JUN_mod_checkList_qt`.
+  - 공용 TSL 은 그대로, 하위 클래스 `app/ui/path_list.py`.
+- 시험 `tests/test_path_lock.py` **27 항목**(순서 규칙 · 자물쇠 · Up/Down 건너뛰기 · Del · Set Selected · Add · 풀기 · 다중 체크, 경로가 리스트를 따라감). 창 시험 8 개(ui 58 · falloff 58 · gizmo 56 · speed_graph_ui 60 · speed_falloff 21 · mesh_ghost_ui 18 · plugin_reload 12 · tab_heights 6) 그대로 통과. **마야 GUI 확인 아직.**
+
 ## v01.31 (2026-12-02)
 
 - **[Fix] 메시 고스트 — 카메라를 돌리고 놓을 때마다 고스트가 사라졌다 다시 생기며 뷰포트가 느려지던 문제**(사용자 보고, Maya 2023 · Win10 · Parallel).

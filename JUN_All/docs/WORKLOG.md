@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-02 (오늘)
 
+> [!summary] **`A00630_MotionPathEditor` v01.32 — Paths 리스트 행 잠금** `#A00630_MotionPathEditor`
+- 요청: Paths 리스트에서 원하는 오브젝트를 잠가, Set Selected · Add · Del · Up · Down 을 눌러도 제자리에 있게. 행 옆 작은 박스 → 자물쇠 표시.
+- 구현: 공용 TSL 하위 클래스 `app/ui/path_list.py` — 체크 박스 + 자물쇠 아이콘, 잠긴 행은 행 번호 고정 · 잠기지 않은 행이 빈 자리를 채움(Up / Down 은 잠긴 행 건너뜀), 다중 체크는 공용 checkList.
+- 시험 `tests/test_path_lock.py` 27/27, 창 시험 8 개 그대로 통과. 마야 GUI 확인 대기.
+
 > [!summary] **`A00630_MotionPathEditor` v01.31 — 카메라를 놓을 때마다 메시 고스트를 다시 굽던 문제** `#A00630_MotionPathEditor`
 - 보고(Maya 2023 · Win10 · Parallel, Vivian `0020_vivian_attack_0120.mb`): 카메라를 돌리고 놓을 때마다 고스트가 사라졌다 다시 생기며 뷰포트가 느려짐.
 - 원인: `DragRelease` 는 카메라 조작에도 온다 → 고스트 캐시 전부 버림 → 다시 굽기. 실측(Maya 2024 mayapy, 메시 3 개 41,766 점): 약 200 ms/프레임 x 6 + 그리기 데이터 0.4 s = 놓을 때마다 약 1.6 s, 구운 프레임만 그려져 하나씩 다시 생김.

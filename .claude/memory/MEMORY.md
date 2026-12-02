@@ -135,6 +135,6 @@
 - JALI 메타휴먼 혀 — [JALI_TONGUE_TUNE 계획](wip-jali-mh-tongue-tune.md) (`docs/plans/JALI_MH_TongueTune_plan.md`, 0060 구현 · 검증 완료, GUI 확인 대기 · JUN_All 세션에서 진행 · A00540 매핑이 COARTIC 에 음소 열 중복)
 - A00620 — [NameDecoder](wip-a00620-namedecoder.md)
 - A00610 — [PmxImporter](wip-a00610-pmximporter.md)
-- A00630 — [MotionPathEditor v01.31 (메시 고스트 · 카메라 놓기 = 안 굽기(DragRelease 는 카메라에도 옴) · 굽는 중 예전 그림 유지)](wip-a00630-motion-path.md)
+- A00630 — [MotionPathEditor v01.32 (Paths 행 잠금 = 제자리 · v01.31 카메라 놓기 = 고스트 안 굽기)](wip-a00630-motion-path.md)
 - A00640 — [AttrSlider](wip-a00640-attrslider.md)
 - A00650 — [SegmentSkin (Kangaroo Segments 재구현, S9 ✅ · 재개 = 계획서 맨 위 진행표)](wip-a00650-segments.md)

@@ -191,5 +191,10 @@
 #        수정 2: 다시 굽는 동안 버린 캐시를 예전 그림(stale)으로 그대로 그리고, 새로 구운 프레임이 하나씩 바꿔 끼운다.
 #        시험 tests/test_ghost_camera_release.py 12/12 · test_mesh_ghost 41/41 · test_mesh_ghost_ui 18/18.
 
-VERSION = "01.31"
+# 01.32  Paths 리스트 행 잠금 (사용자 요청). 행마다 작은 박스, 켜면 자물쇠 아이콘 = 잠김. 잠긴 행은 Set Selected · Add · Del · Up · Down 에도
+#        그 자리(행 번호)에 그대로 있고 빠지지 않는다 - 잠기지 않은 행만 바뀌고 잠긴 행 사이 빈 자리를 채운다(Up / Down 은 잠긴 행을 건너뜀).
+#        Set Selected 에 잠긴 오브젝트를 또 고르면 두 번 넣지 않는다. 다중 체크 = 공용 JUN_mod_checkList_qt (고른 행 전부).
+#        공용 TSL 은 그대로 - 하위 클래스 app/ui/path_list.py (PathList). 시험 tests/test_path_lock.py 27/27, 창 시험 8 개 그대로 통과.
+
+VERSION = "01.32"
 LAST_UPDATE = "2026-12-02"

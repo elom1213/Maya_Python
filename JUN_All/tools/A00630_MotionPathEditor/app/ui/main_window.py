@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-01
+# last Update date : 2026-12-02
 # A00630_MotionPathEditor - 툴 창 (계획서 §4-9)
 """
 고른 오브젝트 · 조인트의 프레임별 월드 위치를 뷰포트에 경로로 그리고, 경로 위 키를 끌어 애니메이션을 고친다.
@@ -37,6 +37,7 @@ from tools.A00630_MotionPathEditor.app.core import undo_probe
 from tools.A00630_MotionPathEditor.app.core.watcher import Watcher
 from tools.A00630_MotionPathEditor.app.ui.speed_graph import SpeedPanel
 from tools.A00630_MotionPathEditor.app.ui.ghost_mesh_list import GhostMeshList
+from tools.A00630_MotionPathEditor.app.ui.path_list import PathList, LOCK_TOOLTIP
 
 WINDOW_OBJECT_NAME = "JUN_A00630_MotionPathEditor_window"
 OPTVAR = "JUN_A00630_"
@@ -128,9 +129,11 @@ class MainWindow(QWidget):
         root.addWidget(desc)
 
         # ---- 경로 목록 (공용 TSL : Set / Add / Del 로 대상을 고르면 경로가 맞춰진다)
-        self.tsl_paths = JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01(
+        # v01.32 - 행 잠금 (사용자 요청): 박스를 켠 행은 Set Selected / Add / Del / Up / Down 에도 제자리 (app/ui/path_list.py)
+        self.tsl_paths = PathList(
             title="Paths", select_label="Set Selected", show_order=False, show_sort=False,
             list_hint_height=120, log_callback=self.log)
+        self.tsl_paths.list_widget.setToolTip(LOCK_TOOLTIP)
         model = self.tsl_paths.list_widget.model()
         for sig in (model.rowsInserted, model.rowsRemoved, model.modelReset):
             sig.connect(self._on_paths_changed)

@@ -10,7 +10,7 @@ updated: 2026-11-30
 오브젝트 · 조인트가 **프레임마다 어디에 있는지를 뷰포트에 경로로 그리고**, 경로 위의 **키 점을 끌어 애니메이션을 고치는** in-Maya PySide 툴(arch B).
 그래프 에디터를 열지 않고 궤적 모양을 보면서 위치 애니메이션을 고친다.
 
-- **버전**: `app/config/version.py` (v01.31 — 메시 고스트: **카메라를 돌리고 놓아도 다시 굽지 않는다**(사라졌다 생기며 느려지던 것), 다시 구울 때도 예전 그림 유지(§2-3) · v01.30 — 탭을 바꿔도 Paths 리스트 높이 고정 · v01.29 — **메시 고스트(어니언 스킨)** Ghost 탭 · Show 줄 · 페이스 부분 고스트 · v01.28 — **경로 Range 묶음을 탭 밖으로**(Path · Speed 어느 탭에서든 보임) · v01.15 — **Edit 묶음을 Speed 탭 맨 아래로**(Path 탭 = Range · Layer · Display) · v01.14 — 매니퓰레이터 호버(마우스를 올린 부분이 굵어짐) · v01.13 — Path 탭 `Drag in` 줄 숨김(매니퓰레이터가 대신) · v01.12 — **Speed 탭 Edit Path · 그래프 폴오프 [a, b] 띠 · Frames > Falloff · 폴오프 범위 위치 Smooth** · 기즈모 1.5배 굵게 · v01.11 — **이동 · 회전 매니퓰레이터**(w / e) · 놓기 4배 빠름 · v01.10 — **프레임 점 · 폴오프 끌기** · 선이 메시에 안 가리게 화면 2D 로 · v01.09 — **프레임 점 고르기 + 폴오프**(b 톡 = 켜기/끄기, b + 끌기 = 반경, 가중치 색) · v01.08 — **Acceleration 그래프 스무딩**(브러시 Smooth Acceleration) · v01.07 — 마야에 남은 옛 플러그인 때문에 키 끌기가 `junMotionPathDirty` 에러로 실패하던 것 수정 · v01.06 — Speed 탭 Frames 에 **Custom**(Start / End / Get Sel Range 로 그 구간만 그래프) · v01.05 — 그래프 스크럽이 undo 큐에 쌓여 Ctrl+Z 가 획을 못 되돌리던 것 수정 · 그래프 키 선 끌기(키 시간 이동) 없앰 · v01.04 — **Speed 탭: 속도 그래프 + Smooth 브러시 · 속도 끌기**(§2-2) · v01.03 — **애니메이션 레이어**: 고른 레이어의 키만 끌어 고친다(경로는 합친 움직임) · v01.02 — Edit Path 를 켜도 버튼이 연한 빨강이 안 되던 것 수정 · v01.01 — 키 드래그 에러 수정 · Custom 범위에 Get Current / Get Sel Range · Edit Path 켜짐 = 연한 빨강 · v01.00 — 첫 버전: 위치 경로 표시 + 키 드래그)
+- **버전**: `app/config/version.py` (v01.32 — **Paths 리스트 행 잠금**: 박스를 켠 행(자물쇠)은 Set Selected · Add · Del · Up · Down 에도 제자리(§2) · v01.31 — 메시 고스트: **카메라를 돌리고 놓아도 다시 굽지 않는다**(사라졌다 생기며 느려지던 것), 다시 구울 때도 예전 그림 유지(§2-3) · v01.30 — 탭을 바꿔도 Paths 리스트 높이 고정 · v01.29 — **메시 고스트(어니언 스킨)** Ghost 탭 · Show 줄 · 페이스 부분 고스트 · v01.28 — **경로 Range 묶음을 탭 밖으로**(Path · Speed 어느 탭에서든 보임) · v01.15 — **Edit 묶음을 Speed 탭 맨 아래로**(Path 탭 = Range · Layer · Display) · v01.14 — 매니퓰레이터 호버(마우스를 올린 부분이 굵어짐) · v01.13 — Path 탭 `Drag in` 줄 숨김(매니퓰레이터가 대신) · v01.12 — **Speed 탭 Edit Path · 그래프 폴오프 [a, b] 띠 · Frames > Falloff · 폴오프 범위 위치 Smooth** · 기즈모 1.5배 굵게 · v01.11 — **이동 · 회전 매니퓰레이터**(w / e) · 놓기 4배 빠름 · v01.10 — **프레임 점 · 폴오프 끌기** · 선이 메시에 안 가리게 화면 2D 로 · v01.09 — **프레임 점 고르기 + 폴오프**(b 톡 = 켜기/끄기, b + 끌기 = 반경, 가중치 색) · v01.08 — **Acceleration 그래프 스무딩**(브러시 Smooth Acceleration) · v01.07 — 마야에 남은 옛 플러그인 때문에 키 끌기가 `junMotionPathDirty` 에러로 실패하던 것 수정 · v01.06 — Speed 탭 Frames 에 **Custom**(Start / End / Get Sel Range 로 그 구간만 그래프) · v01.05 — 그래프 스크럽이 undo 큐에 쌓여 Ctrl+Z 가 획을 못 되돌리던 것 수정 · 그래프 키 선 끌기(키 시간 이동) 없앰 · v01.04 — **Speed 탭: 속도 그래프 + Smooth 브러시 · 속도 끌기**(§2-2) · v01.03 — **애니메이션 레이어**: 고른 레이어의 키만 끌어 고친다(경로는 합친 움직임) · v01.02 — Edit Path 를 켜도 버튼이 연한 빨강이 안 되던 것 수정 · v01.01 — 키 드래그 에러 수정 · Custom 범위에 Get Current / Get Sel Range · Edit Path 켜짐 = 연한 빨강 · v01.00 — 첫 버전: 위치 경로 표시 + 키 드래그)
 - **설치**: `__dragDrop_A00630.py` 를 Maya 뷰포트로 드래그&드롭 → 셸프 버튼 **MPath** → `tools.A00630_MotionPathEditor.run(True)`.
   툴 런처(A00370) ANIM 프로파일에도 **MotionPath** 버튼이 있다.
 - **계획서**: [plans/A00630_MotionPathEditor_plan.md](plans/A00630_MotionPathEditor_plan.md) — 단계별 계획 · 0단계 실측 결과 · 다음 단계
@@ -26,8 +26,8 @@ updated: 2026-11-30
 [Help]
   Draw the motion of objects / joints as a path, then drag the keys ...
 ┌ Paths ──────────────────────────────┐   공용 리스트: Set Selected / Add / Del
-│ ctrl                                │   담으면 바로 경로가 생긴다
-│ j3                                  │
+│ [ ]   ctrl                          │   담으면 바로 경로가 생긴다
+│ [v]🔒 j3                            │   ← v01.32 박스를 켜면 잠김 (자물쇠)
 └─────────────────────────────────────┘
 ┌ Range ─ ( ) Playback ( ) Scene (o) Custom                          ┐   ← v01.28 탭 밖 (어느 탭에서든 보임)
 │  Start [ 1 ] [Get Current]  End [ 120 ] [Get Current] [Get Sel Range] │
@@ -61,6 +61,18 @@ Show (o) Paths + Ghosts ( ) Paths only ( ) Ghosts only     ← v01.29 탭 밖
 ## 2. 사용법
 
 1. 씬에서 애니메이션된 **오브젝트 · 조인트**를 고르고 `Paths` 의 **Set Selected**(또는 Add). 경로가 바로 그려진다.
+
+   **행 잠금 (v01.32)** — 행 왼쪽 작은 박스를 켜면 자물쇠가 붙고 그 행이 잠긴다. 잠긴 행은 `Set Selected` · `Add` · `Del` · `Up` · `Down`
+   에도 **그 자리(행 번호)에 그대로** 있고 빠지지 않는다 — 늘 보고 싶은 경로를 잠가 두고 나머지만 바꿔 가며 볼 때.
+
+   | 버튼 | 잠기지 않은 행 | 잠긴 행 |
+   |------|----------------|---------|
+   | Set Selected | 마야 선택으로 바뀐다 (잠긴 오브젝트를 또 골랐으면 두 번 넣지 않음) | 그대로 |
+   | Add | 맨 뒤에 붙는다 | 그대로 |
+   | Del | 고른 것만 빠지고 아래 줄이 빈 자리를 채운다 | 골라도 안 빠짐 |
+   | Up / Down | 잠긴 행을 **건너뛰어** 움직인다 | 골라도 안 움직임 |
+
+   여러 행을 고르고 박스 하나를 누르면(또는 Space) 고른 행 전부 잠금 / 풀기. 리스트가 잠긴 행 번호보다 짧아지면 가장 가까운 자리로 간다.
 2. **Edit Path**(v01.15 부터 **Speed 탭 맨 아래** Edit 묶음 - Manipulator · Falloff 도 함께) 를 누르면 편집 툴이 되고 버튼이 **연한 빨강**이 된다. 다시 누르거나 `Q` · 다른 마야 툴로 나가면 버튼도 꺼진다.
 
    **두 단계로 한다 — 먼저 고르고, 그다음 고른 점을 잡고 끈다.**
@@ -386,6 +398,7 @@ mayapy 2024 (`tests/`, `-u` 로 실행):
 | `test_live_detect.py` | 19 | (v01.25) 대상 + 조상 dirty 콜백 · 시간 이동 = 안 굽기 · 조상 정적 값 / 컨스트레인트 오프셋 / 새 연결 = 다시 굽기(경로 = 마야) · undo · 키 없는 포즈 = 경로 그대로 + View 현재 점만 · 시간 바뀌면 지움 · Edit 경로 포즈 · 커브 편집은 영구로 안 봄 · 목록 · stop 정리 |
 | `test_view_mode.py` | 21 | (v01.23) 구동 translate(pointConstraint · 표현식 · 키 부모 + 컨스트레인트) 경로 = 마야, 구동하는 쪽 편집 · undo 따라옴, View 로그 · 색 · 키 점 없음 · 고르기 없음, 사용자 View / Edit · 기억 · 새 경로 기본값 · 구동 대상은 Edit 로 안 바뀜 |
 | `test_tab_heights.py` | 6 | (v01.30) Path / Speed / Ghost 탭을 바꿔도 Paths 리스트 높이가 같다 — 화면 높이 5000 / 1200 / 700 흉내 |
+| `test_path_lock.py` | 27 | (v01.32) 순서 규칙(제자리 · 짧아지면 가까운 자리 · 위/아래 끝) · 박스 = 자물쇠 · Up 이 잠긴 행 건너뜀 · 잠긴 행 Down = 그대로 · Del 제자리 · 잠긴 행만 Del = 안 빠짐 · Set Selected 제자리 · 잠긴 오브젝트 두 번 안 넣음 · Add · 풀면 예전 동작 · 다중 체크 · 경로가 리스트를 따라감 |
 | `test_ghost_camera_release.py` | 12 | (v01.31) 카메라 놓기 = 안 굽기(반복도) · 키 없는 컨트롤러 이동 놓기 = 다시 굽기 = 씬과 같음 · 시간 바꾼 뒤 카메라 놓기 = 안 굽기 · 다시 굽는 중에도 6 개 다 그림(예전 그림) · 안 쓰는 프레임의 예전 그림 버림 · 위상 바뀌면 버림 |
 | `test_mesh_ghost.py` | 41 | (v01.29) 고스트 점 = 정답(스킨 · 부모 스케일 · 트랜스폼 애니 · 블렌드셰이프) · 캐시 · 키 편집 · undo · Show 3 모드 · **경로와 독립** · 색 · 예산 · 저장 · 이름 바꿈 / 삭제 · 페이스 부분집합(점 · 삼각형 · 모서리) · 선택 → 페이스 · 위상 바뀜 · 재생 중 숨김 |
 | `test_mesh_ghost_ui.py` | 18 | (v01.29) Show 탭 밖 · Ghost 탭 · 페이스 Set Selected = 한 줄 · Add 합집합 · Whole Mesh · Select Faces · Ghosts only 에서 Edit Path 막힘 · Wireframe 은 다시 굽지 않음 · 설정 저장 · 닫으면 정리 |

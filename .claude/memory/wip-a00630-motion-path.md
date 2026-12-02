@@ -116,3 +116,8 @@ Related: [[maya-time-context-traps]] · [[wip-a00380-quad-patch]] · [[mayapy-he
   dropped cache drawn until each frame is re-baked (tests count `it.cache` = baked only, stale is separate).
   Remaining cost not fixed: draw override is isAlwaysDirty and re-sends ~300k triangles from Python every refresh (GPU buffers
   via geometry/subscene override would fix it, big change). tests/test_ghost_camera_release.py 12.
+- **v01.32 (2026-12-02)**: Paths list row lock (user request) = `app/ui/path_list.py` PathList (shared TSL subclass, shared widget
+  untouched): checkable box + drawn padlock icon; locked rows keep their row index on Set Selected / Add / Del / Up / Down,
+  unlocked rows fill the gaps (`place()`), Up/Down skip locked rows (`move_free()` on the unlocked sequence), multi-check via
+  shared checkList. Overrides private TSL methods (_on_select/_on_del/_on_up/_on_down/_fill_list/_set_records/_add_item) -
+  tests/test_path_lock.py 27 guards it. Offscreen grab draws no text (fonts) but shows box + lock. GUI check pending.
