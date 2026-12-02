@@ -87,5 +87,10 @@
 #        file:/// URL · UNC, 파일 경로면 그 폴더, 없는 폴더도 넣되 경고 - Recreate 가 만들지 묻는다). 판정은 core/paths.path_from_text.
 #        **Create files** 체크는 기본 끔(폴더만 만드는 일이 보통). 시험 tests/test_recreate_paste.py 17/17.
 
-VERSION = "01.61"
-LAST_UPDATE = "2026-11-30"
+# 01.62  Shrink 애니메이션 "Log Replay"(사용자 요청 - 파일에 기록된 로그를 보고 열기 전에 이해한다). 로그 재생(Event Sourcing):
+#        왼쪽 로그 테이프가 끝없이 위로 흐르고, 읽기 선을 지나는 줄마다 빛이 파일 카드로 날아가 썸네일 타일 · 제목 · 작업자 점을 채운다.
+#        다 되살아나면 빛이 훑고 ✓ -> 오른쪽 기둥으로 작아져 들어가 위로 흐른다. 바퀴 없이 끝없이(카드 3.2 초마다).
+#        View > Shrink Animation 에서 Log Replay(기본) / Folder(기존), PC 단위 ~/.jun_filemanager/ui_state.json (core/ui_state.py).
+
+VERSION = "01.62"
+LAST_UPDATE = "2026-12-02"

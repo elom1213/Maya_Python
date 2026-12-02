@@ -1,5 +1,7 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-27
+# last Update date : 2026-12-02
+# v01.62 : View > Shrink Animation - Log Replay(기본, app/ui/log_replay_anim.py) / Folder(기존). anim_area 는 QStackedWidget,
+#          고른 위젯 하나만 돈다. 선택은 PC 단위 ~/.jun_filemanager/ui_state.json (core/ui_state.py).
 # v01.60 : Path Structure 탭은 프로파일과 무관(라이브러리 · PC 단위 설정) - 프로파일 전환 때 새로고침 안 함,
 #          recreate_to 를 프로파일에 저장하지 않음, File Manager Pull 뒤 그 목록도 다시 읽음.
 # A00210_FileManager - main window (Qt, standalone)
@@ -49,6 +51,8 @@ from Framework.qt.qt import (
     QAction,
     QSizePolicy,
     QTimer,
+    QActionGroup,
+    QStackedWidget,
     Qt,
 )
 from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
@@ -73,6 +77,8 @@ from .path_structure_tab import PathStructureTab
 from .lineage_tab import LineageTab
 from .sync_tab import SyncTab
 from .folder_anim import FolderAnimWidget
+from .log_replay_anim import LogReplayAnimWidget
+from ..core import ui_state
 from ..maya.ui.maya_tab import MayaTab
 
 
@@ -82,6 +88,15 @@ THUMB_H = 180
 #: 줄어든 창 크기 - A00220_BackupTool · A00240_PathTool · A00370_ToolLauncher 가 줄었을 때와 같다(v01.37).
 SHRINK_WIDTH = 272
 SHRINK_HEIGHT = 155
+
+#: 줄어든 동안의 애니메이션 (v01.62) - (ui_state 값, 메뉴 라벨, 툴팁). 첫 항목이 기본.
+SHRINK_ANIMS = (
+    ("log", "Log Replay",
+     "Log lines are read one by one and rebuild each file card - understand a file before opening it."),
+    ("folder", "Folder",
+     "The classic folder and record card animation."),
+)
+SHRINK_ANIM_KEY = "shrink_anim"
 
 
 class _BranchComboBox(QComboBox):
@@ -280,6 +295,23 @@ class MainWindow(QWidget):
         self.act_start_menu.triggered.connect(self.add_to_start_menu)
         file_menu.addAction(self.act_start_menu)
 
+        # View 메뉴 (v01.62) - 줄어든 동안의 애니메이션 고르기 (A00240 v01.35 와 같은 모양).
+        view_menu = self.menu_bar.addMenu("View")
+        anim_menu = view_menu.addMenu("Shrink Animation")
+        anim_menu.setToolTipsVisible(True)
+        self.anim_group = QActionGroup(self)
+        self.anim_group.setExclusive(True)
+        self.anim_actions = {}
+        for key, label, tip in SHRINK_ANIMS:
+            act = QAction(label, self)
+            act.setCheckable(True)
+            act.setToolTip(tip)
+            act.setData(key)
+            self.anim_group.addAction(act)
+            anim_menu.addAction(act)
+            self.anim_actions[key] = act
+        self.anim_group.triggered.connect(lambda act: self.set_shrink_anim(act.data()))
+
         # 상단 헤더 행 : Shrink · Pin(항상 위) 토글 (v01.37) - 다른 Qt 툴들과 같은 자리 · 크기.
         # 탭의 코너 위젯 대신 별도 행에 둔다 - 토글로 라벨이 바뀌어도 위치·크기가 흔들리지 않는다.
         self.pin_button = QPushButton("Pin")
@@ -301,10 +333,20 @@ class MainWindow(QWidget):
 
         # 줄어든 동안만 보이는 자리 - 폴더 · 기록 카드 애니메이션(v01.38). 남는 가로 · 세로를
         # 전부 차지해야 그릴 자리가 나온다(안 그러면 버튼 높이 28px 로 묶인다).
-        self.anim_area = FolderAnimWidget()
+        # v01.62 : 자리는 QStackedWidget - View > Shrink Animation 으로 고른 위젯 하나만 보이고 돈다.
+        self.anim_widgets = {
+            "log": LogReplayAnimWidget(),
+            "folder": FolderAnimWidget(),
+        }
+        self.anim_area = QStackedWidget()
         self.anim_area.setObjectName("A00210_shrink_anim_area")
+        for key, _label, _tip in SHRINK_ANIMS:
+            self.anim_area.addWidget(self.anim_widgets[key])
         self.anim_area.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.anim_area.hide()
+        self._anim_kind = None
+        saved = ui_state.get(SHRINK_ANIM_KEY, SHRINK_ANIMS[0][0])
+        self.set_shrink_anim(saved if saved in self.anim_widgets else SHRINK_ANIMS[0][0], save=False)
 
         # 버튼 둘은 작은 그리드에 둔다 - 평소엔 한 줄 [Shrink][Pin], 줄었을 때는 Pin 을
         # Shrink 아래 칸으로 옮겨 세로로 쌓는다. 그래서 줄었을 때 가로가 한 칸 좁다(272).
@@ -432,6 +474,31 @@ class MainWindow(QWidget):
         self.show()
         self.log("Always on Top: {0}".format("ON" if enabled else "OFF"))
 
+    # ============================================================ shrink animation (v01.62)
+
+    def current_anim(self):
+        """지금 고른 Shrink 애니메이션 위젯."""
+        return self.anim_widgets[self._anim_kind]
+
+    def set_shrink_anim(self, kind, save=True):
+        """Shrink 애니메이션을 바꾼다 ('log' / 'folder'). 줄어든 중이면 바로 새 것으로 이어 돈다."""
+        if kind not in self.anim_widgets:
+            return
+        if kind == self._anim_kind:
+            self.anim_actions[kind].setChecked(True)      # 같은 것을 다시 골라도 처음부터 돌리지 않는다
+            return
+        old = self.anim_widgets.get(self._anim_kind) if self._anim_kind else None
+        running = old is not None and old.is_running()
+        if old is not None:
+            old.stop()
+        self._anim_kind = kind
+        self.anim_area.setCurrentWidget(self.anim_widgets[kind])
+        self.anim_actions[kind].setChecked(True)
+        if running or self.shrink_button.isChecked():
+            self.current_anim().start()
+        if save:
+            ui_state.set(SHRINK_ANIM_KEY, kind)
+
     def toggle_shrink(self, enabled):
         """Shrink 토글 - 메뉴 바 · 탭 · 로그를 감추고 창을 SHRINK_WIDTH x SHRINK_HEIGHT 로.
 
@@ -451,7 +518,7 @@ class MainWindow(QWidget):
             self.button_grid.addWidget(self.pin_button, 1, 0)
             self.anim_area.show()
         else:
-            self.anim_area.stop()
+            self.current_anim().stop()
             self.anim_area.hide()
             self.button_grid.addWidget(self.pin_button, 0, 1)
             self.menu_bar.show()
@@ -465,7 +532,7 @@ class MainWindow(QWidget):
         if enabled:
             self.resize(SHRINK_WIDTH, SHRINK_HEIGHT)
             # 켤 때마다 처음부터 - 닫힌 폴더에서 카드가 올라오기를 되풀이한다.
-            self.anim_area.start()
+            self.current_anim().start()
         elif self._full_size:
             self.resize(*self._full_size)
 

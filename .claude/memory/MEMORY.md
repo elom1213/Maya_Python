@@ -106,7 +106,7 @@
 - A00145 — [Mirror network offsets](wip-a00145-mirror-network-offsets.md) 외 9
 - A00145 (계속) — [Connect both directions](wip-a00145-connect-both-directions.md) 외 14
 - A00170 — [AttachCrv tab](wip-a00170-attachcrv-tab.md) 외 5
-- A00210 — [데이터 폴더 구조 계획](wip-a00210-data-folders.md) 외 7
+- A00210 — [데이터 폴더 구조 계획](wip-a00210-data-folders.md) 외 7 · [Log Replay 애니](wip-a00210-log-replay-anim.md)
 - A00220 — [Save Cache 계획](wip-a00220-save-cache.md) 외 4
 - A00240 — [Drag reorder + free resize + elide](wip-a00240-drag-reorder.md) 외 4
 - A00270 — [Classic tab](wip-a00270-classic-tab.md) 외 1
