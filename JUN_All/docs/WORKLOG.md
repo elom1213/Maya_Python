@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-02 (오늘)
 
+> [!summary] **`A00470_MaterialTool` v01.17 — Name Check 머티리얼 자동 리스트업** `#A00470_MaterialTool`
+- 요청: Meshes 리스트에 오브젝트를 담으면 `List Materials` 를 안 눌러도 아래 Material 표에 머티리얼이 자동으로.
+- 구현: TSL 모델 `rowsInserted / rowsRemoved / modelReset` 을 0ms 싱글샷 타이머로 모아 `on_list_materials` 한 번 (UUID 가 `addItems` 뒤에 붙으므로 바로 부르면 노드를 못 푼다). Select · Add · Remove · Clear · Sort 모두 따라옴, 버튼은 씬 배정 변경 뒤 다시 모으기용으로 남김.
+- mayapy 2024 헤드리스: 담기 · 추가 · 정렬(스캔 1 회) · 빼기 · 비우기 모두 표 일치. 마야 GUI 확인 대기.
+
 > [!summary] **`A00630_MotionPathEditor` v01.32 — Paths 리스트 행 잠금** `#A00630_MotionPathEditor`
 - 요청: Paths 리스트에서 원하는 오브젝트를 잠가, Set Selected · Add · Del · Up · Down 을 눌러도 제자리에 있게. 행 옆 작은 박스 → 자물쇠 표시.
 - 구현: 공용 TSL 하위 클래스 `app/ui/path_list.py` — 체크 박스 + 자물쇠 아이콘, 잠긴 행은 행 번호 고정 · 잠기지 않은 행이 빈 자리를 채움(Up / Down 은 잠긴 행 건너뜀), 다중 체크는 공용 checkList.

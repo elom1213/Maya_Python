@@ -43,5 +43,8 @@
 # 01.16  트리 펼치기 - 화살표로 펼치면 한 단계만, Shift + 펼치기/접기 = 아래 전부 (Name Check 트리).
 #        공용 Framework/qt/MOD_treeExpand_qt_v01
 
-VERSION = "01.16"
-LAST_UPDATE = "2026-11-05"
+# 01.17  Name Check : Meshes 리스트가 바뀌면(Select · Add · Remove · Clear · Sort) 머티리얼 표가 자동으로
+#        채워진다 - `List Materials` 를 안 눌러도 된다. 버튼은 씬의 배정을 바꾼 뒤 다시 모으는 용도로 남는다.
+
+VERSION = "01.17"
+LAST_UPDATE = "2026-12-02"

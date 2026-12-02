@@ -2,7 +2,7 @@
 title: A00470_MaterialTool 사용법
 aliases: [Material Tool, MaterialTool, A00470, Material Name Check]
 tags: [maya-python, tool-guide, material, naming, convention, qc, json-profile]
-updated: 2026-10-29
+updated: 2026-12-02
 ---
 
 # A00470_MaterialTool 사용법
@@ -16,7 +16,8 @@ Maya 안에서 도는 **머티리얼 이름 진단** PySide 툴이다(arch B, in
 | **Name Check** (v01.00) | 메시 → 머티리얼 수집 → 프로파일(JSON) 규칙으로 진단 → 리포트(클립보드 복사) → **제안한 이름으로 바꾸기**(v01.07) · **Select Materials / Select Faces**(v01.10) |
 | **Copy Material** (v01.05, v01.13 두 리스트) | 왼쪽 Source · 오른쪽 Target 리스트. **1 → n** 또는 **n 쌍(행 순서)** 으로 **면마다 같은 머티리얼**을 건다 |
 
-- **버전**: `app/config/version.py` (v01.13 — **Copy Material 두 리스트: 1 → n · n 쌍**(§2-B)
+- **버전**: `app/config/version.py` (v01.17 — **Meshes 리스트가 바뀌면 머티리얼 자동 리스트업**(§1)
+  · v01.13 — **Copy Material 두 리스트: 1 → n · n 쌍**(§2-B)
   · v01.12 — **Check Names · Rename 한 줄 + Report Options 접이식**(§1.3)
   · v01.11 — 버튼 글자 잘림 수정 · **Sort · Reverse · List Materials 한 줄**(§1.3)
   · v01.10 — **`Select Materials` / `Select Faces`**(§1.2)
@@ -32,8 +33,10 @@ Maya 안에서 도는 **머티리얼 이름 진단** PySide 툴이다(arch B, in
 ## 1. 쓰는 법
 
 1. 씬에서 메시를 고르고 **`Select Meshes`** (또는 `Add`) 로 리스트에 담는다.
-2. **`List Materials`** — 리스트의 메시에 붙은 머티리얼을 모아 표에 띄운다. 리스트 아래
-   `[Sort] [Reverse] [List Materials]` 한 줄에 있다(v01.11).
+2. **머티리얼 표는 자동으로 채워진다**(v01.17) — Meshes 리스트가 바뀔 때마다(Select · Add · Remove ·
+   Clear · Sort / Reverse) 리스트의 메시에 붙은 머티리얼을 모아 표에 띄운다. **`List Materials`** 버튼
+   (리스트 아래 `[Sort] [Reverse] [List Materials]` 한 줄, v01.11)은 **씬에서 머티리얼 배정을 바꾼 뒤**
+   다시 모을 때 누른다 — 배정 변경은 리스트 변경이 아니라서 자동으로 따라오지 않는다.
    - **더블클릭하면** 그 **머티리얼 노드**가 씬에서 선택된다. 여러 행을 골라 둔 상태면 **고른 것
      전부**가 선택된다. **한 번 클릭으로는 씬 선택이 바뀌지 않는다** — 목록을 훑어보는 동안
      선택이 딸려 바뀌지 않도록 한 것이다(v01.03 에서 바뀐 동작).
@@ -49,8 +52,12 @@ Maya 안에서 도는 **머티리얼 이름 진단** PySide 툴이다(arch B, in
 5. **`Rename to Suggested`** (v01.07) — 제안 이름이 **완전한** 머티리얼의 이름을 그 이름으로 바꾼다.
    **이 버튼만 씬을 바꾼다** (undo 한 스텝). 아래 §1.1.
 
-> `List Materials` 를 누르지 않고 바로 `Check Names` 를 눌러도 된다 — 리스트가 비어 있으면
-> 먼저 모으고 나서 검사한다(버튼을 두 번 누르게 하지 않는다).
+> 표가 비어 있는 채로 `Check Names` 를 눌러도 된다 — 먼저 모으고 나서 검사한다(버튼을 두 번 누르게 하지 않는다).
+>
+> 자동 리스트업 구현(v01.17): TSL 모델의 `rowsInserted / rowsRemoved / modelReset` 을 듣는다
+> (`list_widget.blockSignals` 에 막히지 않아 모든 채우기 경로가 잡힌다). 바로 부르지 않고 **0ms 싱글샷
+> 타이머**로 미룬다 — TSL 은 `addItems` **뒤에** UUID 를 붙여 시그널 시점엔 노드를 못 풀고, clear → addItems
+> 처럼 한 조작에 시그널이 여럿 와도 스캔은 한 번만 돈다.
 
 ### 1.1 `Rename to Suggested` (v01.07) — 제안한 이름으로 실제로 바꾼다
 

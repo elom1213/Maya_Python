@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-12
+# last Update date : 2026-12-02
 # A00470_MaterialTool - Name Check 탭 (in-Maya)
 #
 # 흐름은 한 줄이다 : **메시를 담는다 -> 머티리얼을 모은다 -> 규칙으로 진단한다
@@ -18,6 +18,9 @@
 # Select Shader / Select Faces 이식이다. 표에서 고른 머티리얼의 **노드**를, 또는 그 머티리얼이
 # 붙은 **페이스**를 씬에서 선택한다. 페이스는 기본으로 **리스트에 담은 메시로 범위를 좁힌다**
 # (`Listed meshes only`) — 끄면 레거시처럼 씬 전체. 수집은 core/maya_materials.faces_of().
+#
+# 자동 리스트업 (v01.17) : Meshes 리스트가 바뀌면(담기 · 추가 · 빼기 · 비우기 · 정렬) `List Materials`
+# 를 누르지 않아도 머티리얼 표가 따라 채워진다. 버튼은 씬에서 머티리얼을 바꾼 뒤 다시 모으는 용도로 남는다.
 
 from Framework.qt.MOD_treeExpand_qt_v01 import JUN_mod_treeExpand_qt_v01
 from Framework.qt.qt import (
@@ -35,6 +38,7 @@ from Framework.qt.qt import (
     QAbstractItemView,
     QApplication,
     QColor,
+    QTimer,
     Qt,
 )
 from Framework.qt.MOD_tsl_qt_v01 import JUN_mod_tsl_qt_v01
@@ -94,6 +98,8 @@ class NameCheckTab(QWidget):
         self.btn_list = QPushButton("List Materials")
         self.btn_list.setToolTip(
             "Collect the materials assigned to the listed meshes.\n"
+            "This runs by itself whenever the mesh list changes - press it again\n"
+            "after changing the material assignments in the scene.\n"
             "Every non-intermediate shape under a transform is read, so a mesh with\n"
             "several shapes does not hide a material.")
         self.btn_list.clicked.connect(self.on_list_materials)
@@ -108,6 +114,22 @@ class NameCheckTab(QWidget):
             tool_row.addWidget(button)
         tool_row.addWidget(self.btn_list, stretch=1)
         tsl_layout.addLayout(tool_row)
+
+        # ---- 자동 리스트업 (v01.17) ------------------------------------
+        # 메시 리스트가 바뀌면 머티리얼을 저절로 모은다. 모델 시그널은 `list_widget.blockSignals`
+        # 에 막히지 않으므로 TSL 의 모든 채우기 경로(Select · Add · Remove · Clear · Sort)를 잡는다.
+        # ★ 바로 부르지 않고 0ms 타이머로 미룬다 - TSL 은 `addItems` **뒤에** UUID 를 붙이므로
+        #   rowsInserted 시점엔 아직 노드를 못 푼다. 한 번의 조작에서 시그널이 여러 번 와도
+        #   (clear -> addItems) 타이머가 하나로 모아 스캔은 한 번만 돈다.
+        self._auto_list_timer = QTimer(self)
+        self._auto_list_timer.setSingleShot(True)
+        self._auto_list_timer.setInterval(0)
+        self._auto_list_timer.timeout.connect(self.on_list_materials)
+
+        model = self.tsl.list_widget.model()
+        model.rowsInserted.connect(self._on_mesh_list_changed)
+        model.rowsRemoved.connect(self._on_mesh_list_changed)
+        model.modelReset.connect(self._on_mesh_list_changed)
 
         # ---- 프로파일 ------------------------------------------------
         profile_box = QGroupBox("Rule Profile")
@@ -335,7 +357,14 @@ class NameCheckTab(QWidget):
     # 머티리얼 수집
     # ==================================================================
 
+    def _on_mesh_list_changed(self, *_args):
+        """메시 리스트가 바뀌면 머티리얼 수집을 예약한다(v01.17 자동 리스트업)."""
+        self._auto_list_timer.start()
+
     def on_list_materials(self):
+        # 버튼으로 먼저 불렸으면 예약된 자동 수집은 필요 없다(같은 일을 두 번 하지 않게).
+        self._auto_list_timer.stop()
+
         # UUID 로 되찾은 **현재** 경로를 쓴다 - 담아 둔 뒤 리네임돼도 맞는 노드를 잡는다.
         meshes = self.tsl.get_all_nodes()
 
