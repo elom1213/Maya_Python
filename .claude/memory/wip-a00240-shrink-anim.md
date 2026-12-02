@@ -34,3 +34,5 @@ Pin 만 (0,1) ↔ (1,0)), 비는 Pin 칸만큼 `SHRINK_WIDTH` 350 → **272**. A
 - **함정**: 새 위젯 minimumSizeHint 를 80 으로 두면 창 최소 폭 150 → 180 — 기존과 같은 50 으로. 오프스크린 테스트는 show 뒤 이벤트를 충분히 돌린 다음 Shrink 해야 한다
   (안 그러면 fit_to_content · tabFit 의 singleShot 이 Shrink 뒤에 돌아 창이 줄지 않은 것처럼 보인다 — 코드 문제 아님).
 - 검증 스크립트는 스크래치(`verify_a00240_search_anim.py`, prefs.UI_STATE_PATH 도 임시로 바꿀 것 — import 때 계산된 상수). GUI 확인 아직.
+- **v01.36 튜닝**: 탐색 갈래 3 개 동시(`LANES`, 출발 간격 `LANE_GAP` 0.5~1초), 갈래별 `Run` 을 `Scene._plan_runs` 가 바퀴 시작 때 계획 — 가장 먼저 비는 갈래에 다음 Run,
+  다른 갈래의 진행 중 목표는 피함. 시간 단위는 초(PERIOD 9). 속도는 `FWD_SEC/BACK_SEC`, 머무름은 `FOUND_SEC/HOLD_SEC/TRAIL_SEC`, 색은 `LANE_COLORS`.
