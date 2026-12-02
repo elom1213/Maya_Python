@@ -1,5 +1,23 @@
 # Changelog — A00220_BackupTool
 
+## [01.25] - 2026-12-02
+### Added
+- **Marble: observation waveform** (user idea) — the observer eye's light that sweeps up and down at "now" leaves its trail as time flows
+  left, so it draws a **sine curve** (a seismograph / oscilloscope trace) behind the marbles, and the curve reacts to the tool:
+  - **watching** — a calm sine across all lanes; the **poll dots are now where the curve crosses each lane** (the observer sampling the files in turn,
+    instead of a separate dot every second);
+  - **save detected** — the curve **jolts and turns red** at that moment (a seismograph spike that scrolls away with the marble), together with the
+    v01.24 screen flash;
+  - **debounce waiting** — the curve runs faster by the waiting time still left (up to x1.9) and calms down as the clock ring fills; a re-save jolts it again;
+  - **backup done** — a **gold pulse runs back along the curve** (0.9 s over the last 3 s of trace);
+  - Auto Backup off (periodic) — half speed, a slow breathing wave; **stopped** — a flat line.
+- The speed is set by the **on-screen wavelength** (30 % of the lane width, 36 - 80 px) divided by the scroll speed. A fixed 0.62 Hz made the
+  curve a dense comb (11 px per cycle) in the shrunk window and hid the marbles.
+- The plain part of the curve is drawn as one path; only red / gold parts are drawn segment by segment (about 2.8 ms/frame in the shrunk window,
+  12 ms at 900 x 300).
+- Verified offscreen: waveform 12/12 (samples only while running, spans the lanes, save jolt + red, faster while waiting and calm after,
+  gold pulse start/end, flat when stopped, bounded history), Marble 20/20, width tracking 5/5. **Not yet checked in the real GUI.**
+
 ## [01.24] - 2026-12-02
 ### Fixed
 - **The animation keeps growing when the shrunk window is widened** (user report). It grew only up to its preferred width (220 px for Marble)

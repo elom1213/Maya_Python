@@ -67,6 +67,21 @@ SAVE_FLASH = 0.6          # 저장 구슬이 번쩍이는 시간
 SCREEN_FLASH = 0.45       # v01.24 저장 순간 화면 전체가 밝게 반짝이는 시간
 SCREEN_FLASH_COLOR = (225, 255, 240)     # 옅은 민트빛 흰색
 SCREEN_FLASH_ALPHA = 0.28                # 처음 세기 (살짝)
+
+# v01.25 관찰 파형 - 관찰자 눈의 빛이 위아래로 훑은 자취가 시간 흐름(왼쪽)을 따라 사인 곡선이 된다 (지진계 · 오실로스코프).
+SAMPLE_DT = 1 / 30.0      # 파형을 기록하는 간격 (초)
+# 빠르기는 **화면 위 파장(px)** 기준 - 판이 흐르는 속도(창 폭 · Save Delay 에 따라 다름)로 나눠 Hz 를 정한다.
+# (시간 기준 0.62 Hz 로 두었더니 Shrink 크기에선 한 주기가 11 px 이라 빗살처럼 촘촘해 구슬을 가렸다)
+WAVE_LAMBDA = (0.30, 36.0, 80.0)   # 한 주기 = 레인 폭의 30%, 36 ~ 80 px
+WAVE_AMP = 0.92           # 진폭 - 레인을 모두 지나간다 (곡선이 레인과 만나는 곳이 관찰 점)
+WAVE_WAIT = 0.9           # 디바운스 대기 중 빨라지는 정도 (남은 대기 1 = 빠르기 x 1.9)
+WAVE_INTERVAL_SLOW = 0.5  # Auto Backup 끔(주기 백업) - 평소의 절반 빠르기로 천천히 숨 쉬는 파형
+WAVE_JITTER = 0.28        # 저장 순간 곡선이 튀는 세기 (지진계의 흔들림)
+JITTER_TAU = 0.6          # 그 흔들림이 잦아드는 시간
+RED_TAU = 0.9             # 저장 순간 붉게 물든 것이 빠지는 시간
+GOLD_PULSE_SEC = 0.9      # 백업 금빛 펄스가 곡선을 따라 달리는 시간
+GOLD_SPAN_SEC = 3.0       # 그 펄스가 거슬러 달리는 곡선의 길이 (초 분량)
+WAVE_KEEP_SEC = 90.0      # 기록을 이만큼만 둔다
 BACKUP_FLASH = 0.9        # 백업 별이 떨어지고 터지는 시간
 HISTORY_SEC = 120.0       # 이보다 오래된 사건은 버린다
 
@@ -111,6 +126,13 @@ class MarbleWidget(QWidget):
         self._backups = []
         self._pending = {}                # file -> 대기 중인 저장 dict
         self._flash_vt = None             # v01.24 마지막 저장의 가상 시각 - 화면 전체 반짝임
+        # v01.25 관찰 파형
+        self._phase = 0.0
+        self._excite = 0.0                # 저장 순간 1 -> 잦아듦 (곡선이 튐)
+        self._red = 0.0                   # 저장 순간 1 -> 빠짐 (곡선이 붉게)
+        self._samples = []                # [(가상 시각, y 0..1, 붉은 정도, 대기 남은 비율)]
+        self._wave_hz = 0.2               # 평소 빠르기 (그릴 때 판 흐름 속도 / 파장으로 갱신)
+        self._gold = []                   # 백업 금빛 펄스가 시작된 가상 시각
         # 공급 함수 (set_sources)
         self._files_fn = lambda: []
         self._auto_fn = lambda: True
@@ -167,6 +189,8 @@ class MarbleWidget(QWidget):
         self._saves.append(save)
         self._pending[key] = save
         self._flash_vt = self._vt         # 화면 전체가 살짝 밝게 반짝 (v01.24)
+        self._excite = 1.0                # v01.25 곡선이 크게 튀고
+        self._red = 1.0                   #        붉게 물든다
         self.update()
 
     def spin(self, paths=None):
@@ -181,13 +205,45 @@ class MarbleWidget(QWidget):
             if save is not None:
                 save["done"] = self._vt
             self._backups.append({"file": key, "t": self._vt, "save": save})
+        self._gold.append(self._vt)       # v01.25 금빛 펄스가 곡선을 따라 한 번 달린다
         self.update()
 
     def advance(self, seconds):
-        """가상 시각을 앞으로 (테스트 · 캡처용)."""
-        self._vt += float(seconds)
+        """가상 시각을 앞으로 (테스트 · 캡처용) - 실제 재생처럼 작은 단계로 나눠 파형도 기록한다."""
+        self._advance_time(float(seconds))
         self._prune()
         self.update()
+
+    def _advance_time(self, seconds):
+        left = seconds
+        while left > 1e-9:
+            dt = min(SAMPLE_DT, left)
+            self._vt += dt
+            if self._running:
+                self._wave_step(dt)
+            left -= dt
+
+    def _wave_step(self, dt):
+        """관찰 파형 한 단계 (v01.25). 디바운스 대기 중이면 남은 대기만큼 빨라지고, 저장 뒤엔 튀며 붉고, 잦아든다."""
+        rem = 0.0
+        if self._auto_fn():
+            delay = max(0.01, float(self._delay_fn() or 0.0))
+            if self._pending:
+                latest = max(s["t"] for s in self._pending.values())
+                rem = 1.0 - seg(self._vt, latest, latest + delay)
+            freq = self._wave_hz * (1.0 + WAVE_WAIT * rem)
+        else:
+            freq = self._wave_hz * WAVE_INTERVAL_SLOW
+        self._phase += 2 * math.pi * freq * dt
+        self._excite *= math.exp(-dt / JITTER_TAU)
+        self._red *= math.exp(-dt / RED_TAU)
+        y = 0.5 - 0.5 * WAVE_AMP * math.cos(self._phase)
+        y += WAVE_JITTER * self._excite * math.sin(self._phase * 11.0)
+        self._samples.append((self._vt, clamp(y, -0.15, 1.15), self._red, rem))
+
+    def wave_head(self):
+        """곡선의 머리 (관찰자 눈의 빛) y 0..1 - 기록이 없으면 가운데."""
+        return self._samples[-1][1] if self._samples else 0.5
 
     def virtual_time(self):
         return self._vt
@@ -210,7 +266,12 @@ class MarbleWidget(QWidget):
     def _tick(self):
         now = self._clock.elapsed()
         if self._running:
-            self._vt += (now - self._last_ms) / 1000.0
+            # 숨어 있던 시간(Pin 토글 · 공룡 선택)이 한꺼번에 와도 작은 단계로 - 단 파형은 최근 몇 초면 충분하다
+            gap = (now - self._last_ms) / 1000.0
+            if gap > 10.0:
+                self._vt += gap - 10.0
+                gap = 10.0
+            self._advance_time(gap)
         self._last_ms = now
         self._prune()
         self.update()
@@ -219,6 +280,10 @@ class MarbleWidget(QWidget):
         cut = self._vt - HISTORY_SEC
         self._saves = [s for s in self._saves if s["t"] >= cut or s in self._pending.values()]
         self._backups = [b for b in self._backups if b["t"] >= cut]
+        wcut = self._vt - WAVE_KEEP_SEC
+        if self._samples and self._samples[0][0] < wcut:
+            self._samples = [w for w in self._samples if w[0] >= wcut]
+        self._gold = [g for g in self._gold if self._vt - g < GOLD_PULSE_SEC]
 
     def hideEvent(self, event):
         # 공룡과 바꿔 쓰거나 Pin 토글로 잠깐 숨으면 타이머만 세운다(상태는 그대로).
@@ -286,6 +351,8 @@ class MarbleWidget(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
         panel, x0, x_now, lane_y, op, out_y, speed, shown, overflow = self._layout()
+        frac, lo, hi = WAVE_LAMBDA
+        self._wave_hz = speed / clamp((x_now - x0) * frac, lo, hi)     # v01.25 화면 위 파장이 일정하게
         clip = QPainterPath()
         clip.addRoundedRect(panel, 7, 7)
         grad = QLinearGradient(panel.topLeft(), panel.bottomLeft())
@@ -329,22 +396,10 @@ class MarbleWidget(QWidget):
             text = p.fontMetrics().elidedText(label, Qt.ElideMiddle, int(x0 - panel.left() - 8))
             p.drawText(QRectF(panel.left() + 4, y - 6, x0 - panel.left() - 7, 12),
                        Qt.AlignVCenter | Qt.AlignRight, text)
-            # 관찰 점 (1초마다, 레인마다 조금 어긋나게)
-            if names[0] != "(no files)":
-                phase = (i * 0.37) % POLL_SEC
-                k = math.floor((vt - phase) / POLL_SEC)
-                while True:
-                    t = phase + k * POLL_SEC
-                    x = x_of(t)
-                    if x < x0:
-                        break
-                    age = vt - t
-                    c = QColor(POLL)
-                    c.setAlphaF(0.9 if age > 0.25 else 0.9 + 0.1 * (1 - age / 0.25))
-                    p.setPen(Qt.NoPen)
-                    p.setBrush(c)
-                    p.drawEllipse(QPointF(x, y), 1.0, 1.0)
-                    k -= 1
+
+        # ---- 관찰 파형 (v01.25) - 눈의 빛이 훑은 자취. 구슬 뒤에 옅게. 레인과 만나는 점 = 관찰 점(poll)
+        top_y, bot_y = lane_y[0] - 6, op.top() - 2
+        self._draw_wave(p, x_of, x0, x_now, top_y, bot_y, lane_y if names[0] != "(no files)" else [])
 
         # ---- 연산자 상자
         p.setPen(QPen(QColor(OP_EDGE), 1.0))
@@ -486,13 +541,13 @@ class MarbleWidget(QWidget):
         eye = QColor(EYE)
         eye.setAlphaF(0.35 + 0.3 * breath if self._running else 0.25)
         p.setPen(QPen(eye, 1.0))
-        top_y, bot_y = lane_y[0] - 6, op.top() - 2
         p.drawLine(QPointF(x_now, top_y), QPointF(x_now, bot_y))
         if self._running:
-            u = 0.5 - 0.5 * math.cos(vt * 2 * math.pi / 1.6)
-            sy = top_y + (bot_y - top_y) * u
+            # v01.25 눈의 빛 = 파형의 머리 (저장 뒤엔 붉게)
+            sy = top_y + (bot_y - top_y) * self.wave_head()
+            head = self._mix(QColor(EYE), QColor(SAVE), self._red)
             p.setCompositionMode(QPainter.CompositionMode_Plus)
-            self._halo(p, QPointF(x_now, sy), 6.0, QColor(EYE), 0.8)
+            self._halo(p, QPointF(x_now, sy), 6.0 + 4.0 * self._excite, head, 0.8)
             p.setCompositionMode(QPainter.CompositionMode_SourceOver)
         # 눈 모양 (위쪽 끝)
         p.setPen(QPen(eye, 1.0))
@@ -516,16 +571,95 @@ class MarbleWidget(QWidget):
             p.setBrush(Qt.NoBrush)
             p.drawPath(clip)
 
-        # ---- 정지: 흐리게 + 표시
+        # ---- 정지: 흐리게 + 일직선(flatline, v01.25) + 표시
         if not self._running:
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(8, 16, 13, 120))
             p.drawRect(panel)
+            mid = (top_y + bot_y) / 2.0
+            flat = QColor(EYE)
+            flat.setAlphaF(0.45)
+            p.setPen(QPen(flat, 1.2))
+            p.drawLine(QPointF(x0, mid), QPointF(x_now, mid))
             p.setPen(QColor(LABEL))
             p.drawText(QRectF(x0, lane_y[0] - 8, x_now - x0, 12), Qt.AlignCenter, "stopped")
         p.end()
 
     # ------------------------------------------------------------------ 조각
+
+    @staticmethod
+    def _mix(c1, c2, k):
+        k = clamp(k)
+        return QColor(int(c1.red() + (c2.red() - c1.red()) * k),
+                      int(c1.green() + (c2.green() - c1.green()) * k),
+                      int(c1.blue() + (c2.blue() - c1.blue()) * k))
+
+    def _draw_wave(self, p, x_of, x0, x_now, top_y, bot_y, lanes):
+        """관찰 파형 (v01.25): 옅은 넓은 빛 + 가는 선(저장 뒤 붉게 · 백업 펄스 근처 금빛), 레인과 만나는 점."""
+        vt = self._vt
+        span = bot_y - top_y
+        pts = [(x_of(t), top_y + y * span, red, t) for t, y, red, _rem in self._samples if x_of(t) >= x0 - 2]
+        if len(pts) < 2:
+            return
+        base, save, gold = QColor(EYE), QColor(SAVE), QColor(GOLD)
+        # 넓은 빛 (한 번에)
+        glow = QPainterPath(QPointF(pts[0][0], pts[0][1]))
+        for x, y, _r, _t in pts[1:]:
+            glow.lineTo(x, y)
+        g = QColor(EYE)
+        g.setAlphaF(0.10 if self._running else 0.05)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(g, 4.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.drawPath(glow)
+        # 가는 선: 평소 색 부분은 경로 하나로 한 번에 (왼쪽 끝은 그라데이션으로 옅게) -
+        # 붉은 · 금빛 부분만 조각으로 덧그린다 (조각마다 펜을 바꾸면 큰 창에서 프레임당 15 ms 였다)
+        core = QColor(EYE)
+        core.setAlphaF(0.42 if self._running else 0.2)
+        clear = QColor(core)
+        clear.setAlphaF(0.0)
+        grad = QLinearGradient(QPointF(x0, 0), QPointF(x0 + 30.0, 0))
+        grad.setColorAt(0.0, clear)
+        grad.setColorAt(1.0, core)
+        p.setPen(QPen(QBrush(grad), 1.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.drawPath(glow)
+        heads = [vt - GOLD_SPAN_SEC * (vt - g0) / GOLD_PULSE_SEC for g0 in self._gold]
+        for (xa, ya, ra, ta), (xb, yb, rb, tb) in zip(pts, pts[1:]):
+            red = max(ra, rb)
+            near_gold = any(abs(tb - th) < 0.45 for th in heads)
+            if red < 0.03 and not near_gold:
+                continue
+            c = self._mix(base, save, red)
+            k_gold = 0.0
+            for g0, th in zip(self._gold, heads):
+                d = abs(tb - th)
+                if d < 0.45:
+                    k_gold = max(k_gold, (1 - d / 0.45) * (1 - (vt - g0) / GOLD_PULSE_SEC))
+            if k_gold > 0:
+                c = self._mix(c, gold, k_gold)
+            fade = clamp((xb - x0) / 30.0)           # 왼쪽 끝은 옅게 사라진다
+            c.setAlphaF((0.42 if self._running else 0.2) * fade + 0.4 * k_gold)
+            p.setPen(QPen(c, 1.2 + 1.2 * k_gold, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(xa, ya), QPointF(xb, yb))
+        # 백업 금빛 펄스의 머리
+        if self._gold:
+            p.setCompositionMode(QPainter.CompositionMode_Plus)
+            for g0, th in zip(self._gold, heads):
+                best = min(pts, key=lambda q: abs(q[3] - th))
+                self._halo(p, QPointF(best[0], best[1]), 7.0, gold, 0.9 * (1 - (vt - g0) / GOLD_PULSE_SEC))
+            p.setCompositionMode(QPainter.CompositionMode_SourceOver)
+        # 관찰 점 = 곡선이 레인과 만나는 곳 (막 만난 점은 밝게)
+        p.setPen(Qt.NoPen)
+        for ly in lanes:
+            for (xa, ya, _ra, ta), (xb, yb, _rb, tb) in zip(pts, pts[1:]):
+                if (ya - ly) * (yb - ly) > 0 or ya == yb:
+                    continue
+                k = (ly - ya) / (yb - ya)
+                x = xa + (xb - xa) * k
+                age = vt - (ta + (tb - ta) * k)
+                c = QColor(POLL) if age > 0.35 else self._mix(QColor(EYE), QColor(POLL), age / 0.35)
+                p.setBrush(c)
+                r = 1.1 if age > 0.35 else 1.1 + 1.2 * (1 - age / 0.35)
+                p.drawEllipse(QPointF(x, ly), r, r)
 
     @staticmethod
     def _ring(p, centre, r, prog, color):

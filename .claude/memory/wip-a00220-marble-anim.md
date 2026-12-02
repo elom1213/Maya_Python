@@ -21,3 +21,6 @@ A00220_BackupTool **v01.22** (2026-12-02) — `app/ui/marble_widget.py` `MarbleW
 - **v01.24**: 줄인 창을 넓혀도 애니가 220px 에서 멈추던 것 = 헤더 행 `addStretch(1)` 이 남는 폭을 가져가고 애니는 비율 0 으로 들어감 →
   Shrink 때 `insertWidget(0, status_anim, 1)` + `setStretch(1, 0)`, 펼 때 `setStretch(0, 1)`. 저장 순간 화면 반짝 = `screen_flash()`(SCREEN_FLASH 0.45초).
   다른 Shrink 툴에 애니를 넣을 때도 애니 쪽 stretch 를 1 로 둘 것.
+- **v01.25 관찰 파형**: 눈의 빛 자취 = 사인 곡선(`_samples` 를 `_wave_step` 이 SAMPLE_DT 마다 기록, `advance` 도 작은 단계로). 빠르기는 **화면 위 파장** 기준
+  (`_wave_hz` = 판 흐름 속도 / 파장, paint 에서 갱신) — 시간 기준 Hz 는 Shrink 에서 빗살처럼 촘촘했다. 관찰 점 = 곡선과 레인의 교차.
+  평소 색은 경로 하나, 붉은 · 금빛 조각만 따로(조각마다 펜 바꾸면 느림).
