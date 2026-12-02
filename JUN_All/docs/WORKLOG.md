@@ -35,6 +35,13 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-02 (오늘)
 
+> [!summary] **`A00030_quickTool_V02` v02.11 — Select Loop 탭: 리스트의 오브젝트를 차례로 선택 → 해제 반복** `#A00030_quickTool_V02`
+- 요청: 탭을 하나 만들고, TSL 에 담은 오브젝트를 순서대로 루프를 돌며 선택 · 선택 해제를 반복.
+- 창을 탭 두 개로(기존 섹션 = `Quick`, 새 `Select Loop`). Select Time · Deselect Time(0 = 해제 없이 다음) · Repeat · 고른 행부터 시작 ·
+  도는 중 시간 · 리스트 변경 즉시 반영 · 지운 항목은 경고 한 번 후 건너뜀 · Stop 은 그 순간 선택 유지 · 창 닫으면 멈춤.
+- 선택은 OpenMaya `MGlobal` 로 — `cmds.select` 는 단계마다 undo 가 쌓여 이전 작업 undo 를 밀어낸다. 코어 `app/core/select_loop.py`.
+- mayapy 17/17(실제 타이머로 순서 · 경고 · 자동 정지 · undo 큐 불변). 마야 GUI 확인 대기.
+
 > [!summary] **`A00660_MayaUITheme` v01.02 — Tint 탭: 마야 원래 UI 의 명도 · 채도 그대로, 색상만** `#A00660_MayaUITheme`
 - 요청: qss 대신 기존 마야 UI 와 같은 명도 · 채도로 색만 다른 UI 프리셋을 적용해 보고 싶다.
 - 구현: 앱 QPalette 를 HSL 로 변환(qss 아님 → 마야의 켜짐 / 꺼짐 표현 그대로). 마야 회색은 채도 0 이라 색상만으로는 안 바뀌므로 Accent(채도 있는 색 = H 만 교체) + Tint(회색에 0 ~ 30 % 채도, 명도 유지). 프리셋 `data/tint_presets.json` 10 개, 견본 전 / 후, qss 테마와 한 번에 하나, Restore 는 둘 다. 탭 Tint / Theme (qss) + 공용 tabFit.

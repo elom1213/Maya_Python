@@ -2,7 +2,7 @@
 title: A00030_quickTool_V02 사용법
 aliases: [Quick Tool V02, QuickToolV2, 퀵툴 V02]
 tags: [maya-python, tool-guide, quicktool, pyside, qt]
-updated: 2026-11-03
+updated: 2026-12-02
 ---
 
 # A00030_quickTool_V02 — Quick Tool (PySide 재작성)
@@ -11,7 +11,7 @@ updated: 2026-11-03
 다시 쓴 버전이다. **버튼도 동작도 그대로**고 달라진 것은 그릇이다.
 
 - **아키텍처**: (B) Standalone/Qt — PySide, Maya 내 실행 (`slate_dark` 테마)
-- **버전**: `app/config/version.py` (v02.10)
+- **버전**: `app/config/version.py` (v02.11)
 - **설치**: `__dragDrop_A00030_V02.py` 를 Maya 뷰포트로 드래그&드롭 → 셸프 버튼 **QuickToolV2**
   → `tools.A00030_quickTool_V02.run(True)`
 - **V01 과 동시에 띄울 수 있다** — 창과 로그 확장창의 `objectName` 이 갈렸다.
@@ -19,6 +19,9 @@ updated: 2026-11-03
 > `File` · `Import option` 버튼은 [`A00480_FileTool`](A00480_FileTool.md) 의 `Path` · `Import` 탭에도 있다
 > (2026-09-17~). **v02.07 부터 `File` 섹션은 이 툴의 창에서 숨긴다** — 코어 함수 · 핸들러 · `SECTIONS` 표의
 > 줄은 그대로고, `MainWindow.HIDDEN_SECTIONS` 에서 `"File"` 을 빼면 바로 다시 보인다. `Import option` 은 그대로.
+>
+> **v02.11 부터 창이 탭 두 개다** — 아래 버튼 섹션은 전부 **`Quick`** 탭에 그대로 있고,
+> **`Select Loop`** 탭이 새로 생겼다(리스트의 오브젝트를 차례로 선택 → 해제 반복, [3장 끝](#select-loop-탭-v0211)).
 
 ---
 
@@ -43,8 +46,9 @@ updated: 2026-11-03
 ## 2. 화면 구성
 
 ```
-┌ Quick Tool v02.10 ──────────────────┐
+┌ Quick Tool v02.11 ──────────────────┐
 │ Help                        [ Pin ] │   ← 메뉴 + 항상 위 토글
+│ [ Quick ][ Select Loop ]            │   ← v02.11 탭
 │ ┌ Update window ────────────────┐   │
 │ │ [ Selected ] [ All Windows ]  │   │
 │ ├ Print ────────────────────────┤   │
@@ -225,6 +229,38 @@ A Maya started from now on will see these shelves (no need to close this one fir
 
 창을 다른 마야 창 위에 고정한다. 켜면 라벨이 **`Pinned`** 가 된다.
 
+### Select Loop 탭 (v02.11~)
+
+리스트에 담은 오브젝트를 **위에서부터 하나씩 선택 → 선택 해제** 를 반복한다.
+여러 오브젝트가 각각 어디 있는지 · 어느 것인지 뷰포트에서 차례로 확인할 때 쓴다.
+
+```
+┌ Select Loop ────────────────────────┐
+│ [ Select Objects ]                  │   ← 현재 선택으로 리스트 교체 (공용 TSL)
+│ Loop Objects            Number: 4   │
+│ │ pCube1                          │ │
+│ │ pCube2   ← 지금 선택된 행 표시  │ │
+│ [Add][Del][Up][Down] [Sort][Reverse]│
+│ ┌ Loop ───────────────────────────┐ │
+│ │ Select Time     [ 0.50 s ]      │ │   ← 한 오브젝트가 선택돼 있는 시간
+│ │ Deselect Time   [ 0.25 s ]      │ │   ← 사이에 아무것도 안 선택된 시간 (0 = 바로 다음)
+│ │ [x] Repeat                      │ │   ← 끄면 한 바퀴 돌고 멈춤
+│ └─────────────────────────────────┘ │
+│ [            Start / Stop         ] │   ← 도는 동안 연한 빨강
+│           pCube2  (2 / 4)           │
+└─────────────────────────────────────┘
+```
+
+- **순서** — `pCube1 선택 → 해제 → pCube2 선택 → 해제 → … → 끝 → (Repeat) pCube1`.
+  리스트에서 행을 골라 두고 Start 하면 **그 행부터** 시작한다(멈춘 자리에서 다시 시작하는 것도 된다 — 멈출 때 그 행이 골라져 있다).
+- **도는 중에 바꿔도 된다** — 시간 · Repeat · 리스트 항목(추가 / 삭제 / 순서)은 **다음 단계부터** 적용된다.
+- **undo 큐에 쌓지 않는다** — 선택을 OpenMaya `MGlobal.setActiveSelectionList` 로 바꾼다. `cmds.select` 로 하면
+  0.5 초마다 undo 가 하나씩 쌓여 몇 분이면 그 전 작업을 Ctrl+Z 로 되돌릴 수 없게 된다.
+- **Stop 은 그 순간의 선택을 그대로 둔다** — 보고 있던 오브젝트에서 멈추면 그 오브젝트가 선택된 채 남는다.
+- 씬에 없는 항목(지워짐)은 **한 번만 경고**하고 기다리지 않고 건너뛴다. 하나도 없으면 멈춘다.
+  항목은 UUID 로 찾으므로 리네임 · 리페어런트해도 따라간다(공용 TSL).
+- 창을 닫으면 멈춘다.
+
 ---
 
 ## 4. 구조
@@ -236,8 +272,9 @@ A00030_quickTool_V02/
 ├── __dragDrop_A00030_V02.py    # 셸프 설치 (TOOL_LABEL = "QuickToolV2")
 ├── icon/                       # A00030_quickTool_V02.svg / .png
 └── app/
-    ├── config/version.py       # VERSION = "02.10"
+    ├── config/version.py       # VERSION = "02.11"
     ├── core/quick_ops.py       # ★ 버튼이 하는 일 전부 (maya.cmds/mel, UI 비의존)
+    ├── core/select_loop.py     # Select Loop 탭 - 단계 커서 SelectLoop + undo 없는 선택 (v02.11)
     └── ui/main_window.py       # 창 · 섹션 · 버튼 · 로그
 ```
 
@@ -252,7 +289,7 @@ A00030_quickTool_V02/
 
 ## 5. 검증 (mayapy 2024 + 오프스크린 Qt)
 
-**22 + 12 + 8 + 17 + 27 + 6항목 통과.**
+**22 + 12 + 8 + 17 + 27 + 6 + 17항목 통과.**
 
 - 섹션 7개와 버튼 11개(레거시 10 + `Update Shelves`)가 **레거시와 같은 순서**(v02.05 부터 `Select` 섹션이 더해져 8개 · 13개, v02.06 부터 `Attribute` 가 더해져 9개 · 14개,
   v02.07 부터 `File` 을 숨겨 **보이는 것은 8개 · 12개**),
@@ -288,5 +325,10 @@ A00030_quickTool_V02/
   안 바뀌면 **성공이라고 하지 않음** · 쓰인 개수를 정확히 보고 · 일부만 쓰이면 어느 것이
   안 쓰였는지 · MEL 실패는 경고 한 줄로
 - `run()` 진입점이 창을 띄우고, 다시 불러도 **보이는 창은 하나**
+- `Select Loop`(v02.11, 17항목, 실제 QTimer 로 돌림) — 커서: 선택 / 해제가 번갈아 나오고 끝에서 0 행으로 · Repeat 끔 + 해제 0 은
+  선택만 한 바퀴 뒤 None · 빈 리스트 None · 시작 행이 범위 밖이면 0 행 · `select_quiet` 가 선택하고 **undo 큐를 건드리지 않음** ·
+  없는 노드는 False · 탭 `Quick` / `Select Loop`, Quick 버튼 그대로 · 큐브 3 + 없는 이름 1 을 담아 돌리면
+  `cube0 → 없음 → cube1 → 없음 → cube2 → 없음 → cube0 …` · 없는 이름은 **경고 한 번** · Stop 하면 타이머 멈춤 ·
+  Repeat 끄고 3번째 행에서 시작 → `cube1 → cube2` 후 **스스로 멈춤** · 빈 리스트는 시작 거부
 
 > 실제 Maya GUI 육안 확인은 아직이다.

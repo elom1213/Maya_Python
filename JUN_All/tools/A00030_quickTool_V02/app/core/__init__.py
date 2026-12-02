@@ -18,6 +18,13 @@ from .quick_ops import (
     set_local_axis,
     save_all_shelves,
 )
+from .select_loop import (
+    SELECT,
+    CLEAR,
+    SelectLoop,
+    select_quiet,
+    clear_quiet,
+)
 
 __all__ = [
     "set_playback_view",
@@ -35,4 +42,9 @@ __all__ = [
     "open_scene_folder",
     "set_local_axis",
     "save_all_shelves",
+    "SELECT",
+    "CLEAR",
+    "SelectLoop",
+    "select_quiet",
+    "clear_quiet",
 ]

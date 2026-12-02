@@ -31,5 +31,10 @@
 # 02.10  Animation > Delete BaseAnimation 제거 - A00110_animTool_V02 v02.35 Hot Key > Main 으로 옮겼다(사용자 요청).
 #        코드는 v02.08 과 같다.
 
-VERSION = "02.10"
-LAST_UPDATE = "2026-11-03"
+# 02.11  탭 구성 - 기존 섹션은 Quick 탭, 새 **Select Loop** 탭 추가(사용자 요청):
+#        리스트(TSL)의 오브젝트를 순서대로 선택 → 해제를 반복한다. Select Time · Deselect Time(0 = 해제 없이 다음),
+#        Repeat(끄면 한 바퀴), 리스트에서 고른 행부터 시작, 씬에 없는 항목은 한 번 알리고 건너뜀.
+#        선택은 OpenMaya MGlobal 로 - cmds.select 는 매 단계 undo 가 쌓여 이전 작업 undo 를 밀어낸다.
+
+VERSION = "02.11"
+LAST_UPDATE = "2026-12-02"

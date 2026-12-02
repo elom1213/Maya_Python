@@ -45,6 +45,7 @@
 - [window taller than screen](window-taller-than-screen-ghost.md) — 화면 밖 잘림 = "로그창 2개", 탭 스크롤 + 작업 영역 높이
 - [QApplication before standalone](qapplication-before-maya-standalone.md) · [standalone app package collision](standalone-app-package-collision.md)
 - icons — [New tool needs icon](new-tool-needs-icon.md) · [Standalone taskbar icon](standalone-taskbar-icon-method.md) · [Pin for maya.cmds tools](pin-for-maya-cmds-tools.md)
+- [Timer selection: no undo](timer-selection-no-undo.md) — 반복해서 선택을 바꾸는 기능은 `MGlobal.setActiveSelectionList`(cmds.select 는 undo 큐를 채움)
 - [shelf childArray has separators](shelf-childarray-has-separators.md) — 구분선에 `shelfButton` 질의는 RuntimeError
 
 ## 마야 공통 함정
