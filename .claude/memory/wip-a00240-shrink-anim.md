@@ -26,3 +26,7 @@ A00220_BackupTool 이 줄었을 때와 **같은 크기**(green_mid 오프스크�
 **v01.25 (2026-10-23)** — 줄었을 때 **`Pin` 이 `Shrunk` 아래**(`QGridLayout` `button_grid`, 토글에서
 Pin 만 (0,1) ↔ (1,0)), 비는 Pin 칸만큼 `SHRINK_WIDTH` 350 → **272**. A00220 v01.20 · A00370 v01.12 와
 같은 모양 · 크기([[wip-a00370-shrink-rocket]]). 트리 영역 172 x 133.
+
+**2026-12-02 계획 — 새 Shrink 애니메이션 "Path Search"** (`docs/plans/A00240_PathTool_shrink_search_anim_plan.md`, 구현 전).
+사용자 요청 "책이 채워져있는" 은 "꽉 채워진"(JUN_Memo memo_anim · DeathCalendar shrink_anim 같은 벡터 · 다색 · 막 구성)으로 해석 — 계획서 8장 6번에서 확인 중.
+DFS 탐색 그래프 + 후광 · 펄스 + 금색 발견 경로, `View > Shrink Animation` 으로 기존 파일 트리와 선택(ui_state `shrink_anim`).
