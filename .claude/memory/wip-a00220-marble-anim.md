@@ -18,3 +18,6 @@ A00220_BackupTool **v01.22** (2026-12-02) — `app/ui/marble_widget.py` `MarbleW
 - 시험 함정: `_on_save_detected` 는 같은 mtime 이면 무시(중복 발화 방지) → 시험에서 mtime 을 바꾸고 불러야 한다. Start 직후 첫 사이클이 전 파일을 백업한다(별이 이미 생김).
 - 툴팁 문자열의 줄바꿈 이스케이프를 bash heredoc 패치로 넣으면 진짜 줄바꿈이 된다([[bash-heredoc-backslash-collapse]]) — 패치는 Write 로 만든 스크립트 파일로.
 - 전체 정리: `docs/Shrink_Animations.md`. 관련 [[wip-a00240-shrink-anim]] · [[wip-a00210-log-replay-anim]]. GUI 확인 아직.
+- **v01.24**: 줄인 창을 넓혀도 애니가 220px 에서 멈추던 것 = 헤더 행 `addStretch(1)` 이 남는 폭을 가져가고 애니는 비율 0 으로 들어감 →
+  Shrink 때 `insertWidget(0, status_anim, 1)` + `setStretch(1, 0)`, 펼 때 `setStretch(0, 1)`. 저장 순간 화면 반짝 = `screen_flash()`(SCREEN_FLASH 0.45초).
+  다른 Shrink 툴에 애니를 넣을 때도 애니 쪽 stretch 를 1 로 둘 것.

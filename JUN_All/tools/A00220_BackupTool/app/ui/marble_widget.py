@@ -64,6 +64,9 @@ OP_EDGE = "#3E8A74"
 
 POLL_SEC = 1.0            # 관찰 점 간격
 SAVE_FLASH = 0.6          # 저장 구슬이 번쩍이는 시간
+SCREEN_FLASH = 0.45       # v01.24 저장 순간 화면 전체가 밝게 반짝이는 시간
+SCREEN_FLASH_COLOR = (225, 255, 240)     # 옅은 민트빛 흰색
+SCREEN_FLASH_ALPHA = 0.28                # 처음 세기 (살짝)
 BACKUP_FLASH = 0.9        # 백업 별이 떨어지고 터지는 시간
 HISTORY_SEC = 120.0       # 이보다 오래된 사건은 버린다
 
@@ -107,6 +110,7 @@ class MarbleWidget(QWidget):
         # 백업 [{"file"(None = 모르는 파일), "t", "save"(원인 저장 dict or None)}]
         self._backups = []
         self._pending = {}                # file -> 대기 중인 저장 dict
+        self._flash_vt = None             # v01.24 마지막 저장의 가상 시각 - 화면 전체 반짝임
         # 공급 함수 (set_sources)
         self._files_fn = lambda: []
         self._auto_fn = lambda: True
@@ -162,6 +166,7 @@ class MarbleWidget(QWidget):
         save = {"file": key, "t": self._vt, "cancel": None, "done": None}
         self._saves.append(save)
         self._pending[key] = save
+        self._flash_vt = self._vt         # 화면 전체가 살짝 밝게 반짝 (v01.24)
         self.update()
 
     def spin(self, paths=None):
@@ -186,6 +191,15 @@ class MarbleWidget(QWidget):
 
     def virtual_time(self):
         return self._vt
+
+    def screen_flash(self):
+        """저장 순간 화면 반짝임의 세기 0..1 (v01.24). 저장 직후 1 → SCREEN_FLASH 초 동안 0 으로."""
+        if self._flash_vt is None:
+            return 0.0
+        age = self._vt - self._flash_vt
+        if age < 0 or age >= SCREEN_FLASH:
+            return 0.0
+        return (1.0 - age / SCREEN_FLASH) ** 2
 
     @staticmethod
     def _key(path):
@@ -490,6 +504,17 @@ class MarbleWidget(QWidget):
         if self._running:
             p.setBrush(eye)
             p.drawEllipse(QPointF(x_now, top_y - 3), 1.4, 1.4)
+
+        # ---- 저장 순간: 화면 전체가 살짝 밝게 반짝 (v01.24) - 처음 밝았다가 빠르게 빠진다
+        flash = self.screen_flash()
+        if flash > 0:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(*SCREEN_FLASH_COLOR, int(255 * SCREEN_FLASH_ALPHA * flash)))
+            p.drawRect(panel)
+            edge = QColor(*SCREEN_FLASH_COLOR, int(255 * 0.8 * flash))
+            p.setPen(QPen(edge, 2.0))
+            p.setBrush(Qt.NoBrush)
+            p.drawPath(clip)
 
         # ---- 정지: 흐리게 + 표시
         if not self._running:

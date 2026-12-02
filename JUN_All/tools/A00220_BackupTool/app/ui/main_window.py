@@ -601,10 +601,14 @@ class MainWindow(QWidget):
                 widget.hide()
             self.button_grid.addWidget(self.pin_button, 1, 0)
             self._dino_layout.removeWidget(self.status_anim)
-            self.header_row.insertWidget(0, self.status_anim)     # 버튼 왼쪽
+            # 버튼 왼쪽. v01.24 : 늘어남 비율 1 + 빈 공간(stretch) 0 - 창을 넓히면 애니메이션이 끝까지 따라 커진다.
+            # (전에는 비율 0 으로 들어가 권장 폭 220px 까지만 크고 남는 폭은 빈 공간이 가져갔다 - A00240 은 처음부터 이 방식)
+            self.header_row.insertWidget(0, self.status_anim, 1)
+            self.header_row.setStretch(1, 0)
             self.status_anim.show()
         else:
             self.header_row.removeWidget(self.status_anim)
+            self.header_row.setStretch(0, 1)                       # 평소: 빈 공간이 버튼을 오른쪽으로 민다
             self._dino_layout.insertWidget(self._dino_index, self.status_anim)
             self.button_grid.addWidget(self.pin_button, 0, 1)
             for widget in self._shrink_hidden:

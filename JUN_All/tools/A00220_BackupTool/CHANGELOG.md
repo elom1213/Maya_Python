@@ -1,5 +1,17 @@
 # Changelog — A00220_BackupTool
 
+## [01.24] - 2026-12-02
+### Fixed
+- **The animation keeps growing when the shrunk window is widened** (user report). It grew only up to its preferred width (220 px for Marble)
+  and every pixel after that went to the empty stretch in the header row. While shrunk the animation now has stretch 1 and the stretch 0
+  (the same as A00240), so only the buttons' 100 px stay fixed: window 400 / 600 / 900 / 1400 -> animation 300 / 500 / 800 / 1300.
+  It also follows the height. Back to normal the stretch pushes the buttons right again.
+### Added
+- **Marble: the whole panel flashes lightly at the moment of a save** (user request) — a pale mint-white overlay and brighter border that fade
+  out over 0.45 s (`SCREEN_FLASH*` constants in `marble_widget.py`), on top of the red marble on the file lane. Measured average brightness
+  47 -> 104 at the save, 82 / 59 / 47 at 0.1 / 0.25 / 0.5 s.
+- Verified offscreen: width tracking 5/5, Marble 20/20, shrunk size 24/24. **Not yet checked in the real GUI.**
+
 ## [01.23] - 2026-12-02
 ### Changed
 - **The shrunk window remembers its size** (user request). After `Shrink`, resizing the small window, opening it and shrinking again used to go
