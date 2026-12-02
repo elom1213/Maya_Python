@@ -2,6 +2,15 @@
 
 All notable changes to this tool are documented here.
 
+## [01.64] - 2026-12-02
+
+- **[UI] 줄인 창 크기를 기억한다** (사용자 요청). Shrink 한 뒤 창 가장자리를 끌어 크기를 바꾸고 펴었다가 다시 Shrink 하면,
+  전에는 늘 처음 크기(272 x 155)로 줄었다. 이제 **마지막으로 쓴 줄인 크기**로 줄인다.
+  - 줄어든 동안의 `resizeEvent` 가 크기를 기억하고(Shrink 전환 중의 크기 변화는 `_shrink_switching` 으로 제외), 펴기 직전 · 닫을 때 `~/.jun_filemanager/ui_state.json` 의 `shrunk_size` 에 저장 — 다시 켜도 그대로.
+  - 펼 때는 예전처럼 줄이기 전 크기. 같은 수정을 A00240 · A00210 · A00220 과 JUN_Memo · JUN_DeathCalendar · JUN_Library 에 함께.
+  - 검증: 오프스크린 — 처음 272 x 155 → 300 x 200 으로 바꿈 → 펴면 원래 크기 → 다시 Shrink = 300 x 200 → 줄인 채 닫기 → 새 창도 그 크기(세 툴 24/24).
+    기존 애니메이션 검증도 그대로. **GUI 확인 아직.**
+
 ## [01.63] - 2026-12-02
 
 - **[UI] Log Replay 바탕색 변경** — A00240 Path Search 와 같은 짙은 남색이라 구분되지 않았다(사용자). **짙은 자두색**(`#1A1024` → `#2B1A3C`)으로,

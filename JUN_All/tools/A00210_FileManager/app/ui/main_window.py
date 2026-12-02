@@ -1,5 +1,6 @@
 # Python Script by Ji Hun Park
 # last Update date : 2026-12-02
+# v01.64 : Shrink 했을 때의 크기를 기억 - 줄어든 창 크기를 바꾸면 다음 Shrink 도 그 크기(~/.jun_filemanager/ui_state.json 의 shrunk_size).
 # v01.62 : View > Shrink Animation - Log Replay(기본, app/ui/log_replay_anim.py) / Folder(기존). anim_area 는 QStackedWidget,
 #          고른 위젯 하나만 돈다. 선택은 PC 단위 ~/.jun_filemanager/ui_state.json (core/ui_state.py).
 # v01.60 : Path Structure 탭은 프로파일과 무관(라이브러리 · PC 단위 설정) - 프로파일 전환 때 새로고침 안 함,
@@ -97,6 +98,14 @@ SHRINK_ANIMS = (
      "The classic folder and record card animation."),
 )
 SHRINK_ANIM_KEY = "shrink_anim"
+#: 줄였을 때의 크기 (v01.64) - ui_state.json
+SHRUNK_SIZE_KEY = "shrunk_size"
+
+
+def _valid_size(value):
+    """저장된 [가로, 세로] 가 쓸 만한지 (양의 정수 두 개)."""
+    return (isinstance(value, (list, tuple)) and len(value) == 2
+            and all(isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in value))
 
 
 class _BranchComboBox(QComboBox):
@@ -269,6 +278,10 @@ class MainWindow(QWidget):
 
         # Shrink 전 창 크기 (되돌릴 때 쓴다)
         self._full_size = None
+        # Shrink 했을 때의 크기 (v01.64) - 사용자가 줄어든 창 크기를 바꾸면 기억해 다음 Shrink 에 쓴다
+        saved = ui_state.get(SHRUNK_SIZE_KEY)
+        self._shrunk_size = tuple(saved) if _valid_size(saved) else None
+        self._shrink_switching = False
 
         self._build_ui()
         self._load_prefs_to_ui()
@@ -500,6 +513,32 @@ class MainWindow(QWidget):
             ui_state.set(SHRINK_ANIM_KEY, kind)
 
     def toggle_shrink(self, enabled):
+        """Shrink 토글 (v01.64) - 줄였을 때의 크기를 기억한다.
+
+        줄어든 창을 사용자가 늘이거나 줄이면 resizeEvent 가 그 크기를 `_shrunk_size` 에 적고, 다음 Shrink 는
+        272 x 155 가 아니라 그 크기로 줄인다. 펴기 직전에 설정 파일에도 저장해 다시 실행해도 그대로다.
+        전환 중(감추기 · resize)의 크기 변화는 사용자가 정한 크기가 아니므로 `_shrink_switching` 으로 뺀다.
+        실제 감추기 · 크기 바꾸기는 `_apply_shrink`.
+        """
+        if not enabled:
+            self._save_shrunk_size()          # 펴기 직전의 크기 = 마지막으로 쓴 줄인 크기
+        self._shrink_switching = True
+        try:
+            self._apply_shrink(enabled)
+        finally:
+            self._shrink_switching = False
+
+    def _shrink_target(self):
+        """Shrink 할 때의 크기 - 기억한 크기, 없으면 SHRINK_WIDTH x SHRINK_HEIGHT."""
+        return self._shrunk_size or (SHRINK_WIDTH, SHRINK_HEIGHT)
+
+    def _remember_shrunk_size(self):
+        """줄어든 동안 사용자가 바꾼 크기를 기억 (resizeEvent 에서)."""
+        button = getattr(self, "shrink_button", None)
+        if button is not None and button.isChecked() and not getattr(self, "_shrink_switching", False):
+            self._shrunk_size = (self.width(), self.height())
+
+    def _apply_shrink(self, enabled):
         """Shrink 토글 - 메뉴 바 · 탭 · 로그를 감추고 창을 SHRINK_WIDTH x SHRINK_HEIGHT 로.
 
         A00220 · A00240 · A00370 과 같은 순서다: 감추기 -> 레이아웃 최소 크기 다시 계산 -> resize.
@@ -530,7 +569,7 @@ class MainWindow(QWidget):
         root.invalidate()
         root.activate()
         if enabled:
-            self.resize(SHRINK_WIDTH, SHRINK_HEIGHT)
+            self.resize(*self._shrink_target())       # v01.64 기억한 크기 (없으면 272 x 155)
             # 켤 때마다 처음부터 - 닫힌 폴더에서 카드가 올라오기를 되풀이한다.
             self.current_anim().start()
         elif self._full_size:
@@ -1024,7 +1063,17 @@ class MainWindow(QWidget):
         except Exception as exc:  # noqa: BLE001 - 갱신 실패가 전환을 막지 않게
             self.log(f"Tab refresh skipped: {exc}")
 
+    def _save_shrunk_size(self):
+        if self._shrunk_size:
+            ui_state.set(SHRUNK_SIZE_KEY, list(self._shrunk_size))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._remember_shrunk_size()
+
     def closeEvent(self, event):
+        # v01.64 줄인 채로 닫아도 그 크기를 남긴다
+        self._save_shrunk_size()
         # 창을 닫을 때 현재 UI 값을 활성 프로파일에 저장(다음 실행에 복원).
         try:
             self.sync_tab.shutdown()

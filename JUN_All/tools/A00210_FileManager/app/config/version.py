@@ -94,5 +94,8 @@
 
 # 01.63  Log Replay 바탕색을 짙은 남색 -> 짙은 자두색(plum) - A00240 Path Search 와 구분(사용자 요청). 잉크 · 테두리 · 카드 바탕도 맞춤.
 
-VERSION = "01.63"
+# 01.64  줄인 창 크기 기억 - Shrink 한 뒤 사용자가 바꾼 창 크기를 기억해 다음 Shrink 도 그 크기(전엔 늘 272 x 155 로 돌아감, 사용자 요청).
+#        ~/.jun_filemanager/ui_state.json 의 shrunk_size 에 남아 다시 켜도 그대로. 펼 때는 예전처럼 줄이기 전 크기.
+
+VERSION = "01.64"
 LAST_UPDATE = "2026-12-02"

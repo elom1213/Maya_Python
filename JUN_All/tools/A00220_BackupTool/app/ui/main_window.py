@@ -9,6 +9,7 @@
 #    저장 감지=강조색 톡 점프 / 백업 성공=공중 360° 회전)
 #  - 대상 파일은 Add... 외에 탐색기에서 Target Files 로 드래그&드롭해도 담긴다(v01.18)
 #  - File > Add to Start Menu : 시작 메뉴 바로가기 (공용 shell_integration, Windows 10 · 11) (v01.19)
+#  - Shrink 했을 때의 크기를 기억 (v01.23) : 줄어든 창 크기를 바꾸면 다음 Shrink 도 그 크기(prefs.json 의 shrunk_size).
 #  - View > Status Animation (v01.22) : Marble(기본, 옵저버 + 디바운스 마블 다이어그램 - app/ui/marble_widget.py) / Dino.
 #    둘을 QStackedWidget(`status_anim`)에 담아 평소 자리 · Shrink 자리로 함께 옮기고, 상태 신호는 둘 다에 보낸다.
 
@@ -67,6 +68,12 @@ STATUS_ANIMS = (
     ("dino", "Dino",
      "The classic running dino."),
 )
+
+
+def _valid_size(value):
+    """저장된 [가로, 세로] 가 쓸 만한지 (양의 정수 두 개)."""
+    return (isinstance(value, (list, tuple)) and len(value) == 2
+            and all(isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in value))
 
 
 # 상태 상수
@@ -255,6 +262,10 @@ class MainWindow(QWidget):
             self.lbl_log, self.log_widget)
         # Shrink 전 창 크기 (되돌릴 때 쓴다 - v01.20 부터 가로도 줄이므로 둘 다)
         self._full_size = None
+        # Shrink 했을 때의 크기 (v01.23) - 사용자가 줄어든 창 크기를 바꾸면 기억해 다음 Shrink 에 쓴다
+        saved = self._prefs.get("shrunk_size")
+        self._shrunk_size = tuple(saved) if _valid_size(saved) else None
+        self._shrink_switching = False
 
     def _on_settings_toggled(self, expanded):
         """Settings 를 접고/펼칠 때, 사라지거나 나타나는 본문 높이만큼만 '창'을
@@ -287,6 +298,7 @@ class MainWindow(QWidget):
         """접힘 상태에서의 창 높이를 기억해 둔다(펼칠 때 그만큼 복원하기 위함).
         사용자가 직접 창 크기를 바꿔도 이 값이 갱신되므로 파일 목록은 창에 맞춰 변한다."""
         super().resizeEvent(event)
+        self._remember_shrunk_size()          # v01.23 줄어든 동안 바꾼 크기
         section = getattr(self, "_settings_section", None)
         if section is not None and not section.is_expanded():
             self._collapsed_h = self.height()
@@ -541,6 +553,32 @@ class MainWindow(QWidget):
         return max(0.0, period - remaining), period
 
     def toggle_shrink(self, enabled):
+        """Shrink 토글 (v01.23) - 줄였을 때의 크기를 기억한다.
+
+        줄어든 창을 사용자가 늘이거나 줄이면 resizeEvent 가 그 크기를 `_shrunk_size` 에 적고, 다음 Shrink 는
+        272 x 155 가 아니라 그 크기로 줄인다. 펴기 직전에 설정 파일에도 저장해 다시 실행해도 그대로다.
+        전환 중(감추기 · resize)의 크기 변화는 사용자가 정한 크기가 아니므로 `_shrink_switching` 으로 뺀다.
+        실제 감추기 · 크기 바꾸기는 `_apply_shrink`.
+        """
+        if not enabled:
+            self._save_shrunk_size()          # 펴기 직전의 크기 = 마지막으로 쓴 줄인 크기
+        self._shrink_switching = True
+        try:
+            self._apply_shrink(enabled)
+        finally:
+            self._shrink_switching = False
+
+    def _shrink_target(self):
+        """Shrink 할 때의 크기 - 기억한 크기, 없으면 SHRINK_WIDTH x SHRINK_HEIGHT."""
+        return self._shrunk_size or (SHRINK_WIDTH, SHRINK_HEIGHT)
+
+    def _remember_shrunk_size(self):
+        """줄어든 동안 사용자가 바꾼 크기를 기억 (resizeEvent 에서)."""
+        button = getattr(self, "shrink_button", None)
+        if button is not None and button.isChecked() and not getattr(self, "_shrink_switching", False):
+            self._shrunk_size = (self.width(), self.height())
+
+    def _apply_shrink(self, enabled):
         """Shrink 토글 — 공룡(과 Shrink · Pin 버튼)만 남기고 창을 SHRINK_WIDTH x SHRINK_HEIGHT 로.
 
         공룡은 `Control` 그룹 안에 있는데 그 그룹을 통째로 숨기면 공룡도 사라지므로,
@@ -581,7 +619,7 @@ class MainWindow(QWidget):
         root.invalidate()
         root.activate()
         if enabled:
-            self.resize(SHRINK_WIDTH, SHRINK_HEIGHT)
+            self.resize(*self._shrink_target())       # v01.23 기억한 크기 (없으면 272 x 155)
         elif self._full_size:
             self.resize(*self._full_size)
 
@@ -615,7 +653,13 @@ class MainWindow(QWidget):
             "save_delay": self.spn_delay.value(),
             "auto_backup": self.chk_auto.isChecked(),
             "status_anim": self._anim_kind or STATUS_ANIMS[0][0],
+            "shrunk_size": list(self._shrunk_size) if getattr(self, "_shrunk_size", None) else None,
         }
+
+    def _save_shrunk_size(self):
+        """펴기 직전 - 기억한 줄인 크기를 prefs.json 에 (다른 설정과 함께)."""
+        if self._shrunk_size:
+            self._save_prefs()
 
     def _save_prefs(self):
         self._prefs = self._collect_prefs()

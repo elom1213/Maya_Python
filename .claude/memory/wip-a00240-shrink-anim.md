@@ -40,3 +40,7 @@ Pin 만 (0,1) ↔ (1,0)), 비는 Pin 칸만큼 `SHRINK_WIDTH` 350 → **272**. A
   깊이 1 가지 교체는 **은퇴 방식** — "빈 가지를 기다리는" 방식은 진단상 23%(1.3초 내내는 11%) 순간에만 가능해 버렸다. 은퇴 = 새 Run 계획에서 제외(`_usable`) →
   기존 Run 끝(`last_use`, 가장 빨리 끝나는 가지 선택) → vanish/gone → born/grow, 배치는 `layouts` 구간 보간. 노드 2 배 `NODE_SCALE`(잎 몰린 곳은 맞닿음).
   함정: 계획 루프 안에서도 prune 해야 긴 점프가 O(n²) 로 안 느려진다(1시간 점프 12초 → 1초).
+- **줄인 크기 기억 (2026-12-02, 6툴 공통)**: A00240 v01.38 · A00210 v01.64 · A00220 v01.23 · JUN_Memo v01.15 · DC v01.18 · Library v01.06.
+  패턴 = `toggle_shrink`/`set_shrunk` 를 `_shrink_switching` 가드 껍데기로 감싸고 실제 일은 `_apply_shrink`/`_apply_shrunk`, 줄어든 동안 `resizeEvent` 가
+  크기 기억, Shrink 때 `_shrink_target()`(기억 or 272x155), 설정 키 `shrunk_size`. JUN_Memo 는 store 가 list_view 키를 골라 읽어서 읽기 쪽에도 추가해야 했다.
+  새 Shrink 툴을 만들면 같은 패턴을 넣을 것.

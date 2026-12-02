@@ -1,5 +1,13 @@
 # Changelog — A00220_BackupTool
 
+## [01.23] - 2026-12-02
+### Changed
+- **The shrunk window remembers its size** (user request). After `Shrink`, resizing the small window, opening it and shrinking again used to go
+  back to 272 x 155 every time; now it shrinks to the **last shrunk size**. `resizeEvent` records the size while shrunk (size changes made by the
+  shrink switch itself are skipped via `_shrink_switching`), and it is saved as `shrunk_size` in `prefs.json` when opening and on close, so it
+  survives a restart. Opening still returns to the size before shrinking. Same fix in A00240 · A00210 and JUN_Memo · JUN_DeathCalendar · JUN_Library.
+  Verified offscreen (24/24 for the three Maya_Python tools). **Not yet checked in the real GUI.**
+
 ## [01.22] - 2026-12-02
 ### Added
 - **Status animation "Marble" — observer pattern + debounce as a ReactiveX marble diagram** (`app/ui/marble_widget.py`).
