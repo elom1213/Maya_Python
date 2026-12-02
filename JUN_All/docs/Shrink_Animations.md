@@ -23,6 +23,8 @@ Standalone Qt 툴들이 창을 줄였을 때(Shrink) 또는 상태 표시 자리
 | | Folder | (모티프) 툴 아이콘의 폴더 · 기록 카드 · 동기화 뱃지 | 테마 | `app/ui/folder_anim.py` | v01.38 |
 | [A00220_BackupTool](A00220_BackupTool.md) | **Marble** (기본) | **옵저버 패턴 + 디바운스(debounce)** — ReactiveX 마블 다이어그램 | 짙은 숲 녹색 | `app/ui/marble_widget.py` | v01.22 |
 | | Dino | (모티프) Chrome 공룡 | 테마 | `app/ui/dino_widget.py` | v01.04 ~ |
+| JUN_DeathCalendar (다른 저장소 `D:\D__3020_JUN_DeathCalendar`) | **Sand** (기본) | **낙하 모래 셀룰러 오토마타(Falling-Sand CA)** — 오늘 기록이 카테고리 색 지층 | 짙은 호박색 | `app/ui/sand_anim.py` | v01.19 |
+| | Hourglass | (모티프) 모래시계 | 테마 | `app/ui/shrink_anim.py` | v01.00 ~ |
 | [A00370_ToolLauncher](A00370_ToolLauncher.md) | Rocket | (모티프) 툴 아이콘의 로켓 발사 | 테마 | `app/ui/rocket_anim.py` | v01.11 |
 
 고르는 곳: A00240 · A00210 은 `View > Shrink Animation`, A00220 은 `View > Status Animation`(공룡 자리가 평소에도 상태 표시라서 — 평소 · Shrink 두 자리 모두).
@@ -71,6 +73,15 @@ Standalone Qt 툴들이 창을 줄였을 때(Shrink) 또는 상태 표시 자리
 - 공룡(Dino)과 **같은 신호**를 받는다 — 메인 창이 두 위젯 모두에 보내고, 고른 것만 보인다. 그래서 바꿔도 상태가 이어진다.
 - 시간은 "가상 시각"(달리는 동안만 흐름). 지연(Save Delay)이 가로의 약 60% 가 되게 흐름 속도를 맞춰 저장 구슬과 그 백업 별이 한 화면에 함께 보인다.
 - 파일 목록 · 모드 · 지연은 공급 함수로 매 프레임 읽는다(`set_sources`). 레인이 모자라면 마지막 레인이 `+N more`.
+
+## JUN_DeathCalendar — Sand : 낙하 모래 셀룰러 오토마타 (다른 저장소)
+
+**툴이 하는 일**: 100살까지 남은 날을 세고, 하루 24시간을 카테고리별 구간으로 기록한다(`Start fill` 로 실시간 기록).
+→ **"오늘 하루 모래시계"** 를 셀룰러 오토마타로 그린다. 모래알마다 격자 칸 규칙: 아래가 비면 떨어지고, 막히면 왼쪽 / 오른쪽 아래(무작위)로 미끄러진다.
+
+- 위쪽 통 = 오늘 남은 시간, 아래쪽 통 = 오늘 기록이 카테고리 색 **지층**(실제 기록, 이른 것이 아래).
+- `Start fill` 중에만 목이 열린다 — 목을 지나는 알이 지금 기록 중인 카테고리 색으로 바뀌어 새 층을 쌓는다. 아니면 멈추고 표면만 반짝(그 툴 v01.07 결정).
+- 끊기지 않게: 위가 비면 모래비, 아래가 차면 표면의 지금 색 알이 빛과 함께 흡수(바닥을 빼면 오늘 지층이 10초 만에 사라져서 버렸다).
 
 ---
 
