@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-20
+# last Update date : 2026-12-02
 # A00240_PathTool - version info
 # 01.31  창 높이 자동 맞춤 - 탭(중첩 포함)을 바꿀 때마다 창 높이를 지금 보이는 페이지에 맞춘다.
 #        스크롤 없이 다 보이고 짧은 페이지로 가면 줄어든다. 페이지가 화면보다 길면 화면 높이에서 멈춤.
@@ -14,5 +14,9 @@
 # 01.34  Tree 탭 글자 확대 / 축소 - 공용 viewZoom(A00110 View > Layers 와 같은 것). Ctrl + 휠 또는 Filter 줄 끝 [-] 100% [+],
 #        글자 · 행 높이 · 들여쓰기가 함께 커지고 배율은 기억한다(Expand 창도 같은 배율). Framework fileTree 에 zoom_key 인자(기본 끔).
 
-VERSION = "01.34"
-LAST_UPDATE = "2026-11-23"
+# 01.35  Shrink 애니메이션 "Path Search" - 짙은 남색 화면 안에서 폴더 그래프(노드 24 ~ 36 개)를 DFS 로 탐색, 탐색 중인 노드 · 선이
+#        청록으로 빛나고 막다른 가지는 식으며, 목표를 찾으면 별 + 금색 경로. 바퀴(5.6 초)마다 다른 트리.
+#        View > Shrink Animation 에서 Path Search(기본) / File Tree(기존) 선택, data/ui_state.json 에 기억.
+
+VERSION = "01.35"
+LAST_UPDATE = "2026-12-02"

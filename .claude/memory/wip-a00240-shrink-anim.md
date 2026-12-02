@@ -1,6 +1,6 @@
 ---
 name: wip-a00240-shrink-anim
-description: "A00240 Shrink(v01.25 부터 272x155, Pin 은 Shrunk 아래) + 파일 트리 애니메이션(v01.11) — 버튼 옆 자리, 무한 반복"
+description: "A00240 Shrink(v01.25 부터 272x155, Pin 은 Shrunk 아래) + 파일 트리 애니메이션(v01.11) · v01.35 Path Search 애니메이션(기본) + View > Shrink Animation 선택"
 metadata: 
   node_type: memory
   type: project
@@ -27,6 +27,10 @@ A00220_BackupTool 이 줄었을 때와 **같은 크기**(green_mid 오프스크�
 Pin 만 (0,1) ↔ (1,0)), 비는 Pin 칸만큼 `SHRINK_WIDTH` 350 → **272**. A00220 v01.20 · A00370 v01.12 와
 같은 모양 · 크기([[wip-a00370-shrink-rocket]]). 트리 영역 172 x 133.
 
-**2026-12-02 계획 — 새 Shrink 애니메이션 "Path Search"** (`docs/plans/A00240_PathTool_shrink_search_anim_plan.md`, 구현 전).
-사용자 요청 "책이 채워져있는" 은 "꽉 채워진"(JUN_Memo memo_anim · DeathCalendar shrink_anim 같은 벡터 · 다색 · 막 구성)으로 해석 — 계획서 8장 6번에서 확인 중.
-DFS 탐색 그래프 + 후광 · 펄스 + 금색 발견 경로, `View > Shrink Animation` 으로 기존 파일 트리와 선택(ui_state `shrink_anim`).
+**v01.35 (2026-12-02) — 새 Shrink 애니메이션 "Path Search"** (`app/ui/search_anim.py`, 계획서 `docs/plans/A00240_PathTool_shrink_search_anim_plan.md`).
+"책이 채워져있는" = "꽉 채워진" 오타였다(사용자 확인). 8장 전부 추천안 + 추가 요청 "노드 · 경로 많이, 복잡하게" → 노드 24~36 · 깊이 5 · 교차선 · 배경 성좌.
+- 장면은 `Scene(seed)`(Qt 없음) 가 트리 · 배치 · DFS 이동 · 시각표를 미리 계산, 그리기는 진행값 f 하나로 — `set_elapsed(sec, seed_base)` 로 어느 장면이든 재현.
+- 메뉴 `View > Shrink Animation`(QActionGroup), `anim_area` 는 QStackedWidget, `ui_state.json` 키 `shrink_anim`. `main_window.current_anim()` / `set_shrink_anim()`.
+- **함정**: 새 위젯 minimumSizeHint 를 80 으로 두면 창 최소 폭 150 → 180 — 기존과 같은 50 으로. 오프스크린 테스트는 show 뒤 이벤트를 충분히 돌린 다음 Shrink 해야 한다
+  (안 그러면 fit_to_content · tabFit 의 singleShot 이 Shrink 뒤에 돌아 창이 줄지 않은 것처럼 보인다 — 코드 문제 아님).
+- 검증 스크립트는 스크래치(`verify_a00240_search_anim.py`, prefs.UI_STATE_PATH 도 임시로 바꿀 것 — import 때 계산된 상수). GUI 확인 아직.

@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-02 (오늘)
 
+> [!summary] **`A00240_PathTool` v01.35 — Shrink 애니메이션 "Path Search" + 선택 메뉴** `#A00240_PathTool`
+- 요청: JUN_Memo · JUN_DeathCalendar 처럼 꽉 채운 Shrink 애니메이션, 검색 알고리즘 시각화처럼 노드 · 선으로 경로와 하위 경로, 탐색 중은 밝게 빛나게, 노드 · 경로는 많이(복잡하게). 기존 것과 메뉴에서 선택.
+- 계획서 `docs/plans/A00240_PathTool_shrink_search_anim_plan.md` 를 쓰고 8장 전부 추천안으로 구현: 짙은 남색 화면 · 노드 24 ~ 36 개 그래프 · DFS(막다른 가지는 식음) · 청록 후광 + 꼬리 달린 빛 알갱이 · 별 + 금색 경로 · 5.6초 바퀴마다 다른 트리.
+- `View > Shrink Animation` (Path Search 기본 / File Tree), `data/ui_state.json` 에 기억. 1000 시드 · 오프스크린 18/18 · 캡처 확인. GUI 확인 대기.
+
 > [!summary] **`A00470_MaterialTool` v01.17 — Name Check 머티리얼 자동 리스트업** `#A00470_MaterialTool`
 - 요청: Meshes 리스트에 오브젝트를 담으면 `List Materials` 를 안 눌러도 아래 Material 표에 머티리얼이 자동으로.
 - 구현: TSL 모델 `rowsInserted / rowsRemoved / modelReset` 을 0ms 싱글샷 타이머로 모아 `on_list_materials` 한 번 (UUID 가 `addItems` 뒤에 붙으므로 바로 부르면 노드를 못 푼다). Select · Add · Remove · Clear · Sort 모두 따라옴, 버튼은 씬 배정 변경 뒤 다시 모으기용으로 남김.

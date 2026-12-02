@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-29
+# last Update date : 2026-12-02
 # A00240_PathTool - main window (Qt, standalone)
 #
 # 사용자가 만든 카테고리/경로 버튼을 눌러 탐색기로 경로를 여는 툴.
@@ -11,6 +11,8 @@
 #   **A00220 이 줄었을 때와 같은 350 x 155** 로 줄인다(v01.13 - 전에는 세로 절반 78).
 #   줄어든 동안 헤더 행 왼쪽 자리(`anim_area`)에 파일 트리 애니메이션이 재생된다(v01.11)
 #   - 계획서: docs/plans/A00240_PathTool_shrink_animation_plan.md
+# v01.35 : Shrink 애니메이션 선택 - View > Shrink Animation (Path Search 기본 / File Tree 기존).
+#   anim_area 는 QStackedWidget, 고른 위젯 하나만 돈다. 계획서: docs/plans/A00240_PathTool_shrink_search_anim_plan.md
 # v01.24 : File > Add to Start Menu (공용 Framework/core/shell_integration, Windows 10 · 11).
 # v01.29 : 탭을 QScrollArea 에 담아 창을 자유롭게 줄일 수 있게(A00210 v01.36 과 같은 방식).
 #   QTabWidget 의 최소 크기는 안 보이는 페이지까지 포함한 모든 페이지 최소의 최댓값이라(Junction 탭의
@@ -37,6 +39,8 @@ from Framework.qt.qt import (
     QStyle,
     QTimer,
     QGuiApplication,
+    QActionGroup,
+    QStackedWidget,
 )
 from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 from Framework.qt.MOD_tabFit_qt_v01 import JUN_mod_tabFit_qt_v01
@@ -50,6 +54,8 @@ from .shortcut_tab import ShortcutTab
 from .tree_tab import TreeTab
 from .junction_tab import JunctionTab
 from .file_tree_anim import FileTreeAnimWidget
+from .search_anim import PathSearchAnimWidget
+from ..core import prefs as prefs_mod
 
 
 #: 줄어든 창 크기. A00220_BackupTool · A00370_ToolLauncher 가 줄었을 때와 **같게**.
@@ -58,6 +64,15 @@ from .file_tree_anim import FileTreeAnimWidget
 #: 비는 Pin 칸(72 + 간격 6)만큼 좁혔다(A00370 v01.12 와 같은 모양).
 SHRINK_WIDTH = 272
 SHRINK_HEIGHT = 155
+
+#: 줄어든 동안의 애니메이션 (v01.35) - (ui_state 값, 메뉴 라벨, 툴팁). 첫 항목이 기본.
+SHRINK_ANIMS = (
+    ("search", "Path Search",
+     "A folder graph is searched node by node until the target file lights up."),
+    ("tree", "File Tree",
+     "The classic file tree that unfolds step by step."),
+)
+SHRINK_ANIM_KEY = "shrink_anim"
 
 
 class MainWindow(QWidget):
@@ -99,6 +114,24 @@ class MainWindow(QWidget):
         self.act_start_menu.triggered.connect(self.add_to_start_menu)
         file_menu.addAction(self.act_start_menu)
 
+        # View 메뉴 (v01.35) - 줄어든 동안의 애니메이션 고르기. 고른 값은 data/ui_state.json 에 기억.
+        view_menu = self.menu_bar.addMenu("View")
+        anim_menu = view_menu.addMenu("Shrink Animation")
+        anim_menu.setToolTipsVisible(True)
+        self.anim_group = QActionGroup(self)
+        self.anim_group.setExclusive(True)
+        self.anim_actions = {}
+        for key, label, tip in SHRINK_ANIMS:
+            act = QAction(label, self)
+            act.setCheckable(True)
+            act.setToolTip(tip)
+            act.setData(key)
+            self.anim_group.addAction(act)
+            anim_menu.addAction(act)
+            self.anim_actions[key] = act
+        self.anim_group.triggered.connect(
+            lambda act: self.set_shrink_anim(act.data()))
+
         # 상단 헤더 행 : Shrink · Pin(항상 위) 토글.
         # 탭의 코너 위젯 대신 별도 행에 둔다 - 토글로 라벨이 바뀌어도 위치·크기가 흔들리지
         # 않는다(다른 Qt 툴들과 같은 방식).
@@ -122,11 +155,21 @@ class MainWindow(QWidget):
         # 줄어든 동안만 보이는 자리 - 파일 트리 애니메이션(v01.11).
         # 버튼 행 아래가 아니라 **같은 행의 왼쪽**에 둔다 - 창 높이를 트리가 전부 쓴다
         # (v01.10 의 세로 78px 에선 아래로 두면 20px 뿐이었다, 계획서 2장).
-        self.anim_area = FileTreeAnimWidget()
+        # v01.35 : 자리는 QStackedWidget - View > Shrink Animation 으로 고른 위젯 하나만 보이고 돈다.
+        self.anim_widgets = {
+            "search": PathSearchAnimWidget(),
+            "tree": FileTreeAnimWidget(),
+        }
+        self.anim_area = QStackedWidget()
         self.anim_area.setObjectName("A00240_shrink_anim_area")
+        for key, _label, _tip in SHRINK_ANIMS:
+            self.anim_area.addWidget(self.anim_widgets[key])
         # 남는 가로 · 세로를 전부 차지해야 그릴 자리가 나온다(안 그러면 버튼 높이 28px 로 묶인다).
         self.anim_area.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.anim_area.hide()
+        self._anim_kind = None
+        saved = prefs_mod.get_ui_state(SHRINK_ANIM_KEY, SHRINK_ANIMS[0][0])
+        self.set_shrink_anim(saved if saved in self.anim_widgets else SHRINK_ANIMS[0][0], save=False)
 
         # 버튼 둘은 작은 그리드에 둔다 - 평소엔 한 줄 [Shrink][Pin], 줄었을 때는 Pin 을
         # Shrink 아래 칸으로 옮겨 세로로 쌓는다(v01.25). 그래서 줄었을 때 가로가 한 칸 좁다.
@@ -291,6 +334,31 @@ class MainWindow(QWidget):
         self.pin_button.setText("Pinned" if enabled else "Pin")
         self.show()
 
+    # ============================================================ shrink animation (v01.35)
+
+    def current_anim(self):
+        """지금 고른 Shrink 애니메이션 위젯."""
+        return self.anim_widgets[self._anim_kind]
+
+    def set_shrink_anim(self, kind, save=True):
+        """Shrink 애니메이션을 바꾼다 ('search' / 'tree'). 줄어든 중이면 바로 새 것으로 이어 돈다."""
+        if kind not in self.anim_widgets:
+            return
+        if kind == self._anim_kind:
+            self.anim_actions[kind].setChecked(True)      # 같은 것을 다시 골라도 처음부터 돌리지 않는다
+            return
+        old =self.anim_widgets.get(self._anim_kind) if self._anim_kind else None
+        running = old is not None and old.is_running()
+        if old is not None and old is not self.anim_widgets[kind]:
+            old.stop()
+        self._anim_kind = kind
+        self.anim_area.setCurrentWidget(self.anim_widgets[kind])
+        self.anim_actions[kind].setChecked(True)
+        if running or (self.shrink_button.isChecked() and not self.current_anim().is_running()):
+            self.current_anim().start()
+        if save:
+            prefs_mod.set_ui_state(SHRINK_ANIM_KEY, kind)
+
     def toggle_shrink(self, enabled):
         """Shrink 토글 - 탭과 메뉴 바를 감추고 창을 SHRINK_WIDTH x SHRINK_HEIGHT 로.
 
@@ -308,7 +376,7 @@ class MainWindow(QWidget):
             self.button_grid.addWidget(self.pin_button, 1, 0)
             self.anim_area.show()
         else:
-            self.anim_area.stop()
+            self.current_anim().stop()
             self.anim_area.hide()
             self.button_grid.addWidget(self.pin_button, 0, 1)
             self.menu_bar.show()
@@ -320,7 +388,7 @@ class MainWindow(QWidget):
         root.activate()
         if enabled:
             self.resize(SHRINK_WIDTH, SHRINK_HEIGHT)
-            # 켤 때마다 처음부터 - 파일 0 만 보이다가 0.5 초 간격으로 자란다.
-            self.anim_area.start()
+            # 켤 때마다 처음부터 (고른 애니메이션만 - 다른 하나는 멈춘 채)
+            self.current_anim().start()
         elif self._full_size:
             self.resize(*self._full_size)

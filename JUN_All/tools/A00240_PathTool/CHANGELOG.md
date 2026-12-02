@@ -2,6 +2,20 @@
 
 All notable changes to this tool are documented here.
 
+## [01.35] - 2026-12-02
+
+- **[UI] 새 Shrink 애니메이션 "Path Search".** JUN_Memo · JUN_DeathCalendar 처럼 꽉 채운 장면으로 — 계획서
+  `docs/plans/A00240_PathTool_shrink_search_anim_plan.md` (8장 전부 추천안 + 사용자 추가 요청 "노드 · 경로를 많이, 복잡해 보이게").
+  - 짙은 남색 화면 안에 폴더 트리를 왼쪽 → 오른쪽 그래프로(노드 **24 ~ 36 개**, 깊이 5, 베지어 선 + 옅은 점선 교차선 + 떠다니는 배경 성좌).
+  - 한 바퀴 5.6초: ① 선이 자라며 노드가 튐 → ② **DFS 탐색** — 빛 알갱이가 꼬리를 끌며 선을 따라가고 지금 노드는 후광이 숨쉼,
+    막다른 가지는 되돌아 나오며 식은 색 → ③ 목표가 **별 + 퍼지는 링**, 경로가 목표 → 루트로 **금색** → ④ 경로만 빛남 → ⑤ 페이드. 바퀴마다 다른 트리 · 목표.
+  - 빛은 블러 없이 QPainter 만(방사형 그라데이션 후광 · 가산 합성 · 넓고 옅게 + 좁고 밝게 두 번 그린 선). 외부 에셋 없음.
+- **[UI] `View > Shrink Animation`** — `Path Search`(기본) / `File Tree`(기존) 중 선택, `data/ui_state.json` 의 `shrink_anim` 에 기억.
+  줄어든 중에 바꿔도 바로 이어 돈다. 고르지 않은 쪽은 멈춘 채.
+- 검증: 장면 생성 1000 시드 전부 크기 · 탐색 범위 안 · 오프스크린 PySide6 18항목(메뉴 배타 · 저장/복원 · 줄이기/펴기 · 줄어든 중 교체 ·
+  Pin 토글 뒤 재개 · 같은 시각 = 같은 그림 · 창 272 x 155 / 그릴 자리 172 x 133 그대로 · 최소 폭 그대로) · 막별 캡처(yellow_mid · green_mid · dark).
+  PySide2 는 이 PC 에 없어 못 돌렸다. **GUI 확인 아직.**
+
 ## [01.34] - 2026-11-23
 
 - **[UI] Tree 탭 글자 확대 / 축소.** `A00110_animTool_V02` View > Layers 와 같은 공용 기능(`Framework/qt/MOD_viewZoom_qt_v01`)을 붙였다.
