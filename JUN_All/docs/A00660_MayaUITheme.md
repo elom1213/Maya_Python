@@ -10,7 +10,7 @@ updated: 2026-12-02
 마야 **전체 UI** 의 색을 `Framework/styles/*.qss` 중 하나로 바꾸고(**Apply**), **원래 마야 UI 로 되돌린다**(**Restore**).
 in-Maya PySide 툴(arch B). 계획 · 진단은 [`plans/A00660_MayaUITheme_plan.md`](plans/A00660_MayaUITheme_plan.md).
 
-- **버전**: `app/config/version.py` (v01.01 — **토글 버튼 켜짐 / 꺼짐이 같은 모양이던 문제** → 마야용 qss 폴더
+- **버전**: `app/config/version.py` (v01.02 — **Tint 탭: 마야 원래 UI 의 명도 · 채도 그대로, 색상만**(§1-C) · v01.01 — **토글 버튼 켜짐 / 꺼짐이 같은 모양이던 문제** → 마야용 qss 폴더
   `Framework/styles/maya_ui/` + **State Check**(§1-B) · v01.00 — 첫 버전)
 - **설치**: `__dragDrop_A00660.py` 를 Maya 뷰포트로 드래그&드롭 → 셸프 버튼 **UITheme** → `tools.A00660_MayaUITheme.run(True)`.
   런처(A00370) `UTIL` 프로파일의 `Scene` 칸에도 있다.
@@ -93,6 +93,35 @@ in-Maya PySide 툴(arch B). 계획 · 진단은 [`plans/A00660_MayaUITheme_plan.
 3. **Compare** — 상태가 바뀐 버튼마다 `ok, looks different` 또는 `[warning] LOOKS THE SAME` 과 클래스 · 이름 · 툴팁을 찍는다.
    같은 모양이 남아 있으면 마지막 줄에 **규칙이 필요한 클래스 이름**이 나온다 — 그 로그를 주면 `maya_ui` 에 규칙을 더한다.
 
+## 1-C. Tint — 마야 원래 모습 그대로, 색상만 (v01.02, 기본 탭)
+
+**요청**: 기존 마야 UI 와 같은 명도 · 채도로, 색만 다르게.
+
+**방식**: qss 를 덧씌우지 않고 **앱 QPalette**(마야가 버튼 · 창을 그릴 때 쓰는 색표)를 바꾼다.
+마야가 자기 방식으로 그리기 때문에 **켜짐 / 꺼짐 같은 상태 표현이 마야 그대로** 남는다(qss 의 §1-B 문제가 원천적으로 없다).
+
+**★ 마야 UI 는 대부분 회색(채도 0)이다.** 채도 0 은 색상을 바꿔도 같은 색이라, "명도 · 채도 그대로 색상만" 을 글자 그대로
+하면 바뀌는 곳은 선택 · 강조 파랑뿐이다. 그래서 두 갈래로 조절한다:
+
+| 조절 | 대상 | 바뀌는 것 |
+|------|------|-----------|
+| **Hue** (0 ~ 359) | 아래 둘 다 | 새 색상 |
+| **Accent** (체크, 기본 켬) | 원래 색이 있는 곳(채도 ≥ 15 % - 선택 파랑 · 링크) | **명도 · 채도 그대로, 색상만** — 요청 그대로 |
+| **Tint** (0 ~ 30 %) | 회색 | **명도 그대로**, 그 만큼의 채도. 0 이면 회색 그대로(= `Accent only` 프리셋) |
+
+예 (Purple: hue 265 / tint 10 %): 선택 파랑 `#5285a6` → `#7552a6`, 바탕 회색 `#444444` → `#433d4b`.
+명도는 HSL lightness 로 지킨다(같은 L 이라도 노랑이 파랑보다 밝아 보이는 것은 HSL 의 성질).
+
+**프리셋** — `tools/A00660_MayaUITheme/data/tint_presets.json` 10 개(Purple · Blue · Teal · Green · Yellow · Brown · Coral ·
+Red · Slate · Accent only). 이 파일에 항목을 더하거나 고치면 `Reload` 로 바로 보인다. 프리셋을 고른 뒤 Hue / Tint 를 손으로 바꿔도 된다.
+견본 네 칸(Window · Base · Button · Highlight)이 **위 = 원래 마야 색 / 아래 = 이 Tint** 를 보여 준다.
+
+- **Apply Tint** — 처음 걸 때 원래 팔레트를 앱 프로퍼티에 기억한다. 값을 바꿔 다시 걸어도 **원래 팔레트에서 다시 계산**(누적 없음).
+- qss 테마와는 **한 번에 하나** — Tint 를 걸면 qss 테마를 먼저 걷어 내고, 그 반대도 같다. **Restore Original Maya UI** 는 둘 다 되돌린다.
+- 마야를 켜면 늘 원래 색(팔레트도 마야 설정에 저장되지 않는다). 고른 프리셋 이름만 기억한다.
+- **한계 (마야 GUI 확인 전)**: 마야 위젯 중 팔레트를 쓰지 않고 자기 색을 직접 칠하는 것(타임라인 · 일부 에디터)은 안 바뀔 수 있다.
+  JUN 툴 창들은 자기 qss 를 가지므로 그대로다.
+
 ### 비상 복구 (창 없이)
 
 스크립트 에디터(Python) 한 줄:
@@ -139,6 +168,8 @@ tools/A00660_MayaUITheme/
 ├── app/config/version.py
 ├── app/core/qss_filter.py   # 순수 파이썬 - 블록 파싱 · Colors only · 견본 색
 ├── app/core/maya_qss.py     # 순수 파이썬 - 마야용 qss 생성기 (상태 색 계산 · 손 고침 감지) (v01.01)
+├── app/core/palette_tint.py # Qt 만 - Tint (팔레트 색상 교체 · 프리셋 · 걸기 / 되돌리기) (v01.02)
+├── data/tint_presets.json   # Tint 프리셋 (v01.02)
 ├── app/core/state_probe.py  # Qt 만 - State Check (Snapshot / Compare) (v01.01)
 ├── app/core/ui_theme.py     # Qt 만 - list_themes / build_qss / apply / restore / 범위
 ├── app/ui/main_window.py
@@ -147,7 +178,10 @@ tools/A00660_MayaUITheme/
 
 ## 5. 검증
 
-`"C:\Program Files\Autodesk\Maya2024\bin\mayapy.exe" tests/test_maya_ui_theme.py` — 오프스크린 **47/47** (v01.01).
+`"C:\Program Files\Autodesk\Maya2024\bin\mayapy.exe" tests/test_maya_ui_theme.py` — 오프스크린 **66/66** (v01.02).
+v01.02 추가분: Accent 는 명도 · 채도 그대로 색상만 · 회색은 명도 그대로 Tint · 모든 팔레트 역할 명도 유지 · 원래 팔레트 정확 복원 ·
+다시 걸어도 누적 없음 · 리로드 안전 · Tint 아래에서도 토글 3종 구분 · qss 와 한 번에 하나 · 프리셋 · UI(탭 · 견본 · Apply / Restore).
+v01.01 분: 47/47 →
 v01.01 추가분: 고치기 전 qss 로 **같은 모양 재현** · 22개 테마 × 버튼 3종(QToolButton · QPushButton · 마야식 커스텀
 QAbstractButton) × 두 모드 전부 켜짐 / 꺼짐이 다르게 그려짐 · 비활성 글자색 구분 · `maya_ui` 파일이 생성기 결과와 같음 ·
 화살표 그림 경로 실재 · State Check 가 고치기 전엔 `LOOKS THE SAME` 을 잡고 고친 뒤엔 없음.

@@ -17,5 +17,11 @@
 #        - 툴은 마야용 파일을 건다. Colors only 끔 = 원본 테마 전체 + 마야용 파일. 손으로 고친 파일은 재생성이 덮지 않음
 #        - State Check : Snapshot -> 핫키 -> Compare 로 "상태는 바뀌었는데 모양이 같은" 버튼을 마야 안에서 찾는다
 
-VERSION = "01.01"
+# 01.02  Tint 탭(기본) - 마야 원래 UI 의 명도 · 채도는 그대로, 색상(hue)만 바꾼다. qss 가 아니라 앱 QPalette 를 바꿔
+#        마야가 버튼을 그리는 방식(켜짐 / 꺼짐 표현)이 그대로 남는다. 마야 회색은 채도 0 이라 색상만으로는 안 바뀌므로
+#        Accent(원래 색 있는 곳 = H 만 교체) + Tint(회색에 0 ~ 30 % 채도, 명도 그대로) 두 갈래.
+#        프리셋 data/tint_presets.json 10 개(Purple · Blue · Teal ... · Accent only). qss 테마와는 한 번에 하나,
+#        Restore 는 둘 다. 탭 = Tint / Theme (qss), 창 높이는 공용 tabFit.
+
+VERSION = "01.02"
 LAST_UPDATE = "2026-12-02"

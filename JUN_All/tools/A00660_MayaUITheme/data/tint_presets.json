@@ -1,0 +1,15 @@
+{
+  "_comment": "A00660 Tint presets. hue = 0-359, tint = saturation given to Maya's grays (0 = keep gray, max 0.30), accent = recolor Maya's colored parts (selection blue) keeping their lightness and saturation. Add or edit entries freely.",
+  "presets": [
+    {"name": "Purple",      "hue": 265, "tint": 0.10, "accent": true},
+    {"name": "Blue",        "hue": 210, "tint": 0.10, "accent": true},
+    {"name": "Teal",        "hue": 180, "tint": 0.10, "accent": true},
+    {"name": "Green",       "hue": 130, "tint": 0.08, "accent": true},
+    {"name": "Yellow",      "hue": 48,  "tint": 0.08, "accent": true},
+    {"name": "Brown",       "hue": 28,  "tint": 0.10, "accent": true},
+    {"name": "Coral",       "hue": 12,  "tint": 0.10, "accent": true},
+    {"name": "Red",         "hue": 0,   "tint": 0.10, "accent": true},
+    {"name": "Slate",       "hue": 215, "tint": 0.05, "accent": true},
+    {"name": "Accent only", "hue": 265, "tint": 0.00, "accent": true}
+  ]
+}

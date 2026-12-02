@@ -137,5 +137,5 @@
 - A00610 — [PmxImporter](wip-a00610-pmximporter.md)
 - A00630 — [MotionPathEditor v01.32 (Paths 행 잠금 = 제자리 · v01.31 카메라 놓기 = 고스트 안 굽기)](wip-a00630-motion-path.md)
 - A00640 — [AttrSlider](wip-a00640-attrslider.md)
-- A00660 — [MayaUITheme v01.01 (마야 전체 qss Apply / Restore, 마야용 qss = styles/maya_ui, State Check, GUI 확인 대기)](wip-a00660-mayauitheme.md)
+- A00660 — [MayaUITheme v01.02 (Tint = 팔레트 색상만 · qss 테마 · State Check, GUI 확인 대기)](wip-a00660-mayauitheme.md)
 - A00650 — [SegmentSkin (Kangaroo Segments 재구현, S9 ✅ · 재개 = 계획서 맨 위 진행표)](wip-a00650-segments.md)

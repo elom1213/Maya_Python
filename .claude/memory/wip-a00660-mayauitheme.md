@@ -1,6 +1,6 @@
 ---
 name: wip-a00660-mayauitheme
-description: "A00660_MayaUITheme v01.01 (2026-12-02, maya_ui qss + State Check) - 마야 전체 UI 를 Framework qss 로 Apply / Restore, 원본은 QApplication 프로퍼티, Colors only 도 버튼은 줄어듦, 마야 GUI 확인 대기"
+description: "A00660_MayaUITheme v01.02 (2026-12-02, Tint = QPalette 색상만 + maya_ui qss + State Check) - 마야 전체 UI 를 Framework qss 로 Apply / Restore, 원본은 QApplication 프로퍼티, Colors only 도 버튼은 줄어듦, 마야 GUI 확인 대기"
 metadata:
   node_type: memory
   type: project
@@ -18,7 +18,10 @@ metadata:
 - **v01.01**: 토글 켜짐/꺼짐이 같은 모양(사용자 F1 보고) → 마야에 거는 글 = `Framework/styles/maya_ui/<테마>.qss`(생성기 `app/core/maya_qss.py`,
   손 고친 파일은 머리 해시로 감지해 안 덮음, 툴 창 qss 는 그대로) + **State Check**(Snapshot → 핫키 → Compare, 그림 비교).
   마야 실제 버튼 클래스는 모름 — 사용자 State Check 로그가 오면 그 클래스 규칙을 maya_ui 에 추가. [[qss-checked-state-and-offscreen-text]]
-- 시험 `tests/test_maya_ui_theme.py` 47/47 (v01.00 은 34, mayapy 오프스크린). 런처 UTIL > Scene 에 버튼.
+- **v01.02 Tint 탭(기본)**: 사용자가 "기존 마야 UI 와 같은 명도 · 채도, 색만" 을 원함 → qss 대신 **앱 QPalette** HSL 변환(`app/core/palette_tint.py`).
+  ★ 마야 회색은 채도 0 → 색상만으로는 안 바뀜: Accent(채도 ≥ 0.15 = H 만) + Tint(회색에 0~30 % 채도, L 유지). 프리셋 `data/tint_presets.json`.
+  원본 팔레트도 앱 프로퍼티(QPalette 그대로 보관 가능). qss 와 한 번에 하나. 마야 위젯이 팔레트를 따르는지는 GUI 확인 대기.
+- 시험 `tests/test_maya_ui_theme.py` 66/66 (v01.01 47, v01.00 34, mayapy 오프스크린). 런처 UTIL > Scene 에 버튼.
 
 **Why:** 예전 사고를 의도적 기능으로.
 **How to apply:** 재개 시 마야 GUI 확인 결과(계획서 P0 · 부록 A 스니펫)부터 — 버튼 납작함 · 직접 그리는 위젯 미적용을 보고 P3 보정 결정.

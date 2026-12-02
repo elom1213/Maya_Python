@@ -305,5 +305,83 @@ check("8 UI compare logs", changed and "ok, looks different" in w8.log_view.toPl
       w8.log_view.toPlainText()[-200:])
 APP.setStyleSheet(MAYA_ORIGINAL)
 
+# ---------------------------------------------------------------- 9. v01.02 Tint - 명도 · 채도 그대로, 색상만
+from tools.A00660_MayaUITheme.app.core import palette_tint as PT   # noqa: E402
+
+maya_like = QPalette(APP.palette())
+for role, hexc in ((QPalette.Window, "#444444"), (QPalette.Base, "#2b2b2b"), (QPalette.Button, "#5d5d5d"),
+                   (QPalette.WindowText, "#c8c8c8"), (QPalette.Highlight, "#5285a6")):
+    for g in PT.GROUPS:
+        maya_like.setColor(g, role, QColor(hexc))
+APP.setPalette(maya_like)
+ORIG_COLORS = [(g, r, APP.palette().color(g, r).rgba()) for g in PT.GROUPS for r in PT.ROLES]
+
+acc = PT.tint_color(QColor("#5285a6"), 265, 0.1)
+src = QColor("#5285a6")
+check("9 accent keeps lightness + saturation, hue changes",
+      abs(acc.lightnessF() - src.lightnessF()) < 0.01 and abs(acc.hslSaturationF() - src.hslSaturationF()) < 0.01
+      and abs(acc.hslHue() - 265) <= 1, (acc.name(), acc.hslHue()))
+gray = PT.tint_color(QColor("#444444"), 265, 0.1)
+check("9 gray keeps lightness, gets the tint", abs(gray.lightnessF() - QColor("#444444").lightnessF()) < 0.01
+      and gray.name() != "#444444", gray.name())
+check("9 tint 0 = gray unchanged", PT.tint_color(QColor("#444444"), 265, 0.0).name() == "#444444")
+check("9 accent off = blue unchanged", PT.tint_color(src, 265, 0.1, accent=False).name() == "#5285a6")
+
+pal = PT.tinted_palette(APP.palette(), 265, 0.1)
+bad_l = [(g, r) for g in PT.GROUPS for r in PT.ROLES
+         if abs(pal.color(g, r).lightnessF() - APP.palette().color(g, r).lightnessF()) > 0.01]
+check("9 every role keeps its lightness", not bad_l, bad_l[:3])
+
+APP.setStyleSheet("")
+probe_px0 = pixel(probe)
+first, notes = UT.apply_tint(265, 0.1, True, "Purple")
+check("9 apply tint", first and PT.is_applied(APP) and pixel(probe) != probe_px0, (probe_px0, pixel(probe)))
+check("9 status lists palette", (UT.SCOPE_PALETTE, "Purple") in UT.applied_scopes(), UT.applied_scopes())
+PT_r = importlib.reload(PT)                                    # 리로드에도 원본 유지
+first2, _ = UT.apply_tint(130, 0.2, True, "Green")
+check("9 re-apply: no accumulation (computed from original)",
+      not first2 and APP.palette().color(QPalette.Active, QPalette.Highlight).name()
+      == PT_r.tint_color(src, 130, 0.2).name())
+# 토글 버튼은 마야(스타일) 방식대로 구분된다 - qss 가 없으니까
+for p in pairs.values():                                      # 8 번이 바꿔 둔 상태를 꺼짐 / 켜짐으로 되돌린다
+    p[0].setChecked(False)
+    p[1].setChecked(True)
+check("9 toggles still differ under tint", all(not same_look(p) for p in pairs.values()),
+      {k: same_look(p) for k, p in pairs.items()})
+
+# qss 테마와는 한 번에 하나
+UT.apply_scope(UT.SCOPE_APP, UT.build_qss("teal_dark", True)[0], "teal")
+check("9 qss apply removes tint", not PT_r.is_applied(APP)
+      and [(g, r, APP.palette().color(g, r).rgba()) for g, r, _c in ORIG_COLORS] == ORIG_COLORS)
+_f, notes = UT.apply_tint(265, 0.1, True, "Purple")
+check("9 tint apply removes qss", notes and not UT.is_applied(APP) and APP.styleSheet() == "", notes)
+
+res = UT.restore_all()
+check("9 restore_all restores palette exactly", res and not PT_r.is_applied(APP)
+      and [(g, r, APP.palette().color(g, r).rgba()) for g, r, _c in ORIG_COLORS] == ORIG_COLORS
+      and pixel(probe) == probe_px0)
+
+presets = PT_r.load_presets()
+check("9 presets", len(presets) >= 9 and presets[0]["name"] == "Purple" and presets[0]["hue"] == 265, len(presets))
+
+importlib.reload(MW)
+w9 = MW.MainWindow()
+ThemeManager.load_theme_to_widget(w9, "slate_dark")
+w9.show()
+APP.processEvents()
+w9.cmb_tint_preset.setCurrentIndex(0)
+w9.on_tint_preset_changed()
+check("9 UI preset fills values", w9.tint_values() == (265, 0.1, True), w9.tint_values())
+check("9 UI preview swatches", w9.tint_swatches[0][0].text() == "Window"
+      and "#444444" in w9.tint_swatches[0][0].toolTip())
+w9.on_apply_tint()
+check("9 UI apply tint", PT_r.is_applied(APP) and "Purple" in w9.lbl_status.text(), w9.lbl_status.text())
+w9.spn_hue.setValue(100)
+check("9 UI edited values = no preset name", w9.current_preset_name() is None)
+w9.on_restore()
+check("9 UI restore", not PT_r.is_applied(APP) and "original" in w9.lbl_status.text(), w9.lbl_status.text())
+check("9 UI is two tabs, Tint first", w9.tabs.count() == 2 and w9.tabs.tabText(0) == "Tint")
+T.restore()
+
 print("\n{0}/{1} passed".format(sum(R), len(R)))
 sys.exit(0 if all(R) else 1)

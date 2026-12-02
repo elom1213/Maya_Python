@@ -178,14 +178,48 @@ def get_target(scope):
     return QApplication.instance()
 
 
+# Tint (v01.02) - qss 가 아니라 앱 팔레트. 상태 표시 · Restore 에서 범위처럼 다룬다.
+SCOPE_PALETTE = "palette"
+
+
+def _app():
+    from Framework.qt.qt import QApplication
+    return QApplication.instance()
+
+
 def applied_scopes():
-    """지금 테마가 걸려 있는 범위들 - [(scope, label)]."""
+    """지금 걸려 있는 것들 - [(scope, label)]. Tint 는 scope = "palette"."""
+    from tools.A00660_MayaUITheme.app.core import palette_tint
     out = []
     for scope in SCOPES:
         target = get_target(scope)
         if is_applied(target):
             out.append((scope, applied_label(target)))
+    if palette_tint.is_applied(_app()):
+        out.append((SCOPE_PALETTE, palette_tint.applied_label(_app())))
     return out
+
+
+def _restore_palette(notes):
+    from tools.A00660_MayaUITheme.app.core import palette_tint
+    if palette_tint.is_applied(_app()):
+        _result, msg = palette_tint.restore(_app())
+        notes.append("{0}: {1}".format(SCOPE_PALETTE, msg))
+
+
+def apply_tint(hue, tint, accent=True, label=None):
+    """Tint 를 건다. **qss 테마가 걸려 있으면 먼저 되돌린다** - qss 가 팔레트 위에 칠해 Tint 를 가리기 때문.
+
+    `(처음 건 것인가, [되돌린 메시지])`
+    """
+    from tools.A00660_MayaUITheme.app.core import palette_tint
+    notes = []
+    for scope in SCOPES:
+        target = get_target(scope)
+        if is_applied(target):
+            _result, msg = restore(target, force=True)
+            notes.append("{0}: {1}".format(scope, msg))
+    return palette_tint.apply(_app(), hue, tint, accent, label), notes
 
 
 def apply_scope(scope, qss, label):
@@ -194,6 +228,7 @@ def apply_scope(scope, qss, label):
     `(처음 건 것인가, [다른 범위 되돌린 메시지])`
     """
     notes = []
+    _restore_palette(notes)          # Tint 와 qss 테마는 한 번에 하나 (v01.02)
     for other in SCOPES:
         if other == scope:
             continue
@@ -215,4 +250,8 @@ def restore_all(force=False):
         if is_applied(target):
             result, msg = restore(target, force=force)
             out.append((scope, result, msg))
+    from tools.A00660_MayaUITheme.app.core import palette_tint
+    if palette_tint.is_applied(_app()):
+        result, msg = palette_tint.restore(_app())
+        out.append((SCOPE_PALETTE, result, msg))
     return out

@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-02 (오늘)
 
+> [!summary] **`A00660_MayaUITheme` v01.02 — Tint 탭: 마야 원래 UI 의 명도 · 채도 그대로, 색상만** `#A00660_MayaUITheme`
+- 요청: qss 대신 기존 마야 UI 와 같은 명도 · 채도로 색만 다른 UI 프리셋을 적용해 보고 싶다.
+- 구현: 앱 QPalette 를 HSL 로 변환(qss 아님 → 마야의 켜짐 / 꺼짐 표현 그대로). 마야 회색은 채도 0 이라 색상만으로는 안 바뀌므로 Accent(채도 있는 색 = H 만 교체) + Tint(회색에 0 ~ 30 % 채도, 명도 유지). 프리셋 `data/tint_presets.json` 10 개, 견본 전 / 후, qss 테마와 한 번에 하나, Restore 는 둘 다. 탭 Tint / Theme (qss) + 공용 tabFit.
+- 시험 66/66(Purple: `#5285a6` → `#7552a6`, `#444444` → `#433d4b`). 마야 GUI 확인 대기 — 마야 위젯이 실제로 팔레트를 따르는지.
+
 > [!summary] **`A00660_MayaUITheme` v01.01 — 토글 버튼 켜짐 / 꺼짐이 같은 모양이던 문제 · 마야용 qss 폴더 · State Check** `#A00660_MayaUITheme`
 - 보고: purple_dark 에서 F1(메시 선택 막기 토글)을 눌러도 아이콘 모양이 같음.
 - 원인: 툴 창 qss 22개 모두 버튼 `:checked` 규칙이 없음(`:checked` 는 체크박스 · 라디오 indicator 뿐, QToolButton 규칙 없음) → 앱 전역 `QWidget` 배경이 두 상태를 한 색으로 칠함. 오프스크린 재현: checkable QPushButton 두 상태가 픽셀까지 같음. 비활성 글자도 활성과 같은 색.

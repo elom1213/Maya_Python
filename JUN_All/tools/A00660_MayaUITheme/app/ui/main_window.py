@@ -6,6 +6,8 @@
 # 테마를 고르고 Apply = 마야 전체 UI 에 qss, Restore = 원래 마야 UI. 계획서 docs/plans/A00660_MayaUITheme_plan.md
 # v01.01 : 마야에 거는 글은 마야용 qss(Framework/styles/maya_ui/) - 토글 버튼 켜짐 / 꺼짐이 구분된다.
 #          State Check (Snapshot -> 핫키 -> Compare) 로 '상태는 바뀌었는데 모양이 같은' 버튼을 마야 안에서 찾는다.
+# v01.02 : 탭 두 개 - Tint(기본 탭) = 마야 원래 UI 의 명도 · 채도는 그대로 색상만 (앱 팔레트, core/palette_tint)
+#          / Theme (qss) = 예전 방식. 둘은 한 번에 하나만 걸린다. Restore 는 둘 다 되돌린다.
 # 이 창 자신은 launch 가 `load_theme_to_widget` 으로 **자기 테마**를 입혀 두므로, 마야 UI 색을 바꿔도
 # 이 창은 그대로다(위젯 시트가 앱 시트보다 우선). 창을 닫아도 테마는 유지된다 - 닫기 = 복구 아님.
 # 모든 UI 문자열/로그는 영어.
@@ -25,16 +27,22 @@ from Framework.qt.qt import (
     QPushButton,
     QMessageBox,
     QApplication,
+    QTabWidget,
+    QSlider,
+    QSpinBox,
     Qt,
 )
 from Framework.qt.maya_window import maya_main_window
 from Framework.qt.MOD_log_qt_v01 import JUN_mod_log_qt_v01
 from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
+from Framework.qt.MOD_tabFit_qt_v01 import JUN_mod_tabFit_qt_v01
+from Framework.qt.MOD_sliderStyle_qt_v01 import JUN_mod_sliderStyle_qt_v01
 
 from tools.A00660_MayaUITheme.app.config.version import VERSION
 from tools.A00660_MayaUITheme.app.core import qss_filter
 from tools.A00660_MayaUITheme.app.core import ui_theme as UT
 from tools.A00660_MayaUITheme.app.core import state_probe as SP
+from tools.A00660_MayaUITheme.app.core import palette_tint as PT
 
 
 WINDOW_OBJECT_NAME = "JUN_A00660_MayaUITheme_window"
@@ -43,7 +51,9 @@ WINDOW_OBJECT_NAME = "JUN_A00660_MayaUITheme_window"
 OPTVAR_THEME = "A00660_lastTheme"
 DEFAULT_THEME = "teal_dark"
 
-SCOPE_TEXT = {UT.SCOPE_APP: "whole application", UT.SCOPE_MAIN: "main window"}
+SCOPE_TEXT = {UT.SCOPE_APP: "whole application", UT.SCOPE_MAIN: "main window",
+              UT.SCOPE_PALETTE: "Maya palette"}
+OPTVAR_TINT_PRESET = "A00660_lastTintPreset"      # 고른 프리셋 이름만 기억 - 시작 때 걸지는 않는다
 
 
 def _opt_get(key, default):
@@ -74,7 +84,9 @@ class MainWindow(QWidget):
         self.resize(380, 520)
 
         self.build_ui()
+        self.slider_style = JUN_mod_sliderStyle_qt_v01(self)     # 공용 슬라이더 모양
         self.reload_themes()
+        self.reload_tint_presets()
         self.refresh_status()
 
     # ==================================================================
@@ -86,6 +98,15 @@ class MainWindow(QWidget):
 
         self.menu_bar = JUN_mod_menuBar_qt_v01(tool_file=__file__)
         main.setMenuBar(self.menu_bar)
+
+        # ---- 탭 : Tint (v01.02, 기본) / Theme (qss) -------------------
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.build_tint_page(), "Tint")
+        qss_page = QWidget()
+        qss_layout = QVBoxLayout(qss_page)
+        qss_layout.setContentsMargins(4, 4, 4, 4)
+        self.tabs.addTab(qss_page, "Theme (qss)")
+        main.addWidget(self.tabs)
 
         # ---- 테마 ----------------------------------------------------
         theme_box = QGroupBox("Theme")
@@ -117,7 +138,7 @@ class MainWindow(QWidget):
             self.swatch_row.addWidget(label)
         theme_layout.addLayout(self.swatch_row)
 
-        main.addWidget(theme_box)
+        qss_layout.addWidget(theme_box)
 
         # ---- 범위 · 옵션 ----------------------------------------------
         option_box = QGroupBox("Options")
@@ -149,26 +170,26 @@ class MainWindow(QWidget):
             "      buttons and text may change size.")
         option_layout.addWidget(self.chk_colors_only)
 
-        main.addWidget(option_box)
+        qss_layout.addWidget(option_box)
 
         # ---- 실행 ----------------------------------------------------
-        action_row = QHBoxLayout()
-        self.btn_apply = QPushButton("Apply")
+        self.btn_apply = QPushButton("Apply Theme")
         self.btn_apply.setToolTip(
             "Apply the chosen theme to the Maya UI.\n"
             "The original Maya UI is remembered the first time, so Restore always\n"
             "goes back to it - even after switching themes several times.\n"
             "Maya always starts with its own UI; the theme is not applied again on start.")
         self.btn_apply.clicked.connect(self.on_apply)
-        action_row.addWidget(self.btn_apply)
+        qss_layout.addWidget(self.btn_apply)
+        qss_layout.addStretch(1)
 
-        self.btn_restore = QPushButton("Restore")
+        # ---- 공통 : Restore (Tint 와 qss 둘 다) ---------------------------
+        self.btn_restore = QPushButton("Restore Original Maya UI")
         self.btn_restore.setToolTip(
-            "Go back to the original Maya UI.\n"
+            "Go back to the original Maya UI - removes the tint and the qss theme.\n"
             "From a script:  import tools.A00660_MayaUITheme as t; t.restore()")
         self.btn_restore.clicked.connect(self.on_restore)
-        action_row.addWidget(self.btn_restore)
-        main.addLayout(action_row)
+        main.addWidget(self.btn_restore)
 
         self.lbl_status = QLabel("")
         self.lbl_status.setWordWrap(True)
@@ -202,6 +223,185 @@ class MainWindow(QWidget):
                                            object_name="JUN_A00660_MayaUITheme_log_window")
         self.log_view.setMinimumHeight(90)
         main.addWidget(self.log_view, stretch=1)
+
+        self.tab_fit = JUN_mod_tabFit_qt_v01(self, self.tabs)    # 탭마다 창 높이 맞춤 (공용)
+
+    # ==================================================================
+    # Tint 페이지 (v01.02)
+    # ==================================================================
+
+    def build_tint_page(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(4, 4, 4, 4)
+
+        note = QLabel("Keeps Maya's own look - same lightness and saturation, only the hue changes. "
+                      "Maya's grays have no color, so Tint gives them a little.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Preset"))
+        self.cmb_tint_preset = QComboBox()
+        self.cmb_tint_preset.setToolTip(
+            "Presets from the tool's data/tint_presets.json - add or edit entries there.")
+        self.cmb_tint_preset.currentIndexChanged.connect(self.on_tint_preset_changed)
+        row.addWidget(self.cmb_tint_preset, stretch=1)
+        self.btn_reload_tint = QPushButton("Reload")
+        self.btn_reload_tint.setToolTip("Re-read data/tint_presets.json.")
+        self.btn_reload_tint.clicked.connect(self.reload_tint_presets)
+        row.addWidget(self.btn_reload_tint)
+        layout.addLayout(row)
+
+        # Hue 0 ~ 359
+        hue_row = QHBoxLayout()
+        hue_row.addWidget(QLabel("Hue"))
+        self.sld_hue = QSlider(Qt.Horizontal)
+        self.sld_hue.setRange(0, 359)
+        self.sld_hue.setToolTip("The new color (hue, 0 - 359). Lightness and saturation stay Maya's.")
+        self.spn_hue = QSpinBox()
+        self.spn_hue.setRange(0, 359)
+        self.spn_hue.setWrapping(True)
+        self.sld_hue.valueChanged.connect(self.spn_hue.setValue)
+        self.spn_hue.valueChanged.connect(self.sld_hue.setValue)
+        self.spn_hue.valueChanged.connect(self.update_tint_preview)
+        hue_row.addWidget(self.sld_hue, stretch=1)
+        hue_row.addWidget(self.spn_hue)
+        layout.addLayout(hue_row)
+
+        # Tint 0 ~ 30 %
+        tint_row = QHBoxLayout()
+        tint_row.addWidget(QLabel("Tint"))
+        self.sld_tint = QSlider(Qt.Horizontal)
+        self.sld_tint.setRange(0, int(PT.MAX_TINT * 100))
+        self.sld_tint.setToolTip(
+            "Saturation given to Maya's grays (0 = they stay gray, only the colored parts change).\n"
+            "Their lightness does not change.")
+        self.spn_tint = QSpinBox()
+        self.spn_tint.setRange(0, int(PT.MAX_TINT * 100))
+        self.spn_tint.setSuffix(" %")
+        self.sld_tint.valueChanged.connect(self.spn_tint.setValue)
+        self.spn_tint.valueChanged.connect(self.sld_tint.setValue)
+        self.spn_tint.valueChanged.connect(self.update_tint_preview)
+        tint_row.addWidget(self.sld_tint, stretch=1)
+        tint_row.addWidget(self.spn_tint)
+        layout.addLayout(tint_row)
+
+        self.chk_accent = QCheckBox("Accent - recolor Maya's colored parts (selection blue)")
+        self.chk_accent.setChecked(True)
+        self.chk_accent.setToolTip(
+            "On  : colors that already have color (selection highlight, links) take the new hue,\n"
+            "      keeping their lightness and saturation.\n"
+            "Off : they stay Maya's blue.")
+        self.chk_accent.toggled.connect(self.update_tint_preview)
+        layout.addWidget(self.chk_accent)
+
+        # 견본 - 원래 마야 색 / 바뀐 색
+        grid = QHBoxLayout()
+        self.tint_swatches = []
+        for _ in range(4):
+            col = QVBoxLayout()
+            before, after = QLabel(""), QLabel("")
+            for lab in (before, after):
+                lab.setAlignment(Qt.AlignCenter)
+                lab.setMinimumHeight(20)
+                col.addWidget(lab)
+            self.tint_swatches.append((before, after))
+            grid.addLayout(col)
+        layout.addLayout(grid)
+        legend = QLabel("top: Maya now / original    bottom: with this tint")
+        legend.setAlignment(Qt.AlignCenter)
+        layout.addWidget(legend)
+
+        self.btn_apply_tint = QPushButton("Apply Tint")
+        self.btn_apply_tint.setToolTip(
+            "Recolor the Maya UI with this hue. Maya draws its own buttons with these colors,\n"
+            "so on/off states keep looking the way Maya shows them.\n"
+            "A qss theme that is applied is removed first. Restore goes back to the original.")
+        self.btn_apply_tint.clicked.connect(self.on_apply_tint)
+        layout.addWidget(self.btn_apply_tint)
+        layout.addStretch(1)
+        return page
+
+    def reload_tint_presets(self):
+        current = self.cmb_tint_preset.currentText() or _opt_get(OPTVAR_TINT_PRESET, "")
+        self._tint_presets = PT.load_presets()
+        self.cmb_tint_preset.blockSignals(True)
+        self.cmb_tint_preset.clear()
+        for preset in self._tint_presets:
+            self.cmb_tint_preset.addItem(preset["name"])
+        names = [p["name"] for p in self._tint_presets]
+        if current in names:
+            self.cmb_tint_preset.setCurrentIndex(names.index(current))
+        self.cmb_tint_preset.blockSignals(False)
+        if not self._tint_presets:
+            self.log("[warning] No tint preset in {0}".format(PT.presets_path()))
+        self.on_tint_preset_changed()
+
+    def on_tint_preset_changed(self, *_args):
+        idx = self.cmb_tint_preset.currentIndex()
+        if not (0 <= idx < len(self._tint_presets)):
+            self.update_tint_preview()
+            return
+        preset = self._tint_presets[idx]
+        _opt_set(OPTVAR_TINT_PRESET, preset["name"])
+        for widget in (self.spn_hue, self.spn_tint, self.chk_accent):
+            widget.blockSignals(True)
+        self.spn_hue.setValue(preset["hue"])
+        self.sld_hue.setValue(preset["hue"])
+        self.spn_tint.setValue(int(round(preset["tint"] * 100)))
+        self.sld_tint.setValue(int(round(preset["tint"] * 100)))
+        self.chk_accent.setChecked(preset["accent"])
+        for widget in (self.spn_hue, self.spn_tint, self.chk_accent):
+            widget.blockSignals(False)
+        self.update_tint_preview()
+
+    def tint_values(self):
+        return self.spn_hue.value(), self.spn_tint.value() / 100.0, self.chk_accent.isChecked()
+
+    def update_tint_preview(self, *_args):
+        hue, tint, accent = self.tint_values()
+        source = PT.original_palette(QApplication.instance())
+        for (before, after), (title, c0, c1) in zip(self.tint_swatches,
+                                                    PT.preview_colors(source, hue, tint, accent)):
+            for lab, color in ((before, c0), (after, c1)):
+                lab.setText(title)
+                lab.setToolTip("{0} : {1}".format(title, color))
+                lab.setStyleSheet(
+                    "QLabel {{ background-color: {0}; color: {1}; border: 1px solid #555555; "
+                    "font-size: 10px; }}".format(color, "#000000" if _is_bright(color) else "#ffffff"))
+
+    def current_preset_name(self):
+        """값이 고른 프리셋과 그대로면 그 이름, 손으로 바꿨으면 None."""
+        idx = self.cmb_tint_preset.currentIndex()
+        if not (0 <= idx < len(self._tint_presets)):
+            return None
+        p = self._tint_presets[idx]
+        hue, tint, accent = self.tint_values()
+        if (p["hue"], int(round(p["tint"] * 100)), p["accent"]) == (hue, int(round(tint * 100)), accent):
+            return p["name"]
+        return None
+
+    def on_apply_tint(self):
+        hue, tint, accent = self.tint_values()
+        label = PT.make_label(hue, tint, accent, self.current_preset_name())
+        start = time.time()
+        try:
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            first, notes = UT.apply_tint(hue, tint, accent, label)
+            QApplication.processEvents()
+        except Exception as e:
+            self.log("[failed] Could not apply the tint : {0}".format(e))
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        ms = int((time.time() - start) * 1000)
+        for note in notes:
+            self.log("Removed the qss theme first - " + note)
+        self.log("Applied {0} to the Maya palette ({1} ms).".format(label, ms))
+        if first:
+            self.log("The original Maya colors are remembered - Restore goes back to them.")
+        self.refresh_status()
 
     def log(self, msg):
         self.log_view.log(msg)
