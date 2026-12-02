@@ -10,7 +10,8 @@ updated: 2026-12-02
 마야 **전체 UI** 의 색을 `Framework/styles/*.qss` 중 하나로 바꾸고(**Apply**), **원래 마야 UI 로 되돌린다**(**Restore**).
 in-Maya PySide 툴(arch B). 계획 · 진단은 [`plans/A00660_MayaUITheme_plan.md`](plans/A00660_MayaUITheme_plan.md).
 
-- **버전**: `app/config/version.py` (v01.00 — 첫 버전)
+- **버전**: `app/config/version.py` (v01.01 — **토글 버튼 켜짐 / 꺼짐이 같은 모양이던 문제** → 마야용 qss 폴더
+  `Framework/styles/maya_ui/` + **State Check**(§1-B) · v01.00 — 첫 버전)
 - **설치**: `__dragDrop_A00660.py` 를 Maya 뷰포트로 드래그&드롭 → 셸프 버튼 **UITheme** → `tools.A00660_MayaUITheme.run(True)`.
   런처(A00370) `UTIL` 프로파일의 `Scene` 칸에도 있다.
 - **마야를 켜면 늘 기본 마야 UI** — 테마는 그 마야 세션 동안만 걸린다. 시작 때 다시 걸지 않는다.
@@ -52,6 +53,45 @@ in-Maya PySide 툴(arch B). 계획 · 진단은 [`plans/A00660_MayaUITheme_plan.
 | **Colors only** | ✔ | `padding · margin · font · width/height · min-/max- · border-radius · spacing` 선언을 빼고 **색만** 건다 |
 
 한 번에 **한 범위**만 걸린다 — 다른 범위로 Apply 하면 앞 범위는 먼저 되돌린다.
+
+## 1-B. 켜짐 / 꺼짐이 구분되게 (v01.01)
+
+**보고**: purple_dark 로 바꾼 뒤 핫키 F1(메시가 선택되지 않게 토글)을 누르면, 켜진 상태와 꺼진 상태의 **아이콘 모양이 같았다.**
+
+**원인**: 툴 창용 qss(`Framework/styles/*.qss`)에는 **버튼의 `:checked` 규칙이 없다** — 22개 테마 모두 `:checked` 는
+체크박스 · 라디오의 작은 표시(indicator)에만 있고, `QToolButton` 규칙은 아예 없다. 그런데 앱 전역에 `QWidget { background-color }`
+가 걸리면 Qt 스타일시트 엔진이 버튼 배경을 **그 한 색으로 직접 칠해**, 마야가 원래 그리던 켜짐 하이라이트가 사라진다.
+오프스크린 재현: purple_dark 에서 checkable `QPushButton` 의 두 상태가 **픽셀까지 같다**(스타일시트 없을 땐 다르다).
+같은 이유로 **비활성 글자도 활성과 같은 색**이었다(테마가 글자색 하나를 모든 상태에 건다 — `#e6e6e6` / `#e6e6e6`).
+
+**고친 것 — 마야용 qss 새 폴더 `Framework/styles/maya_ui/`** (22개, 테마 이름 그대로)
+
+- 툴 창 qss 를 고치면 **모든 JUN 툴 창이 함께 바뀌므로** 손대지 않고, 마야에 걸 글을 따로 둔다.
+- 파일 = **원본 테마의 색 선언(Colors only)** + **상태 블록**(그 테마 색에서 계산):
+
+| 상태 | 규칙 | 모양 |
+|------|------|------|
+| 아이콘 버튼 켜짐 (상태 줄 · 패널 툴바 · 셸프) | `QToolButton:checked` | 강조색 칠 + 밝은 테두리 |
+| 아이콘 버튼 꺼짐 | `QToolButton` | 투명 + 투명 테두리(켜져도 크기가 안 바뀌게 1px 자리 고정) |
+| 마우스 올림 / 누름 | `QToolButton:hover` / `:pressed` | 옅은 칠 + 강조 테두리 / 어두운 칠 |
+| 글자 버튼 켜짐 | `QPushButton:checked` | 평소가 강조색이라 **눌려 들어간 어두운 칠 + 글자색 테두리** |
+| 마야 전용 버튼 클래스 | `QAbstractButton:checked` | 강조색 (체크박스 · 라디오는 다시 원래대로) |
+| 비활성 글자 | `QWidget:disabled` · `QMenu::item:disabled` | 테마의 비활성 회색 |
+| 선택 행 | `QTableView / QListView / QTreeView ::item:selected` | 강조색 (채널박스 · 아웃라이너 · 리스트) |
+
+- 툴은 이 폴더의 파일을 건다. **Colors only 끔** = 원본 테마 전체(크기 포함) + 마야용 파일(뒤에 와서 상태 규칙이 이긴다).
+- **손으로 고쳐도 된다.** 파일 머리에 본문 해시가 있어, 고친 파일은 다시 생성해도 덮지 않는다.
+  다시 생성: `JUN_All` 에서 `python -m tools.A00660_MayaUITheme.app.core.maya_qss` (`--force` = 고친 파일도 덮기).
+  새 테마 qss 를 추가하고 생성을 안 돌렸으면 툴이 그 자리에서 만들어 쓴다(로그에 `generated on the fly`).
+
+### State Check — 마야 안에서 직접 확인
+
+마야가 어떤 버튼 클래스를 쓰는지는 화면 없이 알 수 없다. 그래서 마야 안에서 재는 도구를 넣었다.
+
+1. **Snapshot** — 보이는 토글 버튼 전부의 켜짐 여부와 **그 순간 그림**을 찍는다(버튼은 누르지 않는다). 로그에 클래스별 개수.
+2. 마야에서 핫키(F1 등)를 누르거나 토글을 클릭한다.
+3. **Compare** — 상태가 바뀐 버튼마다 `ok, looks different` 또는 `[warning] LOOKS THE SAME` 과 클래스 · 이름 · 툴팁을 찍는다.
+   같은 모양이 남아 있으면 마지막 줄에 **규칙이 필요한 클래스 이름**이 나온다 — 그 로그를 주면 `maya_ui` 에 규칙을 더한다.
 
 ### 비상 복구 (창 없이)
 
@@ -98,6 +138,8 @@ tools/A00660_MayaUITheme/
 ├── icon/A00660_MayaUITheme.svg / .png
 ├── app/config/version.py
 ├── app/core/qss_filter.py   # 순수 파이썬 - 블록 파싱 · Colors only · 견본 색
+├── app/core/maya_qss.py     # 순수 파이썬 - 마야용 qss 생성기 (상태 색 계산 · 손 고침 감지) (v01.01)
+├── app/core/state_probe.py  # Qt 만 - State Check (Snapshot / Compare) (v01.01)
 ├── app/core/ui_theme.py     # Qt 만 - list_themes / build_qss / apply / restore / 범위
 ├── app/ui/main_window.py
 └── tests/test_maya_ui_theme.py
@@ -105,7 +147,12 @@ tools/A00660_MayaUITheme/
 
 ## 5. 검증
 
-`"C:\Program Files\Autodesk\Maya2024\bin\mayapy.exe" tests/test_maya_ui_theme.py` — 오프스크린 **34/34**.
+`"C:\Program Files\Autodesk\Maya2024\bin\mayapy.exe" tests/test_maya_ui_theme.py` — 오프스크린 **47/47** (v01.01).
+v01.01 추가분: 고치기 전 qss 로 **같은 모양 재현** · 22개 테마 × 버튼 3종(QToolButton · QPushButton · 마야식 커스텀
+QAbstractButton) × 두 모드 전부 켜짐 / 꺼짐이 다르게 그려짐 · 비활성 글자색 구분 · `maya_ui` 파일이 생성기 결과와 같음 ·
+화살표 그림 경로 실재 · State Check 가 고치기 전엔 `LOOKS THE SAME` 을 잡고 고친 뒤엔 없음.
+(오프스크린에는 글꼴이 없어 글자는 그려지지 않는다 — 글자색은 그림이 아니라 위젯 palette 로 비교.)
+v01.00 분:
 필터(22개 스타일 전부 크기 선언 0 · `@STYLES@` 치환 · url 보존) · 원본(빈 문자열 포함) 정확 복원 · **리로드 뒤에도 원본 유지** ·
 테마 바꿔 끼우기 · 충돌 감지 / force · 범위 한 번에 하나 · 툴 창 자기 테마 유지 · UI Apply / Restore 로그 · `t.restore()`.
 **마야 GUI 확인 대기.**

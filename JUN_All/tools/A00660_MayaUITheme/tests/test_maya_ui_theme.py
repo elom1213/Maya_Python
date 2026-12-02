@@ -172,5 +172,138 @@ UT.apply_scope(UT.SCOPE_APP, qss, "teal")
 T.restore()
 check("6 t.restore()", APP.styleSheet() == MAYA_ORIGINAL and not UT.is_applied(APP))
 
+# ---------------------------------------------------------------- 7. v01.01 켜짐 / 꺼짐이 모양으로 구분된다
+# 사용자 보고: purple_dark 에서 F1(메시 선택 막기 토글)을 눌러도 아이콘 모양이 같다.
+from PySide2.QtWidgets import QToolButton, QAbstractButton, QStylePainter, QStyleOptionButton, QStyle   # noqa: E402
+from PySide2.QtGui import QIcon, QPixmap, QColor   # noqa: E402
+from PySide2.QtCore import QSize   # noqa: E402
+from tools.A00660_MayaUITheme.app.core import maya_qss as MQ   # noqa: E402
+from tools.A00660_MayaUITheme.app.core import state_probe as SP   # noqa: E402
+
+
+class CustomMayaButton(QAbstractButton):    # 마야 전용 버튼 클래스 대역 (QToolButton 도 QPushButton 도 아님)
+    def paintEvent(self, _e):
+        p = QStylePainter(self)
+        opt = QStyleOptionButton()
+        opt.initFrom(self)
+        if self.isChecked():
+            opt.state |= QStyle.State_On | QStyle.State_Sunken
+        p.drawControl(QStyle.CE_PushButton, opt)
+
+    def sizeHint(self):
+        return QSize(30, 30)
+
+
+pm = QPixmap(16, 16)
+pm.fill(QColor("#ffcc00"))
+pair_host = QWidget()
+pair_lay = QVBoxLayout(pair_host)
+pairs = {}
+for kind, cls in (("QToolButton", QToolButton), ("QPushButton", QPushButton), ("Custom", CustomMayaButton)):
+    pair = []
+    for on in (False, True):
+        b = cls()
+        b.setCheckable(True)
+        b.setChecked(on)
+        b.setIcon(QIcon(pm))
+        if cls is QToolButton:
+            b.setAutoRaise(True)
+        pair_lay.addWidget(b)
+        pair.append(b)
+    pairs[kind] = pair
+pair_host.show()
+
+
+def same_look(pair):
+    APP.processEvents()
+    return pair[0].grab().toImage() == pair[1].grab().toImage()
+
+
+APP.setStyleSheet(UT.read_theme("purple_dark"))
+check("7 repro: tool qss -> checkable QPushButton looks the same", same_look(pairs["QPushButton"]))
+APP.setStyleSheet(QF.colors_only(UT.read_theme("purple_dark"))[0])           # v01.00 의 Colors only
+check("7 repro: old colors-only -> same", same_look(pairs["QPushButton"]))
+
+failed = []
+for name in themes:
+    for colors_only in (True, False):
+        APP.setStyleSheet(UT.build_qss(name, colors_only)[0])
+        for kind, pair in pairs.items():
+            if same_look(pair):
+                failed.append((name, colors_only, kind))
+APP.setStyleSheet(MAYA_ORIGINAL)
+check("7 every theme: on / off look different (3 button kinds, both modes)", not failed, failed[:5])
+
+# 생성 파일 = 저장소의 maya_ui 와 같다(생성기를 돌리고 커밋했는가) · 화살표 그림 경로가 실제 파일
+stale = []
+for name in themes:
+    path = UT.maya_theme_path(name)
+    with io.open(path, encoding="utf-8") as f:
+        text = f.read()
+    if MQ.is_hand_edited(text):
+        continue
+    with io.open(os.path.join(UT.styles_dir(), name + ".qss"), encoding="utf-8") as f:
+        if MQ.generate(name, f.read()) != text:
+            stale.append(name)
+check("7 maya_ui files up to date", not stale, stale)
+import re   # noqa: E402
+urls = re.findall(r"url\(([^)]+)\)", UT.build_qss("teal_dark", True)[0])
+check("7 arrow image paths resolve", urls and all(os.path.isfile(u) for u in urls), urls[:1])
+check("7 source label", UT.build_qss("teal_dark", True)[1] == "maya_ui/teal_dark.qss")
+check("7 hand edit detected", MQ.is_hand_edited(MQ.generate("x", "QWidget { color: #fff; }") + "/* mine */")
+      and not MQ.is_hand_edited(MQ.generate("x", "QWidget { color: #fff; }")))
+
+# 비활성 글자도 구분된다 (테마는 글자색 하나를 모든 상태에 건다).
+# ★ 오프스크린에는 글꼴이 없어 글자가 그려지지 않는다 - 그림 대신 위젯이 받은 글자색(palette)을 본다.
+from PySide2.QtGui import QPalette   # noqa: E402
+dis = [QToolButton(), QToolButton()]
+for b in dis:
+    b.setText("Mesh")
+    pair_lay.addWidget(b)
+dis[1].setEnabled(False)
+
+
+def text_colors():
+    APP.processEvents()
+    for b in dis:
+        b.ensurePolished()
+    return (dis[0].palette().color(QPalette.Active, QPalette.ButtonText).name(),
+            dis[1].palette().color(QPalette.Disabled, QPalette.ButtonText).name())
+
+
+APP.setStyleSheet(QF.colors_only(UT.read_theme("purple_dark"))[0])
+old_on, old_off = text_colors()
+APP.setStyleSheet(UT.build_qss("purple_dark", True)[0])
+new_on, new_off = text_colors()
+check("7 disabled text: same color before, different now",
+      old_on == old_off and new_on != new_off, (old_on, old_off, new_on, new_off))
+
+# ---------------------------------------------------------------- 8. State Check (Snapshot -> 토글 -> Compare)
+APP.setStyleSheet(UT.read_theme("purple_dark"))          # 고치기 전 = 툴 창 qss
+APP.processEvents()
+shots = SP.snapshot()
+check("8 snapshot finds toggles", len(shots) >= 6, len(shots))
+for b in (pairs["QPushButton"][0], pairs["QToolButton"][0]):
+    b.setChecked(True)                                    # F1 핫키 흉내
+res = {SP.class_name(w): s for w, _b, _a, s in SP.compare(shots)}
+check("8 compare flags the QPushButton as LOOKS THE SAME", res.get("QPushButton") is True, res)
+
+APP.setStyleSheet(UT.build_qss("purple_dark", True)[0])  # 고친 뒤 = 마야용 qss
+APP.processEvents()
+shots = SP.snapshot()
+for b in (pairs["QPushButton"][0], pairs["QToolButton"][0]):
+    b.setChecked(False)
+res = {SP.class_name(w): s for w, _b, _a, s in SP.compare(shots)}
+check("8 with maya qss nothing looks the same", res and not any(res.values()), res)
+check("8 describe", SP.describe(pairs["QPushButton"][0]).startswith("QPushButton"))
+
+w8 = MW.MainWindow()
+w8.on_snapshot()
+pairs["Custom"][0].setChecked(True)
+changed = w8.on_compare()
+check("8 UI compare logs", changed and "ok, looks different" in w8.log_view.toPlainText(),
+      w8.log_view.toPlainText()[-200:])
+APP.setStyleSheet(MAYA_ORIGINAL)
+
 print("\n{0}/{1} passed".format(sum(R), len(R)))
 sys.exit(0 if all(R) else 1)

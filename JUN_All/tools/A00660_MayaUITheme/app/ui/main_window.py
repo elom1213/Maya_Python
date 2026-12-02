@@ -4,6 +4,8 @@
 # A00660_MayaUITheme - Qt UI (in-Maya)
 #
 # 테마를 고르고 Apply = 마야 전체 UI 에 qss, Restore = 원래 마야 UI. 계획서 docs/plans/A00660_MayaUITheme_plan.md
+# v01.01 : 마야에 거는 글은 마야용 qss(Framework/styles/maya_ui/) - 토글 버튼 켜짐 / 꺼짐이 구분된다.
+#          State Check (Snapshot -> 핫키 -> Compare) 로 '상태는 바뀌었는데 모양이 같은' 버튼을 마야 안에서 찾는다.
 # 이 창 자신은 launch 가 `load_theme_to_widget` 으로 **자기 테마**를 입혀 두므로, 마야 UI 색을 바꿔도
 # 이 창은 그대로다(위젯 시트가 앱 시트보다 우선). 창을 닫아도 테마는 유지된다 - 닫기 = 복구 아님.
 # 모든 UI 문자열/로그는 영어.
@@ -32,6 +34,7 @@ from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 from tools.A00660_MayaUITheme.app.config.version import VERSION
 from tools.A00660_MayaUITheme.app.core import qss_filter
 from tools.A00660_MayaUITheme.app.core import ui_theme as UT
+from tools.A00660_MayaUITheme.app.core import state_probe as SP
 
 
 WINDOW_OBJECT_NAME = "JUN_A00660_MayaUITheme_window"
@@ -68,7 +71,7 @@ class MainWindow(QWidget):
         self.setObjectName(WINDOW_OBJECT_NAME)
         self.setWindowTitle("Maya UI Theme v{0}".format(VERSION))
         self.setWindowFlags(Qt.Window)
-        self.resize(380, 420)
+        self.resize(380, 520)
 
         self.build_ui()
         self.reload_themes()
@@ -140,9 +143,10 @@ class MainWindow(QWidget):
         self.chk_colors_only = QCheckBox("Colors only (keep Maya's sizes)")
         self.chk_colors_only.setChecked(True)
         self.chk_colors_only.setToolTip(
-            "On  : padding, margins, font sizes and other size settings are left out,\n"
-            "      so only the colors change and Maya's layout stays as it is.\n"
-            "Off : the style file as it is - buttons and text may change size.")
+            "On  : the Maya style (Framework/styles/maya_ui) - colors and on/off state\n"
+            "      colors only, so Maya's layout stays as it is.\n"
+            "Off : the tool style file as it is (sizes too) plus the Maya state colors -\n"
+            "      buttons and text may change size.")
         option_layout.addWidget(self.chk_colors_only)
 
         main.addWidget(option_box)
@@ -169,6 +173,30 @@ class MainWindow(QWidget):
         self.lbl_status = QLabel("")
         self.lbl_status.setWordWrap(True)
         main.addWidget(self.lbl_status)
+
+        # ---- State Check (v01.01) -------------------------------------
+        # 상태는 바뀌었는데 모양이 같은 버튼 찾기 - 버튼을 누르지는 않고 그림만 찍는다.
+        check_box = QGroupBox("State Check")
+        check_layout = QVBoxLayout(check_box)
+        hint = QLabel("Snapshot, then press your hotkey or click toggles in Maya, then Compare.")
+        hint.setWordWrap(True)
+        check_layout.addWidget(hint)
+        check_row = QHBoxLayout()
+        self.btn_snapshot = QPushButton("Snapshot")
+        self.btn_snapshot.setToolTip(
+            "Remember the on/off state and the look of every visible toggle button in Maya.\n"
+            "Nothing is clicked - only pictures are taken.")
+        self.btn_snapshot.clicked.connect(self.on_snapshot)
+        check_row.addWidget(self.btn_snapshot)
+        self.btn_compare = QPushButton("Compare")
+        self.btn_compare.setToolTip(
+            "List the toggle buttons whose state changed since the Snapshot, and say\n"
+            "whether they still LOOK the same (= you cannot tell the two states apart).")
+        self.btn_compare.clicked.connect(self.on_compare)
+        check_row.addWidget(self.btn_compare)
+        check_layout.addLayout(check_row)
+        main.addWidget(check_box)
+        self._shots = None
 
         self.log_view = JUN_mod_log_qt_v01(window_title="Maya UI Theme - Log",
                                            object_name="JUN_A00660_MayaUITheme_log_window")
@@ -255,7 +283,7 @@ class MainWindow(QWidget):
         colors_only = self.chk_colors_only.isChecked()
         scope = self.selected_scope()
         try:
-            qss, removed = UT.build_qss(name, colors_only)
+            qss, source = UT.build_qss(name, colors_only)
         except Exception as e:
             self.log("[failed] Cannot read {0}.qss : {1}".format(name, e))
             return
@@ -275,9 +303,8 @@ class MainWindow(QWidget):
 
         for note in notes:
             self.log("Restored the other scope first - " + note)
-        self.log("Applied {0} to the {1} ({2} ms){3}.".format(
-            label, SCOPE_TEXT[scope], ms,
-            " - left out {0} size setting(s)".format(removed) if colors_only else ""))
+        self.log("Applied {0} to the {1} ({2} ms) - {3}.".format(
+            label, SCOPE_TEXT[scope], ms, source))
         if first:
             self.log("The original Maya UI is remembered - Restore goes back to it.")
         if UT.is_light(name):
@@ -313,6 +340,44 @@ class MainWindow(QWidget):
             if result == "restored":
                 self.log("{0} ({1}, {2} ms)".format(msg, SCOPE_TEXT[scope], ms))
         self.refresh_status()
+
+
+    # ==================================================================
+    # State Check (v01.01)
+    # ==================================================================
+
+    def on_snapshot(self):
+        start = time.time()
+        buttons = SP.checkable_buttons()
+        self._shots = SP.snapshot(buttons)
+        ms = int((time.time() - start) * 1000)
+        self.log("Snapshot : {0} visible toggle button(s) ({1} ms). Now press your hotkey or "
+                 "click toggles in Maya, then Compare.".format(len(self._shots), ms))
+        for cls, total, on in SP.summary(buttons)[:6]:
+            self.log("  {0} x {1} ({2} on)".format(cls, total, on))
+        return self._shots
+
+    def on_compare(self):
+        if not self._shots:
+            self.log("[warning] Take a Snapshot first.")
+            return []
+        changed = SP.compare(self._shots)
+        if not changed:
+            self.log("No toggle button changed state since the Snapshot.")
+            return []
+        same = [c for c in changed if c[3]]
+        for w, before, after, looks_same in changed:
+            self.log("{0}{1} : {2} -> {3}".format(
+                "[warning] LOOKS THE SAME - " if looks_same else "ok, looks different - ",
+                SP.describe(w), "on" if before else "off", "on" if after else "off"))
+        if same:
+            self.log("[warning] {0} of {1} changed button(s) look the same in both states. "
+                     "The Maya style needs a rule for : {2}".format(
+                         len(same), len(changed),
+                         ", ".join(sorted(set(SP.class_name(c[0]) for c in same)))))
+        else:
+            self.log("All {0} changed button(s) look different in their new state.".format(len(changed)))
+        return changed
 
 
 def _is_bright(color):

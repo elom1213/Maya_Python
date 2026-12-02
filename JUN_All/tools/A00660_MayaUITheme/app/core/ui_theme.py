@@ -20,7 +20,6 @@
 import glob
 import os
 
-from tools.A00660_MayaUITheme.app.core import qss_filter
 
 
 PROP_ORIGINAL = "JUN_A00660_original"     # 걸기 직전의 시트 (원본)
@@ -55,12 +54,43 @@ def read_theme(theme_name, folder=None):
     return _read_qss(os.path.join(folder, theme_name + ".qss"))
 
 
+def maya_theme_path(theme_name, folder=None):
+    """마야용 qss 경로 `styles/maya_ui/<이름>.qss` (v01.01)."""
+    from tools.A00660_MayaUITheme.app.core import maya_qss
+    return os.path.join(maya_qss.maya_dir(folder or styles_dir()), theme_name + ".qss")
+
+
+def read_maya_theme(theme_name, folder=None):
+    """마야용 qss 글과 출처 - `(글, "maya_ui/<이름>.qss")`.
+
+    파일이 없으면 그 자리에서 만들어 쓴다(출처 = "generated on the fly") - 새 테마를 넣고 생성기를 아직 안 돌린 경우.
+    """
+    from Framework.themes.theme_manager import _read_qss
+    from tools.A00660_MayaUITheme.app.core import maya_qss
+    path = maya_theme_path(theme_name, folder)
+    if os.path.isfile(path):
+        return _read_qss(path), "{0}/{1}.qss".format(maya_qss.MAYA_DIR_NAME, theme_name)
+
+    folder = folder or styles_dir()
+    with open(os.path.join(folder, theme_name + ".qss"), "r", encoding="utf-8") as f:
+        text = maya_qss.generate(theme_name, f.read())
+    maya_folder = os.path.dirname(os.path.abspath(path)).replace("\\", "/")
+    return text.replace("@STYLES@", maya_folder), "generated on the fly (no {0}/{1}.qss)".format(
+        maya_qss.MAYA_DIR_NAME, theme_name)
+
+
 def build_qss(theme_name, colors_only=True, folder=None):
-    """`(qss, 지운 선언 수)` - colors_only 면 크기 · 글꼴 · 여백을 걷어 낸다(T2)."""
-    text = read_theme(theme_name, folder)
-    if not colors_only:
-        return text, 0
-    return qss_filter.colors_only(text)
+    """`(qss, 출처 설명)` - 마야에 걸 글.
+
+    v01.01 부터 **마야용 qss**(`styles/maya_ui/`)가 기준이다 - 툴 창 테마에는 버튼의 켜짐 / 꺼짐 규칙이 없어서
+    마야 토글 버튼이 두 상태에서 같은 모양이 되기 때문(maya_qss.py 머리 주석).
+      colors_only=True  : 마야용 파일 그대로 (색 + 상태 규칙)
+      colors_only=False : 원본 테마 전체(크기 포함) + 마야용 파일 - 뒤에 온 상태 규칙이 같은 선택자를 이긴다
+    """
+    maya_text, source = read_maya_theme(theme_name, folder)
+    if colors_only:
+        return maya_text, source
+    return read_theme(theme_name, folder) + "\n\n" + maya_text, "{0}.qss + {1}".format(theme_name, source)
 
 
 def make_label(theme_name, colors_only):

@@ -1,0 +1,187 @@
+/* A00660 generated from ../dark.qss - hash 00a6eb4d4727
+   Edit freely: a file whose body no longer matches this hash is not overwritten
+   when the files are generated again. */
+
+QWidget {
+    background-color: #2b2b2b;
+    color: #dddddd;
+}
+
+QPushButton {
+    background-color: #444444;
+}
+
+QPushButton:hover {
+    background-color: #555555;
+}
+
+QRadioButton {
+    color: #dddddd;
+    background-color: #3a3a3a;
+    border: 1px solid #777777;
+}
+
+QRadioButton::indicator {
+    border: 1px solid #777777;
+    background-color: #3a3a3a;
+}
+
+QRadioButton::indicator:hover {
+    border: 1px solid #999999;
+}
+
+QRadioButton::indicator:checked {
+    background-color: #aaaaaa;
+    border: 1px solid #aaaaaa;
+}
+
+QTabWidget::pane {
+    border: 1px solid #777777;
+    background-color: #2b2b2b;
+}
+
+QTabBar::tab {
+    background-color: #3a3a3a;
+    color: #dddddd;
+    border: 1px solid #555555;
+    border-bottom: none;
+}
+
+QTabBar::tab:selected {
+    background-color: #2b2b2b;
+    color: #ffffff;
+    border-color: #999999;
+}
+
+QTabBar::tab:hover:!selected {
+    background-color: #484848;
+}
+
+QHeaderView::section {
+    background-color: #3a3a3a;
+    color: #dddddd;
+    border: 1px solid #777777;
+}
+
+QHeaderView::section:hover {
+    background-color: #484848;
+}
+
+QTableCornerButton::section {
+    background-color: #3a3a3a;
+    border: 1px solid #777777;
+}
+
+QTreeView, QTreeWidget {
+    background-color: #2b2b2b;
+    alternate-background-color: #33363c;
+    color: #dddddd;
+    border: 1px solid #777777;
+}
+
+QTreeView::item:selected, QTreeWidget::item:selected {
+    background-color: #5a5a5a;
+    color: #ffffff;
+}
+
+QTreeView::item:hover:!selected, QTreeWidget::item:hover:!selected {
+    background-color: #484848;
+}
+
+QLabel:disabled, QCheckBox:disabled, QRadioButton:disabled, QGroupBox:disabled, QGroupBox::title:disabled {
+    color: #7b7b7b;
+}
+
+QPushButton:disabled {
+    background-color: #353535;
+    color: #848484;
+    border: 1px solid #353535;
+}
+
+QLineEdit:disabled, QTextEdit:disabled, QPlainTextEdit:disabled, QListWidget:disabled, QSpinBox:disabled, QComboBox:disabled {
+    background-color: #2b2b2b;
+    color: #7b7b7b;
+    border: 1px solid #353535;
+}
+
+QRadioButton::indicator:disabled {
+    background-color: #2b2b2b;
+    border: 1px solid #353535;
+}
+
+QRadioButton::indicator:checked:disabled {
+    background-color: #353535;
+    border: 1px solid #353535;
+}
+
+/* ==================================================================
+   Maya state rules (A00660) - every on/off state must LOOK different.
+   Without these the theme paints a checked and an unchecked button with
+   the same background (e.g. selection-mask toggles on the status line).
+   ================================================================== */
+
+/* Any button class Maya uses (custom subclasses included) */
+QAbstractButton:checked {
+    background-color: #909090;
+    color: #ffffff;
+}
+
+/* Icon buttons: status line, panel toolbars, shelves */
+QToolButton {
+    background-color: transparent;
+    border: 1px solid transparent;
+}
+QToolButton:hover {
+    background-color: #484848;
+    border: 1px solid #909090;
+}
+QToolButton:pressed {
+    background-color: #202020;
+}
+QToolButton:checked {
+    background-color: #909090;
+    border: 1px solid #b2b2b2;
+    color: #ffffff;
+}
+QToolButton:checked:hover {
+    background-color: #a1a1a1;
+    border: 1px solid #b2b2b2;
+}
+QToolButton:disabled {
+    color: #848484;
+}
+
+/* Push buttons are already accent-colored, so ON = pressed-in + bright outline */
+QPushButton:checked {
+    background-color: #292929;
+    border: 1px solid #dddddd;
+    color: #dddddd;
+}
+QPushButton:checked:hover {
+    background-color: #292929;
+    border: 1px solid #b2b2b2;
+}
+
+/* Check boxes / radio buttons show their state on the indicator - not on the whole row */
+QCheckBox:checked {
+    background-color: transparent;
+    color: #dddddd;
+}
+QRadioButton:checked {
+    background-color: #3a3a3a;
+    color: #dddddd;
+}
+
+/* Disabled text must look disabled everywhere (the theme sets one text color for all states) */
+QWidget:disabled {
+    color: #848484;
+}
+QMenu::item:disabled {
+    color: #848484;
+}
+
+/* Selected rows in every view type (channel box, outliner, lists) */
+QTableView::item:selected, QListView::item:selected, QTreeView::item:selected {
+    background-color: #909090;
+    color: #ffffff;
+}

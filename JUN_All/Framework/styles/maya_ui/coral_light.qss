@@ -1,0 +1,227 @@
+/* A00660 generated from ../coral_light.qss - hash e35df1491752
+   Edit freely: a file whose body no longer matches this hash is not overwritten
+   when the files are generated again. */
+
+QWidget {
+    background-color: #fdf1ee;
+    color: #3a3a3a;
+}
+
+QLabel {
+    color: #3a3a3a;
+    background: transparent;
+}
+
+QPushButton {
+    background-color: #f4a99a;
+    color: #3a3a3a;
+    border: 1px solid #ec8e7d;
+}
+
+QPushButton:hover {
+    background-color: #f7b8ab;
+}
+
+QPushButton:pressed {
+    background-color: #e8978a;
+}
+
+QLineEdit, QTextEdit, QPlainTextEdit, QListWidget, QSpinBox, QComboBox {
+    background-color: #ffffff;
+    color: #3a3a3a;
+    border: 1px solid #ec8e7d;
+}
+
+QListWidget::item:selected {
+    background-color: #ec8e7d;
+    color: #ffffff;
+}
+
+QComboBox:hover {
+    border: 1px solid #ec8e7d;
+}
+
+QCheckBox {
+    color: #3a3a3a;
+    background: transparent;
+}
+
+QCheckBox::indicator {
+    border: 1px solid #ec8e7d;
+    background-color: #ffffff;
+}
+
+QCheckBox::indicator:hover {
+    border: 1px solid #ec8e7d;
+}
+
+QCheckBox::indicator:checked {
+    background-color: #ec8e7d;
+    border: 1px solid #ec8e7d;
+}
+
+QRadioButton {
+    color: #3a3a3a;
+    background-color: #ffffff;
+    border: 1px solid #ec8e7d;
+}
+
+QRadioButton::indicator {
+    border: 1px solid #ec8e7d;
+    background-color: #ffffff;
+}
+
+QRadioButton::indicator:hover {
+    border: 1px solid #ec8e7d;
+}
+
+QRadioButton::indicator:checked {
+    background-color: #ec8e7d;
+    border: 1px solid #ec8e7d;
+}
+
+QMenuBar {
+    background-color: #fdf1ee;
+    color: #3a3a3a;
+}
+
+QMenuBar::item:selected {
+    background-color: #ec8e7d;
+}
+
+QMenu {
+    background-color: #fdf1ee;
+    color: #3a3a3a;
+}
+
+QMenu::item:selected {
+    background-color: #ec8e7d;
+}
+
+QGroupBox {
+    border: 1px solid #ec8e7d;
+}
+
+QGroupBox::title {
+    color: #c96f5e;
+}
+
+QSpinBox::up-button {
+    background-color: #ffffff;
+    border-left: 1px solid #ec8e7d;
+}
+
+QSpinBox::down-button {
+    background-color: #ffffff;
+    border-left: 1px solid #ec8e7d;
+}
+
+QSpinBox::up-button:hover, QSpinBox::down-button:hover {
+    background-color: #ec8e7d;
+}
+
+QSpinBox::up-arrow {
+    image: url(@STYLES@/../sb_up_dark.png);
+}
+
+QSpinBox::down-arrow {
+    image: url(@STYLES@/../sb_down_dark.png);
+}
+
+QLabel:disabled, QCheckBox:disabled, QRadioButton:disabled, QGroupBox:disabled, QGroupBox::title:disabled {
+    color: #a59f9d;
+}
+
+QPushButton:disabled {
+    background-color: #f9d4cc;
+    color: #9c9694;
+    border: 1px solid #f6c9c1;
+}
+
+QLineEdit:disabled, QTextEdit:disabled, QPlainTextEdit:disabled, QListWidget:disabled, QSpinBox:disabled, QComboBox:disabled {
+    background-color: #fef8f6;
+    color: #a59f9d;
+    border: 1px solid #f6c9c1;
+}
+
+QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {
+    background-color: #fef8f6;
+    border: 1px solid #f6c9c1;
+}
+
+QCheckBox::indicator:checked:disabled, QRadioButton::indicator:checked:disabled {
+    background-color: #f6c9c1;
+    border: 1px solid #f6c9c1;
+}
+
+/* ==================================================================
+   Maya state rules (A00660) - every on/off state must LOOK different.
+   Without these the theme paints a checked and an unchecked button with
+   the same background (e.g. selection-mask toggles on the status line).
+   ================================================================== */
+
+/* Any button class Maya uses (custom subclasses included) */
+QAbstractButton:checked {
+    background-color: #ec8e7d;
+    color: #000000;
+}
+
+/* Icon buttons: status line, panel toolbars, shelves */
+QToolButton {
+    background-color: transparent;
+    border: 1px solid transparent;
+}
+QToolButton:hover {
+    background-color: #dfd4d1;
+    border: 1px solid #ec8e7d;
+}
+QToolButton:pressed {
+    background-color: #fef4f2;
+}
+QToolButton:checked {
+    background-color: #ec8e7d;
+    border: 1px solid #6a4038;
+    color: #000000;
+}
+QToolButton:checked:hover {
+    background-color: #c9796a;
+    border: 1px solid #6a4038;
+}
+QToolButton:disabled {
+    color: #9c9694;
+}
+
+/* Push buttons are already accent-colored, so ON = pressed-in + bright outline */
+QPushButton:checked {
+    background-color: #f8cbc2;
+    border: 1px solid #3a3a3a;
+    color: #3a3a3a;
+}
+QPushButton:checked:hover {
+    background-color: #f8cbc2;
+    border: 1px solid #6a4038;
+}
+
+/* Check boxes / radio buttons show their state on the indicator - not on the whole row */
+QCheckBox:checked {
+    background-color: transparent;
+    color: #3a3a3a;
+}
+QRadioButton:checked {
+    background-color: #ffffff;
+    color: #3a3a3a;
+}
+
+/* Disabled text must look disabled everywhere (the theme sets one text color for all states) */
+QWidget:disabled {
+    color: #9c9694;
+}
+QMenu::item:disabled {
+    color: #9c9694;
+}
+
+/* Selected rows in every view type (channel box, outliner, lists) */
+QTableView::item:selected, QListView::item:selected, QTreeView::item:selected {
+    background-color: #ec8e7d;
+    color: #000000;
+}

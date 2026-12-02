@@ -35,6 +35,13 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-02 (오늘)
 
+> [!summary] **`A00660_MayaUITheme` v01.01 — 토글 버튼 켜짐 / 꺼짐이 같은 모양이던 문제 · 마야용 qss 폴더 · State Check** `#A00660_MayaUITheme`
+- 보고: purple_dark 에서 F1(메시 선택 막기 토글)을 눌러도 아이콘 모양이 같음.
+- 원인: 툴 창 qss 22개 모두 버튼 `:checked` 규칙이 없음(`:checked` 는 체크박스 · 라디오 indicator 뿐, QToolButton 규칙 없음) → 앱 전역 `QWidget` 배경이 두 상태를 한 색으로 칠함. 오프스크린 재현: checkable QPushButton 두 상태가 픽셀까지 같음. 비활성 글자도 활성과 같은 색.
+- 수정: 새 폴더 `Framework/styles/maya_ui/` 22개(생성기 `app/core/maya_qss.py`, 테마 색에서 checked · hover · pressed · disabled · 선택 행 색 계산, 손 고친 파일은 해시로 감지해 안 덮음). 툴 창 qss 는 그대로.
+- State Check: Snapshot → 핫키 → Compare 로 상태가 바뀌었는데 모양이 같은 버튼을 마야 안에서 찾음(그림 비교, 버튼은 안 누름).
+- 시험 47/47(22 테마 × 버튼 3종 × 두 모드 구분). 마야 GUI 확인 대기 — 마야 실제 버튼 클래스는 State Check 로 확인.
+
 > [!summary] **`A00660_MayaUITheme` 신규 v01.00 — 마야 전체 UI 테마 적용 · 복구** `#A00660_MayaUITheme`
 - 요청: 계획서대로 제작. 결정 = 범위 기본 Whole application · Colors only 기본 켬 · 마야 시작은 늘 기본 UI.
 - 구현: `QApplication.setStyleSheet`, 원본은 앱 동적 프로퍼티(리로드 · 바꿔 끼우기에도 유지), 충돌 감지(다른 코드가 시트를 바꿨으면 Restore 가 묻는다), 범위 한 번에 하나, 비상 복구 `t.restore()`, 툴 창은 자기 테마. 런처 UTIL > Scene 에 버튼.

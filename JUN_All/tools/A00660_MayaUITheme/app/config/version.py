@@ -9,5 +9,13 @@
 #        - 그 사이 다른 코드가 시트를 바꿨으면 Restore 가 묻는다. 비상 복구 t.restore()
 #        - 마야를 켤 때는 늘 기본 마야 UI (시작 시 다시 걸지 않는다)
 
-VERSION = "01.00"
+# 01.01  켜짐 / 꺼짐이 같은 모양이던 문제 (사용자 보고: purple_dark 에서 F1 메시 선택 막기 토글 아이콘이 그대로).
+#        원인 = 툴 창 qss 에 버튼 :checked 규칙이 없어 앱 전역 QWidget 배경이 두 상태를 같은 색으로 칠함
+#        (오프스크린 재현 : checkable QPushButton 두 상태가 픽셀까지 같다).
+#        - 마야용 qss 새 폴더 Framework/styles/maya_ui/ (22 개, 생성기 app/core/maya_qss.py) = 색 + 상태 규칙
+#          (QAbstractButton / QToolButton / QPushButton :checked · hover · pressed, 비활성 글자, 모든 뷰의 선택 행)
+#        - 툴은 마야용 파일을 건다. Colors only 끔 = 원본 테마 전체 + 마야용 파일. 손으로 고친 파일은 재생성이 덮지 않음
+#        - State Check : Snapshot -> 핫키 -> Compare 로 "상태는 바뀌었는데 모양이 같은" 버튼을 마야 안에서 찾는다
+
+VERSION = "01.01"
 LAST_UPDATE = "2026-12-02"

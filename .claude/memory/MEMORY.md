@@ -88,7 +88,7 @@
 - [checkList behavior](framework-checklist-behavior.md) — QListWidget 다중 체크는 `JUN_mod_checkList_qt_v01(lw)` 한 줄. 트리 판은…
 - [treeExpand: 트리 펼치기](framework-treeexpand-widget.md) — 모든 트리에 `JUN_mod_treeExpand_qt_v01(tree)` 한 줄(화살표 = 한 단계, Shi…
 - widgets — [log level colors](framework-log-level-colors.md) · [log](framework-log-widget.md) · [expand](framework-expand-widget.md) · [filter](framework-filter-widget.md) · [falloff curve](framework-falloff-curve-widget.md) · [progress popup](framework-progress-widget.md) · [timeRange](framework-timerange-widget.md)
-- Qt 함정 — [exclusive radio uncheck ignored](qt-exclusive-radio-uncheck-ignored.md) · [QTreeWidgetItem checkable default](qtreewidgetitem-checkable-default-flag.md) · [clicked passes checked bool](qt-clicked-passes-checked-bool.md) · [QDoubleSpinBox keyboardTracking](qdoublespinbox-keyboard-tracking.md)
+- Qt 함정 — [QSS: 버튼 :checked 없으면 켜짐/꺼짐 같은 모양 · 오프스크린은 글자 안 그림](qss-checked-state-and-offscreen-text.md) · [exclusive radio uncheck ignored](qt-exclusive-radio-uncheck-ignored.md) · [QTreeWidgetItem checkable default](qtreewidgetitem-checkable-default-flag.md) · [clicked passes checked bool](qt-clicked-passes-checked-bool.md) · [QDoubleSpinBox keyboardTracking](qdoublespinbox-keyboard-tracking.md)
 
 ## 툴 작업
 
@@ -137,5 +137,5 @@
 - A00610 — [PmxImporter](wip-a00610-pmximporter.md)
 - A00630 — [MotionPathEditor v01.32 (Paths 행 잠금 = 제자리 · v01.31 카메라 놓기 = 고스트 안 굽기)](wip-a00630-motion-path.md)
 - A00640 — [AttrSlider](wip-a00640-attrslider.md)
-- A00660 — [MayaUITheme v01.00 (마야 전체 qss Apply / Restore, 원본 = 앱 프로퍼티, GUI 확인 대기)](wip-a00660-mayauitheme.md)
+- A00660 — [MayaUITheme v01.01 (마야 전체 qss Apply / Restore, 마야용 qss = styles/maya_ui, State Check, GUI 확인 대기)](wip-a00660-mayauitheme.md)
 - A00650 — [SegmentSkin (Kangaroo Segments 재구현, S9 ✅ · 재개 = 계획서 맨 위 진행표)](wip-a00650-segments.md)

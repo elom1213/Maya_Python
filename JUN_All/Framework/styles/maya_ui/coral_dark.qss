@@ -1,0 +1,280 @@
+/* A00660 generated from ../coral_dark.qss - hash e9cbdf54c0c2
+   Edit freely: a file whose body no longer matches this hash is not overwritten
+   when the files are generated again. */
+
+QWidget {
+    background-color: #2b2b2b;
+    color: #e6e6e6;
+}
+
+QLabel {
+    color: #e6e6e6;
+    background: transparent;
+}
+
+QPushButton {
+    background-color: #c1786a;
+    color: #ffffff;
+    border: 1px solid #d08778;
+}
+
+QPushButton:hover {
+    background-color: #d08778;
+}
+
+QPushButton:pressed {
+    background-color: #a9665a;
+}
+
+QLineEdit, QTextEdit, QPlainTextEdit, QListWidget, QSpinBox, QComboBox {
+    background-color: #383534;
+    color: #e6e6e6;
+    border: 1px solid #d08778;
+}
+
+QListWidget::item:selected {
+    background-color: #d08778;
+    color: #ffffff;
+}
+
+QComboBox:hover {
+    border: 1px solid #d08778;
+}
+
+QCheckBox {
+    color: #e6e6e6;
+    background: transparent;
+}
+
+QCheckBox::indicator {
+    border: 1px solid #d08778;
+    background-color: #383534;
+}
+
+QCheckBox::indicator:hover {
+    border: 1px solid #d08778;
+}
+
+QCheckBox::indicator:checked {
+    background-color: #d08778;
+    border: 1px solid #d08778;
+}
+
+QRadioButton {
+    color: #e6e6e6;
+    background-color: #383534;
+    border: 1px solid #d08778;
+}
+
+QRadioButton::indicator {
+    border: 1px solid #d08778;
+    background-color: #383534;
+}
+
+QRadioButton::indicator:hover {
+    border: 1px solid #d08778;
+}
+
+QRadioButton::indicator:checked {
+    background-color: #d08778;
+    border: 1px solid #d08778;
+}
+
+QMenuBar {
+    background-color: #2b2b2b;
+    color: #e6e6e6;
+}
+
+QMenuBar::item:selected {
+    background-color: #d08778;
+}
+
+QMenu {
+    background-color: #2b2b2b;
+    color: #e6e6e6;
+}
+
+QMenu::item:selected {
+    background-color: #d08778;
+}
+
+QGroupBox {
+    border: 1px solid #d08778;
+}
+
+QGroupBox::title {
+    color: #eaa593;
+}
+
+QTabWidget::pane {
+    border: 1px solid #d08778;
+    background-color: #2b2b2b;
+}
+
+QTabBar::tab {
+    background-color: #34373d;
+    color: #e6e6e6;
+    border: 1px solid #45484f;
+    border-bottom: none;
+}
+
+QTabBar::tab:selected {
+    background-color: #2b2b2b;
+    color: #ffffff;
+    border-color: #d08778;
+}
+
+QTabBar::tab:hover:!selected {
+    background-color: #3f444c;
+}
+
+QHeaderView::section {
+    background-color: #34373d;
+    color: #e6e6e6;
+    border: 1px solid #d08778;
+}
+
+QHeaderView::section:hover {
+    background-color: #3f444c;
+}
+
+QTableCornerButton::section {
+    background-color: #34373d;
+    border: 1px solid #d08778;
+}
+
+QSpinBox::up-button {
+    background-color: #383534;
+    border-left: 1px solid #d08778;
+}
+
+QSpinBox::down-button {
+    background-color: #383534;
+    border-left: 1px solid #d08778;
+}
+
+QSpinBox::up-button:hover, QSpinBox::down-button:hover {
+    background-color: #d08778;
+}
+
+QSpinBox::up-arrow {
+    image: url(@STYLES@/../sb_up_light.png);
+}
+
+QSpinBox::down-arrow {
+    image: url(@STYLES@/../sb_down_light.png);
+}
+
+QTreeView, QTreeWidget {
+    background-color: #2b2b2b;
+    alternate-background-color: #33363c;
+    color: #e6e6e6;
+    border: 1px solid #d08778;
+}
+
+QTreeView::item:selected, QTreeWidget::item:selected {
+    background-color: #d08778;
+    color: #ffffff;
+}
+
+QTreeView::item:hover:!selected, QTreeWidget::item:hover:!selected {
+    background-color: #3f444c;
+}
+
+QLabel:disabled, QCheckBox:disabled, QRadioButton:disabled, QGroupBox:disabled, QGroupBox::title:disabled {
+    color: #7f7f7f;
+}
+
+QPushButton:disabled {
+    background-color: #674a44;
+    color: #959595;
+    border: 1px solid #6d504a;
+}
+
+QLineEdit:disabled, QTextEdit:disabled, QPlainTextEdit:disabled, QListWidget:disabled, QSpinBox:disabled, QComboBox:disabled {
+    background-color: #323030;
+    color: #7f7f7f;
+    border: 1px solid #6d504a;
+}
+
+QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {
+    background-color: #323030;
+    border: 1px solid #6d504a;
+}
+
+QCheckBox::indicator:checked:disabled, QRadioButton::indicator:checked:disabled {
+    background-color: #6d504a;
+    border: 1px solid #6d504a;
+}
+
+/* ==================================================================
+   Maya state rules (A00660) - every on/off state must LOOK different.
+   Without these the theme paints a checked and an unchecked button with
+   the same background (e.g. selection-mask toggles on the status line).
+   ================================================================== */
+
+/* Any button class Maya uses (custom subclasses included) */
+QAbstractButton:checked {
+    background-color: #d08778;
+    color: #000000;
+}
+
+/* Icon buttons: status line, panel toolbars, shelves */
+QToolButton {
+    background-color: transparent;
+    border: 1px solid transparent;
+}
+QToolButton:hover {
+    background-color: #3f444c;
+    border: 1px solid #d08778;
+}
+QToolButton:pressed {
+    background-color: #202020;
+}
+QToolButton:checked {
+    background-color: #d08778;
+    border: 1px solid #eac9c2;
+    color: #000000;
+}
+QToolButton:checked:hover {
+    background-color: #d7998c;
+    border: 1px solid #eac9c2;
+}
+QToolButton:disabled {
+    color: #959595;
+}
+
+/* Push buttons are already accent-colored, so ON = pressed-in + bright outline */
+QPushButton:checked {
+    background-color: #744840;
+    border: 1px solid #e6e6e6;
+    color: #e6e6e6;
+}
+QPushButton:checked:hover {
+    background-color: #744840;
+    border: 1px solid #eac9c2;
+}
+
+/* Check boxes / radio buttons show their state on the indicator - not on the whole row */
+QCheckBox:checked {
+    background-color: transparent;
+    color: #e6e6e6;
+}
+QRadioButton:checked {
+    background-color: #383534;
+    color: #e6e6e6;
+}
+
+/* Disabled text must look disabled everywhere (the theme sets one text color for all states) */
+QWidget:disabled {
+    color: #959595;
+}
+QMenu::item:disabled {
+    color: #959595;
+}
+
+/* Selected rows in every view type (channel box, outliner, lists) */
+QTableView::item:selected, QListView::item:selected, QTreeView::item:selected {
+    background-color: #d08778;
+    color: #000000;
+}
