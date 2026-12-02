@@ -1,27 +1,26 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
 # last Update date : 2026-12-02
-# A00240_PathTool - Shrink "Path Search" 애니메이션 위젯 (Qt, standalone) (v01.35 · v01.36)
+# A00240_PathTool - Shrink "Path Search" 애니메이션 위젯 (Qt, standalone) (v01.35 ~ v01.37)
 #
-# 계획서: docs/plans/A00240_PathTool_shrink_search_anim_plan.md (8장은 전부 추천안)
+# 계획서: docs/plans/A00240_PathTool_shrink_search_anim_plan.md
 #
-# 짙은 남색 "화면" 안에 폴더 트리를 왼쪽 -> 오른쪽 그래프로 그리고, 탐색기가 목표 파일을 DFS 로 찾아 들어간다.
+# 짙은 남색 "화면" 안에 폴더 트리를 왼쪽 -> 오른쪽 그래프로 그리고, 탐색 갈래 3 개가 목표 파일을 DFS 로 찾아 들어간다.
 # 노드 24 ~ 36 개 · 깊이 5 단 + 옅은 교차선 + 배경 성좌 - 복잡해 보이게(사용자 요청).
 #
-# v01.36 : **탐색 갈래(lane) 3 개가 동시에** 돈다 - 한꺼번에 시작하지 않고 0.5 ~ 1 초 간격으로 엇갈려 시작하고,
-#   각 갈래는 목표를 찾으면(별 + 금색 경로) 잠깐 머문 뒤 곧바로 루트에서 다음 목표를 찾으러 간다 - 화면이 쉬지 않는다.
-#   갈래마다 색이 다르다(청록 · 보라 · 민트). 그래프 모양은 여전히 바퀴(PERIOD)마다 바뀐다.
+# v01.36 : 탐색 갈래(lane) 3 개 동시 - 0.5 ~ 1 초 간격으로 엇갈려 출발, 목표를 찾으면(별 + 금색 경로) 곧바로 다음 목표로.
+# v01.37 : **그래프가 통째로 바뀌지 않고 깊이 1 가지(branch) 하나씩 갈아 끼운다** - 탐색이 끊기지 않는다.
+#   진단(400 시드): "그 순간 아무도 안 지나는 깊이 1 가지" 는 23% 의 순간에만 있고, 바꾸는 1.3 초 내내 빈 경우는 11% 뿐
+#   (DFS 가 막다른 가지를 돌며 여러 가지를 건드린다). 그래서 기다리지 않고 **은퇴(retire)** 시킨다:
+#     1) 바꿀 가지를 정한 순간부터 새로 출발하는 탐색은 그 가지를 빼고 계획한다
+#     2) 이미 그 가지를 지나는 탐색이 흔적까지 다 끝나면(가장 빨리 끝나는 가지를 고른다)
+#     3) 가지가 잎부터 사라지고, 같은 자리에 새 가지가 자라며, 나머지 노드는 새 배치로 미끄러진다
+#     4) 다 자란 새 가지는 그때부터 탐색 대상
+#   탐색 계획이 바뀌는 가지를 처음부터 피하므로 빛나는 탐색은 구조상 끊기지 않는다. 바퀴 끝의 전체 페이드도 없앴다.
 #
-# 한 바퀴 = PERIOD (9 초), 시각 t (초):
-#   0.0 - 0.7     ① 자라남   선이 부모에서 자식으로 그려지고 노드가 톡 튄다(깊이 순)
-#   0.7 -         ② 갈래 1 출발, 0.5 ~ 1 초 뒤 갈래 2, 또 0.5 ~ 1 초 뒤 갈래 3
-#                    탐색 Run 하나 = DFS(빛 알갱이 · 숨쉬는 후광 · 막다른 가지는 식음) -> 발견(별 · 링 · 목표->루트 금색)
-#                    -> 머무름(경로 위로 빛 한 번) -> 흔적이 사라지는 동안 같은 갈래의 다음 Run 이 루트에서 출발
-#   8.3 - 9.0     ⑤ 사라짐   전체 페이드아웃 -> 다음 바퀴는 다른 트리
-#
-# 장면은 **시각 하나로 전부 계산**한다(프레임마다 상태를 쌓지 않음) - set_elapsed(sec) 로 어느 장면이든 그대로 재현된다.
-# 트리 · Run 은 random.Random(시드 + 바퀴 번호) - 같은 시각이면 같은 그림. 그림은 전부 QPainter, 외부 에셋 없음.
-# 인터페이스는 FileTreeAnimWidget 과 같다: start() / stop() / set_elapsed() / is_running() / elapsed().
+# 장면은 **시각 하나로 계산**한다 - World 가 시각 순으로 Run · 가지 교체를 미리 계획해 두고(앞으로 몇 초분),
+# 지난 것은 버린다. 같은 seed 면 언제 물어도 같은 그림(set_elapsed 로 되감으면 처음부터 다시 계획).
+# 그림은 전부 QPainter, 외부 에셋 없음. 인터페이스는 FileTreeAnimWidget 과 같다: start() / stop() / set_elapsed() / is_running() / elapsed().
 
 import math
 import random
@@ -46,9 +45,7 @@ from Framework.qt.qt import (
 
 # ---------------------------------------------------------------------- 시간표 (초)
 
-PERIOD = 9.0
-BUILD = 0.7              # ① 자라남
-FADE = 0.7               # ⑤ 마지막 사라짐
+BUILD = 0.7              # 처음 트리가 자라나는 시간
 
 FWD_SEC = 0.12           # 들어가는 이동 하나
 BACK_SEC = 0.055         # 되돌아오는 이동 하나 (빠르게)
@@ -63,11 +60,25 @@ LANE_GAP = (0.5, 1.0)    # 갈래 사이 출발 간격 (요청)
 #: 한 Run 의 탐색 시간 범위 - 너무 짧으면 밋밋, 너무 길면 화면에 발견이 드물다
 SEARCH_RANGE = (1.4, 3.0)
 
+# 가지 교체 (v01.37)
+FIRST_SWAP = 2.5         # 처음 교체를 정하는 시각
+SWAP_GAP = (0.8, 2.0)    # 새 가지가 다 자란 뒤 다음 교체를 정할 때까지
+VANISH_SEC = 0.6         # 옛 가지가 잎부터 사라지는 시간
+GROW_SEC = 0.7           # 새 가지가 자라는 시간
+GROW_OVERLAP = 0.15      # 옛 가지가 다 사라지기 조금 전부터 새 가지가 자란다
+
+#: 계획을 앞당겨 두는 길이 · 지난 것을 버리는 여유
+PLAN_AHEAD = 6.0
+PRUNE_AFTER = 1.0
+
 # ---------------------------------------------------------------------- 트리 크기
 
 MAX_DEPTH = 5
 NODE_RANGE = (24, 36)
 LEAF_RANGE = (12, 17)
+
+#: 노드(드라이브 · 폴더 · 파일 · 별) 크기 배율 - v01.37 사용자 요청으로 2 배
+NODE_SCALE = 2.0
 
 # ---------------------------------------------------------------------- 색
 
@@ -100,6 +111,11 @@ def ease_out(x):
     return 1.0 - (1.0 - x) ** 3
 
 
+def smooth(x):
+    x = clamp(x)
+    return x * x * (3 - 2 * x)
+
+
 def ease_out_back(x):
     x = clamp(x)
     c1, c3 = 1.70158, 2.70158
@@ -119,7 +135,7 @@ def mix(c1, c2, k):
 # ====================================================================== 탐색 한 번 (Qt 없음)
 
 class Run(object):
-    """한 갈래의 탐색 한 번 - 루트에서 목표까지 DFS. 시각은 전부 바퀴 안의 초."""
+    """한 갈래의 탐색 한 번 - 루트에서 목표까지 DFS. 시각은 전부 start() 이후의 초."""
 
     def __init__(self, lane, start, target, moves, path):
         self.lane = lane
@@ -142,6 +158,7 @@ class Run(object):
         self.found = t                                   # 목표에 닿은 시각
         self.hold_end = t + FOUND_SEC + HOLD_SEC
         self.end = self.hold_end + TRAIL_SEC             # 흔적까지 다 사라진 시각
+        self.touched = set(self.arrive)                  # 이 Run 이 지나는 노드 전부
 
     def active(self, t):
         return self.start <= t < self.end
@@ -197,62 +214,109 @@ class Run(object):
         return ease_out(seg(t, begin, begin + 0.08))
 
 
-# ====================================================================== 장면 (Qt 없음)
+# ====================================================================== 살아 있는 트리 (Qt 없음)
 
-class Scene(object):
-    """한 바퀴의 트리 · 배치 · 갈래별 Run 목록. 좌표는 0..1 정규화(그릴 때 패널에 맞춘다).
+class World(object):
+    """시각에 따라 깊이 1 가지가 하나씩 바뀌는 트리 + 갈래별 Run 계획.
 
-    nodes[i] = {"parent", "children", "depth", "x", "y"}  (0 = 루트)
-    runs     = [Run, ...]  (시작 시각 순)
+    nodes[id] = {"parent", "children", "depth", "jx"(x 흔들림), "born", "grow", "vanish", "gone", "branch"}
+        born/grow : 자라기 시작 · 다 자란 시각, vanish/gone : 사라지기 시작 · 다 사라진 시각 (없으면 None)
+    branches[id] = {"usable_from", "retire"}  - 깊이 1 노드. retire 이후 출발하는 Run 은 이 가지를 안 탄다.
+    layouts  = [(t0, t1, y_from, y_to)]       - t0..t1 동안 노드 y 가 y_from -> y_to 로 미끄러진다
     """
 
     def __init__(self, seed):
         self.seed = seed
-        rng = random.Random(seed)
-        # 크기 범위에 드는 트리가 나올 때까지 다시 키운다 (보통 몇 번 안에 나온다)
-        for _ in range(200):
-            self.nodes = self._grow(rng)
-            leaves = self.leaves()
-            if (NODE_RANGE[0] <= len(self.nodes) <= NODE_RANGE[1]
-                    and LEAF_RANGE[0] <= len(leaves) <= LEAF_RANGE[1]):
-                break
-        self._layout(rng)
-        self.cross = self._cross_links(rng)
-        self._candidates = self._target_candidates()
-        self.runs = self._plan_runs(rng)
+        self.rng = random.Random(seed)
+        self.nodes = {}
+        self.branches = {}
+        self.cross = []                  # (a, b)
+        self.runs = []
+        self.swaps = []                  # 기록 (테스트 · 진단용)
+        self._next_id = 1
+        self._build_initial()
+        y = self._layout()
+        self.layouts = [(0.0, 0.0, y, y)]
+        self.cross = self._cross_links(set(self.nodes), y)
+        # 갈래 출발 시각
+        self.lane_t = [BUILD]
+        for _ in range(LANES - 1):
+            self.lane_t.append(self.lane_t[-1] + self.rng.uniform(*LANE_GAP))
+        self.next_swap = FIRST_SWAP
+        self.swap_busy_until = 0.0
+        self.planned_to = 0.0
 
-    # ------------------------------------------------------------ 만들기
+    # ------------------------------------------------------------ 트리 만들기
 
-    @staticmethod
-    def _grow(rng):
-        nodes = [{"parent": None, "children": [], "depth": 0}]
+    def _new_node(self, parent, depth, born, grow):
+        i = self._next_id if parent is not None else 0
+        if parent is not None:
+            self._next_id += 1
+        self.nodes[i] = {"parent": parent, "children": [], "depth": depth,
+                         "jx": 0.0 if parent is None else self.rng.uniform(-0.025, 0.025),
+                         "born": born, "grow": grow, "vanish": None, "gone": None, "branch": None}
+        if parent is not None:
+            self.nodes[parent]["children"].append(i)
+        return i
+
+    def _branch_shape(self):
+        """깊이 1 가지 하나의 모양 - [(부모 칸 번호, 깊이)] (0 칸 = 가지 머리, 부모 -1 = 루트)."""
+        shape = [(-1, 1)]
         frontier = [0]
         while frontier:
-            i = frontier.pop(0)
-            d = nodes[i]["depth"]
+            k = frontier.pop(0)
+            d = shape[k][1]
             if d >= MAX_DEPTH:
                 continue
-            if d == 0:
-                count = rng.randint(3, 4)
-            elif d == 1:
-                count = rng.randint(2, 3)
+            if d == 1:
+                count = self.rng.randint(2, 3)
             elif d < MAX_DEPTH - 1:
-                count = rng.choice((0, 1, 2, 2, 3))
+                count = self.rng.choice((0, 1, 2, 2, 3))
             else:
-                count = rng.choice((0, 0, 1, 2))
+                count = self.rng.choice((0, 0, 1, 2))
             for _ in range(count):
-                if len(nodes) >= NODE_RANGE[1]:
-                    break                       # 상한 - 잎이 너무 많으면 행 간격이 좁아 뭉개진다
-                nodes.append({"parent": i, "children": [], "depth": d + 1})
-                nodes[i]["children"].append(len(nodes) - 1)
-                frontier.append(len(nodes) - 1)
-        return nodes
+                if len(shape) >= 14:
+                    break
+                shape.append((k, d + 1))
+                frontier.append(len(shape) - 1)
+        return shape
 
-    def leaves(self):
-        return [i for i, n in enumerate(self.nodes) if not n["children"] and i != 0]
+    @staticmethod
+    def _shape_stats(shape):
+        parents = set(p for p, _d in shape)
+        leaves = sum(1 for k in range(len(shape)) if k not in parents)
+        return len(shape), leaves
 
-    def _layout(self, rng):
-        """x = 깊이(조금 흔들림), y = 잎 순서(DFS), 부모는 자식들의 가운데."""
+    def _place_branch(self, shape, born, grow):
+        ids = []
+        for p, d in shape:
+            parent = 0 if p < 0 else ids[p]
+            ids.append(self._new_node(parent, d, born, grow))
+        head = ids[0]
+        for i in ids:
+            self.nodes[i]["branch"] = head
+        self.branches[head] = {"usable_from": grow, "retire": None}
+        return head
+
+    def _build_initial(self):
+        best = None
+        for _ in range(200):
+            shapes = [self._branch_shape() for _ in range(self.rng.randint(3, 4))]
+            n = 1 + sum(self._shape_stats(s)[0] for s in shapes)
+            leaves = sum(self._shape_stats(s)[1] for s in shapes)
+            best = shapes
+            if NODE_RANGE[0] <= n <= NODE_RANGE[1] and LEAF_RANGE[0] <= leaves <= LEAF_RANGE[1]:
+                break
+        self._new_node(None, 0, 0.0, 0.0)
+        for s in best:
+            self._place_branch(s, 0.0, BUILD)
+
+    def live_branches(self):
+        """루트의 지금 가지들 (교체 중이면 새 가지가 옛 가지 자리에 들어가 있다)."""
+        return list(self.nodes[0]["children"])
+
+    def _layout(self):
+        """지금 구조의 y (0..1) - 잎 순서(DFS), 부모는 자식들의 가운데."""
         order = []
 
         def walk(i):
@@ -262,55 +326,53 @@ class Scene(object):
                 walk(c)
 
         walk(0)
+        y = {}
         count = max(1, len(order) - 1)
         for k, i in enumerate(order):
-            self.nodes[i]["y"] = k / float(count)
+            y[i] = k / float(count)
 
         def settle(i):
-            n = self.nodes[i]
-            if n["children"]:
-                ys = [settle(c) for c in n["children"]]
-                n["y"] = (min(ys) + max(ys)) / 2.0
-            return n["y"]
+            kids = self.nodes[i]["children"]
+            if kids:
+                ys = [settle(c) for c in kids]
+                y[i] = (min(ys) + max(ys)) / 2.0
+            return y[i]
 
         settle(0)
-        for i, n in enumerate(self.nodes):
-            jitter = 0.0 if i == 0 else rng.uniform(-0.025, 0.025)
-            n["x"] = clamp(n["depth"] / float(MAX_DEPTH) + jitter)
+        return y
 
-    def _cross_links(self, rng):
-        """부모-자식이 아닌 이웃끼리의 옅은 선 - 그래프가 촘촘해 보이게. 탐색은 이 선을 타지 않는다."""
+    def _cross_links(self, ids, y):
+        """ids 쪽 노드와 이웃 깊이 노드 사이의 옅은 선 (부모-자식 아님, y 가 가까운 것)."""
         links = []
-        by_depth = {}
-        for i, n in enumerate(self.nodes):
-            by_depth.setdefault(n["depth"], []).append(i)
-        for d in range(1, MAX_DEPTH):
-            for a in by_depth.get(d, []):
-                for b in by_depth.get(d + 1, []):
-                    if self.nodes[b]["parent"] == a:
-                        continue
-                    if abs(self.nodes[a]["y"] - self.nodes[b]["y"]) < 0.16 and rng.random() < 0.6:
-                        links.append((a, b))
+        live = [i for i in y if i != 0]
+        for a in live:
+            for b in live:
+                if a == b or (a not in ids and b not in ids):
+                    continue
+                na, nb = self.nodes[a], self.nodes[b]
+                if nb["depth"] != na["depth"] + 1 or nb["parent"] == a:
+                    continue
+                if abs(y[a] - y[b]) < 0.16 and self.rng.random() < 0.6:
+                    links.append((a, b))
         return links
 
-    def path_to(self, i):
-        path = []
-        while i is not None:
-            path.append(i)
-            i = self.nodes[i]["parent"]
-        return list(reversed(path))
+    # ------------------------------------------------------------ 탐색 계획
 
-    def dfs_moves(self, target, order=None):
-        """루트 -> target DFS 이동 목록. order = 자식 순서를 섞는 함수(갈래마다 다른 길로 들어가게)."""
+    def _usable(self, branch, s):
+        b = self.branches.get(branch)
+        return (b is not None and b["usable_from"] <= s
+                and (b["retire"] is None or s < b["retire"]))
+
+    def _dfs_moves(self, target, s, order):
         moves = []
 
         def dfs(i):
             if i == target:
                 return True
-            children = list(self.nodes[i]["children"])
-            if order is not None:
-                children = order(children)
-            for c in children:
+            kids = self.nodes[i]["children"]
+            if i == 0:
+                kids = [c for c in kids if self._usable(c, s)]
+            for c in order(list(kids)):
                 moves.append(("f", i, c))
                 if dfs(c):
                     return True
@@ -320,64 +382,169 @@ class Scene(object):
         dfs(0)
         return moves
 
-    @staticmethod
-    def search_time(moves):
-        return sum(FWD_SEC if k == "f" else BACK_SEC for k, _a, _b in moves)
+    def _path_to(self, i):
+        path = []
+        while i is not None:
+            path.append(i)
+            i = self.nodes[i]["parent"]
+        return list(reversed(path))
 
-    def _target_candidates(self):
-        """목표 후보 - 깊이 3 이상 잎 우선 (없으면 모든 잎)."""
-        deep = [i for i in self.leaves() if self.nodes[i]["depth"] >= 3]
-        return deep or self.leaves()
-
-    def _make_run(self, rng, lane, start, avoid):
-        """탐색 시간이 범위 안이고 막다른 가지를 겪는 목표를 고른다. 다른 갈래가 지금 노리는 목표는 피한다."""
+    def _make_run(self, lane, start):
+        usable = [b for b in self.live_branches() if self._usable(b, start)]
+        leaves = [i for i, n in self.nodes.items()
+                  if i != 0 and not n["children"] and n["branch"] in usable]
+        deep = [i for i in leaves if self.nodes[i]["depth"] >= 3] or leaves
+        avoid = set(r.target for r in self.runs if r.hold_end > start)
+        pool = [i for i in deep if i not in avoid] or deep
         best = None
-        pool = [i for i in self._candidates if i not in avoid] or list(self._candidates)
         for _ in range(12):
-            target = rng.choice(pool)
-            seed = rng.random()
+            target = self.rng.choice(pool)
+            seed = self.rng.random()
 
             def order(children, _s=seed):
                 r = random.Random(_s + len(children))
-                children = list(children)
                 r.shuffle(children)
                 return children
 
-            moves = self.dfs_moves(target, order)
-            sec = self.search_time(moves)
+            moves = self._dfs_moves(target, start, order)
+            sec = sum(FWD_SEC if k == "f" else BACK_SEC for k, _a, _b in moves)
             dead = sum(1 for k, _a, _b in moves if k == "b")
             score = abs(sec - sum(SEARCH_RANGE) / 2.0)
             if SEARCH_RANGE[0] <= sec <= SEARCH_RANGE[1] and dead >= 1:
-                best = (target, moves)
+                best = (target, moves, score)
                 break
             if best is None or score < best[2]:
                 best = (target, moves, score)
-        target, moves = best[0], best[1]
-        return Run(lane, start, target, moves, self.path_to(target))
+        return Run(lane, start, best[0], best[1], self._path_to(best[0]))
 
-    def _plan_runs(self, rng):
-        """갈래 3 개 - 0.5 ~ 1 초 간격으로 출발, 각자 바퀴가 끝날 때까지 쉬지 않고 Run 을 잇는다."""
-        runs = []
-        lane_t = [BUILD]
-        for _ in range(LANES - 1):
-            lane_t.append(lane_t[-1] + rng.uniform(*LANE_GAP))
-        stop_at = PERIOD - FADE
-        # 시각 순으로 하나씩 - 지금 가장 먼저 비는 갈래에 다음 Run 을 준다(다른 갈래 목표를 피하려고)
-        current = [None] * LANES
-        while True:
-            lane = min(range(LANES), key=lambda k: lane_t[k])
-            start = lane_t[lane]
-            if start >= stop_at:
+    # ------------------------------------------------------------ 가지 교체
+
+    def _schedule_swap(self, t0):
+        """t0 에 가지 하나를 은퇴시키고 새 가지로 갈아 끼우는 일정을 잡는다."""
+        live = self.live_branches()
+        candidates = [b for b in live if self._usable(b, t0)]
+        if len(candidates) < 2:
+            return False
+
+        def last_use(b):
+            return max([r.end for r in self.runs
+                        if any(self.nodes.get(i, {}).get("branch") == b for i in r.touched)] or [t0])
+
+        old = min(candidates, key=last_use)
+        vanish = max(t0, last_use(old))
+        gone = vanish + VANISH_SEC
+        born = gone - GROW_OVERLAP
+        grow = born + GROW_SEC
+        self.branches[old]["retire"] = t0
+
+        # 새 가지 모양 - 바꾼 뒤에도 전체 크기가 범위 안에 들게
+        rest = [i for i in self.nodes if i != 0 and self.nodes[i]["branch"] not in (old,)
+                and self.nodes[i]["gone"] is None]
+        rest_leaves = sum(1 for i in rest if not self.nodes[i]["children"])
+        shape = None
+        for _ in range(200):
+            shape = self._branch_shape()
+            n, leaves = self._shape_stats(shape)
+            if (NODE_RANGE[0] <= 1 + len(rest) + n <= NODE_RANGE[1]
+                    and LEAF_RANGE[0] <= rest_leaves + leaves <= LEAF_RANGE[1]):
                 break
-            avoid = set(r.target for r in current if r is not None and r.hold_end > start)
-            run = self._make_run(rng, lane, start, avoid)
-            runs.append(run)
-            current[lane] = run
-            lane_t[lane] = run.hold_end + REST_SEC
-        return runs
+
+        y_from = self._layout()
+        slot = self.nodes[0]["children"].index(old)
+        for i, n in self.nodes.items():
+            if n["branch"] == old:
+                n["vanish"], n["gone"] = vanish, gone
+        self.nodes[0]["children"].remove(old)
+        head = self._place_branch(shape, born, grow)
+        # 새 가지를 옛 가지 자리에 (append 된 것을 옮긴다)
+        self.nodes[0]["children"].remove(head)
+        self.nodes[0]["children"].insert(slot, head)
+        y_to = self._layout()
+        self.layouts.append((vanish, grow, y_from, y_to))
+        new_ids = set(i for i, n in self.nodes.items() if n["branch"] == head)
+        self.cross += self._cross_links(new_ids, y_to)
+        self.swaps.append({"old": old, "new": head, "retire": t0, "vanish": vanish,
+                           "gone": gone, "born": born, "grow": grow})
+        self.swap_busy_until = grow
+        self.next_swap = grow + self.rng.uniform(*SWAP_GAP)
+        return True
+
+    # ------------------------------------------------------------ 시간 진행
+
+    def advance(self, t):
+        """t + PLAN_AHEAD 까지 계획하고, t 보다 한참 지난 것은 버린다."""
+        while True:
+            lane = min(range(LANES), key=lambda k: self.lane_t[k])
+            start = self.lane_t[lane]
+            if start > t + PLAN_AHEAD:
+                break
+            if start >= self.next_swap and start >= self.swap_busy_until:
+                if not self._schedule_swap(start):
+                    self.next_swap = start + 0.5
+            run = self._make_run(lane, start)
+            self.runs.append(run)
+            self.lane_t[lane] = run.hold_end + REST_SEC
+            if len(self.runs) > 40:
+                # 긴 점프(되감기 뒤 다시 계획 등)에서도 목록이 커지지 않게 - 계획에 쓰이는 건 start 근처뿐이다
+                self._prune(start - PLAN_AHEAD)
+        self.planned_to = t + PLAN_AHEAD
+        self._prune(t)
+
+    def _prune(self, t):
+        cut = t - PRUNE_AFTER
+        self.runs = [r for r in self.runs if r.end >= cut]
+        gone = set(i for i, n in self.nodes.items() if n["gone"] is not None and n["gone"] < cut)
+        if gone:
+            for i in gone:
+                del self.nodes[i]
+                self.branches.pop(i, None)
+            self.cross = [(a, b) for a, b in self.cross if a not in gone and b not in gone]
+        del self.swaps[:-12]
+        # 지난 배치는 하나만 남긴다
+        while len(self.layouts) > 1 and self.layouts[1][1] < cut:
+            self.layouts.pop(0)
+
+    # ------------------------------------------------------------ 시각 -> 상태
 
     def active_runs(self, t):
         return [r for r in self.runs if r.active(t)]
+
+    def y(self, i, t):
+        seg_ = self.layouts[0]
+        for item in self.layouts:
+            if item[0] <= t:
+                seg_ = item
+        t0, t1, y_from, y_to = seg_
+        if t >= t1:
+            return y_to.get(i, y_from.get(i, 0.5))
+        if t < t0:
+            return y_from.get(i, y_to.get(i, 0.5))
+        k = smooth(seg(t, t0, t1))
+        if i in y_from and i in y_to:
+            return y_from[i] + (y_to[i] - y_from[i]) * k
+        return y_from.get(i, y_to.get(i, 0.5))
+
+    def x(self, i):
+        n = self.nodes[i]
+        return clamp(n["depth"] / float(MAX_DEPTH) + n["jx"])
+
+    def appear(self, i, t):
+        """노드 i 가 보이는 정도 0..1 - 깊이 순으로 자라고, 잎(깊은 것)부터 사라진다."""
+        n = self.nodes[i]
+        span = n["grow"] - n["born"]
+        if span <= 0:
+            grow = 1.0 if t >= n["grow"] else 0.0
+        else:
+            first = 0 if n["born"] == 0.0 else 1                 # 처음 트리는 루트부터, 새 가지는 깊이 1 부터
+            levels = MAX_DEPTH + 1 - first
+            slot = span / float(levels)
+            k = n["depth"] - first
+            grow = seg(t, n["born"] + k * slot, n["born"] + (k + 1) * slot)
+        if n["vanish"] is None:
+            return grow
+        slot = (n["gone"] - n["vanish"]) / float(MAX_DEPTH)
+        k = MAX_DEPTH - n["depth"]                                # 깊은 것부터
+        return grow * (1.0 - seg(t, n["vanish"] + k * slot, n["vanish"] + (k + 1) * slot))
 
 
 # ====================================================================== 위젯
@@ -386,7 +553,6 @@ class PathSearchAnimWidget(QWidget):
     """Shrink 때 버튼 왼쪽에서 경로 탐색 장면을 되풀이한다. start() 로 재생, stop() 으로 정지."""
 
     FRAME_MS = 33        # 약 30fps (참고 툴 JUN_Memo · DeathCalendar 와 같음)
-    PERIOD = PERIOD
 
     def __init__(self, parent=None):
         super(PathSearchAnimWidget, self).__init__(parent)
@@ -394,7 +560,7 @@ class PathSearchAnimWidget(QWidget):
         self._total = 0.0              # start() 이후 누적 초
         self._seed_base = 0
         self._resume = False
-        self._scenes = {}
+        self._world = None
         self._dust = self._make_dust(random.Random(240))
 
         self._timer = QTimer(self)
@@ -407,7 +573,7 @@ class PathSearchAnimWidget(QWidget):
         """처음부터 재생한다 (Shrink 를 켤 때마다). 켤 때마다 다른 트리로 시작한다."""
         self._seed_base = random.randint(0, 99999)
         self._total = 0.0
-        self._scenes = {}
+        self._world = None
         self._clock.start()
         self._timer.start()
         self.update()
@@ -422,7 +588,7 @@ class PathSearchAnimWidget(QWidget):
         """그 시각의 모습으로 고정한다 (테스트 · 캡처용). 타이머는 멈춘다."""
         self._timer.stop()
         if seed_base != self._seed_base:
-            self._scenes = {}
+            self._world = None
         self._seed_base = seed_base
         self._total = float(seconds)
         self.update()
@@ -431,23 +597,18 @@ class PathSearchAnimWidget(QWidget):
         return self._timer.isActive()
 
     def elapsed(self):
-        """지금 바퀴 안의 시각 (0 .. PERIOD)."""
-        return self._total % PERIOD
+        """start() 이후의 초."""
+        return self._total
 
-    def cycle(self):
-        return int(self._total // PERIOD)
-
-    def frac(self):
-        return (self._total % PERIOD) / PERIOD
-
-    def scene(self, cycle=None):
-        cycle = self.cycle() if cycle is None else cycle
-        seed = self._seed_base * 1000 + cycle
-        if seed not in self._scenes:
-            if len(self._scenes) > 4:
-                self._scenes = {}
-            self._scenes[seed] = Scene(seed)
-        return self._scenes[seed]
+    def world(self):
+        """지금 시각까지 계획된 World. 되감겼으면(지난 것을 이미 버렸으면) 처음부터 다시 계획한다."""
+        t = self._total
+        w = self._world
+        if w is None or w.seed != self._seed_base or t < w.planned_to - PLAN_AHEAD - 1e-9:
+            w = self._world = World(self._seed_base)
+        if t + PLAN_AHEAD > w.planned_to or not w.runs:
+            w.advance(t)
+        return w
 
     def _tick(self):
         self._total = self._clock.elapsed() / 1000.0
@@ -483,11 +644,12 @@ class PathSearchAnimWidget(QWidget):
     def _panel(self):
         return QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
 
-    def _point(self, node):
+    def _point(self, x, y):
         r = self._panel()
-        mx, my = 10.0, 8.0
-        return QPointF(r.left() + mx + node["x"] * (r.width() - 2 * mx),
-                       r.top() + my + node["y"] * (r.height() - 2 * my))
+        # 여백 - 노드가 커진 만큼(v01.37) 가장자리에서 잘리지 않게
+        mx, my = 6.0 + 5.0 * NODE_SCALE, 4.0 + 3.0 * NODE_SCALE
+        return QPointF(r.left() + mx + x * (r.width() - 2 * mx),
+                       r.top() + my + y * (r.height() - 2 * my))
 
     @staticmethod
     def _curve(p, c, steps=14):
@@ -547,11 +709,7 @@ class PathSearchAnimWidget(QWidget):
 
         self._draw_grid(painter, panel)
         self._draw_dust(painter, panel)
-
-        scene = self.scene()
-        t = self.elapsed()
-        painter.setOpacity(1.0 - seg(t, PERIOD - FADE, PERIOD))
-        self._draw_graph(painter, scene, t)
+        self._draw_graph(painter, self.world(), self._total)
         painter.end()
 
     def _draw_grid(self, painter, panel):
@@ -589,28 +747,24 @@ class PathSearchAnimWidget(QWidget):
 
     # ------------------------------------------------------------------ 그래프
 
-    def build_progress(self, scene, i, t):
-        """노드 i 가 나타난 정도 0..1 (① 자라남, 깊이 순)."""
-        d = scene.nodes[i]["depth"]
-        slot = BUILD / float(MAX_DEPTH + 1)
-        return seg(t, d * slot, (d + 1) * slot)
-
-    def _draw_graph(self, painter, scene, t):
-        nodes = scene.nodes
-        pos = [self._point(n) for n in nodes]
+    def _draw_graph(self, painter, world, t):
+        nodes = world.nodes
+        appear = {i: world.appear(i, t) for i in nodes}
+        pos = {i: self._point(world.x(i), world.y(i, t)) for i in nodes if appear[i] > 0}
         curves = {}
-        for i, n in enumerate(nodes):
-            if n["parent"] is not None:
-                curves[i] = self._curve(pos[n["parent"]], pos[i])
+        for i in pos:
+            p = nodes[i]["parent"]
+            if p is not None and p in pos:
+                curves[i] = self._curve(pos[p], pos[i])
         idle, gold = QColor(IDLE), QColor(GOLD)
-        runs = scene.active_runs(t)
+        runs = world.active_runs(t)
         moves = {id(r): r.explorer(t) for r in runs}
 
         # ---- 교차선 (옅게, 탐색 안 함)
-        for a, b in scene.cross:
-            k = min(self.build_progress(scene, a, t), self.build_progress(scene, b, t))
-            if k <= 0:
+        for a, b in world.cross:
+            if a not in pos or b not in pos:
                 continue
+            k = min(appear[a], appear[b])
             c = QColor(idle)
             c.setAlphaF(0.32 * k)
             painter.setPen(QPen(c, 0.7, Qt.DashLine))
@@ -618,16 +772,19 @@ class PathSearchAnimWidget(QWidget):
             path.lineTo(pos[b])
             painter.drawPath(path)
 
-        # ---- 트리 선 (바탕)
+        # ---- 트리 선 (바탕) - 자라는 중엔 부모에서 자식 쪽으로 그려지고, 사라질 땐 옅어진다
         painter.setBrush(Qt.NoBrush)
         for i, pts in curves.items():
-            grow = self.build_progress(scene, i, t)
-            if grow <= 0:
-                continue
+            n = nodes[i]
             base = QColor(idle)
-            base.setAlphaF(0.55)
+            if n["vanish"] is not None and t >= n["vanish"]:
+                base.setAlphaF(0.55 * appear[i])
+                length = 1.0
+            else:
+                base.setAlphaF(0.55)
+                length = ease_out(appear[i])
             painter.setPen(QPen(base, 1.1, Qt.SolidLine, Qt.RoundCap))
-            painter.drawPath(self._partial(pts, 0.0, ease_out(grow)))
+            painter.drawPath(self._partial(pts, 0.0, length))
 
         # ---- 갈래마다 지나간 선 (오래된 Run 먼저 - 새 Run 이 위에)
         for run in runs:
@@ -635,6 +792,8 @@ class PathSearchAnimWidget(QWidget):
             life = run.life(t)
             move = moves[id(run)]
             for i in run.arrive:
+                if i not in curves:
+                    continue
                 lit = run.edge_lit(i, t, move)
                 if lit <= 0:
                     continue
@@ -654,7 +813,7 @@ class PathSearchAnimWidget(QWidget):
             life = run.life(t)
             for i in run.path[1:]:
                 k = run.path_lit(i, t) * life
-                if k <= 0:
+                if k <= 0 or i not in curves:
                     continue
                 pts = curves[i]
                 wide = QColor(gold)
@@ -667,24 +826,23 @@ class PathSearchAnimWidget(QWidget):
                 painter.drawPath(self._partial(pts, 0.0, 1.0))
 
         # ---- 노드: 바탕 -> 갈래 색 -> 금색 순으로 덧그린다
-        stars = set()
-        for i, n in enumerate(nodes):
-            appear = self.build_progress(scene, i, t)
-            if appear <= 0:
-                continue
-            size = ease_out_back(appear)
-            self._draw_node(painter, pos[i], n, i, idle, size)
+        for i in pos:
+            n = nodes[i]
+            vanishing = n["vanish"] is not None and t >= n["vanish"]
+            size = 1.0 if vanishing else ease_out_back(appear[i])
+            base = QColor(idle)
+            if vanishing:
+                base.setAlphaF(appear[i])
+            self._draw_node(painter, pos[i], n, i, base, size)
             for run in runs:
                 if i in run.arrive and t >= run.arrive[i]:
                     bright, cold = (QColor(c) for c in LANE_COLORS[run.lane % len(LANE_COLORS)])
                     col = mix(bright, cold, run.cool(i, t))
-                    col.setAlphaF(run.life(t))
                     plit = run.path_lit(i, t)
                     if plit > 0:
                         col = mix(col, gold, plit)
-                        col.setAlphaF(run.life(t))
+                    col.setAlphaF(run.life(t))
                     if i == run.target and t >= run.found:
-                        stars.add(id(run))
                         continue                            # 별은 아래에서 따로
                     self._draw_node(painter, pos[i], n, i, col, size)
 
@@ -696,22 +854,26 @@ class PathSearchAnimWidget(QWidget):
             life = run.life(t)
             if t < run.found:
                 for i, t_arrive in run.arrive.items():
-                    if t >= t_arrive:
+                    if t >= t_arrive and i in pos:
                         flash = math.exp(-(t - t_arrive) / 0.35)
                         if flash > 0.02:
                             self._halo(painter, pos[i], 9.0, bright, 0.55 * flash)
-                self._halo(painter, pos[run.focus(t)], 10.0 + 3.0 * breath, bright, 0.45 + 0.25 * breath)
+                focus = run.focus(t)
+                if focus in pos:
+                    self._halo(painter, pos[focus], 10.0 + 3.0 * breath, bright, 0.45 + 0.25 * breath)
             else:
                 for i in run.path:
                     k = run.path_lit(i, t) * life
-                    if k > 0:
+                    if k > 0 and i in pos:
                         self._halo(painter, pos[i], 8.0, gold, 0.35 * k)
             move = moves[id(run)]
             if move is not None:
                 k, u = move
                 kind, a, b = run.moves[k]
                 edge = b if kind == "f" else a
-                pts = curves[edge]
+                pts = curves.get(edge)
+                if pts is None:
+                    continue
                 head = u if kind == "f" else 1.0 - u
                 for s in range(8):
                     back = s * 0.07
@@ -726,7 +888,7 @@ class PathSearchAnimWidget(QWidget):
 
         # ---- 발견: 목표가 별 + 퍼지는 링, 머무는 동안 경로 위로 빛 (루트 -> 목표)
         for run in runs:
-            if t < run.found:
+            if t < run.found or run.target not in pos:
                 continue
             life = run.life(t)
             tp = pos[run.target]
@@ -748,8 +910,8 @@ class PathSearchAnimWidget(QWidget):
 
             hold_start = run.found + FOUND_SEC
             sweep = seg(t, hold_start, run.hold_end)
-            if 0 < sweep < 1:
-                edges = run.path[1:]
+            edges = [i for i in run.path[1:] if i in curves]
+            if 0 < sweep < 1 and edges:
                 x = sweep * len(edges)
                 idx = min(int(x), len(edges) - 1)
                 p = self._along(curves[edges[idx]], x - idx)
@@ -774,13 +936,14 @@ class PathSearchAnimWidget(QWidget):
 
     @staticmethod
     def _draw_node(painter, p, node, index, color, size):
+        size *= NODE_SCALE
         painter.setPen(Qt.NoPen)
         painter.setBrush(color)
         x, y = p.x(), p.y()
         if index == 0:
             # 드라이브: 둥근 사각 + 불빛 점
             w, h = 9.0 * size, 7.0 * size
-            painter.drawRoundedRect(QRectF(x - w / 2, y - h / 2, w, h), 1.5, 1.5)
+            painter.drawRoundedRect(QRectF(x - w / 2, y - h / 2, w, h), 1.5 * size, 1.5 * size)
             painter.setBrush(QColor(PANEL_TOP))
             painter.drawEllipse(QPointF(x + w * 0.22, y + h * 0.12), 1.0 * size, 1.0 * size)
         elif node["children"]:
@@ -802,6 +965,7 @@ class PathSearchAnimWidget(QWidget):
 
     @staticmethod
     def _draw_star(painter, p, r, color, alpha=1.0):
+        r *= NODE_SCALE
         path = QPainterPath()
         for k in range(10):
             rr = r if k % 2 == 0 else r * 0.45

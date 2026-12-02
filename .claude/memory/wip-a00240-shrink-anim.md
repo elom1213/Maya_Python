@@ -36,3 +36,7 @@ Pin 만 (0,1) ↔ (1,0)), 비는 Pin 칸만큼 `SHRINK_WIDTH` 350 → **272**. A
 - 검증 스크립트는 스크래치(`verify_a00240_search_anim.py`, prefs.UI_STATE_PATH 도 임시로 바꿀 것 — import 때 계산된 상수). GUI 확인 아직.
 - **v01.36 튜닝**: 탐색 갈래 3 개 동시(`LANES`, 출발 간격 `LANE_GAP` 0.5~1초), 갈래별 `Run` 을 `Scene._plan_runs` 가 바퀴 시작 때 계획 — 가장 먼저 비는 갈래에 다음 Run,
   다른 갈래의 진행 중 목표는 피함. 시간 단위는 초(PERIOD 9). 속도는 `FWD_SEC/BACK_SEC`, 머무름은 `FOUND_SEC/HOLD_SEC/TRAIL_SEC`, 색은 `LANE_COLORS`.
+- **v01.37**: 바퀴마다 새 `Scene` → **`World`**(시각 순으로 Run · 가지 교체를 PLAN_AHEAD 6초분 계획, 지난 것 prune, 같은 seed = 같은 그림).
+  깊이 1 가지 교체는 **은퇴 방식** — "빈 가지를 기다리는" 방식은 진단상 23%(1.3초 내내는 11%) 순간에만 가능해 버렸다. 은퇴 = 새 Run 계획에서 제외(`_usable`) →
+  기존 Run 끝(`last_use`, 가장 빨리 끝나는 가지 선택) → vanish/gone → born/grow, 배치는 `layouts` 구간 보간. 노드 2 배 `NODE_SCALE`(잎 몰린 곳은 맞닿음).
+  함정: 계획 루프 안에서도 prune 해야 긴 점프가 O(n²) 로 안 느려진다(1시간 점프 12초 → 1초).
