@@ -17,3 +17,4 @@ A00210_FileManager **v01.62** (2026-12-02) — `app/ui/log_replay_anim.py` `LogR
 - 172 x 133 설계 좌표에 그리고 painter.scale 로 비율 유지(위젯 크기 무관).
 - 선택 저장은 새 `core/ui_state.py`(경로는 **호출 시점** prefs.PREFS_DIR 아래 - 기존 시험이 PREFS_DIR 만 바꿔도 실제 파일을 안 건드림). A00240 의 data/ui_state.json 과 다른 자리.
 - 검증 스크립트는 스크래치 `verify_a00210_log_anim.py`. 기존 test_data_folders 는 콘솔 cp949 에서 `—` 출력이 깨지므로 PYTHONIOENCODING=utf-8 로 돌릴 것. GUI 확인 아직.
+- **v01.63**: 바탕 남색 → 짙은 자두색(사용자: A00240 과 같다). 툴마다 바탕색을 다르게 둔다 — A00240 남색 · A00210 자두색 · A00220 숲 녹색. 전체 정리는 `docs/Shrink_Animations.md`.

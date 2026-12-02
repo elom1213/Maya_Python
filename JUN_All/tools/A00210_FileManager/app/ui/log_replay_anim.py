@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
 # last Update date : 2026-12-02
-# A00210_FileManager - Shrink "Log Replay" 애니메이션 위젯 (Qt, standalone) (v01.62)
+# A00210_FileManager - Shrink "Log Replay" 애니메이션 위젯 (Qt, standalone) (v01.62, 바탕 자두색 v01.63)
 #
 # 메시지: "각 파일에 기록된 로그를 보고, 파일을 열기 전에 미리 이해한다".
 # 알고리즘: 로그 재생(Event Sourcing) - 기록을 차례로 적용해 지금 상태를 다시 만든다.
@@ -68,10 +68,14 @@ STACK_SCALE = 0.55
 
 # ---------------------------------------------------------------------- 색
 
-PANEL_TOP = "#0F1724"
-PANEL_BOTTOM = "#16233A"
-INK = "#3E5068"                      # 아직 안 채워진 것 · 테이프 글줄
-INK_BRIGHT = "#9FB4D0"
+#: 바탕 = 짙은 자두색 (v01.62 사용자 요청 - A00240 Path Search 의 짙은 남색과 다르게, A00220 Marble 은 숲 녹색)
+PANEL_TOP = "#1A1024"
+PANEL_BOTTOM = "#2B1A3C"
+PANEL_EDGE = (198, 150, 255, 60)
+GRID_DOT = (200, 160, 230, 26)
+CARD_FILL = (44, 28, 60, 235)
+INK = "#5A4870"                      # 아직 안 채워진 것 · 테이프 글줄
+INK_BRIGHT = "#CDB8E6"
 GOLD = "#FFC857"
 WHITE = "#F4FBFF"
 #: 작업자 색 (로그 줄의 점 · 빛 알갱이 · 카드의 작업자 점)
@@ -270,7 +274,7 @@ class LogReplayAnimWidget(QWidget):
         grad = QLinearGradient(panel.topLeft(), panel.bottomLeft())
         grad.setColorAt(0.0, QColor(PANEL_TOP))
         grad.setColorAt(1.0, QColor(PANEL_BOTTOM))
-        p.setPen(QPen(QColor(79, 227, 255, 50), 1))
+        p.setPen(QPen(QColor(*PANEL_EDGE), 1))
         p.setBrush(QBrush(grad))
         p.drawPath(clip)
         p.setClipPath(clip)
@@ -293,7 +297,7 @@ class LogReplayAnimWidget(QWidget):
         step = 9.0
         off = (t * TAPE_SPEED * 0.25) % step       # 테이프 쪽으로 아주 천천히 흐른다
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(120, 160, 210, 24))
+        p.setBrush(QColor(*GRID_DOT))
         y = 3.0 - off
         while y < DESIGN_H:
             x = 3.0
@@ -433,7 +437,7 @@ class LogReplayAnimWidget(QWidget):
             p.setBrush(Qt.NoBrush)
             p.drawPath(body)
             p.setCompositionMode(QPainter.CompositionMode_SourceOver)
-        p.setBrush(QColor(26, 38, 58, 235))
+        p.setBrush(QColor(*CARD_FILL))
         edge = QColor(card.accent) if done <= 0 else QColor(GOLD)
         edge.setAlphaF(0.85)
         p.setPen(QPen(edge, 1.1))
@@ -565,7 +569,7 @@ class LogReplayAnimWidget(QWidget):
                 self._halo(p, QPointF(cx, cy), 18.0 * scale, QColor(GOLD), 0.35 * (1 - move))
                 p.setCompositionMode(QPainter.CompositionMode_SourceOver)
         # 기둥 레일 - 옅은 세로선
-        p.setPen(QPen(QColor(120, 160, 210, 30), 0.8, Qt.DashLine))
+        p.setPen(QPen(QColor(200, 160, 230, 34), 0.8, Qt.DashLine))
         p.drawLine(QPointF(STACK_CX + 18, 6), QPointF(STACK_CX + 18, DESIGN_H - 6))
 
     # ---- 빛 알갱이 ------------------------------------------------------

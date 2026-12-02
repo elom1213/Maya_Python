@@ -92,5 +92,7 @@
 #        다 되살아나면 빛이 훑고 ✓ -> 오른쪽 기둥으로 작아져 들어가 위로 흐른다. 바퀴 없이 끝없이(카드 3.2 초마다).
 #        View > Shrink Animation 에서 Log Replay(기본) / Folder(기존), PC 단위 ~/.jun_filemanager/ui_state.json (core/ui_state.py).
 
-VERSION = "01.62"
+# 01.63  Log Replay 바탕색을 짙은 남색 -> 짙은 자두색(plum) - A00240 Path Search 와 구분(사용자 요청). 잉크 · 테두리 · 카드 바탕도 맞춤.
+
+VERSION = "01.63"
 LAST_UPDATE = "2026-12-02"
