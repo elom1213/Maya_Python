@@ -35,6 +35,12 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-02 (오늘)
 
+> [!summary] **`A00660_MayaUITheme` 신규 v01.00 — 마야 전체 UI 테마 적용 · 복구** `#A00660_MayaUITheme`
+- 요청: 계획서대로 제작. 결정 = 범위 기본 Whole application · Colors only 기본 켬 · 마야 시작은 늘 기본 UI.
+- 구현: `QApplication.setStyleSheet`, 원본은 앱 동적 프로퍼티(리로드 · 바꿔 끼우기에도 유지), 충돌 감지(다른 코드가 시트를 바꿨으면 Restore 가 묻는다), 범위 한 번에 하나, 비상 복구 `t.restore()`, 툴 창은 자기 테마. 런처 UTIL > Scene 에 버튼.
+- 발견: Colors only 도 버튼은 줄어든다(border → Qt 가 기본 여백을 버림, 25 / 30 / 19 px). 문서 한계에 기록.
+- 시험 `tests/test_maya_ui_theme.py` 34/34 (mayapy 오프스크린). 마야 GUI 확인 대기.
+
 > [!summary] **`A00660_MayaUITheme` 계획서 — 마야 전체 UI 테마 적용 · 복구** `#A00660_MayaUITheme`
 - 요청: `Framework/styles` qss 로 마야 전체 UI 색을 바꾸고 원래대로 되돌리는 툴이 가능한지 진단 + 계획.
 - 진단: 가능 — A00510 v01.04 사고(`QApplication.setStyleSheet` 가 마야 전체로 번짐)가 실증. 원본 시트 문자열을 `QApplication` 프로퍼티에 보관(리로드에도 유지) → 복원, 마야 재시작 = 자동 원복. 함정 8 개(크기 속성 → `Colors only` 필터, 직접 그리는 위젯 미적용, repolish 비용, 다른 코드와 충돌 등).

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <rect x="1" y="1" width="30" height="30" rx="6" fill="#2d2d30" stroke="#4a4a4f" stroke-width="1.5"/>
+  <!-- 창 틀 : 왼쪽 = 원래 마야 회색, 오른쪽 = 테마 색 -->
+  <rect x="5" y="6" width="22" height="16" rx="2" fill="#444448" stroke="#8a8a90" stroke-width="1"/>
+  <path d="M16 6 H25 a2 2 0 0 1 2 2 V20 a2 2 0 0 1 -2 2 H16 Z" fill="#5f8d8d"/>
+  <rect x="5" y="6" width="22" height="3.5" rx="1.5" fill="#2b2b2b"/>
+  <rect x="7" y="12" width="6" height="2" rx="1" fill="#9a9aa0"/>
+  <rect x="7" y="16" width="6" height="2" rx="1" fill="#9a9aa0"/>
+  <rect x="18" y="12" width="7" height="2" rx="1" fill="#e6f2f2"/>
+  <rect x="18" y="16" width="7" height="2" rx="1" fill="#e6f2f2"/>
+  <!-- 되돌림 화살표 -->
+  <path d="M10 26.5 A6 3 0 0 0 22 26.5" fill="none" stroke="#f2c14e" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M8 24.2 L10.3 27 L12.6 24.6" fill="none" stroke="#f2c14e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

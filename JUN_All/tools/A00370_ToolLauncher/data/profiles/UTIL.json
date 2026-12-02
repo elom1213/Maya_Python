@@ -67,6 +67,11 @@
           "name": "AttrSlider",
           "path": "tools/A00640_AttrSlider",
           "color": "#6b7280"
+        },
+        {
+          "name": "UITheme",
+          "path": "tools/A00660_MayaUITheme",
+          "color": "#6b7280"
         }
       ]
     },

@@ -147,6 +147,8 @@ A narrative work summary lives in
   편집 갱신이 **마야 Editable Motion Trail 보다 약 70~90배 빠르다**(1,000 프레임 0.002초 대 0.15초). 드래그 한 번 = Ctrl+Z 한 번.
 - **`A00640_AttrSlider`** — 고른 노드의 **채널박스 어트리뷰트를 슬라이더로** 조절한다(blendShape 는 타겟 웨이트). FBX 에서 온 일본어 이름(`FBXASC…`)은
   풀어서 보이고, 범위가 없는 어트리뷰트(예: WindTool liteDriver)는 저장한 범위 > 소프트 > 하드 > 자동 순서로 슬라이더 끝을 정한다. 드래그 한 번 = Ctrl+Z 한 번.
+- **`A00660_MayaUITheme`** — **마야 전체 UI 색을 툴 테마(qss)로 바꾸고 원래대로 되돌린다**. 원본 스타일시트를 앱 프로퍼티에 보관해
+  리로드 · 테마 바꿔 끼우기 뒤에도 정확히 복원하고, `Colors only` 로 크기 선언을 빼 마야 배치를 지킨다. 마야를 켜면 늘 기본 UI.
 - **`A00180_abSymMesh`** — 메쉬 대칭/블렌드셰이프(OpenMaya 재구현).
 - **`A00300_meshDoctor`** — 메시 **읽기전용 진단 + 안전 원클릭 수정**(배치 진단 요약 테이블, JSON/TXT 로그).
 - **`A00380_MeshTool`** — **MeshDoctor**(A00300 이식) · **Peak**(노말 방향 팽창/수축, 후디니 peak 노드 개념) ·

@@ -1,6 +1,6 @@
 ---
 name: index-tools
-description: 툴별 작업 메모 전체 목록 (A00010 ~ A00650, 링크 + 요약) - MEMORY.md 가 한도를 넘어 2026-11-23 에 옮겨 온 것
+description: 툴별 작업 메모 전체 목록 (A00010 ~ A00660, 링크 + 요약) - MEMORY.md 가 한도를 넘어 2026-11-23 에 옮겨 온 것
 metadata:
   type: reference
 ---
@@ -51,3 +51,4 @@ MEMORY.md 의 "툴 작업" 절은 툴마다 대표 메모 하나만 남기고, �
 - A00630 — [MotionPathEditor v01.15](wip-a00630-motion-path.md)(**매니퓰레이터 · 폴오프 계획 G0~G4 끝, v01.12 GUI 확인 대기** · GPL 애드온 독자 구현 · parentMatrix 만 굽기 · v01.04 Speed 탭 refit · 획 하나 = undo 하나 · **v01.05 스크립트 currentTime 은 undo 가 쌓인다 → 스크럽은 MAnimControl** · GUI 확인 아직)
 - A00640 — [AttrSlider](wip-a00640-attrslider.md)(채널박스 어트리뷰트 · BS 타겟 슬라이더 · FBXASC 풀기, 범위 = 사용자 > 소프트 > 하드, 드리븐 키는 setAttr 가 조용히 덮어써짐)
 - A00650 — [SegmentSkin](wip-a00650-segments.md)(Kangaroo Segments 재구현: 조인트별 plane → 분할 → 바인드, Auto = 가까운 뼈 + plane 경계 · Kangaroo = 원본 골든 일치, opm 직결 plane · Delete 키, 같은 이름 조인트 풀패스)
+- A00660 — [MayaUITheme](wip-a00660-mayauitheme.md)(마야 전체 UI 를 qss 로 Apply / Restore, 원본 = QApplication 프로퍼티(리로드 안전), Colors only 도 버튼은 줄어듦, 마야 시작은 늘 기본 UI)
