@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-01
-# A00630_MotionPathEditor - 메시 고스트 (어니언 스킨) v01.29
+# last Update date : 2026-12-02
+# A00630_MotionPathEditor - 메시 고스트 (어니언 스킨) v01.29 · v01.31
 """
 현재 프레임 앞 · 뒤 프레임의 메시를 고스트로 그린다. 계획서 docs/plans/A00630_MotionPathEditor_mesh_ghost_plan.md.
 
@@ -14,6 +14,12 @@
 - asMObject 의 데이터는 그 MObject 가 살아 있는 동안만 유효 → 다 읽을 때까지 붙든다 (메모 mplug-asmobject-lifetime).
 - currentTime(update=False) 는 낡은 값 → 쓰지 않는다 (메모 maya-time-context-traps 2).
 - undo / redo 직후에는 다른 시간을 한 번 평가(prime)한 뒤 굽는다 (메모 time-context 8).
+
+v01.31 (사용자 보고 2026-12-02, Maya 2023 · Parallel · Vivian 씬): 카메라를 돌리고 놓을 때마다 고스트가 사라졌다 다시 생기며 느려짐.
+- 원인: DragRelease(뷰포트 조작 놓기)는 **카메라 조작에도** 온다 → 캐시 전부 버림 → 다시 굽기(실측 약 200 ms/프레임 x 6
+  + 그리기 데이터 0.4 s) 동안 마야가 조각조각 멈추고, 구운 프레임만 그려져 고스트가 하나씩 다시 생겼다.
+- 수정 1 `pose_changed()`: 놓을 때 현재 프레임 메시 월드 점(이미 평가된 값 - 문맥 없이 읽기)을 기준과 비교, 같으면 굽지 않는다.
+- 수정 2 `MeshItem.stale`: 버린 캐시를 바로 지우지 않고 낡은 그림으로 남겨 두고, 새로 구운 프레임이 하나씩 바꿔 끼운다.
 
 이름 주의: draw_bridge.DATA[key]["ghost"] 는 Speed 그래프 Smooth 미리보기의 원래 경로(옛 기능)다. 이 기능은 `mesh_ghost`.
 """
@@ -218,6 +224,7 @@ class MeshItem(object):
         self.instance = shape_dag.instanceNumber()
         self.faces = None if faces is None else np.array(sorted(faces), dtype="int64")
         self.cache = {}                     # {frame: {"pts": (n,3), "arr": MPointArray, "nrm": MVectorArray 또는 None}}
+        self.stale = {}                     # v01.31 버린 캐시 - 다시 굽는 동안 그대로 그린다 (같은 모양의 entry)
         self.topo_sig = None
         self.read_topology(shape_dag)
 
@@ -266,6 +273,7 @@ class MeshItem(object):
         self.num_faces = fn.numPolygons
         self.topo_sig = (self.num_vertices, self.num_faces)
         self.cache = {}
+        self.stale = {}
         return self.apply_faces()
 
     def apply_faces(self):
@@ -292,6 +300,7 @@ class MeshItem(object):
         self.tri_index = _uint_array(tri)
         self.edge_index = _uint_array(edge)
         self.cache = {}
+        self.stale = {}
         return ok
 
     def set_faces(self, faces):
@@ -414,6 +423,7 @@ class MeshGhostManager(object):
         self.last_bake = 0.0                # 마지막 update 에서 굽는 데 쓴 초
         self._warned = set()
         self._published = False
+        self._pose = None                   # v01.31 (시간, {uuid: (점, 행렬)}) - DragRelease 비교 기준
 
     # ---------------------------------------------------------------- 대상
     def find(self, uuid):
@@ -499,11 +509,56 @@ class MeshGhostManager(object):
 
     # ---------------------------------------------------------------- 무효화
     def invalidate(self, prime=False):
-        """캐시를 전부 버린다 (키 편집 · undo · 뷰포트 조작). prime = undo / redo 직후."""
+        """캐시를 전부 버린다 (키 편집 · undo · 뷰포트 조작). prime = undo / redo 직후.
+
+        v01.31 : 버린 것은 it.stale 로 옮겨 **다시 굽는 동안 그대로 그린다**(고스트가 사라졌다 생기지 않게).
+        """
         for it in self.items:
+            if it.cache:
+                it.stale.update(it.cache)
             it.cache = {}
         if prime:
             self.need_prime = True
+
+    # ---------------------------------------------------------------- v01.31 지금 자세가 바뀌었나 (카메라 조작 거르기)
+    def read_pose(self):
+        """(현재 시간, {uuid: (오브젝트 공간 점, 월드 행렬)}). 문맥 없이 지금 평가된 값을 읽는다 - 이미 그린 프레임이라 싸다."""
+        now = oma.MAnimControl.currentTime().asUnits(om.MTime.uiUnit())
+        pose = {}
+        for it in self.items:
+            try:
+                p = it.plugs()
+                if p is None:
+                    continue
+                _sig, pts, m = _read_points(*p)
+            except Exception:                              # noqa: BLE001
+                continue
+            pose[it.uuid] = (pts, m)
+        return now, pose
+
+    def record_pose(self):
+        """지금 자세를 DragRelease 비교 기준으로 둔다 (굽기를 마친 뒤 · 시간이 바뀐 뒤 idle)."""
+        if self.items:
+            self._pose = self.read_pose()
+
+    def pose_changed(self):
+        """뷰포트 조작을 놓았을 때 - 고스트 메시의 현재 프레임 자세가 기준과 다르면 True (기준은 새 자세로 바뀐다).
+
+        카메라 회전 · 이동 · 줌은 메시를 바꾸지 않으므로 False → 다시 굽지 않는다. 컨트롤러를 (키 없이) 옮겼으면 True.
+        기준이 없거나 다른 시간의 것이면 비교할 수 없으므로 True (전처럼 다시 굽는다).
+        """
+        now, pose = self.read_pose()
+        old = self._pose
+        self._pose = (now, pose)
+        if old is None or abs(old[0] - now) > 1e-6:
+            return True
+        for uid, (pts, m) in pose.items():
+            prev = old[1].get(uid)
+            if prev is None:                               # 새로 넣은 메시 - 넣을 때 이미 구웠다
+                continue
+            if prev[0].shape != pts.shape or not np.array_equal(prev[1], m) or not np.array_equal(prev[0], pts):
+                return True
+        return False
 
     # ---------------------------------------------------------------- 무엇을 그릴지
     def show(self):
@@ -573,6 +628,7 @@ class MeshGhostManager(object):
                     it = self.find(uid)
                     if it is not None:
                         it.cache[frame] = {"pts": pts, "arr": None, "nrm": None}
+                        it.stale.pop(frame, None)
                         baked += 1
                 done += 1
                 if budget is not None and time.perf_counter() - t0 > budget:
@@ -614,12 +670,16 @@ class MeshGhostManager(object):
         if not wanted:
             for it in self.items:
                 it.cache = {}
+                it.stale = {}
             return
         frames = [w[0] for w in wanted]
         lo, hi = min(frames) - KEEP_MARGIN, max(frames) + KEEP_MARGIN
+        keep = set(frames)
         for it in self.items:
             for f in [f for f in it.cache if f < lo or f > hi]:
                 del it.cache[f]
+            for f in [f for f in it.stale if f not in keep]:      # 낡은 그림은 지금 그릴 프레임 것만 남긴다
+                del it.stale[f]
 
     def _check_heavy(self, wanted):
         total = sum(it.point_count() for it in self.items) * len(wanted)
@@ -650,6 +710,8 @@ class MeshGhostManager(object):
             color = self._colors(side, k, n)
             for it in self.items:
                 entry = it.cache.get(f)
+                if entry is None:
+                    entry = it.stale.get(f)                # v01.31 다시 굽는 중 - 예전 그림을 그대로
                 if entry is None:
                     continue
                 if entry["arr"] is None:

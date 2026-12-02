@@ -108,3 +108,11 @@ Related: [[maya-time-context-traps]] · [[wip-a00380-quad-patch]] · [[mayapy-he
   (capped by the screen) and the list had layout stretch 1 → list vertical policy Fixed + stretch 0. **Offscreen did not
   reproduce at first: the default offscreen screen is small, every tab was squeezed to its minimum** — simulate screens by
   overriding `win.tab_fit._max_height` (tests/test_tab_heights.py).
+- **v01.31 (2026-12-02)**: user report (Maya 2023 · Win10 · Parallel, Vivian scene) - ghosts vanished and came back after every
+  camera tumble/track, viewport slow. **`DragRelease` also fires on viewport camera moves** (inferred from symptom; GUI log not yet
+  taken) → ghost cache dropped → re-bake ~200 ms/frame x 6 + payload 0.4 s (~1.6 s blocked per release). Fix: `pose_changed()`
+  compares current-frame mesh points (normal context, already evaluated, 20-40 ms on that scene) with a baseline recorded after a
+  full bake and after time change (idle) → camera release skips; un-keyed controller moves still re-bake. `MeshItem.stale` keeps
+  dropped cache drawn until each frame is re-baked (tests count `it.cache` = baked only, stale is separate).
+  Remaining cost not fixed: draw override is isAlwaysDirty and re-sends ~300k triangles from Python every refresh (GPU buffers
+  via geometry/subscene override would fix it, big change). tests/test_ghost_camera_release.py 12.

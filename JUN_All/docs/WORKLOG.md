@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,14 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-01 (오늘)
+## 2026-12-02 (오늘)
+
+> [!summary] **`A00630_MotionPathEditor` v01.31 — 카메라를 놓을 때마다 메시 고스트를 다시 굽던 문제** `#A00630_MotionPathEditor`
+- 보고(Maya 2023 · Win10 · Parallel, Vivian `0020_vivian_attack_0120.mb`): 카메라를 돌리고 놓을 때마다 고스트가 사라졌다 다시 생기며 뷰포트가 느려짐.
+- 원인: `DragRelease` 는 카메라 조작에도 온다 → 고스트 캐시 전부 버림 → 다시 굽기. 실측(Maya 2024 mayapy, 메시 3 개 41,766 점): 약 200 ms/프레임 x 6 + 그리기 데이터 0.4 s = 놓을 때마다 약 1.6 s, 구운 프레임만 그려져 하나씩 다시 생김.
+- 수정: 놓을 때 현재 프레임 메시 자세를 기준과 비교해 같으면 안 굽기(같은 씬 20 ~ 40 ms) · 다시 굽는 동안 예전 그림(stale) 유지. 시험 `tests/test_ghost_camera_release.py` 12/12 · 기존 41 · 18. 마야 2023 GUI 확인 대기.
+
+## 2026-12-01
 
 > [!summary] **`A00650_SegmentSkin` v01.09 — S9 Proxy Cut at planes · 계획 완료** `#A00650`
 - Proxy `Cut at planes`: 주인이 다른 에지를 자식 plane / Between 판 교점에서 잘라(polySubdivideEdge → 이동 → polyConnectComponents) 조각이 plane 위에서 끝남, 넓이 보존.
