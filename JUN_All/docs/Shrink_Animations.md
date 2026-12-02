@@ -25,7 +25,7 @@ Standalone Qt 툴들이 창을 줄였을 때(Shrink) 또는 상태 표시 자리
 | | Dino | (모티프) Chrome 공룡 | 테마 | `app/ui/dino_widget.py` | v01.04 ~ |
 | JUN_DeathCalendar (다른 저장소 `D:\D__3020_JUN_DeathCalendar`) | **Sand** (기본) | **낙하 모래 셀룰러 오토마타(Falling-Sand CA)** — 오늘 기록이 카테고리 색 지층 | 짙은 호박색 | `app/ui/sand_anim.py` | v01.19 |
 | | Hourglass | (모티프) 모래시계 | 테마 | `app/ui/shrink_anim.py` | v01.00 ~ |
-| JUN_Memo (다른 저장소 `D:\D__3010_JUN_Memo`) | **Corkboard** (기본) | **스카이라인 빈 패킹(Skyline Bottom-Left)** — 스티커가 가장 낮은 자리를 찾아 메모판을 채움 | 짙은 숯색 | `app/ui/pack_anim.py` | v01.16 |
+| JUN_Memo (다른 저장소 `D:\D__3010_JUN_Memo`) | **Corkboard** (기본) | **스카이라인 빈 패킹(Skyline Bottom-Left)** + 이웃과 다른 색(그래프 색칠) — 스티커가 가장 낮은 자리를 찾아 메모판을 채움 | 짙은 숯색 | `app/ui/pack_anim.py` | v01.16 ~ 17 |
 | | Sticky Note | (모티프) 스티커 · 연필 · 압정 | 노트 색 | `app/ui/memo_anim.py` | v01.04 ~ |
 | [A00370_ToolLauncher](A00370_ToolLauncher.md) | Rocket | (모티프) 툴 아이콘의 로켓 발사 | 테마 | `app/ui/rocket_anim.py` | v01.11 |
 
@@ -92,7 +92,8 @@ Standalone Qt 툴들이 창을 줄였을 때(Shrink) 또는 상태 표시 자리
 - 스카이라인 = 칸마다 쌓인 높이. 새 노트(폭 w)는 모든 x 자리의 높이(그 구간 스카이라인의 최댓값)를 보고 가장 낮은 곳(같으면 왼쪽)에 놓인다 —
   ① 스캔(후보 자리를 빛으로 훑고 고른 자리 금색) ② 낙하(통통 튀며 착지 + 빛). 쌓인 윗선이 빛난다.
 - 쓸 수 없는 폭 1 칸 틈(waste)은 이웃 높이로 메운다. 판이 천천히 흘러 오래된 노트가 아래로 빠지며 끝없이 이어진다.
-- 기능 반응: 평소 색 = 실제 노트 색 비율, **노트를 저장 · 새로 만들면** 그 색 노트가 곧바로 떨어지며 금빛 링(A00220 의 저장 반짝임과 같은 역할).
+- 평소 색 = **그래프 색칠(greedy)** — 맞닿은 노트와 다른 스티커 색 중 가장 덜 쓴 색(v01.17, 실제 노트 색 비율을 따르던 v01.16 은 노트가 전부 회색이면 판도 회색이었다).
+- 기능 반응: **노트를 저장 · 새로 만들면** 그 노트의 실제 색 노트가 곧바로 떨어지며 금빛 링(A00220 의 저장 반짝임과 같은 역할).
 
 ---
 
