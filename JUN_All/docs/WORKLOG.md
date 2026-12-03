@@ -35,6 +35,14 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-03 (오늘)
 
+> [!summary] **`A00670_MoviePlane` 신규 v01.00 — mp4 를 끌어다 놓고 Create 한 번, 마야 프레임마다 영상 한 장** `#A00670_MoviePlane`
+- 계획서 사용자 결정: 캐시 = **영상 폴더 아래 `movie_cache/`**, 나머지 기본값(ffmpeg 미동봉 · Half · 현재 카메라 · 트림 없음 · 다른 툴 안 건드림).
+- core: ffprobe → 씬 fps 로 리타임한 jpg 시퀀스(+ wav) 추출, 같은 영상 · 옵션이면 재사용(메타 + 장수 검사), 실패 · 취소면 폴더 삭제.
+  이미지 플레인은 자동 time 연결을 끊고 `frame` expression(시작 프레임 = `jun_startFrame` 숫자 하나), 소리 · 재생 범위, undo 한 번에 전부 제거.
+- UI: Create(드롭 / Browse, 예상 장수 · 용량, Timing 3 모드, 카메라 Current / Selected / New / Free) · Manage(목록, Start · Opacity · Outside, Relink · Rebuild · Delete).
+- 새로 실측: 마야는 숫자로 시작하는 노드 이름의 앞 숫자를 뗀다(→ `mov_` 접두사) · `currentTime(36.9999)` 은 37 · fps 를 바꾸면 키는 초 단위를 유지(48 → 59.94).
+- 시험: 순수 29/29 · mayapy 22/22 · 오프스크린 UI 16/16. 사용법 `docs/A00670_MoviePlane.md`, 포트폴리오 EN/KR 4-4. **마야 GUI 확인 대기**(계획서 P0 · S1~S4).
+
 > [!summary] **`A00670_MoviePlane` 계획서 — mp4 를 마야 프레임마다 한 장면씩** `#A00670_MoviePlane`
 - 요청: `file1.useFrameExtension` 처럼 영상을 프레임마다 보되, 마야 기본 이미지 시퀀스 방식보다 쉽게. 계획서만 보고 구현할 수 있을 정도로.
 - 방식: ffmpeg 로 이미지 시퀀스 캐시(재사용) + 이미지 플레인 + expression. mp4 드롭 → `Create` 한 번(소리 · 재생 범위 · fps 리타임 포함).

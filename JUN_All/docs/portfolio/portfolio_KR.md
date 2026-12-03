@@ -2,13 +2,13 @@
 title: 포트폴리오 작업 내역 (2026-05-06 ~ 2026-10-12)
 aliases: [Portfolio KR, 포트폴리오 국문]
 tags: [portfolio, technical-artist, pipeline, unreal, metahuman]
-updated: 2026-11-20
+updated: 2026-12-03
 ---
 
 # Technical Artist / Pipeline TD 작업 내역 — 국문
 
 > **작성자**: 박지훈 (Ji Hun Park / Junny)
-> **기간**: 2026-05-06 ~ 2026-11-20 (약 28주)
+> **기간**: 2026-05-06 ~ 2026-12-03 (약 30주)
 > **범위**: Autodesk Maya 툴 개발 · 언리얼 엔진 연동 자동화 · MetaHuman 페이셜 · 파이프라인 인프라
 > **규모**: 사내 툴 50여 종(툴 폴더 64개) · 전 툴 공용 프레임워크 1식 · 커밋 299건(2026-07-15 기준 집계)
 > **스택**: Python 3, `maya.cmds` / OpenMaya, PySide2·PySide6(Qt), PyInstaller, Unreal Engine (Control Rig / KawaiiPhysics / RBF), Houdini Alembic 캐시 연동
@@ -618,6 +618,18 @@ Default Distance 어트리뷰트 (driver 신호 x)
   정했습니다: blendShape weight 는 하드 -10~10 과 소프트 0~1 을 **둘 다** 가져서, 소프트를 먼저 봐야 기대한 0~1 슬라이더가 됩니다.
   키 · 연결 · 잠금 행은 채널박스 색을 따르고(드리븐 키는 `setAttr` 를 에러 없이 받고 곧 덮어써서 비활성), 드래그 한 번이 undo 한 번이며,
   FBX 로 들어온 일본어 이름(`FBXASC…`)은 공용 디코더로 풀어 보입니다. 헤드리스 시험 75항목.
+
+### 4-4. 영상 레퍼런스를 프레임마다 — mp4 하나로 이미지 플레인 만들기
+`A00670_MoviePlane`
+
+- **문제**: 애니메이터가 촬영 레퍼런스를 마야에서 프레임 단위로 보려면 영상을 밖에서 이미지 시퀀스로 바꾸고, 이미지 플레인에 첫 장을 넣고,
+  `Use Image Sequence` 를 켜고, 시작 프레임 오프셋을 계산하고, fps 가 다르면 다시 변환하고, 소리는 따로 넣어야 했습니다(8단계).
+- **한 일**: mp4 를 창에 끌어 놓고 `Create` 한 번 — ffmpeg 로 **씬 fps 에 맞춰 리타임한 jpg 시퀀스**를 영상 옆 `movie_cache/` 에 뽑아
+  (같은 영상 · 같은 옵션이면 재사용) 현재 뷰포트 카메라에 붙이고, 소리 wav 와 재생 범위까지 맞춥니다. 시작 프레임은 숫자 하나라 다시 뽑지 않습니다.
+- **측정으로 찾은 함정**: 이미지 플레인은 `useFrameExtension` 만 켜도 시간이 자동 연결되지만, 그 변환 노드의 비율이 **만들 때의 fps 로 굳어**
+  씬을 24 → 30 fps 로 바꾸면 37 프레임에서 30 번째 그림이 나옵니다. 자동 연결을 끊고 `frame` 을 읽는 expression 으로 바꿔 fps 와 무관하게 했고,
+  영상 길이 밖에서는 첫 / 끝 장 유지 또는 숨김을 고를 수 있습니다. 추출은 하위 프로세스 + 진행률 · 취소(취소하면 반쯤 만든 캐시도 지움).
+- **검증**: 순수 로직 29 · mayapy 22 · 오프스크린 UI 16 시나리오(fps 변경 후 프레임 일치, 서브프레임, undo 한 번에 전부 제거, 캐시 재사용 · 손상 감지, Relink).
 
 ---
 

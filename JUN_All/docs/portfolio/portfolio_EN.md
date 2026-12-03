@@ -2,13 +2,13 @@
 title: Portfolio — Work Summary (2026-05-06 ~ 2026-10-12)
 aliases: [Portfolio EN]
 tags: [portfolio, technical-artist, pipeline, unreal, metahuman]
-updated: 2026-11-20
+updated: 2026-12-03
 ---
 
 # Technical Artist / Pipeline TD — Work Summary (EN)
 
 > **Author**: Ji Hun Park (Junny)
-> **Period**: 2026-05-06 – 2026-11-20 (~28 weeks)
+> **Period**: 2026-05-06 – 2026-12-03 (~30 weeks)
 > **Scope**: Autodesk Maya tool development · Unreal Engine bridging · MetaHuman facial · pipeline infrastructure
 > **Volume**: 50+ in-house tools (64 tool folders) · one shared framework powering all of them · 299 commits counted through 2026-07-15
 > **Stack**: Python 3, `maya.cmds` / OpenMaya, PySide2 & PySide6 (Qt), PyInstaller, Unreal Engine (Control Rig / KawaiiPhysics / RBF Pose Driver), Houdini Alembic caches
@@ -677,6 +677,22 @@ Default Distance attribute (driver signal x)
   -10..10 *and* a soft 0..1, and only soft-before-hard gives the expected 0..1 slider. Keyed / driven / locked rows take
   the Channel Box colours (a driven key accepts `setAttr` silently and is overwritten - so it is disabled), one drag is one
   undo, and FBX-imported Japanese names (`FBXASC…`) are shown decoded through the shared decoder. 75 headless checks.
+
+### 4-4. Video reference frame by frame — an image plane from one mp4
+`A00670_MoviePlane`
+
+- **Problem**: to step through filmed reference in Maya, an animator had to convert the video to an image sequence outside
+  Maya, load the first image on an image plane, tick `Use Image Sequence`, work out the frame offset, convert again when the
+  fps differed, and import the sound separately (eight steps).
+- **What I built**: drop the mp4 on the window and press `Create` — ffmpeg writes a **jpg sequence retimed to the scene fps**
+  into `movie_cache/` next to the video (reused for the same video and options), the plane is attached to the current
+  viewport camera, and the sound wav and playback range follow. The start frame is a single number - no re-extraction.
+- **A trap found by measuring**: ticking `useFrameExtension` connects time automatically, but that conversion node keeps
+  **the fps at creation time** - switch the scene from 24 to 30 fps and frame 37 shows picture 30. The tool replaces the
+  connection with an expression that reads `frame`, so any fps works; outside the video it holds the first / last picture or
+  hides. Extraction runs as a subprocess with progress and Cancel (a cancelled cache is removed, never half-reused).
+- **Verified** by 29 pure-logic, 22 mayapy and 16 offscreen-UI checks (frame match after an fps change, sub-frames, one
+  undo removes everything, cache reuse and damage detection, relink).
 
 ---
 

@@ -12,11 +12,38 @@ updated: 2026-12-03
 **사용자는 mp4 만 고르고 `Create` 한 번** 누르면 끝나야 한다.
 
 - **작성일**: 2026-12-03
-- **상태**: **계획** — 구현 전. 진단(2장)의 마야 동작은 mayapy 2024 headless 로 실측함
+- **상태**: **v01.00 구현** (2026-12-03, P1 ~ P5) — 시험 순수 29 · mayapy 22 · 오프스크린 UI 16 모두 통과. **마야 GUI 확인(P0 · 8-3 S1 ~ S4) 대기**. 사용법 [`../A00670_MoviePlane.md`](../A00670_MoviePlane.md)
 - **형태**: arch B (in-Maya PySide), `tools/A00670_MoviePlane/`
 - **대상**: Maya 2024 (PySide2) 기준. `Framework.qt.qt` 래퍼를 써서 PySide6 마야에서도 돌게
 - **이 문서만으로 구현할 수 있도록** 모든 결정 · 함수 · 시험 · 완료 기준을 적는다.
   구현자가 새로 정해야 하는 것은 9장 "열린 결정" 뿐이다(기본값도 정해 둠).
+
+---
+
+## 0. 구현 결과 (2026-12-03) — 계획과 달라진 점 · 새로 실측한 것
+
+사용자 결정 (2026-12-03): D1 · D3 · D4 · D5 · D6 = 기본값, **D2 = 영상이 있는 폴더 아래 `movie_cache/`** (9장 표에 반영).
+D6 에 따라 **다른 툴은 건드리지 않았다** (`find_ffmpeg` 는 툴 안에 따로).
+
+| 항목 | 계획 | 실제 | 이유 |
+|------|------|------|------|
+| ffmpeg 실행 | `ui/extract_job.py` 의 `QProcess` | `core/ffmpeg_tools.run_ffmpeg` = `subprocess` + 읽기 스레드, 호출 스레드는 0.05 초마다 콜백 | Qt 없이 python 으로 시험(취소 포함)하려고. UI 는 콜백 안에서 `processEvents` + 진행 팝업 `check_cancel` → 마야 응답 유지 · `Cancel` 동작은 같다 |
+| 추출 순서 묶음 | (4-2 흐름만) | `core/pipeline.py` — `extract` / `from_cache` / `ensure_audio` | 실패 · 취소(BaseException 포함) 때 폴더 삭제를 한 곳에서. 재사용 캐시에 wav 가 없는데 소리를 원하면 wav 만 보충 |
+| 캐시 위치 | `<workspace>/sourceimages/movie_cache` + Settings `cacheRoot` | `<영상 폴더>/movie_cache` 고정 (D2). `hash8` 은 **파일 이름** + 크기 + mtime (폴더 경로 제외) | 영상 폴더째 옮겨도 재사용되게 |
+| 설정 다이얼로그 | File > Settings (ffmpegPath · cacheRoot · jpgQuality) | File 메뉴 `Set ffmpeg Path...` / `Use ffmpeg from PATH` 만. jpg 품질은 `pipeline.JPG_QUALITY = 3` 고정 | cacheRoot 는 D2 로 불필요, 품질은 노출할 이유가 아직 없음 |
+| 노드 이름 | `<slug>_moviePlane` | `node_base(slug)` — 숫자로 시작하면 `mov_` 접두사 | **마야는 숫자로 시작하는 이름의 앞 숫자를 떼어 버린다** (`30fps_audio` → `fps_audio_moviePlane`, 실측) |
+| 범위 밖 hide | expression 이 항상 visibility 를 씀 | **hide 일 때만** visibility 줄을 넣고, 모드를 바꾸면 expression 을 다시 만든다 | hold 에서는 사용자가 트랜스폼을 자유롭게 숨길 수 있게. Manage `Show / Hide` 는 셰이프 visibility |
+| Rebuild 옵션 | — | 캐시 메타의 `extract` 그대로 (`plane_registry.rebuild_plan`) | |
+
+새로 실측한 것 (2-1 표에 이어서):
+
+| # | 실험 | 결과 | 반영 |
+|---|------|------|------|
+| M11 | `MAYA_UNITS` 42 개 단위를 `currentUnit` 후 `currentTimeUnitToFPS` | **전부 일치** (`game` = 15) | 5-3 표 확정 (E0) |
+| M12 | `currentTime(36.9999)` (film) | **37 로 반올림** — 마야 시간 해상도 | expression 의 `floor(frame + 0.0001)` 은 그대로. 시험은 36.5 / 36.75 로 (E6) |
+| M13 | 24 fps 48 프레임 키 → `currentUnit 29.97fps` | 키가 **59.94** 로 — 초 단위 시간 유지 | `Set scene fps to video` 확인 문구 (6-2) |
+| M14 | 오프스크린 창 폭 | 체크박스 긴 문구가 폭을 정함(731 px) → 문구를 줄이고 설명은 툴팁 → 533 px | |
+| M15 | mayapy 종료 | `os._exit` 때 마야 노드 정리(`DynSlice` / `DependEngine`) 단계에서 크래시 스택이 찍힘 | 시험 결과 출력 뒤의 일이라 무관. 툴 코드 아님 |
 
 ---
 
@@ -505,39 +532,39 @@ headless 로 못 보는 것을 GUI 에서 확인한다. 부록 10-1 스니펫을
 
 ### P1 — 순수 core (`ffmpeg_tools`, `cache`, `timing`)
 
-- [ ] 4-1 폴더 생성 (A00660 에서 `launch.py`, `__init__.py`, `__dragDrop_A00660.py`, `app/config` 복제 후 이름 치환)
-- [ ] 5-1, 5-2, 5-3 구현
-- [ ] `tests/make_test_media.py` — 부록 10-2 명령으로 `30fps_audio.mp4`, `23976_noaudio.mp4`, `25fps_odd_size.mp4`(321x241) 생성 → 스크래치/임시 폴더
-- [ ] `tests/test_core_pure.py` 의 C1~C8 통과 (8장)
+- [x] 4-1 폴더 생성 (A00660 에서 `launch.py`, `__init__.py`, `__dragDrop_A00660.py`, `app/config` 복제 후 이름 치환)
+- [x] 5-1, 5-2, 5-3 구현
+- [x] `tests/make_test_media.py` — 부록 10-2 명령으로 `30fps_audio.mp4`, `23976_noaudio.mp4`, `25fps_odd_size.mp4`(321x241) 생성 → 스크래치/임시 폴더
+- [x] `tests/test_core_pure.py` 의 C1~C8 통과 (8장)
 - **완료 기준**: 일반 python 으로 시험 전부 통과, maya import 없음
 
 ### P2 — 마야 core (`plane_builder`, `plane_registry`)
 
-- [ ] 5-3 MAYA_UNITS 표 실측 확정 ("실측 확정 필요" 주석 제거)
-- [ ] 5-4, 5-5 구현
-- [ ] `tests/test_maya_builder.py` 의 E1~E10 통과 (mayapy standalone)
+- [x] 5-3 MAYA_UNITS 표 실측 확정 ("실측 확정 필요" 주석 제거)
+- [x] 5-4, 5-5 구현
+- [x] `tests/test_maya_builder.py` 의 E1~E10 통과 (mayapy standalone)
 - **완료 기준**: mayapy 시험 통과. 특히 E3(fps 변경 후에도 맞는 장), E5(start 변경 즉시 반영), E7(undo 한 번에 전부 사라짐)
 
 ### P3 — UI
 
-- [ ] `extract_job.py` — `QProcess` 실행, stdout 줄 파싱(`parse_progress_line`) → 진행 콜백, stderr 마지막 20줄 보관(실패 로그용), `kill()` 취소. `MOD_mayapyProcess_qt_v01.run_job` 구조 참고
-- [ ] `main_window.py` — 6장 전부. 공용 위젯: `JUN_mod_menuBar_qt_v01`, `JUN_mod_log_qt_v01`, `JUN_mod_tabFit_qt_v01`, `JUN_mod_progress_qt_v01`, `JUN_mod_sliderStyle_qt_v01`(Opacity), Manage 목록은 `QTreeWidget` + `JUN_mod_treeExpand_qt_v01` 불필요(평면 목록)
-- [ ] 오프스크린 UI 시험 U1~U4 (8장)
+- [x] `extract_job.py` — `QProcess` 실행, stdout 줄 파싱(`parse_progress_line`) → 진행 콜백, stderr 마지막 20줄 보관(실패 로그용), `kill()` 취소. `MOD_mayapyProcess_qt_v01.run_job` 구조 참고 → **실제: `core/ffmpeg_tools.run_ffmpeg`(subprocess + 스레드)로 대체** (0장)
+- [x] `main_window.py` — 6장 전부. 공용 위젯: `JUN_mod_menuBar_qt_v01`, `JUN_mod_log_qt_v01`, `JUN_mod_tabFit_qt_v01`, `JUN_mod_progress_qt_v01`, `JUN_mod_sliderStyle_qt_v01`(Opacity), Manage 목록은 `QTreeWidget` + `JUN_mod_treeExpand_qt_v01` 불필요(평면 목록)
+- [x] 오프스크린 UI 시험 U1~U4 (8장)
 - **완료 기준**: 마야 GUI 에서 시나리오 S1~S4 (8-3) 사용자 확인
 
 ### P4 — 마무리 기능
 
-- [ ] Manage `Relink...` / `Rebuild` / `Open Cache Folder`
-- [ ] 캐시 루트 cp949 경고 (T6)
-- [ ] 씬 열 때 캐시 MISSING 표시 (Manage 탭 Refresh 시)
+- [x] Manage `Relink...` / `Rebuild` / `Open Cache Folder`
+- [x] 캐시 루트 cp949 경고 (T6)
+- [x] 씬 열 때 캐시 MISSING 표시 (Manage 탭 Refresh 시)
 
 ### P5 — 배포 · 문서
 
-- [ ] `__dragDrop_A00670.py` + `icon/` (메모 `new-tool-needs-icon`, 기존 `A00520 icon_builder` 로 생성)
-- [ ] 사용법 `docs/A00670_MoviePlane.md` (스크린샷 자리, ffmpeg 설치 안내 포함)
-- [ ] `app/config/version.py` · `docs/WORKLOG.md` (최신이 위) · `docs/portfolio` EN/KR (메모 `update-portfolio-on-tool-work`)
-- [ ] 메모 `wip-a00670-movieplane.md` + `index-tools.md` 한 줄 + `MEMORY.md` 툴 줄
-- [ ] (선택) A00370 ToolLauncher 버튼 추가
+- [x] `__dragDrop_A00670.py` + `icon/` (메모 `new-tool-needs-icon`, 기존 `A00520 icon_builder` 로 생성) → 실제: SVG 를 손으로 그리고 mayapy `QSvgRenderer` 로 32 px PNG
+- [x] 사용법 `docs/A00670_MoviePlane.md` (스크린샷 자리, ffmpeg 설치 안내 포함)
+- [x] `app/config/version.py` · `docs/WORKLOG.md` (최신이 위) · `docs/portfolio` EN/KR (메모 `update-portfolio-on-tool-work`)
+- [x] 메모 `wip-a00670-movieplane.md` + `index-tools.md` 한 줄 + `MEMORY.md` 툴 줄
+- [ ] (선택) A00370 ToolLauncher 버튼 추가 — **이번엔 안 함** (D6: 다른 툴은 건드리지 않음)
 
 ---
 
@@ -591,15 +618,15 @@ headless 로 못 보는 것을 GUI 에서 확인한다. 부록 10-1 스니펫을
 
 ---
 
-## 9. 열린 결정 (기본값으로 진행 가능)
+## 9. 열린 결정 → 2026-12-03 사용자 결정
 
-| # | 질문 | 기본값 (사용자가 바꾸지 않으면 이대로) |
+| # | 질문 | 결정 |
 |---|------|----------------------------------------|
 | D1 | ffmpeg 동봉 여부 | **동봉하지 않음**. Settings 에서 경로 지정 + 사용법 문서에 설치 안내. (동봉하면 릴리즈 크기 +수십 MB, LGPL/GPL 빌드 고지 필요) |
-| D2 | 기본 캐시 위치 | `<workspace>/sourceimages/movie_cache` |
+| D2 | 기본 캐시 위치 | **영상이 있는 폴더 아래 `movie_cache/`** (사용자 지정 — 기본값에서 변경) |
 | D3 | 기본 해상도 | Half |
 | D4 | 기본 카메라 | 현재 뷰포트 카메라 |
-| D5 | 구간(트림) 추출 | v01 에서 제외. 필요하면 `-ss/-to` 추가로 쉽게 확장 |
+| D5 | 구간(트림) 추출 | v01 에서 제외. 필요하면 `-ss/-to` 추가로 쉽게 확장 (사용자: 나중에 필요하면 말함) |
 | D6 | 공용화 | `find_ffmpeg` 가 A00200 · A00480 · A00670 세 곳 → 나중에 `Framework/core/ffmpeg_tools.py` 로 승격 후보. **이번 범위에서는 다른 툴을 건드리지 않는다** |
 
 ---
