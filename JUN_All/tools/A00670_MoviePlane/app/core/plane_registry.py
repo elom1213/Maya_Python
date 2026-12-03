@@ -182,3 +182,16 @@ def update_after_rebuild(shape, extracted):
         cmds.setAttr(shape + ".imageName", extracted.first_image, type="string")
         cmds.setAttr(shape + ".jun_movieCache", extracted.cache_dir.replace("\\", "/"), type="string")
         cmds.setAttr(shape + ".jun_frameCount", extracted.count)
+        for snd in cmds.listConnections(shape + ".jun_sound", source=True, destination=False) or []:
+            if extracted.wav:
+                cmds.setAttr(snd + ".filename", extracted.wav.replace("\\", "/"), type="string")
+
+
+def rebuild_plan(entry):
+    """Rebuild 용 추출 계획 - 캐시 메타의 옵션 그대로. 메타가 없으면 지금 fps 로 리타임 · Half."""
+    meta = CA.read_meta(entry.cache) if entry.cache else None
+    ext = (meta or {}).get("extract") or {}
+    mode = ext.get("mode") or TM.MODE_RETIME
+    out_fps = ext.get("out_fps") if "out_fps" in ext else (entry.fps or None)
+    scale = ext.get("scale") or "half"
+    return TM.ExtractPlan(mode, out_fps, int(entry.count), scale, entry.fps)

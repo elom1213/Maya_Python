@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <rect x="1" y="1" width="30" height="30" rx="6" fill="#2d2d30" stroke="#4a4a4f" stroke-width="1.5"/>
+  <!-- 필름 띠 -->
+  <rect x="5" y="7" width="22" height="15" rx="1.5" fill="#3a3a3e" stroke="#8a8a90" stroke-width="1"/>
+  <rect x="6.5" y="8.3" width="2" height="1.6" fill="#9a9aa0"/>
+  <rect x="11" y="8.3" width="2" height="1.6" fill="#9a9aa0"/>
+  <rect x="15.5" y="8.3" width="2" height="1.6" fill="#9a9aa0"/>
+  <rect x="20" y="8.3" width="2" height="1.6" fill="#9a9aa0"/>
+  <rect x="24" y="8.3" width="1.8" height="1.6" fill="#9a9aa0"/>
+  <rect x="6.5" y="19.1" width="2" height="1.6" fill="#9a9aa0"/>
+  <rect x="11" y="19.1" width="2" height="1.6" fill="#9a9aa0"/>
+  <rect x="15.5" y="19.1" width="2" height="1.6" fill="#9a9aa0"/>
+  <rect x="20" y="19.1" width="2" height="1.6" fill="#9a9aa0"/>
+  <rect x="24" y="19.1" width="1.8" height="1.6" fill="#9a9aa0"/>
+  <!-- 재생 삼각형 -->
+  <path d="M13.5 11.3 L19.8 14.5 L13.5 17.7 Z" fill="#f2c14e"/>
+  <!-- 타임라인 눈금 + 현재 프레임 -->
+  <path d="M5 26 H27" stroke="#6a6a70" stroke-width="1.2"/>
+  <path d="M8 24.6 V27.4 M12 24.6 V27.4 M16 24.6 V27.4 M20 24.6 V27.4 M24 24.6 V27.4" stroke="#6a6a70" stroke-width="1"/>
+  <rect x="15" y="23.5" width="2" height="5" rx="0.6" fill="#e06c6c"/>
+</svg>
