@@ -46,6 +46,13 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 - 처음 쓰는 애니메이터 안내(설치 · 5분 따라하기 · 조작표) + 게임 · 애니메이션 회사 채용 담당자용 강점(마야 Motion Trail 대비 표, 문제 → 한 일 → 결과) + English version.
 - portfolio 에 만들었다가 사용자 요청으로 전용 폴더 `docs/intro/` 로 이동, 목록 `docs/intro/README.md`.
 
+> [!summary] **소개 문서를 JUN_Study 로 이주 — `docs/intro/` 폐지** `#docs`
+- 툴 소개 문서는 근무지를 따라다닐 커리어 자산이라 개인 학습 저장소 `JUN_Study/PortFolio/` 로 통째로 옮겼다(사용자 결정). 새 번호 대역 `003000~`.
+  - `docs/intro/A00630_MotionPathEditor_intro.md` → `PortFolio/003100_A00630_MotionPathEditor_intro.md`
+  - `docs/portfolio/JALI_LipSync_notion_intro.md` → `PortFolio/003000_JALI_LipSync_intro.md`
+- 이 저장소를 가리키던 상대 링크 · 경로(사용 안내 · 계획서 · 드롭 파일 · `portfolio_KR.md`)는 GitHub URL(`JUN_Dnable` 의 `dev`)로 교체.
+- `docs/intro/README.md` 는 지우고 내용은 `PortFolio/README.md` 번호 대역 설명으로 옮김. 앞으로 소개 문서 요청은 JUN_Study 에서 만든다.
+
 ---
 
 ## 2026-12-02

@@ -7,7 +7,7 @@ updated: 2026-11-30
 
 # LinkedIn 프로필 정리안
 
-> 2026-11-30 작성. 근거 자료: `portfolio_EN.md` · `portfolio_KR.md` · `application_AI_experience_KR.md` · `JALI_LipSync_notion_intro.md`.
+> 2026-11-30 작성. 근거 자료: `portfolio_EN.md` · `portfolio_KR.md` · `application_AI_experience_KR.md` · `JALI_LipSync_notion_intro.md`(2026-12-03 `JUN_Study/PortFolio/003000_JALI_LipSync_intro.md` 로 이동).
 > 각 섹션의 EN 문구를 LinkedIn 해당 칸에 그대로 붙여 넣는다.
 
 ---
