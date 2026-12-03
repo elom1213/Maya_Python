@@ -19,8 +19,8 @@ metadata:
 **Why:** 2026-12-03 A00630_MotionPathEditor 소개 문구를 요청하며 사용자가 "앞으로 이런 키워드로 요청하면 지금과 같은 요청대로 만들 것" 을 지시함.
 
 **How to apply:**
-- 위치: **`JUN_Study/PortFolio/003NNN_<툴이름>_intro.md`** (Maya_Python 이 아님). 예: `003100_A00630_MotionPathEditor_intro.md`, `003000_JALI_LipSync_intro.md`.
-  JUN_Study 규칙(`JUN_Study/CLAUDE.md` · 6자리 번호 · `PortFolio/README.md` 목록 · `UPDATELOG.md` 한 줄 · 커밋은 JUN_Study 에서)을 따른다.
+- 위치: **`JUN_Study/PortFolio/Intro/NNNNNN_<툴이름>_intro.md`** (Maya_Python 이 아님). 예: `001100_A00630_MotionPathEditor_intro.md`, `001000_JALI_LipSync_intro.md`. (12-03 `PortFolio/003NNN_` 에서 하위 폴더로 분리)
+  JUN_Study 규칙(`JUN_Study/CLAUDE.md` · 6자리 번호 · `PortFolio/Intro/README.md` 목록 · `UPDATELOG.md` 한 줄 · 커밋은 JUN_Study 에서)을 따른다.
 - **형식 원본은 `JUN_Study/CLAUDE.md` 7장 "소개 문서" 요청 레시피**, 배경 메모는 JUN_Study `.claude/memory/tool-intro-doc-request.md`
   (2026-12-03 JUN_Study 세션도 알도록 옮김). 형식을 바꾸면 그쪽과 이 메모를 함께 고친다. 예: `003200_A00410_SecondaryMotion_intro.md`.
 - 구성: 1 소개 문구(헤드라인 콜아웃 · 한 줄 · 메인 · 기본 기능 대비 표) → 2 처음 쓰는 사람 안내 → 3 쓰임새 → 4 채용 담당자용 강점 → 5 영상 캡션 → English version → 확인할 점.
