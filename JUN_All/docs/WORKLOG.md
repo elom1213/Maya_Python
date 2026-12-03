@@ -35,6 +35,12 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-03 (오늘)
 
+> [!summary] **`A00670_MoviePlane` 계획서 — mp4 를 마야 프레임마다 한 장면씩** `#A00670_MoviePlane`
+- 요청: `file1.useFrameExtension` 처럼 영상을 프레임마다 보되, 마야 기본 이미지 시퀀스 방식보다 쉽게. 계획서만 보고 구현할 수 있을 정도로.
+- 방식: ffmpeg 로 이미지 시퀀스 캐시(재사용) + 이미지 플레인 + expression. mp4 드롭 → `Create` 한 번(소리 · 재생 범위 · fps 리타임 포함).
+- mayapy 2024 실측: 이미지 플레인은 `useFrameExtension` 만 켜도 time 이 자동 연결되지만 **그 unitConversion 이 생성 때 fps 로 굳어** 씬 fps 를 바꾸면 틀린 장(37 → 30)을 보인다 → 연결을 끊고 `frame` expression 으로(fps 바꿔도 37). `frameOffset` 은 값에 안 보여 안 씀, `sound` 는 mp4 를 못 읽음 → wav 추출.
+- 계획서 `docs/plans/A00670_MoviePlane_plan.md`. 다음 = P0 마야 GUI 탐침(부록 10-1) → P1 순수 core.
+
 > [!summary] **`A00450_manipulatorTool` v01.04 — Move 슬라이더 값이 이동 매니퓰레이터 굵기에 안 들어가던 것** `#A00450_manipulatorTool`
 - 요청: Move 슬라이더를 바꿔도 이동 매니퓰레이터 선 굵기가 안 바뀐다.
 - 원인: 도구별 굵기는 전역 `manipOptions -lineSize` 하나를 `ToolChanged` scriptJob 에서 갈아 끼우는 방식인데, 알림 순간 `currentCtx()` 가
