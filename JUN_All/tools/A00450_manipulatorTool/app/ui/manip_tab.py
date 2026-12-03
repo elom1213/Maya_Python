@@ -36,6 +36,9 @@ class ManipTab(QWidget):
 
         self.tool_rows = {}
 
+        # 비활성 도구 슬라이더 안내를 이미 남긴 도구 (도구마다 한 번)
+        self._hinted = set()
+
         self.build_ui()
         self.pull_from_maya()
 
@@ -213,6 +216,12 @@ class ManipTab(QWidget):
 
         self.state.set_size(tool, value)
         self.sync_master()
+
+        # v01.04 - 그 도구가 지금 활성이 아니면 화면에 변화가 없어 고장처럼 보인다 → 도구마다 한 번만 알린다.
+        if mm.current_tool() != tool and tool not in self._hinted:
+            self._hinted.add(tool)
+            self.log("{0} thickness saved - it shows when the {0} tool is active (press {1}).".format(
+                mm.TOOL_LABELS[tool], mm.TOOL_KEYS[tool]))
 
     def on_pick_changed(self, value):
         mm.set_pick_radius(value)

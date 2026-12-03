@@ -1,6 +1,6 @@
 ---
 name: wip-a00450-manipulatortool
-description: "A00450_manipulatorTool - 매니퓰레이터 축 굵기 슬라이더. manipOptions 는 전역 하나뿐, lineSize 는 1.0 하한, 굵기(lineSize)와 히트(linePick)는 별개"
+description: "A00450_manipulatorTool v01.04 - 매니퓰레이터 축 굵기 슬라이더. ToolChanged 판단은 idle 로(알림 순간 currentCtx = 이전 도구). manipOptions 는 전역 하나뿐, lineSize 는 1.0 하한, 굵기(lineSize)와 히트(linePick)는 별개"
 metadata: 
   node_type: memory
   type: project
@@ -25,6 +25,12 @@ metadata:
   `cmds.scriptJob(event=...)` 도 **예외가 아니라 `None`** 을 돌려준다(반환값으로 실패 판정할 것).
 - **굵게 한다고 잘 집히지 않는다**: `lineSize` = 그려지는 두께, `linePick` = **실제 클릭 히트 반경**.
   "매니퓰레이터가 잘 안 집힌다" 가 목적이면 `linePick` 을 같이 올려야 한다.
+
+- **v01.04 (2026-12-03)**: 사용자 보고 "Move 슬라이더를 바꿔도 이동 매니퓰레이터 굵기 그대로" → `ToolChanged` scriptJob 이
+  오는 순간 `currentCtx()` 가 아직 이전 도구(A00630 v01.02 와 같은 함정, [[wip-a00630-motion-path]])라
+  `W` 로 바꿔도 이전 도구 굵기를 넣었다 → `evalDeferred(lowestPriority=True)` 로 판단을 idle 로(몰림 한 번, 닫힌 뒤 무시).
+  비활성 도구 슬라이더 = 로그 한 번. `tests/test_tool_switch.py` 11/11(GUI 순서 흉내). **GUI 확인 대기** — 이동 매니퓰레이터가
+  VP2 에서 `lineSize` 에 실제로 반응하는지도 GUI 로만 확인 가능(안 바뀌면 마야 쪽 한계).
 
 관련: [[qdoublespinbox-keyboard-tracking]] (슬라이더 스핀박스), [[mayapy-headless-verify]],
 [[pin-for-maya-cmds-tools]], [[prefer-pyside-for-new-tools]].

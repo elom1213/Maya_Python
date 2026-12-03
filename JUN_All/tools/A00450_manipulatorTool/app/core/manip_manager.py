@@ -42,6 +42,9 @@ TOOLS = (MOVE, ROTATE, SCALE)
 
 TOOL_LABELS = {MOVE: "Move", ROTATE: "Rotate", SCALE: "Scale"}
 
+# 마야 기본 단축키 (안내 문구용)
+TOOL_KEYS = {MOVE: "W", ROTATE: "E", SCALE: "R"}
+
 # 마야 기본값(실측). 실제 복구는 툴을 열 때 캡처한 값으로 한다.
 DEFAULT_LINE_SIZE = 2.0
 DEFAULT_LINE_PICK = 4.0
@@ -254,15 +257,34 @@ class ManipState(object):
 
         callback : 적용 후 호출(UI 갱신용). 인자 없음.
         Returns  : scriptJob 번호 (실패하면 None)
+
+        v01.04 - `ToolChanged` 가 오는 순간 `currentCtx()` 는 아직 **이전 도구**다(GUI 마야, A00630 v01.02 에서 확인).
+        그 자리에서 판단하면 `w` 를 눌러 이동 도구로 바꿔도 이전 도구(회전 등)의 굵기를 밀어 넣어,
+        Move 슬라이더 값이 이동 매니퓰레이터에 끝내 안 들어갔다. → 판단은 마야가 전환을 끝낸 뒤(idle)로 미룬다.
         """
         self.stop_watch()
 
-        def _on_tool_changed():
+        self._pending = False
+
+        def _apply_deferred():
+
+            self._pending = False
+
+            if self._job is None:      # 그 사이 창이 닫혔다
+                return
 
             self.apply_for_current()
 
             if callback:
                 callback()
+
+        def _on_tool_changed():
+
+            if self._pending:          # 전환이 몰려 와도 idle 에 한 번만
+                return
+
+            self._pending = True
+            cmds.evalDeferred(_apply_deferred, lowestPriority=True)
 
         try:
             self._job = cmds.scriptJob(event=["ToolChanged", _on_tool_changed], protected=False)

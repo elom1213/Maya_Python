@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,22 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-02 (오늘)
+## 2026-12-03 (오늘)
+
+> [!summary] **`A00450_manipulatorTool` v01.04 — Move 슬라이더 값이 이동 매니퓰레이터 굵기에 안 들어가던 것** `#A00450_manipulatorTool`
+- 요청: Move 슬라이더를 바꿔도 이동 매니퓰레이터 선 굵기가 안 바뀐다.
+- 원인: 도구별 굵기는 전역 `manipOptions -lineSize` 하나를 `ToolChanged` scriptJob 에서 갈아 끼우는 방식인데, 알림 순간 `currentCtx()` 가
+  아직 **이전 도구**라(A00630 v01.02 에서 GUI 확인한 것과 같은 함정) `W` 로 바꿔도 이전 도구의 굵기를 밀어 넣었다.
+- 수정: 판단을 idle 로 미룸(`evalDeferred` lowestPriority, 몰려온 알림은 한 번, 창 닫힌 뒤엔 무시). 비활성 도구 슬라이더를 움직이면 "도구를 켜면 보인다" 로그 한 번.
+- mayapy `tests/test_tool_switch.py` 11/11(GUI 순서 흉내: 알림 = 이전 도구 → idle 큐), 오프스크린 UI 로그 확인. 마야 GUI 확인 대기.
+
+> [!summary] **소개 문서 폴더 `docs/intro/` 신설 · `A00630_MotionPathEditor` 소개 문서** `#A00630_MotionPathEditor`
+- 처음 쓰는 애니메이터 안내(설치 · 5분 따라하기 · 조작표) + 게임 · 애니메이션 회사 채용 담당자용 강점(마야 Motion Trail 대비 표, 문제 → 한 일 → 결과) + English version.
+- portfolio 에 만들었다가 사용자 요청으로 전용 폴더 `docs/intro/` 로 이동, 목록 `docs/intro/README.md`.
+
+---
+
+## 2026-12-02
 
 > [!summary] **`A00030_quickTool_V02` v02.11 — Select Loop 탭: 리스트의 오브젝트를 차례로 선택 → 해제 반복** `#A00030_quickTool_V02`
 - 요청: 탭을 하나 만들고, TSL 에 담은 오브젝트를 순서대로 루프를 돌며 선택 · 선택 해제를 반복.
