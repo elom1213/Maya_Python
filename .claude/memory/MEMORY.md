@@ -25,6 +25,7 @@
 - [Release layout & launch.py](release-layout-launch-py.md) — 릴리즈본은 Framework 동봉 · config/dev 없음, launch.py 가 두 배치 구분. **툴…
 - [Release install scripts](release-install-scripts.md) — userSetup 이름 고정, git 출력 UTF-8 vs 콘솔 cp949
 - [Update portfolio on tool work](update-portfolio-on-tool-work.md) — portfolio EN/KR 동기, 커밋 통계 건드리지 않기
+- [소개 · 소개 문구 · 소개 문서 요청](feedback-intro-doc-request.md) — 처음 쓰는 작업자 안내 + 게임 · 애니 회사 채용 담당자 어필을 함께, `docs/portfolio/<툴>_intro.md`
 - [Launcher buttons follow current version](launcher-buttons-follow-current-version.md) — 새 버전 폴더면 A00370 버튼도 옮길 것
 - [Sliders use shared style](feedback-sliders-use-shared-style.md) — 새 QSlider 는 `JUN_mod_sliderStyle_qt_v01(self)` 한 줄(테마 qss 에…
 - [C:\JUN 정션 구조](project-c-jun-junction-layout.md) — PC 간 같은 논리 경로로 레퍼런스, 정션 경유 파일 아직 적음 → 이름 확정 적기, 확정 뒤엔 경로 불변
