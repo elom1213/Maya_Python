@@ -21,6 +21,8 @@ metadata:
 **How to apply:**
 - 위치: **`JUN_Study/PortFolio/003NNN_<툴이름>_intro.md`** (Maya_Python 이 아님). 예: `003100_A00630_MotionPathEditor_intro.md`, `003000_JALI_LipSync_intro.md`.
   JUN_Study 규칙(`JUN_Study/CLAUDE.md` · 6자리 번호 · `PortFolio/README.md` 목록 · `UPDATELOG.md` 한 줄 · 커밋은 JUN_Study 에서)을 따른다.
+- **형식 원본은 `JUN_Study/CLAUDE.md` 7장 "소개 문서" 요청 레시피**, 배경 메모는 JUN_Study `.claude/memory/tool-intro-doc-request.md`
+  (2026-12-03 JUN_Study 세션도 알도록 옮김). 형식을 바꾸면 그쪽과 이 메모를 함께 고친다. 예: `003200_A00410_SecondaryMotion_intro.md`.
 - 구성: 1 소개 문구(헤드라인 콜아웃 · 한 줄 · 메인 · 기본 기능 대비 표) → 2 처음 쓰는 사람 안내 → 3 쓰임새 → 4 채용 담당자용 강점 → 5 영상 캡션 → English version → 확인할 점.
 - 근거는 사용 안내 `docs/A000XX_*.md` 의 실측 표 · 시험 표에서 가져온다. Maya_Python 파일을 가리키는 링크는 **GitHub URL**
   (`https://github.com/elom1213/JUN_Dnable/blob/dev/JUN_All/...`)로 쓴다 — 저장소가 달라 상대 링크는 깨진다. 과장 금지, GUI 확인 대기 항목은 "확인할 점" 에 적는다.
