@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-02
-# A00630_MotionPathEditor - Paths 리스트 + 행 잠금 (v01.32)
+# last Update date : 2026-12-07
+# A00630_MotionPathEditor - Paths 리스트 + 행 잠금 (v01.32) + 경로 보이기 눈 아이콘 (v01.33)
 """
 공용 TSL(JUN_mod_tsl_qt_v01) 의 하위 클래스. 행마다 작은 체크 박스가 있고, 켜면 그 행이 **잠긴다**(자물쇠 아이콘).
 
@@ -19,20 +19,31 @@
 
 다중 체크: 공용 `JUN_mod_checkList_qt_v01` - 여러 행을 고르고 그중 한 박스를 누르면 고른 행 전부 (Space 도).
 
+v01.33 (사용자 요청 2026-12-07) - **눈 아이콘 = 그 오브젝트의 경로를 뷰포트에 그릴지**. 박스 오른쪽 아이콘 칸의 왼쪽 절반이 눈,
+오른쪽 절반이 자물쇠다. 눈을 누르면 토글(고른 행 위에서 누르면 고른 행 전부). 제목 줄 `Show All` = 리스트의 모든 경로를
+한 번에 보이기 / 숨기기 (일부만 보이면 반쯤 체크). 숨김은 UUID 로 기억한다 - 줄을 뺐다 다시 넣어도 · 순서를 바꿔도 그대로.
+리스트는 `visibilityChanged(uuid 목록, 보이기)` 신호만 내고, 실제로 그리기를 끄는 것은 창(PathManager.set_hidden)이다.
+
 ⚠ 공용 위젯의 비공개 메서드 `_on_select` · `_on_del` · `_on_up` · `_on_down` · `_fill_list` · `_set_records` · `_add_item` 을
 덮어쓴다. 공용 위젯이 바뀌면 tests/test_path_lock.py 가 깨지게 해 두었다. super() 는 인자 없이만 (메모 reload-stale-instance-super).
 """
 
-from Framework.qt.qt import QColor, QIcon, QPainter, QPen, QPixmap, QRectF, Qt
+from Framework.qt.qt import (QCheckBox, QColor, QEvent, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPointF, QRect,
+                             QRectF, QStyle, QStyleOptionViewItem, Qt, QTimer, Signal)
 from Framework.qt import JUN_mod_tsl_qt
 from Framework.qt import JUN_mod_checkList_qt
 
 #: 자물쇠 아이콘 크기 (px)
 ICON_SIZE = 14
 LOCK_COLOR = QColor(240, 170, 60)
+EYE_COLOR = QColor(200, 200, 200)
+EYE_OFF_COLOR = QColor(120, 120, 120)
 
-LOCK_TOOLTIP = ("Tick the box to lock this row - Set Selected / Add / Del / Up / Down leave a locked row\n"
+LOCK_TOOLTIP = ("Eye icon: click to show / hide this object's path in the viewport\n"
+                "(on a selected row it toggles every selected row).\n"
+                "Box: tick to lock this row - Set Selected / Add / Del / Up / Down leave a locked row\n"
                 "where it is (it is not removed or moved). Untick to unlock.")
+SHOW_ALL_TOOLTIP = "Show / hide the paths of every object in the list (half ticked = some are hidden)."
 
 
 # ---------------------------------------------------------------------------- 순서 규칙 (Qt 없이 시험)
@@ -80,36 +91,196 @@ def move_free(n_free, picked, step):
     return order, [order.index(p) for p in sorted(picked)]
 
 
-def _lock_icon(locked):
-    pix = QPixmap(ICON_SIZE, ICON_SIZE)
-    pix.fill(Qt.transparent)
-    if locked:
-        p = QPainter(pix)
-        p.setRenderHint(QPainter.Antialiasing, True)
-        pen = QPen(LOCK_COLOR)
-        pen.setWidthF(1.6)
+def _draw_eye(p, x0, shown):
+    """(x0, 0) 부터 ICON_SIZE 칸에 눈. 숨김 = 회색 눈 + 빗금."""
+    s = float(ICON_SIZE)
+    color = EYE_COLOR if shown else EYE_OFF_COLOR
+    pen = QPen(color)
+    pen.setWidthF(1.4)
+    p.setPen(pen)
+    p.setBrush(Qt.NoBrush)
+    path = QPainterPath()                                                       # 아몬드 모양 눈꺼풀
+    path.moveTo(QPointF(x0 + s * 0.06, s * 0.5))
+    path.quadTo(QPointF(x0 + s * 0.5, s * 0.06), QPointF(x0 + s * 0.94, s * 0.5))
+    path.quadTo(QPointF(x0 + s * 0.5, s * 0.94), QPointF(x0 + s * 0.06, s * 0.5))
+    p.drawPath(path)
+    p.setBrush(color)
+    p.drawEllipse(QPointF(x0 + s * 0.5, s * 0.5), s * 0.16, s * 0.16)          # 눈동자
+    if not shown:
+        pen.setWidthF(1.8)
         p.setPen(pen)
-        s = float(ICON_SIZE)
-        p.drawArc(QRectF(s * 0.28, s * 0.08, s * 0.44, s * 0.5), 0, 180 * 16)        # 고리
-        p.drawLine(int(s * 0.28), int(s * 0.33), int(s * 0.28), int(s * 0.48))
-        p.drawLine(int(s * 0.72), int(s * 0.33), int(s * 0.72), int(s * 0.48))
-        p.setBrush(LOCK_COLOR)
-        p.drawRoundedRect(QRectF(s * 0.16, s * 0.46, s * 0.68, s * 0.46), 1.5, 1.5)  # 몸통
-        p.end()
+        p.drawLine(QPointF(x0 + s * 0.12, s * 0.88), QPointF(x0 + s * 0.88, s * 0.12))
+
+
+def _draw_lock(p, x0):
+    s = float(ICON_SIZE)
+    pen = QPen(LOCK_COLOR)
+    pen.setWidthF(1.6)
+    p.setPen(pen)
+    p.setBrush(Qt.NoBrush)
+    p.drawArc(QRectF(x0 + s * 0.28, s * 0.08, s * 0.44, s * 0.5), 0, 180 * 16)        # 고리
+    p.drawLine(QPointF(x0 + s * 0.28, s * 0.33), QPointF(x0 + s * 0.28, s * 0.48))
+    p.drawLine(QPointF(x0 + s * 0.72, s * 0.33), QPointF(x0 + s * 0.72, s * 0.48))
+    p.setBrush(LOCK_COLOR)
+    p.drawRoundedRect(QRectF(x0 + s * 0.16, s * 0.46, s * 0.68, s * 0.46), 1.5, 1.5)  # 몸통
+
+
+def _row_icon(locked, shown=True):
+    """v01.33 아이콘 칸 = [눈 | 자물쇠] (가로 ICON_SIZE x 2). 잠기지 않았으면 자물쇠 자리는 비운다."""
+    pix = QPixmap(ICON_SIZE * 2, ICON_SIZE)
+    pix.fill(Qt.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.Antialiasing, True)
+    _draw_eye(p, 0, shown)
+    if locked:
+        _draw_lock(p, ICON_SIZE)
+    p.end()
     return QIcon(pix)
 
 
 class PathList(JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01):
 
+    #: v01.33 눈 토글 - (UUID 목록, 보이기 True / 숨기기 False)
+    visibilityChanged = Signal(list, bool)
+
     def __init__(self, *args, **kwargs):
         self._decorating = False
+        self._hidden = set()                    # v01.33 경로를 숨긴 오브젝트 UUID (줄을 빼도 기억)
         super().__init__(*args, **kwargs)
-        self._icons = {True: _lock_icon(True), False: _lock_icon(False)}
-        self.list_widget.setIconSize(self.list_widget.iconSize().expandedTo(
-            self._icons[True].actualSize(self.list_widget.iconSize())))
+        self._icons = {(l, v): _row_icon(l, v) for l in (True, False) for v in (True, False)}
+        size = self._icons[(True, True)].availableSizes()[0]
+        self.list_widget.setIconSize(size)
         self.check_list = JUN_mod_checkList_qt.JUN_mod_checkList_qt_v01(self.list_widget)
         self.check_list.checksChanged.connect(self._on_checks_changed)
         self.list_widget.itemChanged.connect(self._on_item_changed)
+        self.list_widget.viewport().installEventFilter(self)
+        self._build_show_all()
+        model = self.list_widget.model()
+        for sig in (model.rowsInserted, model.rowsRemoved, model.modelReset):
+            sig.connect(self._queue_eye_sync)
+
+    # ---------------------------------------------------------------- v01.33 Show All (제목 줄)
+    def _build_show_all(self):
+        self.cb_show_all = QCheckBox("Show All")
+        self.cb_show_all.setToolTip(SHOW_ALL_TOOLTIP)
+        self.cb_show_all.clicked.connect(self._on_show_all_clicked)
+        header = self._header_layout()
+        if header is not None:
+            header.insertWidget(1, self.cb_show_all)       # 제목 바로 오른쪽
+        self._update_show_all()
+
+    def _header_layout(self):
+        """공용 TSL 의 제목 줄 (Number 라벨이 있는 줄)."""
+        lay = self.layout()
+        for i in range(lay.count()):
+            sub = lay.itemAt(i).layout()
+            if sub is None:
+                continue
+            for j in range(sub.count()):
+                if sub.itemAt(j).widget() is self.lbl_number:
+                    return sub
+        return None
+
+    def _update_show_all(self):
+        rows = range(self.list_widget.count())
+        shown = [self.is_shown(self.list_widget.item(i)) for i in rows]
+        state = (Qt.Checked if all(shown) else Qt.Unchecked if not any(shown) else Qt.PartiallyChecked)
+        self.cb_show_all.blockSignals(True)
+        self.cb_show_all.setTristate(state == Qt.PartiallyChecked)
+        self.cb_show_all.setCheckState(state)
+        self.cb_show_all.blockSignals(False)
+        self.cb_show_all.setEnabled(bool(shown))
+
+    def _on_show_all_clicked(self, *_):
+        lw = self.list_widget
+        items = [lw.item(i) for i in range(lw.count())]
+        want = not all(self.is_shown(it) for it in items)       # 전부 보이면 숨기고, 아니면(일부 · 전부 숨김) 보이기
+        self.set_shown(items, want)
+
+    # ---------------------------------------------------------------- v01.33 눈 (경로 보이기)
+    def _item_uuid(self, item):
+        uuid = self._uuid_of_item(item)
+        if uuid:
+            return uuid
+        cmds = JUN_mod_tsl_qt._cmds()
+        if cmds is None or item is None or not JUN_mod_tsl_qt._looks_like_node(item.text()):
+            return None
+        found = cmds.ls(item.text(), uuid=True) or []
+        return found[0] if len(found) == 1 else None
+
+    def is_shown(self, item):
+        uuid = self._item_uuid(item)
+        return not (uuid and uuid in self._hidden)
+
+    def hidden_uuids(self):
+        return set(self._hidden)
+
+    def shown_rows(self):
+        lw = self.list_widget
+        return [i for i in range(lw.count()) if self.is_shown(lw.item(i))]
+
+    def set_shown(self, items, shown):
+        """항목들의 경로를 보이기 / 숨기기. 바뀐 UUID 가 있으면 visibilityChanged."""
+        changed = []
+        for item in items:
+            uuid = self._item_uuid(item)
+            if not uuid or (uuid not in self._hidden) == bool(shown):
+                continue
+            (self._hidden.discard if shown else self._hidden.add)(uuid)
+            changed.append(uuid)
+        if changed:
+            self._decorate_all()
+            self.visibilityChanged.emit(changed, bool(shown))
+        return changed
+
+    def set_rows_shown(self, rows, shown):
+        """코드로 (시험 · 메뉴)."""
+        lw = self.list_widget
+        return self.set_shown([lw.item(r) for r in rows if lw.item(r) is not None], shown)
+
+    def toggle_eye(self, item):
+        """눈 클릭 - 고른 행 위에서 누르면 고른 행 전부를 그 행의 반대로."""
+        want = not self.is_shown(item)
+        items = self.list_widget.selectedItems()
+        if item not in items:
+            items = [item]
+        return self.set_shown(items, want)
+
+    def eye_rect(self, item):
+        """뷰포트 좌표에서 눈 아이콘 칸 (아이콘 칸의 왼쪽 절반). 스타일 · qss 가 정한 실제 자리."""
+        lw = self.list_widget
+        opt = QStyleOptionViewItem()
+        opt.rect = lw.visualItemRect(item)
+        index = lw.model().index(lw.row(item), 0)
+        lw.itemDelegate().initStyleOption(opt, index)
+        # 아이콘 크기 · 자리는 원래 뷰(viewOptions)가 채운다 - initStyleOption 만으로는 (-2, -1) 이라 빈 칸이 나온다 (실측)
+        opt.decorationSize = lw.iconSize()
+        opt.decorationPosition = QStyleOptionViewItem.Left
+        deco = lw.style().subElementRect(QStyle.SE_ItemViewItemDecoration, opt, lw)
+        if not deco.isValid() or deco.width() <= 0:
+            return QRect()
+        return QRect(deco.left(), opt.rect.top(), deco.width() // 2, opt.rect.height())
+
+    def eventFilter(self, obj, event):
+        if obj is self.list_widget.viewport() and event.type() in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
+            if event.button() == Qt.LeftButton and not (event.modifiers() & (Qt.ShiftModifier | Qt.ControlModifier)):
+                pos = event.pos()
+                item = self.list_widget.itemAt(pos)
+                if item is not None and self.eye_rect(item).contains(pos):
+                    if event.type() == QEvent.MouseButtonPress:
+                        self.toggle_eye(item)
+                    return True                          # 선택 · 더블클릭은 바꾸지 않는다
+        return super().eventFilter(obj, event)
+
+    def _queue_eye_sync(self, *args):
+        # 행 추가 신호가 TSL 이 UUID 를 넣기 전에 온다 → 다음 이벤트 차례에 아이콘 · Show All 을 맞춘다
+        QTimer.singleShot(0, self._sync_eyes)
+
+    def _sync_eyes(self):
+        try:
+            self._decorate_all()
+        except RuntimeError:
+            pass                                         # 창이 닫히는 중
 
     # ---------------------------------------------------------------- 잠금 읽기 · 쓰기
     @staticmethod
@@ -140,7 +311,7 @@ class PathList(JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01):
         try:
             item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
             item.setCheckState(Qt.Checked if locked else Qt.Unchecked)
-            item.setIcon(self._icons[bool(locked)])
+            item.setIcon(self._icons[(bool(locked), self.is_shown(item))])
         finally:
             self._decorating = False
 
@@ -152,11 +323,13 @@ class PathList(JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01):
                 self._decorate(lw.item(i))
         finally:
             lw.blockSignals(False)
+        if hasattr(self, "cb_show_all"):
+            self._update_show_all()
 
     def _on_item_changed(self, item):
         if self._decorating:
             return
-        want = self._icons[self.is_locked(item)]
+        want = self._icons[(self.is_locked(item), self.is_shown(item))]
         if item.icon().cacheKey() != want.cacheKey():
             self._decorate(item)
 

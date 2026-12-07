@@ -78,8 +78,8 @@ check("setup: 4 paths", len(win.manager.caches) == 4)
 lw.item(1).setCheckState(Qt.Checked)                        # 사용자가 박스를 누름 (itemChanged)
 app.processEvents()
 check("P2 ticked row is locked + lock icon (others blank)", tsl.locked_rows() == [1] and
-      lw.item(1).icon().cacheKey() == tsl._icons[True].cacheKey() and
-      lw.item(0).icon().cacheKey() == tsl._icons[False].cacheKey())
+      lw.item(1).icon().cacheKey() == tsl._icons[(True, True)].cacheKey() and
+      lw.item(0).icon().cacheKey() == tsl._icons[(False, True)].cacheKey())
 
 # ---------------------------------------------------------------- P3 Up / Down
 select_rows([2])
@@ -131,7 +131,7 @@ check("P6 added rows have a box", all(lw.item(i).flags() & Qt.ItemIsUserCheckabl
 # ---------------------------------------------------------------- P7 잠금 풀기 = 예전 동작
 lw.item(0).setCheckState(Qt.Unchecked)
 check("P7 untick = unlocked, blank icon", not tsl.locked_rows() and
-      lw.item(0).icon().cacheKey() == tsl._icons[False].cacheKey())
+      lw.item(0).icon().cacheKey() == tsl._icons[(False, True)].cacheKey())
 select_rows([0])
 tsl._on_del()
 check("P7 unlocked row is deleted again", texts() == ["obj2", "obj3"], texts())
@@ -142,7 +142,7 @@ tsl._on_select()
 select_rows([0, 2, 3])
 tsl.check_list.set_checked(tsl.check_list.visible_selected(), Qt.Checked)
 check("P8 multi-check locks every selected row with the icon", tsl.locked_rows() == [0, 2, 3] and
-      all(lw.item(r).icon().cacheKey() == tsl._icons[True].cacheKey() for r in (0, 2, 3)), tsl.locked_rows())
+      all(lw.item(r).icon().cacheKey() == tsl._icons[(True, True)].cacheKey() for r in (0, 2, 3)), tsl.locked_rows())
 cmds.select(objs[5])
 tsl._on_select()
 check("P8 three locked + Set Selected", texts() == ["obj0", "obj5", "obj2", "obj3"], texts())

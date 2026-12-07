@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-03
+updated: 2026-12-07
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,16 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-03 (오늘)
+## 2026-12-07 (오늘)
+
+> [!summary] **`A00630_MotionPathEditor` v01.33 — Paths 리스트 눈 아이콘: 오브젝트마다 경로 보이기 / 숨기기 · Show All** `#A00630_MotionPathEditor`
+- 요청: 리스트에 담긴 모든 오브젝트의 경로가 늘 그려진다 → 행마다 눈 아이콘으로 토글, 리스트 위 체크 박스로 전부 토글.
+- `PathList`(v01.32 잠금 하위 클래스)에 눈 추가: 아이콘 칸 = [눈 | 자물쇠], 눈 자리 클릭은 뷰포트 이벤트 필터가 받아 토글(선택 안 바뀜, 고른 행 위면 고른 행 전부).
+  제목 줄 `Show All`(반쯤 체크 = 일부 숨김). 숨김은 UUID 로 기억. `PathManager.hidden_keys` → 그리기 빈 데이터 · 고르기 제외 · 고른 점 버림, 기즈모 · HUD 주인 = 보이는 첫 경로.
+- 함정: 눈 자리를 스타일로 구할 때 `initStyleOption` 만으로는 아이콘 크기가 (-2, -1) → 빈 칸. 뷰가 채우는 `decorationSize` · 자리를 직접 넣어야 했다.
+- mayapy `tests/test_path_eye.py` 28/28 + 관련 창 시험 8 개 그대로. 마야 GUI 확인 대기.
+
+## 2026-12-03
 
 > [!summary] **`A00670_MoviePlane` 신규 v01.00 — mp4 를 끌어다 놓고 Create 한 번, 마야 프레임마다 영상 한 장** `#A00670_MoviePlane`
 - 계획서 사용자 결정: 캐시 = **영상 폴더 아래 `movie_cache/`**, 나머지 기본값(ffmpeg 미동봉 · Half · 현재 카메라 · 트림 없음 · 다른 툴 안 건드림).
