@@ -96,7 +96,7 @@
 
 툴마다 대표 메모 하나 — **전체 목록 · 요약은 [index-tools](index-tools.md)** (툴 작업 전에 그 툴 줄을 볼 것).
 
-- A00009 — [JUN_Tools_Loader 계획서 (셸프 프로파일 · Push/Pull, Maya 2023+, 구현 전 · 재개 = P0 탐침)](wip-a00009-tools-loader.md)
+- A00009 — [JUN_Tools_Loader v01.00 (셸프 프로파일 · Push/Pull, 원격 elom1213/JUN_Tools_Loader_repo, GUI 확인 대기)](wip-a00009-tools-loader.md)
 - A00010 — [HIK Mirror](wip-a00010-hik-mirror.md)
 - A00040 — [Joints only export](wip-a00040-joints-only-export.md)
 - A00050 — [uvTool V02](wip-a00050-uvtool-v02.md)

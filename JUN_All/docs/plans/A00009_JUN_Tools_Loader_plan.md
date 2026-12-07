@@ -11,12 +11,39 @@ updated: 2026-12-07
 프로파일은 git 저장소에 두고 툴 안의 `Push` / `Pull` 버튼으로 PC 사이에 옮긴다.
 
 - **작성일**: 2026-12-07
-- **상태**: 계획 (구현 전). 다음 = P0 마야 GUI 탐침(부록 13-1) → P1 순수 core
+- **상태**: **v01.00 구현** (2026-12-07, P1 ~ P6) — 시험 순수 25 · git 13 · 드롭 4 · 오프스크린 UI 17 모두 통과.
+  **마야 GUI 확인(13-1 Q1 · Q3 ~ Q5, 11-4 S1 ~ S10) 대기**. 사용법 [`../A00009_JUN_Tools_Loader.md`](../A00009_JUN_Tools_Loader.md)
+- **프로파일 저장소**: 로컬 `~/Documents/maya/JUN_Tools_Loader/repo` (고정) ·
+  **원격 `https://github.com/elom1213/JUN_Tools_Loader_repo.git`** (사용자 지정 2026-12-07, 툴의 Remote URL 기본값)
 - **형태**: arch B (in-Maya PySide), `JUN_All/tools/A00009_JUN_Tools_Loader/`
 - **대상**: **Maya 2023 이상** (2023 · 2024 = PySide2 / Python 3.9 · 3.10, 2025+ = PySide6 / Python 3.11).
   `Framework.qt.qt` 래퍼만 쓴다. **이 PC 에는 Maya 2024 만 설치**돼 있다 — 2023 확인은 다른 PC 에서(11-4).
 - **이 문서만으로 구현할 수 있도록** 결정 · 파일 · 함수 · 다이얼로그 문구 · 시험 · 완료 기준을 모두 적는다.
   구현자가 새로 정해야 하는 것은 12장 "열린 결정" 뿐이고, 그것도 기본값을 정해 두었다.
+
+---
+
+## 0. 구현 결과 (2026-12-07) — 사용자 결정 · 계획과 달라진 점
+
+사용자 결정 (2026-12-07):
+- **D1** = 저장소 `~/Documents/maya/JUN_Tools_Loader/repo` 고정 + **탐색기로 여는 `Open Folder` 버튼**(Repository 줄, File 메뉴 `Open Profile Folder` 도).
+  원격 = **`https://github.com/elom1213/JUN_Tools_Loader_repo.git`** (`core/settings.DEFAULT_REMOTE_URL`). 2026-12-07 `git ls-remote` 로 확인 — 접근 가능, **아직 비어 있음**(브랜치 없음).
+- **D2 ~ D8** = 기본값 그대로.
+
+| 항목 | 계획 | 실제 | 이유 |
+|------|------|------|------|
+| 저장소 위치 | Settings 에서 바꿀 수 있음 | **고정** (Settings 에는 표시만) | D1 |
+| 안 열어 본 탭 저장 | 사용자 셸프 파일 복사 | **마야의 `loadShelf <i>` 로 먼저 버튼을 만들고** `saveShelf`. 실패하면 파일(`shelfFile<i>` 이름 → `shelf_<name>`) → 공장 폴더 | `startup/shelf.mel` 의 `loadShelf` 가 게으른 로드 그 자체다. Custom 탭 파일은 `shelf_Shelf1` 일 수 있다(`initShelf.mel`) |
+| 프로시저 이름 | `proc_name_matches` 로 거부 | 저장 · 스테이징 때 **`set_proc_name` 으로 `shelf_<탭 이름>` 에 맞춤** | 위 Custom = shelf_Shelf1 경우. loadNewShelf / 제자리 채우기는 `shelf_<탭 이름>` 을 부른다 |
+| 덮어쓴 셸프 영구화 | `user_shelf_dir/shelf_<name>` | **`shelfFile<i>` 이름으로** 저장 | 마야는 다음 시작 때 그 이름으로 읽는다 |
+| 새 셸프 | `loadNewShelf` | `loadNewShelf` 뒤 자식이 0 이면 `loadShelf <i>` 한 번 더 | Q4 를 GUI 로 확인 전이라 안전하게 |
+| Default 목록 | 공장 폴더 전부 | **`Shelf1` · `Shelf2` 제외**(버튼 0 개 템플릿), 처음 체크 = 지금 마야에 있는 셸프만 | 되돌리기 용도. 레거시 셸프(Fur · Hair · Muscle …)를 실수로 다 만들지 않게 |
+| MAYA_APP 아래 아이콘 | 토큰 | **동봉** (JUN_ALL 아래만 토큰) | 다른 PC 의 `prefs/icons` 에는 그 파일이 없다 |
+| 빈 원격 클론 | `clone -b` 실패 시 재시도 | 같음. 현재 브랜치는 **`symbolic-ref`** 로 읽음 | 커밋이 없는 클론에선 `rev-parse --abbrev-ref HEAD` 가 실패한다(시험 G0 에서 잡힘) |
+| 처음 Pull / Push | Settings 의 Clone | **저장소가 없으면 Pull / Push 가 Clone 을 제안** | 처음 쓰는 PC 에서 버튼 하나로 |
+
+마야 소스로 해결한 탐침: **Q2** — `saveShelf` 는 확장자 없는 경로를 받고 `.mel` 을 붙인다(`addNewShelfTab.mel` 의 호출). **Q1** 도 소스로 확인(`loadShelf` 는 자식이 0 일 때만 만든다).
+GUI 확인이 남은 것: Q3(제자리 채우기) · Q4(loadNewShelf 직후 버튼) · Q5(재시작 후 유지) — 사용자 GUI 확인 S4 · S5 · S7 이 같은 것을 본다.
 
 ---
 
@@ -215,8 +242,7 @@ A00210_FileManager 의 `git_sync.py` 와 같은 방식(시스템 git 을 `subpro
 
 ```json
 {
-  "repo_dir": "C:/Users/USER/Documents/maya/JUN_Tools_Loader/repo",
-  "remote_url": "https://github.com/<user>/JUN_Shelf_Profiles.git",
+  "remote_url": "https://github.com/elom1213/JUN_Tools_Loader_repo.git",
   "branch": "main",
   "last_profile": "Animator_Main",
   "path_remap": [["D:/OldTools", "C:/Tools"]],
@@ -321,7 +347,7 @@ class Settings:
     def get(self, key): ... ; def set(self, key, value): ...
 ```
 
-`repo_dir` 가 비어 있으면 `<app_dir>/repo` 를 쓴다.
+저장소 위치는 설정이 아니라 고정 `<app_dir>/repo` (D1 결정, 0장). `remote_url` 기본값 = `DEFAULT_REMOTE_URL`.
 
 ### 6-2. `profile_store.py`
 
@@ -470,7 +496,7 @@ File  Help
 └───────────────────────────────────┘  └──────────────────────────────────────┘
 ┌ Repository ───────────────────────────────────────────────────────────────┐
 │ C:/Users/USER/Documents/maya/JUN_Tools_Loader/repo  (main)  2 local change(s) │
-│ [Pull]  [Push]                                                [Settings...] │
+│ [Pull]  [Push]                                 [Open Folder]  [Settings...] │
 └───────────────────────────────────────────────────────────────────────────┘
 [ log ..................................................................... ]
 ```
@@ -727,11 +753,11 @@ P1 · P2 는 서로 독립이라 같이 해도 된다. P3 은 P0 결과가 필�
 
 ---
 
-## 12. 열린 결정 (기본값)
+## 12. 열린 결정 (기본값) — 2026-12-07 사용자 확정: D1 은 아래대로, D2 ~ D8 은 기본값
 
 | # | 결정 | 기본값 | 다른 선택 |
 |---|------|--------|-----------|
-| D1 | 프로파일 저장소 위치 · 원격 | `~/Documents/maya/JUN_Tools_Loader/repo`, 원격 = 사용자가 만들 **private** 저장소 (예 `JUN_Shelf_Profiles`) | Maya_Python 저장소 안 (Push 가 코드 저장소와 섞임 — 비추천) |
+| D1 | 프로파일 저장소 위치 · 원격 | **확정** `~/Documents/maya/JUN_Tools_Loader/repo` (고정) + `Open Folder` 버튼, 원격 **`https://github.com/elom1213/JUN_Tools_Loader_repo.git`** | Maya_Python 저장소 안 (Push 가 코드 저장소와 섞임 — 비추천) |
 | D2 | 같은 프로파일에 다시 Save | **스냅샷 교체** (체크 안 한 셸프는 프로파일에서 빠짐, 확인창에 `Removed` 로 보임) | 합치기 (체크한 것만 추가 · 갱신) |
 | D3 | 팝업 `Cancel` 의 뜻 | **그 셸프만 건너뜀** + `Apply to the remaining shelves` | Cancel = 남은 전부 중단 |
 | D4 | Default 프로파일 | **실행 중인 마야의 공장 셸프 폴더를 그때 읽음** (버전마다 다름, Push 안 함) | 저장된 고정 스냅샷 |

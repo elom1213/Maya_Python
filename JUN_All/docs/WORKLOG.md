@@ -35,6 +35,14 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-07 (오늘)
 
+> [!summary] **`A00009_JUN_Tools_Loader` v01.00 — 셸프 프로파일 저장 · 불러오기 · Pull/Push (계획서대로 구현)** `#A00009_JUN_Tools_Loader`
+- 사용자 결정: 저장소 `~/Documents/maya/JUN_Tools_Loader/repo` 고정 + 탐색기로 여는 `Open Folder` 버튼, 원격 = `elom1213/JUN_Tools_Loader_repo` (계획서에 기록, 툴 기본값), 나머지 결정은 기본값.
+- 체크한 셸프 → 프로파일 저장(스냅샷 교체 + New/Updated/Removed 확인), 프로파일 New/Rename/Delete, 읽기 전용 Default(공장 셸프, Shelf1/2 제외),
+  Load 는 셸프마다 Overwrite/Create 팝업(Cancel = 그 셸프만, Apply to the remaining). 덮어쓰기 = 탭 비우고 제자리 source(탭 위치 유지).
+- 마야 소스 추가 확인: 안 연 탭은 `loadShelf <i>` 로 먼저 만든다(Custom 파일은 `shelf_Shelf1` 일 수 있어 프로시저 이름을 탭 이름에 맞춤), `saveShelf` 는 확장자 없이.
+- 아이콘 동봉(절대 경로 · prefs/icons) + `{{JUN_ALL}}` 토큰(구분자 표기 유지). git 은 `profiles/` 만, utf-8 출력, 충돌이면 rebase --abort, 빈 원격 클론(`symbolic-ref`).
+- 시험: 순수 25/25 · git 13/13(bare 원격 + 클론 = PC 두 대, 한글 이름, 신원 없음) · 드롭 4/4 · mayapy 오프스크린 UI 17/17. 문법 3.9 호환 확인. **마야 GUI 확인 대기**(2024 · 2023).
+
 > [!summary] **`A00009_JUN_Tools_Loader` 계획서 — 셸프 상태를 프로파일로 저장 · 불러오기 · Push/Pull** `#A00009_JUN_Tools_Loader`
 - 요청: 이 PC 마야 셸프 중 체크한 것을 프로파일(생성 · 삭제 · 이름 변경, Default 포함)로 저장하고, 다른 PC 에서 골라 불러오기(있으면 덮어쓰기 / 없으면 생성 팝업), 저장소 Push/Pull, Maya 2023+.
 - 마야 2024 MEL 소스로 확인: 셸프 = `shelf_X.mel` 의 `global proc` 하나(버튼에 parent 없음) · 안 열어 본 탭은 버튼 0 개(`shelfLoad<i>` = 0) · `loadNewShelf` 는 같은 이름이면 error · `deleteShelfTab` 은 자체 확인창.

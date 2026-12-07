@@ -1,21 +1,22 @@
 ---
 name: wip-a00009-tools-loader
-description: "A00009_JUN_Tools_Loader (셸프 프로파일 저장 · 불러오기 · Push/Pull, Maya 2023+) - 2026-12-07 계획서만, 구현 전. 재개 = 계획서 P0 탐침"
+description: "A00009_JUN_Tools_Loader v01.00 (셸프 프로파일 저장 · 불러오기 · Push/Pull, Maya 2023+) - 2026-12-07 구현, 헤드리스 시험 통과, 마야 GUI 확인 대기. 원격 = elom1213/JUN_Tools_Loader_repo"
 metadata:
   node_type: memory
   type: project
   originSessionId: 3cc5886c-b962-4734-b78e-1569b33f5ded
-  modified: 2026-12-07T05:20:19.703Z
+  modified: 2026-12-07T06:24:41.264Z
 ---
 
-2026-12-07 사용자 요청으로 **계획서만** 작성: `JUN_All/docs/plans/A00009_JUN_Tools_Loader_plan.md`. 코드 없음.
+2026-12-07 계획서(`JUN_All/docs/plans/A00009_JUN_Tools_Loader_plan.md`) → 같은 날 v01.00 구현. 사용법 `JUN_All/docs/A00009_JUN_Tools_Loader.md`.
 
-- 요구: 체크한 셸프만 프로파일(생성 · 삭제 · 이름 변경 + 읽기 전용 Default)로 저장, 프로파일 골라 불러오기
-  (있으면 Overwrite/Cancel, 없으면 Create/Cancel 팝업), 저장소 Push/Pull, **Maya 2023 이상**(이 PC 엔 2024 만 설치).
-- 핵심 결정: `.mel` 통째 저장 · 안 열어 본 탭(`shelfLoad<i>`=0, 자식 0)은 파일 복사 · 덮어쓰기 = 탭 비우고 그 자리에서 source ·
-  새 셸프 = `loadNewShelf` · 프로파일은 별도 private git 저장소(`~/Documents/maya/JUN_Tools_Loader/repo`, `profiles/` 만 스테이징) ·
-  아이콘 동봉 + `{{JUN_ALL}}` 토큰. 열린 결정 D1~D8 은 기본값으로 정해 둠(사용자 확인 전).
-- A00210 `git_sync.py` 는 `text=True`(cp949 디코딩 버그) — 복사하지 말 것 ([[release-install-scripts]]).
-- 재개 = 계획서 P0 (부록 13-1 Q1~Q5 GUI 탐침) → P1.
+- **사용자 결정**: 프로파일 저장소 = `~/Documents/maya/JUN_Tools_Loader/repo` **고정** + 탐색기로 여는 `Open Folder` 버튼.
+  원격 = **`https://github.com/elom1213/JUN_Tools_Loader_repo.git`** (`settings.DEFAULT_REMOTE_URL`, 12-07 기준 비어 있음).
+  D2 ~ D8 기본값(스냅샷 교체 · Cancel = 그 셸프만 · Default = 공장 셸프를 그때 읽음 · 새 탭은 맨 뒤 · 토큰 + remap · 아이콘 _JTL<n> · 동기 git).
+- 구조: core 는 순수(settings · profile_store · mel_shelf · git_repo · shelf_ops), 마야 호출은 `maya_shelf.MayaShelfBackend` 하나.
+  시험은 `tests/fake_backend.FakeShelfBackend` + 대역 `ask_*` (실제 셸프는 GUI 전용이라 mayapy 불가).
+- 마야 사실: 안 연 탭은 자식 0 → `loadShelf <i>` · Custom 탭 파일은 `shelf_Shelf1` 일 수 있음(`shelfFile<i>` 를 볼 것) · `saveShelf` 는 확장자 없는 경로 ·
+  `deleteShelfTab` 은 확인창 → 덮어쓰기는 탭 비우고 제자리 source.
+- **남은 것**: 마야 GUI 확인(계획서 13-1 Q3~Q5 · 11-4 S1~S10, 2023 은 다른 PC). 루트 README 행은 푸시 때.
 
-관련: [[shelf-childarray-has-separators]] · [[maya-2023-compat]] · [[new-tool-needs-icon]]
+관련: [[shelf-childarray-has-separators]] · [[maya-2023-compat]] · [[release-install-scripts]] · [[new-tool-needs-icon]]
