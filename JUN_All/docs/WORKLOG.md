@@ -35,6 +35,13 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-07 (오늘)
 
+> [!summary] **`A00009_JUN_Tools_Loader` 계획서 — 셸프 상태를 프로파일로 저장 · 불러오기 · Push/Pull** `#A00009_JUN_Tools_Loader`
+- 요청: 이 PC 마야 셸프 중 체크한 것을 프로파일(생성 · 삭제 · 이름 변경, Default 포함)로 저장하고, 다른 PC 에서 골라 불러오기(있으면 덮어쓰기 / 없으면 생성 팝업), 저장소 Push/Pull, Maya 2023+.
+- 마야 2024 MEL 소스로 확인: 셸프 = `shelf_X.mel` 의 `global proc` 하나(버튼에 parent 없음) · 안 열어 본 탭은 버튼 0 개(`shelfLoad<i>` = 0) · `loadNewShelf` 는 같은 이름이면 error · `deleteShelfTab` 은 자체 확인창.
+- 방식: `.mel` 통째 저장(안 열어 본 탭은 파일 복사), 덮어쓰기 = 기존 탭을 비우고 그 자리에서 `source` (탭 위치 · optionVar 유지), 새 셸프 = `loadNewShelf`. 프로파일은 별도 private git 저장소 클론(`profiles/` 만 스테이징).
+- 이 PC `shelf_Custom.mel` 에 이미 **다른 PC 절대 경로 아이콘**(`C:/Users/admin/.../2022/prefs/icons/...`)이 있음 → 아이콘 동봉 + `{{JUN_ALL}}` 경로 토큰.
+- 계획서 `docs/plans/A00009_JUN_Tools_Loader_plan.md`. 다음 = P0 마야 GUI 탐침(부록 13-1, Q1~Q5) → P1 순수 core.
+
 > [!summary] **`A00275_skinTool_V01` v01.50 — Weights > Transfer 의 Mode 에 `Vertex Index`** `#A00275_skinTool_V01`
 - 요청: Transfer 의 Mode 가 Closest Point 하나뿐(콤보 비활성) → Vertex Index 도.
 - 같은 번호 버텍스끼리 웨이트 복사(인플루언스 이름으로 맞춤), 소스는 첫 번째 하나(Kangaroo `TransferMode.vertexIndex` 와 같은 규칙), 버텍스 수가 다르면 겹치는 번호만.
