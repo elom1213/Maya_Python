@@ -35,6 +35,12 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-07 (오늘)
 
+> [!summary] **`A00009_JUN_Tools_Loader` v01.01 — 안 연 탭이 빈 셸프로 저장되던 버그 · 다른 PC 경로 아이콘 동봉** `#A00009_JUN_Tools_Loader`
+- 사용자 질문(아이콘이 2 개뿐인데 정상인가)으로 실제 프로파일을 보니 `JUN_01_Def_02` 는 정상(JUN 툴 아이콘 42 = `{{JUN_ALL}}` 경로, 동봉 2, 내장 1)이지만
+  `JUN_01_Def_01`(버튼 50)이 **0 개로 저장**돼 있었다. 원인 = '로드됨' 판정에 optionVar `shelfLoad<i>` 를 썼는데 prefs 에 지난 세션 값이 남는다.
+- 수정: 실제 버튼 수만 보고, 얻은 셸프가 비었는데 파일에 버튼이 있으면 파일을 저장. 다른 PC 절대 경로 아이콘은 같은 이름을 이 PC `prefs/icons` 에서 찾아 동봉.
+- 시험: 순수 30/30(새 R0~R3, 옛 코드로 돌려 R1b · R3 실패 확인) · git 13/13 · 드롭 4/4 · UI 17/17.
+
 > [!summary] **`A00009_JUN_Tools_Loader` v01.00 — 셸프 프로파일 저장 · 불러오기 · Pull/Push (계획서대로 구현)** `#A00009_JUN_Tools_Loader`
 - 사용자 결정: 저장소 `~/Documents/maya/JUN_Tools_Loader/repo` 고정 + 탐색기로 여는 `Open Folder` 버튼, 원격 = `elom1213/JUN_Tools_Loader_repo` (계획서에 기록, 툴 기본값), 나머지 결정은 기본값.
 - 체크한 셸프 → 프로파일 저장(스냅샷 교체 + New/Updated/Removed 확인), 프로파일 New/Rename/Delete, 읽기 전용 Default(공장 셸프, Shelf1/2 제외),

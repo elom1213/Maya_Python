@@ -11,7 +11,7 @@ updated: 2026-12-07
 프로파일은 git 저장소에 두고 툴 안의 `Pull` / `Push` 로 PC 사이에 옮긴다.
 in-Maya PySide 툴(arch B), **Maya 2023 이상**. 계획 · 진단은 [`plans/A00009_JUN_Tools_Loader_plan.md`](plans/A00009_JUN_Tools_Loader_plan.md).
 
-- 버전: v01.00 (2026-12-07)
+- 버전: v01.01 (2026-12-07)
 - 프로파일 저장소(고정): `~/Documents/maya/JUN_Tools_Loader/repo`
 - 원격(기본값): `https://github.com/elom1213/JUN_Tools_Loader_repo.git`
 
@@ -51,7 +51,10 @@ Repository  C:/Users/<you>/Documents/maya/JUN_Tools_Loader/repo
 저장할 때 하는 일:
 - 셸프를 마야가 쓰는 `.mel` 그대로 저장 (구분선 · 우클릭 메뉴 · 더블클릭 명령 포함).
 - 아이콘: 절대 경로 아이콘과 사용자 아이콘 폴더(`prefs/icons`)의 아이콘을 프로파일 `icons/` 에 **동봉**. 마야 내장 아이콘은 그대로.
-  이미 없는 파일을 가리키는 아이콘은 로그에 `Icon not found, kept as is` 로 알린다.
+  다른 PC 의 경로를 가리키는 아이콘은 **같은 파일 이름을 이 PC 의 `prefs/icons` 에서 찾아** 동봉한다(v01.01).
+  그래도 없으면 로그에 `Icon not found, kept as is` 로 알린다.
+- **`icons/` 에 없는 아이콘도 정상일 수 있다**: JUN 툴 아이콘은 동봉하지 않고 `{{JUN_ALL}}` 경로로 저장하며(그 PC 의 JUN_All 폴더 아이콘을 씀),
+  `commandButton.png` 같은 마야 내장 아이콘은 어느 PC 에나 있다.
 - JUN 툴 경로(`.../JUN_All`)는 `{{JUN_ALL}}` 로 바꿔 저장 → 다른 PC 에서는 그 PC 의 JUN_All 로 바뀐다.
 
 ## 4. 불러오기 (프로파일 → 이 PC)

@@ -5,6 +5,7 @@
 #
 # 마야 2024 MEL 소스로 확인한 동작 (계획서 2장, 0장 표):
 #   - 탭 i 의 optionVar: shelfName<i> · shelfFile<i>(예: shelf_Custom, Custom 은 shelf_Shelf1 일 수 있음) · shelfLoad<i>
+#   - shelfLoad<i> 는 prefs 에 남는 값이라 "이번 세션에 버튼이 있다" 를 뜻하지 않는다 -> is_loaded 는 자식 수만 본다(v01.01).
 #   - 게으른 로드: 안 열어 본 탭은 자식 0. `loadShelf <i>` (startup/shelf.mel) 가 자식이 0 일 때 setParent 후
 #     eval(shelfFile<i>) 로 버튼을 만들고 shelfLoad<i> = 1.
 #   - saveShelf <shelfLayout> <경로(확장자 없이)> -> 마야가 .mel 을 붙인다 (addNewShelfTab.mel 이 그렇게 부름).
@@ -59,11 +60,10 @@ class MayaShelfBackend(object):
             return []
 
     def is_loaded(self, name):
-        if self._children(name):
-            return True
-        i = self.tab_index(name)
-        key = "shelfLoad%d" % i if i else None
-        return bool(key and cmds.optionVar(exists=key) and cmds.optionVar(q=key))
+        """버튼(자식)이 실제로 있는지만 본다.
+        ★ optionVar shelfLoad<i> 는 보지 않는다 - prefs 에 지난 세션 값(1)이 남아, 이번 세션에 안 연 탭(자식 0)을
+        '로드됨' 으로 잘못 보고 빈 셸프를 저장했다 (v01.00 버그, JUN_01_Def_01 버튼 50 개 -> 0 개, 2026-12-07)."""
+        return bool(self._children(name))
 
     def ensure_loaded(self, name):
         """안 열어 본 탭의 버튼을 마야 자신의 loadShelf 로 만든다."""

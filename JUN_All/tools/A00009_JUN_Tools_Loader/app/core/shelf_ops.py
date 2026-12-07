@@ -81,11 +81,15 @@ def capture_shelf_text(backend, name):
             note = "was never opened - loaded it first"
     if backend.is_loaded(name):
         text = backend.save_shelf_text(name)
-    if not text:
+    # 안전장치 (v01.01): 마야에서 얻은 셸프가 비었는데 셸프 파일에는 버튼이 있으면 파일을 쓴다.
+    # 빈 셸프를 저장하면 다른 PC 에서 Overwrite 때 그 셸프를 비워 버린다.
+    if not text or MS.summarize(text)["buttons"] == 0:
         for path in _file_candidates(backend, name):
             if os.path.isfile(path):
-                text = _read(path)
-                note = "read its shelf file ({0})".format(os.path.basename(path))
+                file_text = _read(path)
+                if not text or MS.summarize(file_text)["buttons"] > 0:
+                    text = file_text
+                    note = "had no buttons loaded - read its shelf file ({0})".format(os.path.basename(path))
                 break
     if not text:
         return None, "Shelf '{0}': no buttons loaded and no shelf file found - open the tab once and retry.".format(name)
@@ -135,11 +139,19 @@ def collect_icons(text, roots, icon_dirs, icons, warnings):
                                                            # - 다른 PC 의 prefs/icons 에는 그 파일이 없다
             if not os.path.isabs(value):
                 continue
-            if not os.path.isfile(value):
+            src = value if os.path.isfile(value) else None
+            if src is None:
+                # 다른 PC 의 절대 경로(C:/Users/admin/.../prefs/icons/x.png) - 같은 파일 이름이 이 PC 아이콘 폴더에 있으면 그것을 동봉 (v01.01)
+                base = os.path.basename(value.replace("\\", "/"))
+                for d in icon_dirs:
+                    cand = os.path.join(d, base) if d and base else ""
+                    if cand and os.path.isfile(cand):
+                        src = cand
+                        break
+            if src is None:
                 warnings.append("Icon not found, kept as is: {0}".format(value))
                 continue
-            src = value
-            target = os.path.basename(value)
+            target = os.path.basename(src)
         try:
             if os.path.getsize(src) > MAX_ICON_BYTES:
                 warnings.append("Icon larger than 2 MB, not bundled: {0}".format(src))

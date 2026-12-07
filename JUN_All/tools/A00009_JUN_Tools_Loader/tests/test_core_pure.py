@@ -133,6 +133,33 @@ check("save: icons bundled (absolute + user dir), path rewritten, JUN_All tokeni
       '-image "other_pc_icon.jpg"' in saved and "{{JUN_ALL}}" in saved and "C:/x/JUN_All" not in saved and
       store.read("PC_A")["tokens"] == ["JUN_ALL"], msg)
 
+# ---- v01.01 회귀: 버튼이 안 만들어진 탭을 빈 셸프로 저장하던 것 (실제 JUN_01_Def_01 50 개 -> 0 개)
+beR = FakeShelfBackend(os.path.join(WORK, "mayaR"))
+other_pc = "C:/Users/admin/Documents/maya/2023/prefs/icons/AriUVFit.png"        # 이 PC 에 없는 경로
+with open(os.path.join(beR.icon_dir, "AriUVFit.png"), "wb") as f:
+    f.write(b"ARI")                                                             # 같은 이름은 이 PC 아이콘 폴더에
+beR.add_tab("Stale", shelf_text("shelf_Stale", 50, images=[other_pc]), loaded=False, load_fails=True)
+beR.add_tab("Empty", shelf_text("shelf_Empty", 0), loaded=False, load_fails=True)
+check("R0 fake reproduces the bug shape: tab not loaded even after loadShelf, saveShelf would give 0 buttons",
+      not beR.ensure_loaded("Stale") and not beR.is_loaded("Stale") and
+      MS.summarize(beR.save_shelf_text("Stale"))["buttons"] == 0)
+beR.add_tab("Liar", shelf_text("shelf_Liar", 50), loaded=False, load_fails=True)
+beR.tab("Liar")["lies_loaded"] = True            # v01.00 의 실제 원인: backend 가 '로드됨' 이라 답함
+store.create("PC_R")
+ok_l, _m, _w = OPS.save_profile(beR, store, "PC_R", ["Liar"], roots)
+check("R1b even if the backend wrongly says 'loaded', an empty capture falls back to the 50-button shelf file",
+      ok_l and store.read("PC_R")["shelves"][0]["buttons"] == 50, store.read("PC_R")["shelves"])
+logs = []
+ok, msg, warns = OPS.save_profile(beR, store, "PC_R", ["Stale", "Empty"], roots, log=logs.append)
+saved_r = open(store.path("PC_R", "shelves", "shelf_Stale.mel"), encoding="utf-8").read()
+check("R1 buttons not created in Maya but the shelf file has 50 -> the file is saved (not an empty shelf)",
+      ok and MS.summarize(saved_r)["buttons"] == 50 and any("read its shelf file" in m for m in logs), logs)
+check("R2 a really empty shelf stays empty (0 buttons, still saved)",
+      store.read("PC_R")["shelves"][1]["buttons"] == 0, store.read("PC_R")["shelves"])
+check("R3 other PC's absolute icon path: same file name found in this PC's icon folder -> bundled, path -> file name",
+      os.listdir(store.path("PC_R", "icons")) == ["AriUVFit.png"] and '-image "AriUVFit.png"' in saved_r and
+      other_pc not in saved_r and not any("AriUVFit" in w for w in warns), warns)
+
 # ---- 다른 PC 로 불러오기
 be2 = FakeShelfBackend(os.path.join(WORK, "maya2"))
 be2.add_tab("Custom", shelf_text("shelf_Custom", 1))

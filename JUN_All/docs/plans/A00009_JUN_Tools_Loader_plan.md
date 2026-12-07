@@ -42,6 +42,11 @@ updated: 2026-12-07
 | 빈 원격 클론 | `clone -b` 실패 시 재시도 | 같음. 현재 브랜치는 **`symbolic-ref`** 로 읽음 | 커밋이 없는 클론에선 `rev-parse --abbrev-ref HEAD` 가 실패한다(시험 G0 에서 잡힘) |
 | 처음 Pull / Push | Settings 의 Clone | **저장소가 없으면 Pull / Push 가 Clone 을 제안** | 처음 쓰는 PC 에서 버튼 하나로 |
 
+**v01.01 (2026-12-07, 실사용에서 발견)** — 사용자 첫 저장에서 `JUN_01_Def_01`(버튼 50)이 **0 개로 저장**됐다. `is_loaded` 가 optionVar `shelfLoad<i>` 도 믿었는데
+이 값은 **prefs 에 지난 세션 값(1)이 남아** 이번 세션에 안 연 탭(자식 0)을 '로드됨' 으로 봤다 → 빈 탭을 `saveShelf`. 대역 backend 는 이 값과 버튼 유무가
+늘 같아 못 잡았다. 수정: `is_loaded` = 자식 수만 + `capture_shelf_text` 안전장치(얻은 셸프가 비었는데 파일에 버튼이 있으면 파일). 같은 날 아이콘도 보강 —
+다른 PC 절대 경로(`C:/Users/admin/.../2023/prefs/icons/...`)가 이 PC 에 없으면 같은 파일 이름을 아이콘 폴더에서 찾아 동봉. 시험 R0 ~ R3.
+
 마야 소스로 해결한 탐침: **Q2** — `saveShelf` 는 확장자 없는 경로를 받고 `.mel` 을 붙인다(`addNewShelfTab.mel` 의 호출). **Q1** 도 소스로 확인(`loadShelf` 는 자식이 0 일 때만 만든다).
 GUI 확인이 남은 것: Q3(제자리 채우기) · Q4(loadNewShelf 직후 버튼) · Q5(재시작 후 유지) — 사용자 GUI 확인 S4 · S5 · S7 이 같은 것을 본다.
 

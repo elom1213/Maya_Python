@@ -25,12 +25,14 @@ class FakeShelfBackend(object):
 
     # ----------------------------------------------------------- 준비 (시험용)
 
-    def add_tab(self, name, text, loaded=True, file_name=None, write_file=True):
+    def add_tab(self, name, text, loaded=True, file_name=None, write_file=True, load_fails=False):
+        """loaded=False = 이번 세션에 안 연 탭(버튼 0). load_fails = loadShelf 가 버튼을 못 만드는 탭(v01.00 버그 재현용)."""
         file_name = file_name or "shelf_" + name
         if write_file:
             with open(os.path.join(self.user_dir, file_name + ".mel"), "w", encoding="utf-8") as f:
                 f.write(MS.set_proc_name(text, file_name[len("shelf_"):]) or text)
-        self.tabs.append({"name": name, "loaded": loaded, "text": text if loaded else None, "file": file_name})
+        self.tabs.append({"name": name, "loaded": loaded, "text": text if loaded else None, "file": file_name,
+                          "load_fails": load_fails})
 
     def tab(self, name):
         for t in self.tabs:
@@ -44,13 +46,20 @@ class FakeShelfBackend(object):
         return [t["name"] for t in self.tabs]
 
     def is_loaded(self, name):
+        # 실제 backend 와 같이 "버튼이 있는지" 만 본다.
+        # lies_loaded = v01.00 실제 backend 처럼 optionVar(shelfLoad=1, 지난 세션 값)를 믿고 '로드됨' 이라 답하는 탭
         t = self.tab(name)
-        return bool(t and t["loaded"])
+        if t and t.get("lies_loaded"):
+            return True
+        return self.button_count(name) > 0
 
     def ensure_loaded(self, name):
         t = self.tab(name)
         self.calls.append(("ensure_loaded", name))
         path = os.path.join(self.user_dir, t["file"] + ".mel") if t else ""
+        if t and t.get("load_fails"):
+            t["loaded"] = True                    # 마야 optionVar 는 1 이 되지만 버튼은 없다
+            return False
         if t and os.path.isfile(path):
             t["text"] = open(path, encoding="utf-8").read()
             t["loaded"] = True
@@ -58,14 +67,16 @@ class FakeShelfBackend(object):
 
     def button_count(self, name):
         t = self.tab(name)
-        if not t or not t["loaded"]:
+        if not t or not t["text"]:
             return 0
-        return MS.summarize(t["text"] or "")["buttons"]
+        return MS.summarize(t["text"])["buttons"]
 
     def save_shelf_text(self, name):
         t = self.tab(name)
-        if not t or not t["loaded"]:
+        if not t:
             return None
+        if not t["text"]:                         # 빈 shelfLayout 을 saveShelf = 버튼 없는 프로시저
+            return "global proc shelf_{0} () {{\n    global string $gBuffStr;\n\n}}\n".format(name)
         # saveShelf 는 파일 이름으로 프로시저 이름을 쓴다고 가정
         return MS.set_proc_name(t["text"], name)
 
