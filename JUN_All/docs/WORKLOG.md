@@ -35,6 +35,14 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-07 (오늘)
 
+> [!summary] **`A00275_skinTool_V01` v01.50 — Weights > Transfer 의 Mode 에 `Vertex Index`** `#A00275_skinTool_V01`
+- 요청: Transfer 의 Mode 가 Closest Point 하나뿐(콤보 비활성) → Vertex Index 도.
+- 같은 번호 버텍스끼리 웨이트 복사(인플루언스 이름으로 맞춤), 소스는 첫 번째 하나(Kangaroo `TransferMode.vertexIndex` 와 같은 규칙), 버텍스 수가 다르면 겹치는 번호만.
+  선택 버텍스 · 소프트 falloff · 1:1 모드 · Kangaroo 엔진(`iMode=0`) 모두 같은 Mode.
+- 함정: maya.api `setWeights` 는 undo 가 안 된다(시험 V2 에서 잡힘) → 바뀐 버텍스만 구간 `setAttr`. 또 `copySkinWeights(closestPoint)` 는 트랜스폼만 돌린 소스에선
+  같은 번호를 찾아 시험이 의미 없었다 → 소스 버텍스를 메시 안에서 180도 돌려 비교.
+- mayapy `tests/test_transfer_vertex_index.py` 14/14 + 창 시험 4 개 그대로. 마야 GUI 확인 대기.
+
 > [!summary] **`A00630_MotionPathEditor` v01.33 — Paths 리스트 눈 아이콘: 오브젝트마다 경로 보이기 / 숨기기 · Show All** `#A00630_MotionPathEditor`
 - 요청: 리스트에 담긴 모든 오브젝트의 경로가 늘 그려진다 → 행마다 눈 아이콘으로 토글, 리스트 위 체크 박스로 전부 토글.
 - `PathList`(v01.32 잠금 하위 클래스)에 눈 추가: 아이콘 칸 = [눈 | 자물쇠], 눈 자리 클릭은 뷰포트 이벤트 필터가 받아 토글(선택 안 바뀜, 고른 행 위면 고른 행 전부).

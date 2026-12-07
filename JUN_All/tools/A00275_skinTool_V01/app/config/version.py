@@ -83,5 +83,12 @@
 # 01.49  Weights > Flood - `Add Influence` 뒤 그 조인트들(새로 붙인 것 + 이미 바인드돼 있던 것)이 리스트에서 **선택**된다
 #        (이전 리스트 선택은 지움) -> 바로 Flood 하면 그 조인트만. 조인트를 안 골랐으면 리스트 선택은 그대로.
 
-VERSION = "01.49"
-LAST_UPDATE = "2026-11-26"
+# 01.50  Weights > Transfer - Mode 콤보에 `Vertex Index` 추가 (사용자 요청, 예전엔 Closest Point 고정 · 비활성).
+#        같은 번호의 소스 버텍스 웨이트를 그대로 - 토폴로지가 같은 메시끼리(모양 · 위치 무관). 인플루언스는 이름으로 맞춤.
+#        소스는 첫 번째 하나만(여럿이면 경고, Kangaroo 와 같은 규칙), 버텍스 수가 다르면 겹치는 번호만.
+#        선택 버텍스 · 소프트 falloff · Target list (1:1) · Kangaroo 엔진(iMode 0) 모두 같은 Mode.
+#        Native 쓰기 = 바뀐 버텍스만 구간 setAttr (MFnSkinCluster.setWeights 는 undo 가 안 된다) -> Ctrl+Z 한 번.
+#        시험 tests/test_transfer_vertex_index.py 14/14, transfer_classic_ui 12 · flood_ui 57 · tab_fit_ui 34 · move_ui 15 그대로.
+
+VERSION = "01.50"
+LAST_UPDATE = "2026-12-07"
