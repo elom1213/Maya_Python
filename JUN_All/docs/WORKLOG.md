@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,18 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-07 (오늘)
+## 2026-12-08 (오늘)
+
+> [!summary] **`B00000_License_Checker` v01.00 — 라이선스 파일 검사기 + `Framework/license/` 검사 로직 (라이선싱 계획 P1)** `#B00000_License_Checker`
+- 요청: `JUN_Tool_Licensing_plan` 맥락에서 라이선스 파일을 PC 에서 찾아 유효한지 알려 주는 간단한 UI. 작업 전 타당성 판단 → 스탠드얼론 가능 여부 질문 → **진입점 두 개(마야 셸프 + 윈도우 스탠드얼론)** 로 결정, 계획서 먼저 작성.
+- 검사 로직은 툴이 아니라 `Framework/license/` 에 (`ed25519` · `machine_id` · `jun_license`) — 릴리즈 툴이 부를 `check(tool_name)` 와 같은 코드. 순서 = 서명 → PC 지문 → 만료(+유예) → 툴 범위, 서명이 틀린 파일의 내용은 싣지 않는다.
+- 결정(계획서 3장): 서명 검증 = **순수 파이썬 Ed25519**(마야에 `cryptography` 없음, RFC 8032 벡터로 고정) · PC 지문 = `MachineGuid` + 볼륨 시리얼 해시(MAC 은 VPN · 가상 어댑터로 흔들림) · 폴더 = `<Documents>/maya/JUN_License`(윈도우 API 로 구해 마야 안팎이 같은 곳) · 개인키는 저장소 밖 `~/.jun_license`.
+- 발급 CLI `dev/license_issuer/issue_license.py`(keygen · pubkey · issue + 발급 대장 jsonl), 키쌍 생성 후 공개키를 `jun_license.TRUSTED_PUBLIC_KEYS` 에(작업 중 계획서에 추가된 3-4 · D8 = 공개키 신뢰 목록을 반영, 개인키 암호화 D9 는 미정).
+- 창: Machine ID + Copy · Tool 칸 · Search / Browse / Open License Folder · 파일 목록 · 결과 띠(초록 / 노랑 / 빨강) · Details · 로그. 경로 라벨이 창 최소 폭을 658 로 밀던 것 → 읽기 전용 입력 칸(321).
+- 시험: 순수 66/66(python 3.11 · mayapy 3.10) · 오프스크린 UI 20/20 · 실제 키 발급 → `check()` 통과 · `mayapy` 스탠드얼론 실행(maya 미import) · 마야 `run(True)` 리로드 경로. **마야 GUI · bat 더블클릭 · 다른 PC 지문 확인 대기.** 배포(릴리즈 빌드)는 하지 않음.
+- 문서 `docs/B00000_License_Checker.md` · 계획서 `docs/plans/B00000_License_Checker_plan.md`.
+
+## 2026-12-07
 
 > [!summary] **`A00009_JUN_Tools_Loader` v01.01 — 안 연 탭이 빈 셸프로 저장되던 버그 · 다른 PC 경로 아이콘 동봉** `#A00009_JUN_Tools_Loader`
 - 사용자 질문(아이콘이 2 개뿐인데 정상인가)으로 실제 프로파일을 보니 `JUN_01_Def_02` 는 정상(JUN 툴 아이콘 42 = `{{JUN_ALL}}` 경로, 동봉 2, 내장 1)이지만
