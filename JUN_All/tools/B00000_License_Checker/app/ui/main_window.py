@@ -5,7 +5,8 @@
 #
 # 계획서 docs/plans/B00000_License_Checker_plan.md 5장.
 # 검사 로직은 전부 Framework/license/jun_license 에 있고 여기는 화면만 맡는다
-# (릴리즈 툴이 부를 jun_license.check 와 같은 코드라 결과가 갈리지 않는다).
+# (릴리즈 툴이 부를 jun_license.guard 와 같은 순서 = 오프라인 검사 -> 온라인 해지 · 오프라인 수명
+#  이라 결과가 갈리지 않는다).
 # maya 를 import 하지 않는다 - 부모 창은 launch 가 넘겨준다.
 # 모든 UI 문자열/로그는 영어.
 
@@ -34,6 +35,7 @@ from Framework.qt.MOD_menuBar_qt_v01 import JUN_mod_menuBar_qt_v01
 
 from Framework.license import jun_license as JL
 from Framework.license import machine_id as MID
+from Framework.license import online as ONLINE
 
 from tools.B00000_License_Checker.app.config.version import VERSION
 
@@ -42,13 +44,13 @@ WINDOW_OBJECT_NAME = "JUN_B00000_License_Checker_window"
 
 COL_FILE, COL_STATUS, COL_LICENSEE, COL_EXPIRES = range(4)
 
-# 결과 띠 색 (배경, 글자) - 통과 / 유예 / 실패 / 아직 없음
+# 결과 띠 색 (배경, 글자) - 통과 / 유예 · 오프라인 / 실패 / 아직 없음
 BANNER_OK = ("#2e6b47", "#eafff2")
 BANNER_GRACE = ("#7a6320", "#fff7dc")
 BANNER_FAIL = ("#7c2f2f", "#ffecec")
 BANNER_NONE = ("#3c3f44", "#c8ccd2")
 
-STATUS_COLORS = {JL.OK: "#6fd08c", JL.OK_GRACE: "#ffcc33"}
+STATUS_COLORS = {JL.OK: "#6fd08c", JL.OK_GRACE: "#ffcc33", JL.OK_OFFLINE: "#ffcc33"}
 STATUS_FAIL_COLOR = "#ff6b6b"
 
 FILE_FILTER = "License (*{0});;All files (*.*)".format(JL.LICENSE_EXT)
@@ -66,6 +68,7 @@ class MainWindow(QWidget):
         self.results = []            # 목록 행과 같은 순서의 LicenseResult
         self.extra_files = []        # Browse 로 더한 파일
         self.eval_kwargs = {}        # 시험용 주입 (today · machine · public_key)
+        self.online_deps = {}        # 시험용 주입 (fetcher · state_io) - 기본 = 실제 해지 목록 · 상태 파일
 
         self._build_ui()
         self.refresh()
@@ -194,7 +197,8 @@ class MainWindow(QWidget):
             if os.path.normcase(path) not in [os.path.normcase(p) for p in paths]:
                 paths.append(path)
 
-        self.results = [JL.evaluate_file(path, tool, **self.eval_kwargs) for path in paths]
+        offline = [JL.evaluate_file(path, tool, **self.eval_kwargs) for path in paths]
+        self.results = self._apply_online(offline)
 
         self.tree.blockSignals(True)
         self.tree.clear()
@@ -227,6 +231,40 @@ class MainWindow(QWidget):
         self.tree.setCurrentItem(self.tree.topLevelItem(self.results.index(top)))
         self.show_result(top)
 
+    def _apply_online(self, results):
+        """오프라인 검사를 통과한 결과에 온라인 해지 · 오프라인 수명 검사를 더한다 (guard 와 같은 순서).
+
+        해지 목록은 한 번만 받아 모든 파일에 쓴다. 통과한 파일이 없으면 네트워크를 쓰지 않는다.
+        """
+        if not any(result.ok for result in results):
+            return results
+
+        deps = dict(self.online_deps)
+        fetch = deps.pop("fetcher", None)
+        if fetch is None:
+            public_key = self.eval_kwargs.get("public_key")
+
+            def fetch():
+                return ONLINE.fetch_revocation(public_key=public_key)
+
+        self.log("Checking the online revocation list ...")
+        QApplication.processEvents()
+        try:
+            rev = fetch()
+        except Exception:
+            rev = None
+
+        if rev is None:
+            self.log("[WARN] The revocation list could not be reached or verified. "
+                     "Using the last online check on record.")
+        else:
+            revoked = rev.get("revoked")
+            self.log("Revocation list received (server date {0}, {1} revoked).".format(
+                rev.get("server_date", "?"), len(revoked) if isinstance(revoked, list) else 0))
+
+        deps.setdefault("today", self.eval_kwargs.get("today"))
+        return [JL.evaluate_online(result, fetcher=lambda: rev, **deps) for result in results]
+
     def show_result(self, result):
         """결과 띠 + Details 를 result 로 채운다. None = 파일이 하나도 없음."""
         if result is None:
@@ -236,6 +274,8 @@ class MainWindow(QWidget):
             colors, title = BANNER_OK, "VALID"
         elif result.status == JL.OK_GRACE:
             colors, title = BANNER_GRACE, "VALID (GRACE PERIOD)"
+        elif result.status == JL.OK_OFFLINE:
+            colors, title = BANNER_GRACE, "VALID (OFFLINE)"
         elif result.status == JL.NOT_FOUND:
             colors, title = BANNER_NONE, "NO LICENSE FILE"
         else:

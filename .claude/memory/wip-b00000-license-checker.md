@@ -39,6 +39,10 @@ mayapy 스모크 끝의 Fatal Error 는 `maya.standalone` 뒤 `os._exit` 때 마
 - **파라미터**: 만료 기본 90일 · 유예 7일 · 오프라인 7일 · 관찰 시작(기존 사용자 보호, 배포 보류). 연락처 LICENSE 7번 = `<CONTACT>` 미정.
 - **남은 것** — 매니저 PySide 발급 창(S3 GUI, CLI 로는 동작), 외부 3저장소 push(요청 시), `enforce=True` 전환 빌드, 마야 GUI 확인(사람).
 
+**v01.01 (2026-12-08) 검사기도 온라인 해지를 본다** — v01.00 은 `evaluate_file`(오프라인)만 불러 해지된 라이선스가 VALID 로 보였다(사용자 해지 테스트에서 발견).
+`main_window._apply_online` 이 오프라인 통과분에 `evaluate_online` 을 더한다 = `guard()` 와 같은 순서. 검사 단계를 `jun_license` 에 더하면 검사기 화면에도 붙였는지 볼 것.
+시험 주입은 `w.online_deps = dict(fetcher, state_io)` (없으면 실제 해지 목록 · 실제 state.json 을 쓴다). UI 시험 24. GitHub raw 는 푸시 뒤 최대 5분쯤 캐시.
+
 **이전(P0·P1) 남은 것** — 마야 GUI · bat 더블클릭 · 다른 PC 지문 확인(사람).
 QLabel 에 긴 경로(띄어쓰기 없음)를 넣으면 창 최소 폭이 경로 길이만큼 밀린다 → 읽기 전용 QLineEdit 로.
 

@@ -35,6 +35,12 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-08 (오늘)
 
+> [!summary] **`B00000_License_Checker` v01.01 — 온라인 해지 검사 추가 (해지한 라이선스가 VALID 로 보이던 문제)** `#B00000_License_Checker`
+- 증상: 매니저에서 `JLIC-20261208-DCD9` 를 해지하고 해지 저장소를 푸시했는데 검사기는 계속 `VALID`. 원격 `revocation.json` 에는 정상 게시돼 있었다.
+- 원인: 검사기가 오프라인 검사 `evaluate_file` 만 불렀다. 해지 대조 `evaluate_online` 은 `guard()` 안에서만 호출 → 릴리즈 툴은 `REVOKED`, 검사기만 `OK`.
+- 수정: `main_window._apply_online` — 오프라인 통과분에 `evaluate_online` 을 더함(guard 와 같은 순서). 해지 목록은 `Search` 한 번에 한 번, 통과 파일이 없으면 네트워크 안 씀. 새 표시 `REVOKED` · `OFFLINE_STALE` · `VALID (OFFLINE)`.
+- 검증: UI 시험 20 → 24(해지 · 오프라인 · 기록 없음 · 복귀, 온라인은 주입), 실제 해지된 파일로 창을 띄워 `NOT VALID [REVOKED]` 확인.
+
 > [!summary] **라이선스 방식 C 전면 구현 — `Framework/license` 온라인 해지 · 릴리즈 빌더 guard 주입 · 매니저/해지/V02 세 저장소** `#licensing`
 - 계획서: `JUN_Tool_Licensing_plan`(결정 D1~D12 확정) + 신규 `JUN_License_C_Rollout_plan`(계획서만으로 구현 가능한 상세판). 두 문서 Dnable_repo/dev 푸시(`eb2f0b1b`).
 - S2 `Framework/license`: `online.py`(서명된 `revocation.json` GET·검증, urllib) + `guard`/`ENFORCE`(관찰 모드) + `evaluate_online`(서버시각 만료 교정 · 오프라인 7일 · 시계 되돌림 방어) + `state.json`. 시험 22 신규(+기존 66 회귀 없음).

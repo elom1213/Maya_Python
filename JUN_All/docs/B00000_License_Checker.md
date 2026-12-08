@@ -12,9 +12,9 @@ updated: 2026-12-08
 계획 · 결정은 [`plans/B00000_License_Checker_plan.md`](plans/B00000_License_Checker_plan.md),
 상위 계획은 [`plans/JUN_Tool_Licensing_plan.md`](plans/JUN_Tool_Licensing_plan.md).
 
-- 버전: v01.00 (2026-12-08)
+- 버전: v01.01 (2026-12-08)
 - 형태: PySide 창 하나 + 진입점 두 개 (마야 셸프 / 윈도우 스탠드얼론)
-- 검사 로직: `Framework/license/` (이 툴은 화면만 맡는다 — 릴리즈 툴이 부를 `jun_license.check()` 와 같은 코드)
+- 검사 로직: `Framework/license/` (이 툴은 화면만 맡는다 — 릴리즈 툴의 `jun_license.guard()` 와 같은 순서: 오프라인 검사 → 온라인 해지)
 
 ---
 
@@ -70,6 +70,9 @@ Details    License ID · Licensee · Issued · Expires · Tools · PC · File
 |------|----|----------------|
 | `OK` | 유효 | — |
 | `OK_GRACE` | 만료됐지만 유예일 안 (통과) | 갱신 요청 |
+| `OK_OFFLINE` | 해지 목록을 못 받았지만 마지막 온라인 확인이 7일 이내 (통과) | 인터넷 연결 확인 |
+| `REVOKED` | 개발자가 해지 목록에 올렸다 (v01.01) | 개발자에게 문의 |
+| `OFFLINE_STALE` | 해지 목록을 못 받았고 온라인 확인 기록이 없거나 7일 초과 · 시계가 되돌려짐 | 인터넷에 한 번 연결 |
 | `NOT_FOUND` | 라이선스 파일이 없다 | Machine ID 를 보내 발급 요청 → 받은 파일을 라이선스 폴더에 |
 | `EXPIRED` | 만료 + 유예일도 지남 | 갱신 요청 |
 | `WRONG_MACHINE` | 다른 PC 용으로 발급된 파일 | 이 PC 의 Machine ID 로 재발급 요청 |
@@ -77,7 +80,7 @@ Details    License ID · Licensee · Issued · Expires · Tools · PC · File
 | `BAD_SIGNATURE` | 내용이 바뀌었거나 개발자가 발급한 파일이 아니다 | 받은 파일을 그대로 다시 넣기 (편집 금지) |
 | `BAD_FORMAT` · `UNREADABLE` | 라이선스 파일이 아니거나 읽을 수 없다 | 파일 확인 |
 
-검사 순서는 서명 → PC 지문 → 만료(+유예) → 툴 범위. **서명이 틀린 파일의 내용은 화면에 보여 주지 않는다** (믿을 수 없는 값이므로).
+검사 순서는 서명 → PC 지문 → 만료(+유예) → 툴 범위 → **온라인 해지**(v01.01). 앞 단계를 통과한 파일이 있을 때만 서명된 해지 목록(`revocation.json`)을 `Search` 한 번에 한 번 받는다. 해지 목록의 서버 날짜로 만료를 다시 계산한다(PC 시계 되돌리기 방어). **서명이 틀린 파일의 내용은 화면에 보여 주지 않는다** (믿을 수 없는 값이므로).
 
 ## 5. Machine ID (PC 지문)
 
@@ -127,12 +130,12 @@ Framework/tests/test_license.py
 
 ```
 python Framework/tests/test_license.py                                 # 순수 66 항목 (mayapy 로도)
-mayapy tools/B00000_License_Checker/tests/test_ui_offscreen.py         # 오프스크린 UI 20 항목
+mayapy tools/B00000_License_Checker/tests/test_ui_offscreen.py         # 오프스크린 UI 24 항목
 ```
 
 시험은 임시 키쌍 · 임시 폴더만 쓴다 (실제 개인키 · 실제 문서 폴더를 건드리지 않는다).
 
 ## 9. 아직 없는 것
 
-온라인 해지 목록 · 서버 시각 (P4), 시계 되돌리기 방지, 각 툴 진입 파일에 `check()` 삽입 (P3), exe 빌드.
-이 툴이 "유효" 라고 해도 지금은 어떤 툴도 라이선스를 검사하지 않는다 — 검사기와 검사 로직만 있는 단계다.
+exe 빌드. 해지 목록은 GitHub raw 로 받으므로 **해지를 푸시한 뒤 반영까지 최대 5분쯤**(CDN 캐시) 걸릴 수 있다.
+릴리즈 툴의 guard 는 지금 관찰 모드(`ENFORCE=False`)라 실패해도 로그만 남긴다 — 이 검사기는 집행 모드와 무관하게 실제 판정을 보여 준다.

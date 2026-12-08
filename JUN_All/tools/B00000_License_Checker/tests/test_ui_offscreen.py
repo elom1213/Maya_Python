@@ -32,6 +32,9 @@ SEED = os.urandom(32)
 PUBLIC = ed25519.public_key_from_seed(SEED)
 MACHINE = "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-0000-1111"
 TODAY = datetime.date(2027, 1, 10)
+# 온라인 주입 - 실제 해지 목록 · 실제 상태 파일을 건드리지 않는다. REV = None 이면 오프라인.
+REV = {"payload": {"revoked": [], "server_date": TODAY.isoformat(), "format": 1}}
+STATE = {}
 
 
 def check(name, cond, detail=""):
@@ -52,6 +55,8 @@ def window():
     # 창을 만들 때 한 번 찾으므로 주입값은 만든 뒤에 넣고 다시 찾는다.
     w = MW.MainWindow(None)
     w.eval_kwargs = dict(today=TODAY, machine=MACHINE, public_key=PUBLIC)
+    w.online_deps = dict(fetcher=lambda: REV["payload"],
+                         state_io=(lambda: dict(STATE), lambda rec: (STATE.clear(), STATE.update(rec))))
     ThemeManager.load_theme_to_widget(w, LA.THEME)
     w.show()
     w.refresh()
@@ -143,6 +148,34 @@ def main(tmp):
           JL.BAD_FORMAT in st and JL.BAD_SIGNATURE in st and len(st) == 6, st)
     forged = st.index(JL.BAD_SIGNATURE)
     check("U15 forged file content not shown", w.tree.topLevelItem(forged).text(MW.COL_LICENSEE) == "")
+
+    # U21 : 해지 목록에 오른 라이선스 -> REVOKED (다른 파일은 그대로)
+    good = st.index(JL.OK)
+    REV["payload"]["revoked"] = ["JLIC-TEST-b_good.jlic"]
+    w.on_search()
+    st2 = statuses(w)
+    w.tree.setCurrentItem(w.tree.topLevelItem(good))
+    check("U21 revoked license -> REVOKED banner, others unchanged",
+          st2[good] == JL.REVOKED and [s for i, s in enumerate(st2) if i != good]
+          == [s for i, s in enumerate(st) if i != good]
+          and w.lbl_banner.text().startswith("NOT VALID  [REVOKED]"), st2)
+    REV["payload"]["revoked"] = []
+
+    # U22 : 오프라인 + 최근 온라인 기록 있음 -> OK_OFFLINE
+    saved = REV["payload"]
+    REV["payload"] = None
+    w.on_search()
+    w.tree.setCurrentItem(w.tree.topLevelItem(good))
+    check("U22 offline with a recent check -> VALID (OFFLINE)",
+          statuses(w)[good] == JL.OK_OFFLINE and w.lbl_banner.text().startswith("VALID (OFFLINE)"), statuses(w))
+
+    # U23 : 오프라인 + 기록 없음 -> OFFLINE_STALE
+    STATE.clear()
+    w.on_search()
+    check("U23 offline with no record -> OFFLINE_STALE", statuses(w)[good] == JL.OFFLINE_STALE, statuses(w))
+    REV["payload"] = saved
+    w.on_search()
+    check("U24 back online -> OK again", statuses(w) == st, statuses(w))
 
     # U16 : 내장 공개키로 보면 임시 키 파일은 전부 실패 (주입이 빠졌을 때의 기본 동작)
     w.eval_kwargs = {}
