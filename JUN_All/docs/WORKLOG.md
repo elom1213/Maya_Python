@@ -35,6 +35,12 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-08 (오늘)
 
+> [!summary] **`A00240_PathTool` v01.39 — Tree 탭에서 바꾼 창 크기 유지** `#A00240_PathTool`
+- 요청: Tree 탭에서 창 크기를 바꾸고 다른 탭을 봤다가 돌아오면 크기가 바뀐다 → 그대로이게.
+- 원인: 탭을 바꿀 때마다 공용 `tabFit` 이 창 높이를 현재 페이지에 다시 맞춘다(v01.31). 재현 = Tree 700 x 520 → ShortCut → Tree 가 700 x 507.
+- 수정(`main_window`): 탭을 떠날 때 들어왔을 때와 크기가 다르면 적고(`_on_tab_changed`), 돌아와 `tabFit.fitted` 직후 그 크기로(`_on_tab_fitted`). Tree 만(`_keep_size_tabs`), 실행 중에만 기억. 공용 tabFit 은 손대지 않음.
+- 검증: 오프스크린 9/9(수정 전 3/9). tabFit 전수 시험(mayapy)에서 A00240 실패 없음 — 다른 툴 6건 실패(A00540 · A00620 · A00650)는 이 수정과 무관, 손대지 않음.
+
 > [!summary] **`B00000_License_Checker` v01.01 — 온라인 해지 검사 추가 (해지한 라이선스가 VALID 로 보이던 문제)** `#B00000_License_Checker`
 - 증상: 매니저에서 `JLIC-20261208-DCD9` 를 해지하고 해지 저장소를 푸시했는데 검사기는 계속 `VALID`. 원격 `revocation.json` 에는 정상 게시돼 있었다.
 - 원인: 검사기가 오프라인 검사 `evaluate_file` 만 불렀다. 해지 대조 `evaluate_online` 은 `guard()` 안에서만 호출 → 릴리즈 툴은 `REVOKED`, 검사기만 `OK`.

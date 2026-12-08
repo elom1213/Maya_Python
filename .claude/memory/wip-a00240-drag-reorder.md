@@ -39,4 +39,9 @@ A00240_PathTool **v01.28** (2026-10-23) — Shortcut 탭의 Path 버튼을 누�
 
 검증: 오프스크린 PySide6 42항목(`verify_a00240.py`) + 21항목(`verify_a00240_elide.py`). **실기 눈 확인 아직.**
 
+**v01.39 (2026-12-08) — Tree 탭은 사용자가 바꾼 창 크기를 기억.** 사용자: "Tree 에서 크기를 바꾸고 다른 탭 갔다 오면 그대로이게".
+tabFit 은 탭 전환마다 높이를 다시 맞추므로, **늘려 쓰는 페이지(트리 · 리스트)** 는 툴 쪽에서 `tabs.currentChanged`(떠나는 탭 크기 적기 — tabFit 은 singleShot 이라
+이 시점엔 아직 옛 크기) + `tab_fit.fitted`(맞춘 직후 기억한 크기로 resize) 두 연결로 푼다. 들어왔을 때와 크기가 같으면 적지 않는다(다른 탭에서 바꾼 폭이 굳지 않게).
+`_keep_size_tabs` 에 탭 인덱스를 더하면 다른 탭도 같은 동작. 실행 중에만 기억. 다른 툴에서 같은 요청이 오면 이 패턴.
+
 관련: [[wip-a00240-button-colors]], [[wip-a00240-shrink-anim]], [[qtabwidget-min-size-hidden-pages]], [[tsl-selection-order]]
