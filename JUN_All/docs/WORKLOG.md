@@ -35,6 +35,14 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-08 (오늘)
 
+> [!summary] **라이선스 방식 C 전면 구현 — `Framework/license` 온라인 해지 · 릴리즈 빌더 guard 주입 · 매니저/해지/V02 세 저장소** `#licensing`
+- 계획서: `JUN_Tool_Licensing_plan`(결정 D1~D12 확정) + 신규 `JUN_License_C_Rollout_plan`(계획서만으로 구현 가능한 상세판). 두 문서 Dnable_repo/dev 푸시(`eb2f0b1b`).
+- S2 `Framework/license`: `online.py`(서명된 `revocation.json` GET·검증, urllib) + `guard`/`ENFORCE`(관찰 모드) + `evaluate_online`(서버시각 만료 교정 · 오프라인 7일 · 시계 되돌림 방어) + `state.json`. 시험 22 신규(+기존 66 회귀 없음).
+- S5 `A00510_release_builder`: 진입 함수(run/main)에 guard 자동 주입(도크스트링 보존·멱등) + `enforce_license`(복사본만 `ENFORCE=True`) + LICENSE 작성. 실제 6툴 compile 포함 시험 43.
+- 세 저장소 로컬 구성(외부 push 는 그 턴 요청 시만): 매니저 `0031_JUN_License_Manager`(issue/revoke CLI · vendored 검사 로직 · 대장 · 골든 시험, 개인키는 repo 밖) · 해지 `0031_maya_python_Release_Revocation`(초기 빈 `revocation.json` 서명) · V02 `0030_maya_python_Release_v02`(5툴+검사기, guard 관찰 주입, MIT→독점 LICENSE, 설치 스크립트 V02 리타깃).
+- 집행 = **관찰(`ENFORCE=False`) 시작** → 기존 사용자 안 막힘(라이선스 배포는 사용자 요청으로 보류). 기본 만료 90일 · 유예 7일 · 오프라인 7일.
+- 남음: 매니저 PySide 발급 창(P2 꾸밈 — CLI 로는 동작), 외부 3저장소 push(요청 시), 준비되면 `enforce` 전환 빌드.
+
 > [!summary] **`B00000_License_Checker` v01.00 — 라이선스 파일 검사기 + `Framework/license/` 검사 로직 (라이선싱 계획 P1)** `#B00000_License_Checker`
 - 요청: `JUN_Tool_Licensing_plan` 맥락에서 라이선스 파일을 PC 에서 찾아 유효한지 알려 주는 간단한 UI. 작업 전 타당성 판단 → 스탠드얼론 가능 여부 질문 → **진입점 두 개(마야 셸프 + 윈도우 스탠드얼론)** 로 결정, 계획서 먼저 작성.
 - 검사 로직은 툴이 아니라 `Framework/license/` 에 (`ed25519` · `machine_id` · `jun_license`) — 릴리즈 툴이 부를 `check(tool_name)` 와 같은 코드. 순서 = 서명 → PC 지문 → 만료(+유예) → 툴 범위, 서명이 틀린 파일의 내용은 싣지 않는다.

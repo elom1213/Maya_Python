@@ -11,7 +11,7 @@ updated: 2026-12-08
 이 문서 하나만 보고 구현할 수 있게 쓴다 — 파일 경로 · 모듈 API · 파일 형식 · 주입 코드 · 시험 · 단계 순서까지.
 
 - **작성일**: 2026-12-08
-- **상태**: **계획 확정, 구현 대기.** 아래 11장 단계(S1~S8)를 위에서부터.
+- **상태**: **S1~S6 구현 완료 (2026-12-08), 로컬 커밋만.** S2(온라인·guard, 시험 22) · S5(빌더 주입, 시험 43) = Maya_Python. S3(매니저 `0031_JUN_License_Manager`) · S4(해지 `0031_maya_python_Release_Revocation` 초기 발행) · S6(V02 `0030_maya_python_Release_v02` 빌드·검증) = 외부 repo 로컬 커밋. **남음**: 매니저 PySide 발급 창(S3 의 GUI 부분 — CLI 로는 동작), 외부 3저장소 push(요청 시), enforce 전환 빌드. 아래 11장 참고.
 - **전제**: P0·P1 은 이미 끝났다 — `Framework/license/{ed25519,jun_license,machine_id}.py`, 발급 CLI `dev/license_issuer/issue_license.py`, 검사기 `tools/B00000_License_Checker`. 이 계획은 그 위에 **온라인 해지(P4) · 매니저 툴(P2) · V02 빌드(P3)** 를 얹는다.
 - **집행 모드**: V02 는 **관찰 모드(`ENFORCE=False`)** — 검사는 돌지만 차단은 안 한다. 기존 사용자를 막지 않으려는 결정(D10).
 
@@ -425,16 +425,18 @@ Copyright (c) 2026 Ji Hun Park (elom1213). All rights reserved.
 
 ## 11. 단계 (위에서부터, 완료기준)
 
-| 단계 | 내용 | 완료기준 |
-|------|------|----------|
-| **S1** | 세 repo 로컬 준비 — #1 `0031_JUN_License_Manager`, #3 `Maya_Tool_Revoke`, #2 빌드 대상 clone. 브랜치(main) 확인 | 세 clone 존재, 빈 repo 면 초기 커밋 준비 |
-| **S2** | `Framework/license/online.py` + `jun_license.py`(ENFORCE·guard·evaluate_online·state) | 10장 P4·집행 시험 통과 |
-| **S3** | 매니저 repo #1 구성 — vendoring + `issue_cli`(90일 기본·--ledger) + GUI + `.gitignore`(키 제외) + golden 시험 | 발급 → vendored 검사 `OK`, 대장 append |
-| **S4** | 해지 발행 — `revoke_cli` + repo #3 초기 `revocation.json`(빈 목록·서명) | 매니저가 서명 파일 생성, online.fetch 가 검증 통과 |
-| **S5** | 빌더 변경 — guard 자동 주입 + `enforce_license` 옵션 + `LICENSE` 쓰기 | 빌더 시험 통과 |
-| **S6** | **V02 빌드**(6툴·관찰·새 LICENSE) → repo #2 | 클린 경로 import 시 관찰 로그, 차단 없음 |
-| **S7** | README 도식(8장) 매니저 repo #1 에 | 도식 2종 렌더 확인 |
-| **S8** | 문서·WORKLOG·메모 갱신 | 계획서 상태 갱신, 메모 [[wip-b00000-license-checker]] 확장 |
+| 단계 | 내용 | 완료기준 | 상태 |
+|------|------|----------|------|
+| **S1** | 세 repo 로컬 준비 — #1 `0031_JUN_License_Manager`, #3 `0031_maya_python_Release_Revocation`, #2 `0030_maya_python_Release_v02` clone. 브랜치(main) | 세 clone 존재 | ✅ |
+| **S2** | `Framework/license/online.py` + `jun_license.py`(ENFORCE·guard·evaluate_online·state) | 10장 P4·집행 시험 통과 | ✅ 22/22 |
+| **S3** | 매니저 repo #1 — vendoring + `issue_cli`(90일 기본·--ledger) + `revoke_cli` + `.gitignore`(키 제외) + golden 시험 | 발급 → vendored 검사 `OK` | ✅ CLI (PySide 발급 창 = 남음) |
+| **S4** | 해지 발행 — `revoke_cli` + repo #3 초기 `revocation.json`(빈 목록·서명) | online.fetch 가 검증 통과 | ✅ |
+| **S5** | 빌더 변경 — guard 자동 주입 + `enforce_license` + `LICENSE` | 빌더 시험 통과 | ✅ 43/43 |
+| **S6** | **V02 빌드**(6툴·관찰·새 LICENSE) → repo #2 | 클린 경로 import 시 관찰, 차단 없음 | ✅ 검증됨 |
+| **S7** | README 도식(8장) 매니저 repo #1 | 도식 2종 | ✅ |
+| **S8** | 문서·WORKLOG·메모 갱신 | 계획서 상태 · 메모 확장 | ✅ |
+
+> 외부 3저장소(#1·#2·#3)는 **로컬 커밋까지** 돼 있고 push 는 각각 그 턴에 요청할 때. 매니저 PySide 발급 창과 `enforce=True` 전환 빌드는 사용자 요청 시.
 
 > 푸시(repo #1·#2·#3)는 **각각 그 턴에 요청이 있을 때만.** 라이선스 실배포(enforce=True 빌드·발급)는 사용자가 "배포" 라고 할 때(D10, 요청 7 "보류 가능").
 

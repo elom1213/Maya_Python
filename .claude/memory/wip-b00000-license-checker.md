@@ -1,6 +1,6 @@
 ---
 name: wip-b00000-license-checker
-description: B00000_License_Checker v01.00 + Framework/license (라이선싱 계획 P0 · P1) - 검사 로직 위치 · 정해진 형식 · 개인키 위치 · 남은 단계
+description: B00000_License_Checker + Framework/license + 방식 C 전면(세 저장소 · guard 관찰 · V02 빌드) - 검사 로직 위치 · 형식 · 개인키 · 세 repo · 남은 것
 metadata:
   node_type: memory
   type: project
@@ -32,7 +32,14 @@ metadata:
 임시 키쌍을 `public_key=` 로 주입 · `MAYA_APP_DIR` / `APPDATA` / `JUN_LICENSE_DIR` 을 임시 폴더로 — 실제 키 · 실제 Documents 를 건드리지 않는다.
 mayapy 스모크 끝의 Fatal Error 는 `maya.standalone` 뒤 `os._exit` 때 마야 자체 종료 처리에서 나는 것 (툴과 무관).
 
-**남은 것** — 마야 GUI · bat 더블클릭 · 다른 PC 지문 확인(사람), 릴리즈 빌드 · 배포(사용자 요청 시), P2 발급 창, P3 진입 파일 61개에 `check()`, P4 온라인 해지.
+**방식 C 전면 구현 (2026-12-08, 계획서 `JUN_License_C_Rollout_plan.md`, 결정 D1~D12 확정)** — 세 저장소 구조. 외부 3개는 **로컬 커밋만**, push 는 그 턴 요청 시.
+- **온라인·집행** `Framework/license`: `online.py`(서명된 `revocation.json` GET·검증, urllib, 위조목록 거부, 일반 User-Agent) · `jun_license.ENFORCE`(기본 False=관찰) · `OFFLINE_MAX_DAYS=7` · `evaluate_online`(서버시각으로 만료 교정 · 오프라인 7일 초과 차단 · 시계 되돌림 OFFLINE_STALE) · `guard(tool)`(관찰=로그만 True / enforce=차단) · `state.json` = `<Documents>/maya/JUN_License/.state`(클라가 쓰는 best-effort, 개인키 없어 서명 못 함). 시험 `Framework/tests/test_license_online.py` 22.
+- **빌더** `dev/A00510_release_builder/app/core/license_inject.py`: 진입 함수(run/main) 본문 첫 줄에 guard 블록 자동 주입(도크스트링 보존 · 멱등 · 마커 `# --- JUN license guard`) · `set_enforce`(복사본 `ENFORCE=False`→True) · `LICENSE_TEXT`. `release(..., inject_guard, enforce_license, license_text)`. **dev 원본 불변, 복사본만.** 시험 `tests/test_license_inject.py` 43(실제 6툴 compile).
+- **세 저장소**: ① 매니저 `C:\...\JP\0031_JUN_License_Manager`(remote JUN_License_Manager, 비공개) = `manager/{issue_cli,revoke_cli,_bootstrap}.py` + `vendor/Framework/license`(프로덕션과 바이트 동일 — canonical 일치, 골든 시험으로 드리프트 방어) + `ledger/{issued.jsonl,revoked.json}` + README 도식. **개인키·`.jlic` 는 `.gitignore`(repo 금지).** ② 해지 `C:\...\JP\0031_maya_python_Release_Revocation`(remote Maya_Tool_Revoke, 공개) = 서명된 `revocation.json`(raw URL `.../Maya_Tool_Revoke/main/revocation.json`), `revoke_cli.py add/remove/publish --revoke-repo`. ③ V02 `C:\...\JP\0030_maya_python_Release_v02`(remote Maya_Tool_Release_V02) = 5툴+검사기, guard 관찰 주입, Framework/license 동봉, **MIT→독점 LICENSE**, install.bat REPO_URL 만 V02 로 리타깃(나머지 스캐폴딩은 v01 그대로).
+- **파라미터**: 만료 기본 90일 · 유예 7일 · 오프라인 7일 · 관찰 시작(기존 사용자 보호, 배포 보류). 연락처 LICENSE 7번 = `<CONTACT>` 미정.
+- **남은 것** — 매니저 PySide 발급 창(S3 GUI, CLI 로는 동작), 외부 3저장소 push(요청 시), `enforce=True` 전환 빌드, 마야 GUI 확인(사람).
+
+**이전(P0·P1) 남은 것** — 마야 GUI · bat 더블클릭 · 다른 PC 지문 확인(사람).
 QLabel 에 긴 경로(띄어쓰기 없음)를 넣으면 창 최소 폭이 경로 길이만큼 밀린다 → 읽기 전용 QLineEdit 로.
 
 관련: [[release-layout-launch-py]] · [[wip-release-builder-qt]] · [[new-tool-needs-icon]]
