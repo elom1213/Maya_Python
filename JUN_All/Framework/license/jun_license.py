@@ -43,9 +43,14 @@ MAX_FILE_BYTES = 64 * 1024             # 라이선스는 1 KB 안팎 - 이보다
 
 ANY = "*"                              # tools / machine_id 의 "전부"
 
+# 집행 모드 (계획서 JUN_License_C_Rollout_plan.md D10). 릴리즈 빌더가 산출물에서 True 로 바꾼다.
+ENFORCE = False                        # False = 관찰 모드 (로그만, 차단 안 함)
+OFFLINE_MAX_DAYS = 7                   # 마지막 온라인 확인이 이보다 오래면 차단 (enforce 시, D11)
+
 # 결과 코드
 OK = "OK"
 OK_GRACE = "OK_GRACE"                  # 만료됐지만 유예일 안 - 통과
+OK_OFFLINE = "OK_OFFLINE"              # 오프라인이지만 마지막 온라인 확인이 OFFLINE_MAX_DAYS 이내 - 통과
 NOT_FOUND = "NOT_FOUND"
 UNREADABLE = "UNREADABLE"
 BAD_FORMAT = "BAD_FORMAT"
@@ -53,9 +58,11 @@ BAD_SIGNATURE = "BAD_SIGNATURE"
 WRONG_MACHINE = "WRONG_MACHINE"
 EXPIRED = "EXPIRED"
 TOOL_NOT_COVERED = "TOOL_NOT_COVERED"
+REVOKED = "REVOKED"                    # 개발자가 해지 목록에 올림 (온라인, P4)
+OFFLINE_STALE = "OFFLINE_STALE"        # 오프라인인데 마지막 온라인 확인이 너무 오래됨 / 시계 되돌림
 
 # 실패가 여럿일 때 사용자에게 보여 줄 순서 - "거의 맞았던" 것이 먼저.
-_FAIL_ORDER = [EXPIRED, TOOL_NOT_COVERED, WRONG_MACHINE, BAD_SIGNATURE, BAD_FORMAT, UNREADABLE]
+_FAIL_ORDER = [REVOKED, OFFLINE_STALE, EXPIRED, TOOL_NOT_COVERED, WRONG_MACHINE, BAD_SIGNATURE, BAD_FORMAT, UNREADABLE]
 
 
 class LicenseResult(object):
@@ -70,7 +77,7 @@ class LicenseResult(object):
 
     @property
     def ok(self):
-        return self.status in (OK, OK_GRACE)
+        return self.status in (OK, OK_GRACE, OK_OFFLINE)
 
     def __repr__(self):
         return "<LicenseResult {0} {1}>".format(self.status, os.path.basename(self.path))
@@ -339,3 +346,197 @@ def check(tool_name, extra_dirs=None):
         return result.ok, "[{0}] {1}".format(result.status, result.message)
     except Exception as exc:                     # 검사 자체가 깨져도 툴을 예외로 죽이지 않는다
         return False, "[ERROR] License check failed: {0}".format(exc)
+
+
+# ----------------------------------------------------------------------
+# 온라인 해지 + 오프라인 수명 (방식 C, P4) · 집행(guard)
+# 계획서 docs/plans/JUN_License_C_Rollout_plan.md 2-3 · 3-2.
+# ----------------------------------------------------------------------
+
+STATE_DIRNAME = ".state"
+STATE_FILE = "state.json"
+
+
+def state_path():
+    """온라인 확인 기록을 두는 곳 (사용자 쓰기 가능 폴더 - Framework 안이 아니다)."""
+    return os.path.join(default_dir(), STATE_DIRNAME, STATE_FILE)
+
+
+def _state_read(state_io=None):
+    if state_io is not None:
+        data = state_io[0]()
+        return data if isinstance(data, dict) else {}
+    try:
+        with open(state_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _state_write(server_date, state_io=None, today=None):
+    rec = {
+        "last_server_date": server_date.isoformat(),
+        "last_online_check": (today or datetime.date.today()).isoformat(),
+        "format": 1,
+    }
+    if state_io is not None:
+        state_io[1](rec)
+        return
+    try:
+        path = state_path()
+        folder = os.path.dirname(path)
+        if not os.path.isdir(folder):
+            os.makedirs(folder)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(rec, f)
+    except Exception:
+        pass
+
+
+def _expiry_at(payload, path, today):
+    """서명 검증된 payload 의 만료를 주어진 '오늘'로 재평가한다 (서버 날짜로 시계 교정)."""
+    expires = _parse_date(payload.get("expires"), "expires")
+    grace = payload.get("grace_days", 0)
+    if isinstance(grace, bool) or not isinstance(grace, int) or grace < 0:
+        grace = 0
+    days_left = (expires - today).days
+    if days_left < -grace:
+        return LicenseResult(
+            EXPIRED, "The license expired on {0} ({1} day(s) ago).".format(
+                expires.isoformat(), -days_left), path, payload, days_left)
+    if days_left < 0:
+        return LicenseResult(
+            OK_GRACE, "The license expired on {0}. Grace period: {1} more day(s).".format(
+                expires.isoformat(), grace + days_left), path, payload, days_left)
+    return LicenseResult(
+        OK, "The license is valid until {0} ({1} day(s) left).".format(
+            expires.isoformat(), days_left), path, payload, days_left)
+
+
+def evaluate_online(result, today=None, fetcher=None, state_io=None, public_key=None):
+    """오프라인 검사가 통과한 result 를 받아 온라인 해지 · 서버 시각 · 오프라인 수명까지 본다.
+
+    fetcher  : () -> revocation payload(dict) 또는 None. 기본 = online.fetch_revocation (서명 검증 포함).
+    state_io : (read()->dict, write(rec)) 주입 (시험용). 기본 = state_path() 파일.
+    today    : 주입 (기본 오늘).
+    result 가 None 이거나 이미 실패면 그대로 돌려준다.
+    """
+    if result is None or not result.ok:
+        return result
+    today = today or datetime.date.today()
+    payload = result.payload
+    license_id = payload.get("license_id")
+    path = result.path
+
+    if fetcher is None:
+        from Framework.license import online as _online
+
+        def fetcher():
+            return _online.fetch_revocation(public_key=public_key)
+
+    try:
+        rev = fetcher()
+    except Exception:
+        rev = None
+
+    if rev is not None:
+        from Framework.license import online as _online
+        sdate = _online.server_date(rev) or today
+        _state_write(sdate, state_io, today=today)
+        if license_id and _online.is_revoked(rev, license_id):
+            return LicenseResult(
+                REVOKED, "This license was revoked by the developer.", path, payload, result.days_left)
+        try:
+            return _expiry_at(payload, path, sdate)      # 서버 날짜로 만료 재평가
+        except _FormatError:
+            return result
+
+    # 오프라인 - 마지막 성공한 온라인 확인을 본다
+    state = _state_read(state_io)
+    try:
+        last = datetime.datetime.strptime(str(state.get("last_server_date")), "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        last = None
+
+    if last is None:
+        return LicenseResult(
+            OFFLINE_STALE,
+            "Cannot verify online and no recent check is on record. Connect to the internet once.",
+            path, payload, result.days_left)
+    if today < last:
+        return LicenseResult(
+            OFFLINE_STALE, "The system clock is earlier than the last verification.",
+            path, payload, result.days_left)
+    age = (today - last).days
+    if age > OFFLINE_MAX_DAYS:
+        return LicenseResult(
+            OFFLINE_STALE,
+            "Not verified online for {0} day(s) (limit {1}). Connect to the internet.".format(
+                age, OFFLINE_MAX_DAYS),
+            path, payload, result.days_left)
+    return LicenseResult(
+        OK_OFFLINE, "Offline. Last verified {0} ({1} day(s) ago).".format(last.isoformat(), age),
+        path, payload, result.days_left)
+
+
+def guard(tool_name, logger=None, enforce=None, extra_dirs=None, online_deps=None):
+    """릴리즈 진입 파일이 부르는 한 줄. -> bool (계속해도 되나). 어떤 예외도 내지 않는다.
+
+    enforce     : None 이면 모듈 상수 ENFORCE 를 따른다.
+                  관찰 모드(False)면 실패해도 로그만 남기고 True 를 돌려준다.
+    online_deps : evaluate_online 에 넘길 시험용 주입 (today/fetcher/state_io/public_key).
+    """
+    if enforce is None:
+        enforce = ENFORCE
+    try:
+        offline = best(evaluate_all(tool_name, extra_dirs)) or not_found_result()
+        result = evaluate_online(offline, **(online_deps or {})) if offline.ok else offline
+        reason = "[{0}] {1}".format(result.status, result.message)
+        passed = result.ok
+    except Exception as exc:
+        reason = "[ERROR] License check failed: {0}".format(exc)
+        passed = False
+
+    if logger:
+        try:
+            logger(reason)
+        except Exception:
+            pass
+
+    if passed:
+        return True
+
+    if not enforce:
+        if logger:
+            try:
+                logger("[OBSERVE] would block: " + reason)
+            except Exception:
+                pass
+        return True
+
+    try:
+        show_block_dialog(reason)
+    except Exception:
+        pass
+    return False
+
+
+def show_block_dialog(reason):
+    """PySide 가 있고 QApplication 이 떠 있으면 영어 안내창, 아니면 print. 마야 · 스탠드얼론 안전."""
+    text = ("This tool is not licensed on this computer.\n\n{0}\n\n"
+            "Please contact the developer for a license or renewal.".format(reason))
+    widgets = None
+    for mod in ("PySide6", "PySide2"):
+        try:
+            widgets = __import__(mod, fromlist=["QtWidgets"]).QtWidgets
+            break
+        except Exception:
+            widgets = None
+    try:
+        if widgets is not None and widgets.QApplication.instance() is not None:
+            widgets.QMessageBox.warning(None, "License", text)
+            return
+    except Exception:
+        pass
+    print("[LICENSE] " + text)
