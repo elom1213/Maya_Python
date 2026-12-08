@@ -477,10 +477,18 @@ class MainWindow(QWidget):
         eng_row.addStretch(1)
 
         eng_row.addWidget(QLabel("Mode"))
+        # v01.50 - Vertex Index 추가 (사용자 요청). 값 = Kangaroo TransferMode 번호 (core ASSOCIATIONS).
         cmb = QComboBox()
-        cmb.addItem("Closest Point")
-        cmb.setEnabled(False)
-        cmb.setToolTip("Closest point (like Kangaroo's Closest Point).")
+        for label, value in wt_mgr.ASSOCIATIONS:
+            cmb.addItem(label, value)
+        cmb.setToolTip(
+            "Closest Point: each target vertex takes the weights of the closest point\n"
+            "on the source surface (like Kangaroo's Closest Point).\n"
+            "Vertex Index: each target vertex takes the weights of the source vertex\n"
+            "with the SAME index - for meshes with the same topology (shape and position\n"
+            "may differ). Uses one source: with several sources only the first is used.\n"
+            "Target vertices past the source's vertex count are left as they are.")
+        self.cmb_transfer_assoc = cmb
         eng_row.addWidget(cmb)
         opt_layout.addLayout(eng_row)
 
@@ -521,8 +529,8 @@ class MainWindow(QWidget):
     #: Transfer 탭 맨 위 설명 (v01.46). 두 글은 **같은 4줄**로 맞춘다 - 줄 수가 같아야 높이가 같다.
     TRANSFER_DESC = (
         "Transfer skin weights from the SOURCE meshes (list below) to the\n"
-        "targets, by closest point. Target mode says how the targets are\n"
-        "picked - the scene selection (every source acts together on each\n"
+        "targets (Mode: closest point or vertex index). Target mode says how\n"
+        "targets are picked - the scene selection (every source acts on each\n"
         "selected mesh), or a second list paired 1:1 with the sources.")
     TRANSFER_DESC_CLASSIC = (
         "Classic move tool (was the Weights > Classic tab).\n"
@@ -590,6 +598,7 @@ class MainWindow(QWidget):
         engine = "kangaroo" if self.rb_transfer_kangaroo.isChecked() else "native"
         pairs = self.transfer_mode() == wt_mgr.MODE_PAIRS
         targets = self.tsl_transfer_tgt.get_all_items() if pairs else []
+        association = self.cmb_transfer_assoc.currentData()
 
         dlg = JUN_mod_progress_qt_v01(
             self, title="Skin Tool - Transfer",
@@ -601,11 +610,12 @@ class MainWindow(QWidget):
         try:
             if pairs:
                 count, msg = wt_mgr.transfer_pairs(
-                    sources, targets, engine=engine, progress=dlg.callback())
+                    sources, targets, engine=engine, progress=dlg.callback(),
+                    association=association)
             else:
                 count, msg = wt_mgr.transfer_to_mesh(
                     sources, respect_soft=self.cb_transfer_soft.isChecked(),
-                    engine=engine, progress=dlg.callback())
+                    engine=engine, progress=dlg.callback(), association=association)
         except Exception as exc:                            # noqa: BLE001
             # 코어는 실패를 메시지로 돌려주지만, 뚫고 올라온 것이 있으면 로그로 남긴다 -
             # 모달 팝업이 뜬 채로 트레이스백만 나오면 사용자는 창이 멈춘 것으로 본다.

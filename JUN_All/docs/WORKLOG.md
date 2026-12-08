@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-03
+updated: 2026-12-08
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,76 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-03 (오늘)
+## 2026-12-08 (오늘)
+
+> [!summary] **`A00240_PathTool` v01.39 — Tree 탭에서 바꾼 창 크기 유지** `#A00240_PathTool`
+- 요청: Tree 탭에서 창 크기를 바꾸고 다른 탭을 봤다가 돌아오면 크기가 바뀐다 → 그대로이게.
+- 원인: 탭을 바꿀 때마다 공용 `tabFit` 이 창 높이를 현재 페이지에 다시 맞춘다(v01.31). 재현 = Tree 700 x 520 → ShortCut → Tree 가 700 x 507.
+- 수정(`main_window`): 탭을 떠날 때 들어왔을 때와 크기가 다르면 적고(`_on_tab_changed`), 돌아와 `tabFit.fitted` 직후 그 크기로(`_on_tab_fitted`). Tree 만(`_keep_size_tabs`), 실행 중에만 기억. 공용 tabFit 은 손대지 않음.
+- 검증: 오프스크린 9/9(수정 전 3/9). tabFit 전수 시험(mayapy)에서 A00240 실패 없음 — 다른 툴 6건 실패(A00540 · A00620 · A00650)는 이 수정과 무관, 손대지 않음.
+
+> [!summary] **`B00000_License_Checker` v01.01 — 온라인 해지 검사 추가 (해지한 라이선스가 VALID 로 보이던 문제)** `#B00000_License_Checker`
+- 증상: 매니저에서 `JLIC-20261208-DCD9` 를 해지하고 해지 저장소를 푸시했는데 검사기는 계속 `VALID`. 원격 `revocation.json` 에는 정상 게시돼 있었다.
+- 원인: 검사기가 오프라인 검사 `evaluate_file` 만 불렀다. 해지 대조 `evaluate_online` 은 `guard()` 안에서만 호출 → 릴리즈 툴은 `REVOKED`, 검사기만 `OK`.
+- 수정: `main_window._apply_online` — 오프라인 통과분에 `evaluate_online` 을 더함(guard 와 같은 순서). 해지 목록은 `Search` 한 번에 한 번, 통과 파일이 없으면 네트워크 안 씀. 새 표시 `REVOKED` · `OFFLINE_STALE` · `VALID (OFFLINE)`.
+- 검증: UI 시험 20 → 24(해지 · 오프라인 · 기록 없음 · 복귀, 온라인은 주입), 실제 해지된 파일로 창을 띄워 `NOT VALID [REVOKED]` 확인.
+
+> [!summary] **라이선스 방식 C 전면 구현 — `Framework/license` 온라인 해지 · 릴리즈 빌더 guard 주입 · 매니저/해지/V02 세 저장소** `#licensing`
+- 계획서: `JUN_Tool_Licensing_plan`(결정 D1~D12 확정) + 신규 `JUN_License_C_Rollout_plan`(계획서만으로 구현 가능한 상세판). 두 문서 Dnable_repo/dev 푸시(`eb2f0b1b`).
+- S2 `Framework/license`: `online.py`(서명된 `revocation.json` GET·검증, urllib) + `guard`/`ENFORCE`(관찰 모드) + `evaluate_online`(서버시각 만료 교정 · 오프라인 7일 · 시계 되돌림 방어) + `state.json`. 시험 22 신규(+기존 66 회귀 없음).
+- S5 `A00510_release_builder`: 진입 함수(run/main)에 guard 자동 주입(도크스트링 보존·멱등) + `enforce_license`(복사본만 `ENFORCE=True`) + LICENSE 작성. 실제 6툴 compile 포함 시험 43.
+- 세 저장소 로컬 구성(외부 push 는 그 턴 요청 시만): 매니저 `0031_JUN_License_Manager`(issue/revoke CLI · vendored 검사 로직 · 대장 · 골든 시험, 개인키는 repo 밖) · 해지 `0031_maya_python_Release_Revocation`(초기 빈 `revocation.json` 서명) · V02 `0030_maya_python_Release_v02`(5툴+검사기, guard 관찰 주입, MIT→독점 LICENSE, 설치 스크립트 V02 리타깃).
+- 집행 = **관찰(`ENFORCE=False`) 시작** → 기존 사용자 안 막힘(라이선스 배포는 사용자 요청으로 보류). 기본 만료 90일 · 유예 7일 · 오프라인 7일.
+- 남음: 매니저 PySide 발급 창(P2 꾸밈 — CLI 로는 동작), 외부 3저장소 push(요청 시), 준비되면 `enforce` 전환 빌드.
+
+> [!summary] **`B00000_License_Checker` v01.00 — 라이선스 파일 검사기 + `Framework/license/` 검사 로직 (라이선싱 계획 P1)** `#B00000_License_Checker`
+- 요청: `JUN_Tool_Licensing_plan` 맥락에서 라이선스 파일을 PC 에서 찾아 유효한지 알려 주는 간단한 UI. 작업 전 타당성 판단 → 스탠드얼론 가능 여부 질문 → **진입점 두 개(마야 셸프 + 윈도우 스탠드얼론)** 로 결정, 계획서 먼저 작성.
+- 검사 로직은 툴이 아니라 `Framework/license/` 에 (`ed25519` · `machine_id` · `jun_license`) — 릴리즈 툴이 부를 `check(tool_name)` 와 같은 코드. 순서 = 서명 → PC 지문 → 만료(+유예) → 툴 범위, 서명이 틀린 파일의 내용은 싣지 않는다.
+- 결정(계획서 3장): 서명 검증 = **순수 파이썬 Ed25519**(마야에 `cryptography` 없음, RFC 8032 벡터로 고정) · PC 지문 = `MachineGuid` + 볼륨 시리얼 해시(MAC 은 VPN · 가상 어댑터로 흔들림) · 폴더 = `<Documents>/maya/JUN_License`(윈도우 API 로 구해 마야 안팎이 같은 곳) · 개인키는 저장소 밖 `~/.jun_license`.
+- 발급 CLI `dev/license_issuer/issue_license.py`(keygen · pubkey · issue + 발급 대장 jsonl), 키쌍 생성 후 공개키를 `jun_license.TRUSTED_PUBLIC_KEYS` 에(작업 중 계획서에 추가된 3-4 · D8 = 공개키 신뢰 목록을 반영, 개인키 암호화 D9 는 미정).
+- 창: Machine ID + Copy · Tool 칸 · Search / Browse / Open License Folder · 파일 목록 · 결과 띠(초록 / 노랑 / 빨강) · Details · 로그. 경로 라벨이 창 최소 폭을 658 로 밀던 것 → 읽기 전용 입력 칸(321).
+- 시험: 순수 66/66(python 3.11 · mayapy 3.10) · 오프스크린 UI 20/20 · 실제 키 발급 → `check()` 통과 · `mayapy` 스탠드얼론 실행(maya 미import) · 마야 `run(True)` 리로드 경로. **마야 GUI · bat 더블클릭 · 다른 PC 지문 확인 대기.** 배포(릴리즈 빌드)는 하지 않음.
+- 문서 `docs/B00000_License_Checker.md` · 계획서 `docs/plans/B00000_License_Checker_plan.md`.
+
+## 2026-12-07
+
+> [!summary] **`A00009_JUN_Tools_Loader` v01.01 — 안 연 탭이 빈 셸프로 저장되던 버그 · 다른 PC 경로 아이콘 동봉** `#A00009_JUN_Tools_Loader`
+- 사용자 질문(아이콘이 2 개뿐인데 정상인가)으로 실제 프로파일을 보니 `JUN_01_Def_02` 는 정상(JUN 툴 아이콘 42 = `{{JUN_ALL}}` 경로, 동봉 2, 내장 1)이지만
+  `JUN_01_Def_01`(버튼 50)이 **0 개로 저장**돼 있었다. 원인 = '로드됨' 판정에 optionVar `shelfLoad<i>` 를 썼는데 prefs 에 지난 세션 값이 남는다.
+- 수정: 실제 버튼 수만 보고, 얻은 셸프가 비었는데 파일에 버튼이 있으면 파일을 저장. 다른 PC 절대 경로 아이콘은 같은 이름을 이 PC `prefs/icons` 에서 찾아 동봉.
+- 시험: 순수 30/30(새 R0~R3, 옛 코드로 돌려 R1b · R3 실패 확인) · git 13/13 · 드롭 4/4 · UI 17/17.
+
+> [!summary] **`A00009_JUN_Tools_Loader` v01.00 — 셸프 프로파일 저장 · 불러오기 · Pull/Push (계획서대로 구현)** `#A00009_JUN_Tools_Loader`
+- 사용자 결정: 저장소 `~/Documents/maya/JUN_Tools_Loader/repo` 고정 + 탐색기로 여는 `Open Folder` 버튼, 원격 = `elom1213/JUN_Tools_Loader_repo` (계획서에 기록, 툴 기본값), 나머지 결정은 기본값.
+- 체크한 셸프 → 프로파일 저장(스냅샷 교체 + New/Updated/Removed 확인), 프로파일 New/Rename/Delete, 읽기 전용 Default(공장 셸프, Shelf1/2 제외),
+  Load 는 셸프마다 Overwrite/Create 팝업(Cancel = 그 셸프만, Apply to the remaining). 덮어쓰기 = 탭 비우고 제자리 source(탭 위치 유지).
+- 마야 소스 추가 확인: 안 연 탭은 `loadShelf <i>` 로 먼저 만든다(Custom 파일은 `shelf_Shelf1` 일 수 있어 프로시저 이름을 탭 이름에 맞춤), `saveShelf` 는 확장자 없이.
+- 아이콘 동봉(절대 경로 · prefs/icons) + `{{JUN_ALL}}` 토큰(구분자 표기 유지). git 은 `profiles/` 만, utf-8 출력, 충돌이면 rebase --abort, 빈 원격 클론(`symbolic-ref`).
+- 시험: 순수 25/25 · git 13/13(bare 원격 + 클론 = PC 두 대, 한글 이름, 신원 없음) · 드롭 4/4 · mayapy 오프스크린 UI 17/17. 문법 3.9 호환 확인. **마야 GUI 확인 대기**(2024 · 2023).
+
+> [!summary] **`A00009_JUN_Tools_Loader` 계획서 — 셸프 상태를 프로파일로 저장 · 불러오기 · Push/Pull** `#A00009_JUN_Tools_Loader`
+- 요청: 이 PC 마야 셸프 중 체크한 것을 프로파일(생성 · 삭제 · 이름 변경, Default 포함)로 저장하고, 다른 PC 에서 골라 불러오기(있으면 덮어쓰기 / 없으면 생성 팝업), 저장소 Push/Pull, Maya 2023+.
+- 마야 2024 MEL 소스로 확인: 셸프 = `shelf_X.mel` 의 `global proc` 하나(버튼에 parent 없음) · 안 열어 본 탭은 버튼 0 개(`shelfLoad<i>` = 0) · `loadNewShelf` 는 같은 이름이면 error · `deleteShelfTab` 은 자체 확인창.
+- 방식: `.mel` 통째 저장(안 열어 본 탭은 파일 복사), 덮어쓰기 = 기존 탭을 비우고 그 자리에서 `source` (탭 위치 · optionVar 유지), 새 셸프 = `loadNewShelf`. 프로파일은 별도 private git 저장소 클론(`profiles/` 만 스테이징).
+- 이 PC `shelf_Custom.mel` 에 이미 **다른 PC 절대 경로 아이콘**(`C:/Users/admin/.../2022/prefs/icons/...`)이 있음 → 아이콘 동봉 + `{{JUN_ALL}}` 경로 토큰.
+- 계획서 `docs/plans/A00009_JUN_Tools_Loader_plan.md`. 다음 = P0 마야 GUI 탐침(부록 13-1, Q1~Q5) → P1 순수 core.
+
+> [!summary] **`A00275_skinTool_V01` v01.50 — Weights > Transfer 의 Mode 에 `Vertex Index`** `#A00275_skinTool_V01`
+- 요청: Transfer 의 Mode 가 Closest Point 하나뿐(콤보 비활성) → Vertex Index 도.
+- 같은 번호 버텍스끼리 웨이트 복사(인플루언스 이름으로 맞춤), 소스는 첫 번째 하나(Kangaroo `TransferMode.vertexIndex` 와 같은 규칙), 버텍스 수가 다르면 겹치는 번호만.
+  선택 버텍스 · 소프트 falloff · 1:1 모드 · Kangaroo 엔진(`iMode=0`) 모두 같은 Mode.
+- 함정: maya.api `setWeights` 는 undo 가 안 된다(시험 V2 에서 잡힘) → 바뀐 버텍스만 구간 `setAttr`. 또 `copySkinWeights(closestPoint)` 는 트랜스폼만 돌린 소스에선
+  같은 번호를 찾아 시험이 의미 없었다 → 소스 버텍스를 메시 안에서 180도 돌려 비교.
+- mayapy `tests/test_transfer_vertex_index.py` 14/14 + 창 시험 4 개 그대로. 마야 GUI 확인 대기.
+
+> [!summary] **`A00630_MotionPathEditor` v01.33 — Paths 리스트 눈 아이콘: 오브젝트마다 경로 보이기 / 숨기기 · Show All** `#A00630_MotionPathEditor`
+- 요청: 리스트에 담긴 모든 오브젝트의 경로가 늘 그려진다 → 행마다 눈 아이콘으로 토글, 리스트 위 체크 박스로 전부 토글.
+- `PathList`(v01.32 잠금 하위 클래스)에 눈 추가: 아이콘 칸 = [눈 | 자물쇠], 눈 자리 클릭은 뷰포트 이벤트 필터가 받아 토글(선택 안 바뀜, 고른 행 위면 고른 행 전부).
+  제목 줄 `Show All`(반쯤 체크 = 일부 숨김). 숨김은 UUID 로 기억. `PathManager.hidden_keys` → 그리기 빈 데이터 · 고르기 제외 · 고른 점 버림, 기즈모 · HUD 주인 = 보이는 첫 경로.
+- 함정: 눈 자리를 스타일로 구할 때 `initStyleOption` 만으로는 아이콘 크기가 (-2, -1) → 빈 칸. 뷰가 채우는 `decorationSize` · 자리를 직접 넣어야 했다.
+- mayapy `tests/test_path_eye.py` 28/28 + 관련 창 시험 8 개 그대로. 마야 GUI 확인 대기.
+
+## 2026-12-03
 
 > [!summary] **`A00670_MoviePlane` 신규 v01.00 — mp4 를 끌어다 놓고 Create 한 번, 마야 프레임마다 영상 한 장** `#A00670_MoviePlane`
 - 계획서 사용자 결정: 캐시 = **영상 폴더 아래 `movie_cache/`**, 나머지 기본값(ffmpeg 미동봉 · Half · 현재 카메라 · 트림 없음 · 다른 툴 안 건드림).

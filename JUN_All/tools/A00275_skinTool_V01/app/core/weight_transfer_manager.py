@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-16
+# last Update date : 2026-12-07
 # A00275_skinTool_V01 - 단일 메시 웨이트 전이 (Transfer 탭 코어, UI 비의존)
 #
 # Kangaroo 의 SkinCluster > Transfer 탭을 흉내낸 기능이되, **Kangaroo 없이** 동작한다.
@@ -28,12 +28,22 @@
 #                    짝마다 소스가 하나뿐이므로 메시 여러 벌을 한 번에 갈아 끼울 때 쓴다.
 #                    전이 알고리즘(closestPoint)과 skinCluster 준비는 위와 같은 것을 쓴다.
 #
+# 전이 방식 (association, v01.50~) - Kangaroo Transfer 의 Mode 와 같은 이름 · 번호
+#   ASSOC_CLOSEST_POINT : 위의 copySkinWeights(closestPoint) 경로 (기본, 예전 동작).
+#   ASSOC_VERTEX_INDEX  : **같은 버텍스 번호**의 웨이트를 그대로 옮긴다 (토폴로지가 같은 메시끼리 -
+#                         모양이 달라도 · 떨어져 있어도 된다). copySkinWeights 에는 이 방식이 없어
+#                         (closestComponent = 최근접 버텍스) maya.api 로 소스 · 타겟 웨이트를 bulk 로 읽어
+#                         인플루언스 **이름**으로 열을 맞춰 쓴다. 부분 전이 · 소프트 falloff 도 같은 lerp.
+#                         소스가 여럿이면 **첫 번째 소스만** 쓴다(Kangaroo 와 같은 규칙). 타겟 번호가
+#                         소스 버텍스 수를 넘는 버텍스는 건드리지 않고 메시지로 알린다.
+#
 #   버텍스 선택이 없으면(메시 전체 전이) 2)의 copySkinWeights 결과를 그대로 두어 undo 가
 #   깔끔하다. 선택/소프트가 있을 때만 setWeights 로 마스킹한다(그 경우 undo 는 setWeights
 #   특성상 세밀하지 않다 — 전체가 한 스텝).
 
 import maya.cmds as cmds
 import maya.api.OpenMaya as om
+import numpy as np
 import maya.api.OpenMayaAnim as oma
 
 from Framework.core.maya_undo import undo_chunk
@@ -60,6 +70,22 @@ MODE_SELECTION = "selection"
 MODE_PAIRS = "pairs"
 
 MODES = (MODE_SELECTION, MODE_PAIRS)
+
+#: 전이 방식 (v01.50~). 값은 Kangaroo `TransferMode` 번호와 같게 둔다 (Kangaroo 엔진에 그대로 넘긴다).
+ASSOC_VERTEX_INDEX = 0
+ASSOC_CLOSEST_POINT = 2
+
+#: UI 콤보 순서 (표시 이름, 값). 기본 = Closest Point (예전 동작).
+ASSOCIATIONS = (
+    ("Closest Point", ASSOC_CLOSEST_POINT),
+    ("Vertex Index", ASSOC_VERTEX_INDEX),
+)
+
+_ASSOC_NAMES = {v: name for name, v in ASSOCIATIONS}
+
+
+def association_name(association):
+    return _ASSOC_NAMES.get(association, str(association))
 
 
 # =========================
@@ -352,8 +378,11 @@ def _import_kangaroo(extra=""):
             "Load Kangaroo Builder first{0}.".format(extra))
 
 
-def transfer_to_mesh(source_meshes, respect_soft=True, engine="native", progress=None):
+def transfer_to_mesh(source_meshes, respect_soft=True, engine="native", progress=None,
+                     association=ASSOC_CLOSEST_POINT):
     """소스 메시들 → 현재 선택한 타겟 메시(또는 그 선택 버텍스)로 웨이트를 전이한다.
+
+    association       : ASSOC_CLOSEST_POINT (기본) / ASSOC_VERTEX_INDEX (같은 번호, 소스가 여럿이면 첫 번째만).
 
     engine="native"   : cmds.copySkinWeights + maya.api (플러그인 무의존, 소프트 falloff 지원).
     engine="kangaroo" : Kangaroo transferSkinCluster (플러그인 필요).
@@ -368,7 +397,7 @@ def transfer_to_mesh(source_meshes, respect_soft=True, engine="native", progress
         return 0, "[Warning] Add one or more source meshes (with skinCluster) to the list."
 
     if engine == "kangaroo":
-        return _transfer_to_mesh_kangaroo(sources, progress=progress)
+        return _transfer_to_mesh_kangaroo(sources, progress=progress, association=association)
 
     src_scs = []
     for s in sources:
@@ -397,8 +426,13 @@ def transfer_to_mesh(source_meshes, respect_soft=True, engine="native", progress
                 seen.add(inf)
                 union.append(inf)
 
+    by_index = association == ASSOC_VERTEX_INDEX
+    notes = []
+    if by_index and len(sources) > 1:
+        notes.append("[Warning] Vertex Index uses one source - took the first one ('{0}'), "
+                     "the other {1} source(s) were not used.".format(_leaf(sources[0]), len(sources) - 1))
+
     done = 0
-    warns = []
     detail = []
     try:
         # 선택한 모든 대상 메시를 한 번의 undo 로 묶어 전이한다.
@@ -408,15 +442,21 @@ def transfer_to_mesh(source_meshes, respect_soft=True, engine="native", progress
             for mesh, vtx_ids, soft in targets:
                 if not respect_soft:
                     soft = None
-                note = _transfer_one_native(sources, union, mesh, vtx_ids, soft)
+                if by_index:
+                    note = _transfer_one_vertex_index(sources[0], mesh, vtx_ids, soft)
+                else:
+                    note = _transfer_one_native(sources, union, mesh, vtx_ids, soft)
                 done += 1
                 detail.append("{0}({1})".format(_leaf(mesh), note))
                 _report(progress, done, total, _leaf(mesh))
     except Exception as exc:
         return 0, "[Error] {0} (after {1} mesh(es))".format(exc, done)
 
-    return 1, "[Transfer/native] {0} source(s) -> {1} target(s): {2}".format(
-        len(sources), done, ", ".join(detail))
+    message = "[Transfer/native] {0} source(s) -> {1} target(s), {2}: {3}".format(
+        1 if by_index else len(sources), done, association_name(association), ", ".join(detail))
+    if notes:
+        message += " | " + " ".join(notes)
+    return 1, message
 
 
 def _copy_selection(sources, target):
@@ -490,10 +530,87 @@ def _transfer_one_native(sources, union, target, vtx_ids, soft,
 
 
 # =========================
+# Vertex Index (v01.50)
+# =========================
+
+def _column_names(sc):
+    """getWeights 열 순서대로 인플루언스 짧은 이름."""
+    return [_leaf(p.partialPathName()) for p in _sc_fn(sc).influenceObjects()]
+
+
+def _write_rows_undoable(sc, old, new):
+    """바뀐 버텍스만 `weightList[v].weights[lo:hi]` 구간 setAttr 로 쓴다 - **undo 된다**.
+
+    `MFnSkinCluster.setWeights` 는 undo 기록에 남지 않는다(mayapy 실측, weight_layer_manager · weight_smooth_manager
+    머리말과 같은 이유). old / new = (버텍스, 열) numpy, 열 = getWeights 순서(물리). 구간은 옛 값 · 새 값 중
+    0 이 아닌 열의 논리 인덱스를 모두 덮는다(옛 인플루언스 웨이트가 남아 합이 1 을 넘지 않게).
+    """
+    logical = maya_skin.logical_indices(_sc_fn(sc))
+    template = "{0}.weightList[{{0}}].weights[{{1}}:{{2}}]".format(sc)
+    changed = np.nonzero(np.any(np.abs(new - old) > 1e-12, axis=1))[0]
+    for v in changed:
+        cols = np.nonzero((old[v] != 0.0) | (new[v] != 0.0))[0]
+        values = {logical[c]: float(new[v, c]) for c in cols}
+        lo, hi = min(values), max(values)
+        dense = [0.0] * (hi - lo + 1)
+        for index, value in values.items():
+            dense[index - lo] = value
+        cmds.setAttr(template.format(int(v), lo, hi), *dense)
+    return len(changed)
+
+
+def _transfer_one_vertex_index(source, target, vtx_ids, soft):
+    """소스 하나 → 대상 메시 하나, **같은 버텍스 번호**끼리 웨이트를 옮긴다. 짧은 설명 문자열 반환.
+
+    인플루언스는 이름으로 맞춘다(copySkinWeights 의 influenceAssociation="name" 과 같은 뜻) - 소스 인플루언스는
+    `_prepare_target_skin` 이 타겟에 모두 넣어 두므로 빠지는 열이 없다. 타겟에만 있는 인플루언스는 옮긴 버텍스에서 0.
+    vtx_ids 가 None 이면 메시 전체. soft 가 있으면 falloff 로 before~source 를 lerp.
+    """
+    sc_s = _skincluster(source)
+    sc_t, created = _prepare_target_skin(target, _influences(sc_s))
+
+    src, n_s, _i, n_inf_s = _get_all_weights(sc_s, source)
+    before, n_t, idxs, n_inf_t = _get_all_weights(sc_t, target)
+    src = np.asarray(src, dtype="float64").reshape(n_s, n_inf_s)
+    cur = np.asarray(before, dtype="float64").reshape(n_t, n_inf_t)
+
+    tgt_col = {name: j for j, name in enumerate(_column_names(sc_t))}
+    mapped = np.zeros((n_s, n_inf_t))
+    for i, name in enumerate(_column_names(sc_s)):
+        j = tgt_col.get(name)
+        if j is not None:
+            mapped[:, j] += src[:, i]
+
+    ids = np.arange(n_t) if not vtx_ids else np.asarray(sorted(set(v for v in vtx_ids if 0 <= v < n_t)), dtype=int)
+    over = int((ids >= n_s).sum())                 # 소스에 없는 번호 - 건드리지 않는다
+    ids = ids[ids < n_s]
+    if not len(ids):
+        return "no vertex index in range (source has {0} verts, target {1})".format(n_s, n_t)
+
+    if soft is not None:
+        f = np.array([soft.get(int(v), 0.0) for v in ids])[:, None]
+    else:
+        f = 1.0
+    new = cur.copy()
+    new[ids] = cur[ids] + (mapped[ids] - cur[ids]) * f
+
+    _write_rows_undoable(sc_t, cur, new)
+
+    where = "whole" if not vtx_ids else "{0}v".format(len(ids))
+    if soft is not None:
+        where += "+soft"
+    if n_s != n_t:
+        where += ", vertex count {0} -> {1}".format(n_s, n_t)
+    if over:
+        where += ", {0} vert(s) past the source count left as is".format(over)
+    return where + (", new sc" if created else "")
+
+
+# =========================
 # Kangaroo 엔진
 # =========================
 
-def _transfer_to_mesh_kangaroo(sources, progress=None):
+def _transfer_to_mesh_kangaroo(sources, progress=None, association=ASSOC_CLOSEST_POINT):
     """Kangaroo transferSkinCluster 로 소스들 → 현재 선택(타겟)에 전이한다.
 
     타겟(메시 또는 버텍스)은 씬의 현재 선택을 그대로 쓴다(_pSelection=None). 소스가
@@ -528,7 +645,7 @@ def _transfer_to_mesh_kangaroo(sources, progress=None):
             ktw.transferSkinCluster(
                 _pSelection=None,        # 현재 선택 = 타겟(들)
                 sFrom=list(sources),
-                iMode=2,                 # Closest Point
+                iMode=int(association),  # Kangaroo TransferMode (2 Closest Point / 0 Vertex Index)
                 iSmoothBorderMask=1,
                 bAutoCreateNewSkinCluster=auto_create,
             )
@@ -536,8 +653,8 @@ def _transfer_to_mesh_kangaroo(sources, progress=None):
         return 0, "[Error] {0}".format(exc)
 
     _report(progress, 1, 1, "done")
-    return 1, "[Transfer/kangaroo] {0} source(s) -> {1} target(s) (closestPoint).".format(
-        len(sources), len(targets))
+    return 1, "[Transfer/kangaroo] {0} source(s) -> {1} target(s) ({2}).".format(
+        len(sources), len(targets), association_name(association))
 
 
 # =========================
@@ -574,7 +691,8 @@ def pair_meshes(source_meshes, target_meshes):
     return list(zip(sources[:count], targets[:count])), notes
 
 
-def transfer_pairs(source_meshes, target_meshes, engine="native", progress=None):
+def transfer_pairs(source_meshes, target_meshes, engine="native", progress=None,
+                   association=ASSOC_CLOSEST_POINT):
     """`소스[i] -> 타겟[i]` 로 전이한다(행 순서 1:1). `(성공한 짝 수, 메시지 str)`.
 
     전이 자체는 `MODE_SELECTION` 과 **같은 경로**를 쓴다(closestPoint copySkinWeights +
@@ -593,7 +711,7 @@ def transfer_pairs(source_meshes, target_meshes, engine="native", progress=None)
             "first (they are paired by row order).")
 
     if engine == "kangaroo":
-        return _transfer_pairs_kangaroo(pairs, notes, progress=progress)
+        return _transfer_pairs_kangaroo(pairs, notes, progress=progress, association=association)
 
     done = 0
     seen = 0
@@ -615,7 +733,10 @@ def transfer_pairs(source_meshes, target_meshes, engine="native", progress=None)
                                  "skipped.".format(_leaf(source)))
                     _report(progress, seen, total, _leaf(source) + " (skipped)")
                     continue
-                note = _transfer_one_native([source], _influences(sc), target, None, None)
+                if association == ASSOC_VERTEX_INDEX:
+                    note = _transfer_one_vertex_index(source, target, None, None)
+                else:
+                    note = _transfer_one_native([source], _influences(sc), target, None, None)
                 done += 1
                 detail.append("{0} -> {1}({2})".format(
                     _leaf(source), _leaf(target), note))
@@ -624,13 +745,14 @@ def transfer_pairs(source_meshes, target_meshes, engine="native", progress=None)
     except Exception as exc:                                   # noqa: BLE001
         return 0, "[Error] {0} (after {1} pair(s))".format(exc, done)
 
-    message = "[Transfer/native] {0} pair(s) 1:1: {1}".format(done, ", ".join(detail))
+    message = "[Transfer/native] {0} pair(s) 1:1, {1}: {2}".format(
+        done, association_name(association), ", ".join(detail))
     if notes:
         message += " | " + " ".join(notes)
     return done, message
 
 
-def _transfer_pairs_kangaroo(pairs, notes, progress=None):
+def _transfer_pairs_kangaroo(pairs, notes, progress=None, association=ASSOC_CLOSEST_POINT):
     """Kangaroo `transferSkinCluster` 로 짝마다 전이한다.
 
     `_pSelection` 에 **타겟 이름**을 넘긴다 - kangaroo 가 문자열을 patch 로 바꿔 주므로
@@ -663,7 +785,7 @@ def _transfer_pairs_kangaroo(pairs, notes, progress=None):
                 ktw.transferSkinCluster(
                     _pSelection=target,          # 문자열을 kangaroo 가 patch 로 바꾼다
                     sFrom=[source],
-                    iMode=2,                     # Closest Point
+                    iMode=int(association),      # Kangaroo TransferMode (2 Closest Point / 0 Vertex Index)
                     iSmoothBorderMask=1,
                     bAutoCreateNewSkinCluster=_skincluster(target) is None,
                 )
@@ -674,8 +796,8 @@ def _transfer_pairs_kangaroo(pairs, notes, progress=None):
     except Exception as exc:                                   # noqa: BLE001
         return 0, "[Error] {0} (after {1} pair(s))".format(exc, done)
 
-    message = "[Transfer/kangaroo] {0} pair(s) 1:1 (closestPoint): {1}".format(
-        done, ", ".join(detail))
+    message = "[Transfer/kangaroo] {0} pair(s) 1:1 ({1}): {2}".format(
+        done, association_name(association), ", ".join(detail))
     if notes:
         message += " | " + " ".join(notes)
     return done, message

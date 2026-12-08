@@ -134,6 +134,8 @@ class MainWindow(QWidget):
             title="Paths", select_label="Set Selected", show_order=False, show_sort=False,
             list_hint_height=120, log_callback=self.log)
         self.tsl_paths.list_widget.setToolTip(LOCK_TOOLTIP)
+        # v01.33 - 행의 눈 아이콘 · 제목 줄 Show All = 그 오브젝트의 경로를 뷰포트에 그릴지 (사용자 요청)
+        self.tsl_paths.visibilityChanged.connect(self._on_path_visibility)
         model = self.tsl_paths.list_widget.model()
         for sig in (model.rowsInserted, model.rowsRemoved, model.modelReset):
             sig.connect(self._on_paths_changed)
@@ -896,6 +898,18 @@ class MainWindow(QWidget):
             self.log("[FAIL] Could not make the paths : {0}".format(exc))
         finally:
             self._syncing = False
+
+    def _on_path_visibility(self, uuids, shown):
+        """v01.33 눈 토글 - 경로를 그리기 / 안 그리기 (굽기 · 캐시는 그대로)."""
+        try:
+            self.manager.set_hidden(uuids, not shown)           # redraw 가 뷰도 다시 그린다
+            names = []
+            for u in uuids:
+                names.extend(cmds.ls(u) or [])
+            self.log("[OK] {0} path(s) {1}: {2}".format(len(uuids), "shown" if shown else "hidden",
+                                                       ", ".join(names[:6]) + (" ..." if len(names) > 6 else "")))
+        except Exception as exc:                           # noqa: BLE001
+            self.log("[FAIL] Could not change path visibility : {0}".format(exc))
 
     def on_refresh(self, *args):
         if not self.manager.caches:

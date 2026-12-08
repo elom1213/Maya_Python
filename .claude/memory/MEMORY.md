@@ -96,6 +96,7 @@
 
 툴마다 대표 메모 하나 — **전체 목록 · 요약은 [index-tools](index-tools.md)** (툴 작업 전에 그 툴 줄을 볼 것).
 
+- A00009 — [JUN_Tools_Loader v01.01 (셸프 프로파일 · Push/Pull, 원격 elom1213/JUN_Tools_Loader_repo, **shelfLoad optionVar 는 지난 세션 값** → 빈 셸프 저장 버그 수정)](wip-a00009-tools-loader.md)
 - A00010 — [HIK Mirror](wip-a00010-hik-mirror.md)
 - A00040 — [Joints only export](wip-a00040-joints-only-export.md)
 - A00050 — [uvTool V02](wip-a00050-uvtool-v02.md)
@@ -137,8 +138,9 @@
 - JALI 메타휴먼 혀 — [JALI_TONGUE_TUNE 계획](wip-jali-mh-tongue-tune.md) (`docs/plans/JALI_MH_TongueTune_plan.md`, 0060 구현 · 검증 완료, GUI 확인 대기 · JUN_All 세션에서 진행 · A00540 매핑이 COARTIC 에 음소 열 중복)
 - A00620 — [NameDecoder](wip-a00620-namedecoder.md)
 - A00610 — [PmxImporter](wip-a00610-pmximporter.md)
-- A00630 — [MotionPathEditor v01.32 (Paths 행 잠금 = 제자리 · v01.31 카메라 놓기 = 고스트 안 굽기)](wip-a00630-motion-path.md)
+- A00630 — [MotionPathEditor v01.33 (Paths 눈 아이콘 = 경로 보이기 · Show All · v01.32 행 잠금 = 제자리)](wip-a00630-motion-path.md)
 - A00640 — [AttrSlider](wip-a00640-attrslider.md)
 - A00660 — [MayaUITheme v01.02 (Tint = 팔레트 색상만 · qss 테마 · State Check, GUI 확인 대기)](wip-a00660-mayauitheme.md)
 - A00650 — [SegmentSkin (Kangaroo Segments 재구현, S9 ✅ · 재개 = 계획서 맨 위 진행표)](wip-a00650-segments.md)
 - A00670 — [MoviePlane v01.00 (mp4 → 캐시 + 이미지 플레인 expression, 캐시 = 영상 폴더/movie_cache, GUI 확인 대기)](wip-a00670-movieplane.md)
+- B00000 — [License_Checker v01.00 (검사 로직 = `Framework/license/`, 개인키 = `~/.jun_license`, 진입점 2개, GUI 확인 · 배포 대기)](wip-b00000-license-checker.md)

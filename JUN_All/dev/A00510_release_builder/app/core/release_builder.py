@@ -8,6 +8,8 @@
 import shutil
 from pathlib import Path
 
+from . import license_inject
+
 # 기존 dev/build_release.py 의 IGNORE_DIRS 와 동일
 IGNORE_PATTERNS = [
     "__pycache__",
@@ -16,6 +18,9 @@ IGNORE_PATTERNS = [
     ".git",
     ".vs",
 ]
+
+# guard 를 넣을 진입 파일 후보 (앞에 있을수록 먼저). run()/main() 이 있는 첫 파일에 넣는다.
+ENTRY_CANDIDATES = ["launcher.py", "launch.py"]
 
 
 class ReleaseBuilder:
@@ -48,8 +53,28 @@ class ReleaseBuilder:
 
         return sorted(self.docs_root.glob(f"{prefix}*.md"))
 
+    def _inject_guard(self, dst, tool_name, log):
+        """릴리즈로 복사된 진입 파일(run/main)에 guard 블록을 넣는다."""
+        for cand in ENTRY_CANDIDATES:
+            entry = dst / cand
+            if not entry.is_file():
+                continue
+            text = entry.read_text(encoding="utf-8")
+            out = license_inject.inject_guard(text, tool_name)
+            if out is None:                       # 이 파일엔 run/main 이 없다 - 다음 후보
+                continue
+            if out != text:
+                entry.write_text(out, encoding="utf-8")
+                log(f"[guard] {cand} <- guard(\"{tool_name}\")")
+            else:
+                log(f"[guard] {cand} already has guard")
+            return True
+        log(f"[guard] WARNING no run()/main() entry found for {tool_name}")
+        return False
+
     def release(self, tool_names, dest_parent, include_framework=True,
-                include_docs=True, log=print):
+                include_docs=True, inject_guard=True, enforce_license=False,
+                license_text=None, log=print):
 
         results = []
 
@@ -83,6 +108,19 @@ class ReleaseBuilder:
                     ignore=shutil.ignore_patterns(*IGNORE_PATTERNS),
                 )
 
+                # enforce 모드면 복사된 Framework 의 ENFORCE 만 True 로 (dev 원본은 불변)
+                if enforce_license:
+                    jl = dst / "Framework" / "license" / "jun_license.py"
+                    if jl.is_file():
+                        jl.write_text(
+                            license_inject.set_enforce(jl.read_text(encoding="utf-8"), True),
+                            encoding="utf-8")
+                        log(f"[enforce] {name}: ENFORCE = True")
+
+            # 진입 파일에 라이선스 guard 주입 (관찰 모드면 로그만, 차단 안 함)
+            if inject_guard:
+                self._inject_guard(dst, name, log)
+
             # 안내 문서 동봉 (툴 폴더 안 docs/ 서브폴더)
             if include_docs:
                 docs = self._match_docs(name)
@@ -99,5 +137,11 @@ class ReleaseBuilder:
 
             log(f"[ok] {dst}")
             results.append(str(dst))
+
+        # 릴리즈 루트의 LICENSE (요청 시). license_text=True 면 기본 문구 사용.
+        if license_text:
+            text = license_inject.LICENSE_TEXT if license_text is True else str(license_text)
+            (dest_parent / "LICENSE").write_text(text, encoding="utf-8")
+            log(f"[license] {dest_parent / 'LICENSE'}")
 
         return results

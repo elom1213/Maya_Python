@@ -109,6 +109,7 @@ class PathManager(object):
         self.last_rows = {}             # v01.19 마지막 refresh_all 에서 다시 구운 행 {경로 키: [행]} (undo 진단)
         self.last_method = "context"    # v01.21 마지막 refresh_all 의 굽기 방법 (undo / redo 뒤 = getattr)
         self.view_keys = set()          # v01.23 사용자가 View 로 고른 경로 (UUID) - 목록에서 뺐다 넣어도 기억
+        self.hidden_keys = set()        # v01.33 눈을 끈 경로 (UUID) - 그리지 · 고르지 않는다 (캐시는 그대로라 켜면 바로)
         self.live = {}                  # v01.25 {경로 키: (3,)} View 경로의 현재 점을 실제 위치로 (키 없는 포즈 - 시간이 바뀌면 지움)
         # v01.26 나눠 굽기 (계획서 §9 V3) - 툴 창이 켠다(progressive). 헤드리스 · 다른 호출부는 예전처럼 바로 굽는다
         self.progressive = False
@@ -212,6 +213,29 @@ class PathManager(object):
 
     def view_count(self):
         return sum(1 for c in self.cache_list() if c.is_view)
+
+    # ---------------------------------------------------------------- 경로 보이기 (v01.33 눈 아이콘)
+    def set_hidden(self, keys, hidden):
+        """경로들을 숨기기 / 보이기. 바뀐 수. 숨긴 경로의 고른 점 · 미리보기는 버린다 (안 보이는 것을 편집하지 않게)."""
+        n = 0
+        for k in keys:
+            if bool(hidden) != (k in self.hidden_keys):
+                n += 1
+            if hidden:
+                self.hidden_keys.add(k)
+                self.selection.pop(k, None)
+                self.preview.pop(k, None)
+            else:
+                self.hidden_keys.discard(k)
+        self.redraw()
+        return n
+
+    def is_hidden(self, key):
+        return key in self.hidden_keys
+
+    def shown_caches(self):
+        """눈이 켜진 경로 (목록 순서)."""
+        return [c for c in self.cache_list() if c.key not in self.hidden_keys]
 
     # ---------------------------------------------------------------- 애니메이션 레이어 (v01.03)
     def edit_layer(self):
@@ -553,7 +577,7 @@ class PathManager(object):
                 continue
             if cache.key not in self.nodes or not cmds.objExists(self.nodes[cache.key]):
                 self.nodes[cache.key] = draw_nodes.create_node(cache.key, cache.label)[0]
-            if hidden:                                     # v01.29 빈 데이터 = 아무것도 안 그림 (노드는 둔다)
+            if hidden or cache.key in self.hidden_keys:   # v01.29 빈 데이터 = 아무것도 안 그림 (노드는 둔다) · v01.33 눈 끔
                 draw_bridge.put(cache.key, {})
                 continue
             color = draw_nodes.PALETTE[i % len(draw_nodes.PALETTE)]
@@ -591,7 +615,7 @@ class PathManager(object):
         out = []
         if self.paths_hidden():
             return out
-        for c in self.cache_list():
+        for c in self.shown_caches():
             if not c.editable or c.points is None:
                 continue
             for k in c.keys:
@@ -603,7 +627,7 @@ class PathManager(object):
         out = []
         if not self.settings["show_dots"] or self.paths_hidden():
             return out
-        for c in self.cache_list():
+        for c in self.shown_caches():
             if not c.editable or c.points is None:
                 continue
             keyed = {k.row for k in c.keys}
@@ -678,7 +702,7 @@ class PathManager(object):
         if not self.gizmo_on:
             return
         frame = self.gizmo_frame()
-        caches = self.cache_list()
+        caches = self.shown_caches()                    # v01.33 숨긴 경로의 그리기 노드는 기즈모를 그리지 않게 (owner)
         if frame is None or not caches:
             return
         pivot, axes = frame

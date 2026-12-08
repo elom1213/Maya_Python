@@ -1,5 +1,16 @@
 # Changelog — A00275_skinTool_V01
 
+## v01.50 (2026-12-07)
+
+- **[New] Weights > Transfer — Mode 에 `Vertex Index`**(사용자 요청). 예전엔 `Closest Point` 하나뿐(콤보 비활성)이었다.
+  - 타겟 버텍스마다 **같은 번호의 소스 버텍스** 웨이트를 그대로 옮긴다 — 토폴로지가 같은 메시끼리(모양이 다르거나 떨어져 있어도 된다).
+  - 인플루언스는 이름으로 맞추고, 타겟에 없는 소스 인플루언스는 웨이트 0 으로 추가한다.
+  - 소스는 **첫 번째 하나만**(여럿이면 로그 경고 — Kangaroo 와 같은 규칙). 버텍스 수가 다르면 겹치는 번호만 옮기고 나머지는 그대로(로그에 개수).
+  - 선택 버텍스 · 소프트 falloff · `Target list (1:1)` · Kangaroo 엔진(`iMode=0`) 모두 같은 Mode 를 따른다.
+  - Native 는 바뀐 버텍스만 구간 `setAttr` 로 쓴다 — `MFnSkinCluster.setWeights` 는 undo 기록에 남지 않아서. **Ctrl+Z 한 번**에 되돌아간다.
+- 시험 `tests/test_transfer_vertex_index.py` **14 항목**(메시 전체 · undo 한 번 · Closest Point 와 다름 · 선택 버텍스 · 소프트 lerp · 버텍스 수 다름 ·
+  소스 여럿 = 첫 번째 · skinCluster 없는 타겟 · 1:1 모드 · 창 콤보 · 버튼). transfer_classic_ui 12 · flood_ui 57 · tab_fit_ui 34 · move_ui 15 그대로 통과. **마야 GUI 확인 아직.**
+
 ## v01.49 (2026-11-26)
 
 - **[UI] Weights > Flood — `Add Influence` 한 조인트가 리스트에서 선택된다.** 새로 붙인 조인트와 이미 바인드돼 있던

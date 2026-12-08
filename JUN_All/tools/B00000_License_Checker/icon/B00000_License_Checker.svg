@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <rect x="1" y="1" width="30" height="30" rx="6" fill="#2d2d30" stroke="#4a4a4f" stroke-width="1.5"/>
+  <!-- 열쇠 : 머리(고리) + 몸통 + 이 -->
+  <circle cx="11" cy="13" r="5" fill="none" stroke="#f2c14e" stroke-width="2.6"/>
+  <path d="M15.2 15.6 L23.5 23.9" stroke="#f2c14e" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M19.6 20 L22.2 17.4 M22.6 23 L24.8 20.8" stroke="#f2c14e" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- 확인 표시 -->
+  <circle cx="23" cy="9.5" r="5.2" fill="#2e7d4f" stroke="#2d2d30" stroke-width="1.2"/>
+  <path d="M20.4 9.6 L22.3 11.5 L25.7 7.8" fill="none" stroke="#eafff2" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -121,3 +121,9 @@ Related: [[maya-time-context-traps]] · [[wip-a00380-quad-patch]] · [[mayapy-he
   unlocked rows fill the gaps (`place()`), Up/Down skip locked rows (`move_free()` on the unlocked sequence), multi-check via
   shared checkList. Overrides private TSL methods (_on_select/_on_del/_on_up/_on_down/_fill_list/_set_records/_add_item) -
   tests/test_path_lock.py 27 guards it. Offscreen grab draws no text (fonts) but shows box + lock. GUI check pending.
+- **v01.33 (2026-12-07)**: Paths 리스트 눈 아이콘 (user request) - PathList icon cell = [eye | lock] (28x14 pixmap), eye click caught by a
+  viewport event filter (press + dblclick eaten, selection untouched; on a selected row = all selected), title-row `Show All` (tristate shown
+  only when partial). Hidden set = UUIDs in PathList._hidden → signal visibilityChanged(uuids, shown) → `PathManager.hidden_keys`
+  (redraw empty payload, pickable / pickable_frames skip, selection dropped, gizmo/HUD owner = shown_caches()[0]). Caches keep baking.
+  Trap: `itemDelegate().initStyleOption` leaves decorationSize (-2,-1) → SE_ItemViewItemDecoration empty; set decorationSize + position yourself.
+  tests/test_path_eye.py 28 (real QMouseEvent to viewport). GUI check pending.

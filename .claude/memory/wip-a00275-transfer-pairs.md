@@ -33,3 +33,12 @@ metadata:
 - ★ 테스트 함정: `isVisibleTo(window)` 는 그 위젯이 **현재 탭이 아닌 페이지**에 있으면 False 다.
   `setVisible` 결과는 `isHidden()` 으로 보고, 실제 표시는 창을 띄우고 그 하위 탭을 고른 뒤 본다.
 - 검증 58항목(mayapy 2024 + 오프스크린 Qt).
+
+**v01.50 (2026-12-07) Mode = Vertex Index** (user request; combo was Closest Point only + disabled). core `ASSOCIATIONS` values =
+Kangaroo `TransferMode` numbers (0 vertexIndex, 2 closestPoint) passed straight as `iMode` on the Kangaroo engine; `association=`
+on `transfer_to_mesh` / `transfer_pairs`. Native vertex index = `_transfer_one_vertex_index`: numpy rows by index, influences
+matched by short name, first source only (Kangaroo rule, warning), counts differ → overlap only. **Write = `_write_rows_undoable`
+(ranged setAttr of changed vertices) — maya.api `setWeights` is NOT undoable** (test V2 caught it; the closest-point partial path
+gets away with it because undoing copySkinWeights restores the whole mesh). Test trap: copySkinWeights(closestPoint) matched
+same indices when the source was only rotated at the transform → rotate the source verts in the mesh for a meaningful compare.
+tests/test_transfer_vertex_index.py 14. GUI check pending.

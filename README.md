@@ -4,7 +4,7 @@
 독립 실행(standalone) Qt 앱을 직접 설계·개발한 포트폴리오 저장소입니다.
 
 > 작성자: **Ji Hun Park (Junny)** · Technical Artist / Rigging & Pipeline Tools Developer
-> 최근 갱신: 2026-12-03 · 툴 폴더 **80개**(템플릿·구버전 포함, **현행 65종**) · 공용 프레임워크 1개
+> 최근 갱신: 2026-12-08 · 툴 폴더 **82개**(템플릿·구버전 포함, **현행 67종**) · 공용 프레임워크 1개
 
 ---
 
@@ -182,6 +182,8 @@ A narrative work summary lives in
 ### 독립 실행(Standalone) / in-Maya PySide 앱
 - **`A00210_FileManager`** — 파일/버전 매니저(파일 참조관계 **Lineage 그래프 시각화**, Remote Git ↔ Local/NAS Source Mode, 폴더 구조 캡처·재생성, **Maya > Reference**(레퍼런스 일괄 임포트) · **Maya > Export**(세트 규칙으로 솎아 **베이크 → FBX**, mayapy 워커)). · **`A00211_RefLineage`** — 씬 reference → Lineage 내보내기(같은 스캐너로 `A00480` Reference > Lineage 가 그래프를 툴 안에서 바로 보여 준다).
 - **`A00220_BackupTool`** — 지정 파일 **주기적/저장 시점 자동 백업**(크래시 대비). · **`A00240_PathTool`** — 자주 쓰는 폴더를 버튼/프로파일로 빠르게 열기 + **경로 트리**(이름·경로 필터, Shift 로 한꺼번에 펼치기, 경로 복사).
+- **`A00009_JUN_Tools_Loader`** — 마야 **셸프 구성을 프로파일로 저장**하고 다른 PC 에서 골라 불러오기(셸프마다 Overwrite / Create 확인, 읽기 전용 Default = 공장 셸프) + 프로파일 전용 git 저장소 **Pull / Push**. 아이콘 동봉 · JUN 툴 경로 토큰으로 다른 PC 에서도 같은 버튼. Maya 2023+.
+- **`B00000_License_Checker`** — 릴리즈 툴 라이선싱의 첫 조각. 이 PC 에서 **서명된 라이선스 파일(`*.jlic`)을 찾아 유효한지**(서명 · PC 지문 · 만료 · 유예 · 툴 범위)와 그 이유를 알려 준다. 검증은 **순수 파이썬 Ed25519**(마야 파이썬에 설치 불필요), 창 하나에 **진입점 두 개**(마야 셸프 / `mayapy` 스탠드얼론).
 - **`A00370_ToolLauncher`** — 툴 폴더 경로를 버튼에 담아 JUN 툴을 즉시 실행(PC가 바뀌어도 경로 자동 재매핑).
 - **`A00230_StartupTool`** — Windows 로그인 시 폴더 팝업 + standalone 툴 자동 실행.
 - PySide 앱은 **PyInstaller로 `.exe` 빌드** 가능.
@@ -201,6 +203,8 @@ A narrative work summary lives in
 
 | 시기 | 내용 |
 |------|------|
+| 2026-12-08 | **`B00000_License_Checker` v01.00** — 라이선스 파일 검사기 + 검사 로직 `Framework/license/`(순수 파이썬 Ed25519 서명 검증 · PC 지문 · 만료 · 유예 · 툴 범위) + 발급 CLI `dev/license_issuer`. 마야 셸프 / 윈도우 스탠드얼론 두 진입점. 시험 순수 66 · UI 20. |
+| 2026-12-07 | **`A00630_MotionPathEditor` v01.33** — Paths 리스트 행마다 **눈 아이콘**(누르면 그 오브젝트의 경로 보이기 / 숨기기, 고른 행 위면 고른 행 전부) · 제목 줄 `Show All`(전부 토글, 일부 숨김 = 반쯤 체크) · 숨긴 경로는 그리기 · 고르기에서 빠지고 다시 켜면 바로(다시 굽지 않음), 시험 28 · **`A00275_skinTool_V01` v01.50** — Weights > Transfer 의 Mode 에 **Vertex Index**(같은 번호 버텍스끼리, 토폴로지가 같은 메시 · 인플루언스 이름 매칭 · 선택 버텍스 · 소프트 · 1:1 · Kangaroo 도 같은 Mode, Ctrl+Z 한 번), 시험 14 · **`A00009_JUN_Tools_Loader` v01.00 (새 툴)** — 체크한 마야 셸프를 **프로파일로 저장**(New / Rename / Delete, 읽기 전용 Default) · 다른 PC 에서 **불러오기**(셸프마다 Overwrite / Create 팝업, 덮어써도 탭 위치 유지) · 프로파일 저장소 **Pull / Push / Open Folder**, 안 연 탭(버튼 0 개)도 빈 셸프로 저장되지 않게, 시험 59 |
 | 2026-12-03 | **소개 문서 → `JUN_Study/PortFolio/003000~` 로 이주**(`docs/intro/` 폐지 · JALI 소개 문구 포함, 저장소 링크는 GitHub URL) · 처음 만든 소개 문서 폴더 `JUN_All/docs/intro/` — 툴마다 처음 쓰는 작업자 안내 + 게임 · 애니메이션 회사 채용 담당자용 강점을 한 문서에 · 첫 문서 `A00630_MotionPathEditor_intro.md`(마야 Motion Trail 대비: 편집 반응 0.15 s → 0.002 s, 속도 그래프 · 스무딩 브러시 · 폴오프 · 매니퓰레이터, English version 포함) · **`A00450_manipulatorTool` v01.04** — Move 슬라이더 굵기가 이동 매니퓰레이터에 안 들어가던 것 수정(툴 전환 알림 순간엔 아직 이전 툴 → 판단을 idle 로) · **`A00670_MoviePlane` 신규 v01.00** — mp4 → 프레임마다 한 장면(ffmpeg 캐시 + 이미지 플레인 expression), 시험 67 |
 | 2026-12-02 | **`A00630_MotionPathEditor` v01.31** — 메시 고스트: 카메라를 돌리고 놓을 때마다 고스트를 다시 굽던 것 수정(놓을 때 현재 프레임 모양이 같으면 안 굽기, Vivian 씬 약 1.6 s → 20 ~ 40 ms) · 다시 굽는 동안 예전 고스트 유지 · **v01.32** — Paths 리스트 행 잠금(박스 → 자물쇠, 잠긴 행은 Set Selected · Add · Del · Up · Down 에도 제자리) · **`A00240_PathTool` v01.35 ~ 37** — Shrink 애니메이션 **Path Search**(짙은 남색 화면의 폴더 그래프를 탐색 갈래 3 개가 0.5 ~ 1초 엇갈려 DFS, 찾으면 별 + 금색 경로, 깊이 1 가지를 하나씩 갈아 끼워 탐색이 끊기지 않음) · `View > Shrink Animation` 으로 기존 File Tree 와 선택 · **`A00210_FileManager` v01.62** — Shrink 애니메이션 **Log Replay**(로그 테이프가 끝없이 흐르고 읽힌 줄마다 빛이 파일 카드로 날아가 썸네일 · 제목 · 작업자를 되살림 → ✓ → 카드 기둥, 바퀴 없이 끝없이) · `View > Shrink Animation` 으로 기존 Folder 와 선택 · v01.63 바탕 자두색 · **`A00220_BackupTool` v01.22** — 상태 애니메이션 **Marble**(옵저버 + 디바운스 마블 다이어그램: 저장 구슬 번쩍 → debounce 시계 링, 재저장 = ✕ 취소 → 백업 금색 별) · `View > Status Animation` 으로 공룡과 선택 · 애니메이션별 알고리즘 정리 `docs/Shrink_Animations.md` · **줄인 창 크기 기억** `A00240` v01.38 · `A00210` v01.64 · `A00220` v01.23 — Shrink 뒤 바꾼 창 크기로 다음 Shrink(다시 켜도) · `A00220` v01.24 줄인 창을 넓히면 애니메이션도 끝까지 커짐 · 저장 순간 화면 반짝 · v01.25 Marble 관찰 파형(눈의 빛 자취가 사인 곡선, 저장 = 붉게 튐 · 대기 = 빨라짐 · 백업 = 금빛 펄스) · **`A00030_quickTool_V02` v02.11** — **Select Loop** 탭(리스트의 오브젝트를 차례로 선택 → 해제 반복, Select / Deselect Time · Repeat, undo 큐에 안 쌓음) |
 | 2026-12-01 | **`A00110_animTool_V02` v02.67** — 하단 Force Refresh (Fix Viewport) 가 열린 채 남은 undo chunk 를 닫고 꺼진 undo 기록을 켠다(그래프 에디터 드래그가 뷰포트에 안 따라오는 증상, EM 모드 전환으로도 안 풀린 경우 대응 · GUI 확인 대기) · **`A00630_MotionPathEditor` v01.28** — 경로 Range 묶음을 탭 밖으로(Path · Speed 어느 탭에서든 보임) · **v01.29** — 메시 고스트(어니언 스킨): 앞 · 뒤 프레임 메시를 Shaded / Wireframe(템플릿)으로, 페이스 일부만 고스팅, Show 경로/고스트 전환, 경로와 독립 · **v01.30** — 탭을 바꿔도 Paths 리스트 높이 고정 · **`A00060_jointTool_V03` v03.17** — Select / Add Start End 가 버텍스를 찍은 순서대로 · **`A00440_SetTool` v01.08** — Add Objects to Sets 에 Mode `n -> n` / `1 -> n` · **`A00480_FileTool` v01.23** — Export 때 File name 이 비었으면(Set Name 안 누름) 경고 팝업, 아무것도 안 내보냄 · **`A00650_SegmentSkin` 신규 v01.00~09** — Kangaroo Segments(Create · Mirror · SkinCluster) 를 조건 없이 재구현: 조인트마다 plane(유틸 노드 없이 따라감, Delete 키로 삭제) · Exclude Joints · 같은 이름 조인트 안전 · 분할 Auto(가까운 뼈 + plane 경계, 실씬 바디 62/67 · 0.13 s) / Kangaroo(원본과 모든 버텍스 일치) · Mirror · Bind(undo 되는 웨이트 쓰기 19,709 vtx 1.0 s) · Preview · Export/Import · Between Chains · Proxy(면 / plane 에서 자르기), 시험 279 · WORKLOG 2026-11 롤링 |

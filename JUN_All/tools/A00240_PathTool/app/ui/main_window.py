@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-02
+# last Update date : 2026-12-08
 # A00240_PathTool - main window (Qt, standalone)
 #
 # 사용자가 만든 카테고리/경로 버튼을 눌러 탐색기로 경로를 여는 툴.
@@ -21,6 +21,8 @@
 # v01.30 : 스크롤 칸을 탭 전체 하나가 아니라 **페이지마다** 둔다. 바깥 하나로 감싸면 창을 좁혀도 탭 위젯이
 #   가장 넓은 페이지(Junction) 폭으로 남아 ShortCut 페이지가 좁아지지 않았고(버튼 글자가 잘려 안 보임),
 #   페이지마다 두면 각 페이지가 창 폭을 따라 줄다가 자기 최소 폭 아래에서만 가로 스크롤바가 생긴다.
+# v01.39 : Tree 탭에서 사용자가 바꾼 창 크기를 기억 - 다른 탭을 봤다가 돌아와도 그 크기 그대로.
+#   전에는 탭을 바꿀 때마다 tabFit 이 높이를 페이지에 다시 맞춰, Tree 에서 늘려 둔 창이 원래 높이로 돌아갔다.
 
 from Framework.qt.qt import (
     Qt,
@@ -106,6 +108,11 @@ class MainWindow(QWidget):
         self._shrink_switching = False
         # 첫 show 에 한 번만 fit_to_content (v01.29)
         self._fitted = False
+        # 탭별로 사용자가 바꾼 창 크기 (v01.39) - {탭 인덱스: (가로, 세로)}. 기억하는 탭은 _keep_size_tabs.
+        self._tab_sizes = {}
+        self._tab_entry_size = None      # 지금 탭에 들어왔을 때(맞춘 직후)의 창 크기
+        self._prev_tab = 0
+        self._keep_size_tabs = set()
 
         self._build_ui()
 
@@ -212,7 +219,8 @@ class MainWindow(QWidget):
         # Tree 탭: 입력 경로를 트리뷰로(깊이 제한·파일 토글·확장자 필터·Expand·우클릭 Reveal).
         # v01.34 : 글자 확대 / 축소 (공용 viewZoom - A00110 View > Layers 와 같은 것, 배율 기억)
         self.tree_tab = TreeTab(zoom_key="A00240_PathTool/tree")
-        self.tabs.addTab(self._wrap_page(self.tree_tab), "Tree")
+        # 트리는 정해진 높이가 없어 사용자가 창을 늘려 쓴다 - 여기서 바꾼 창 크기는 탭을 오가도 유지 (v01.39)
+        self._keep_size_tabs.add(self.tabs.addTab(self._wrap_page(self.tree_tab), "Tree"))
 
         # Junction 탭 (v01.19): mklink /J 를 화면에서 - Create / Remove 하위 탭.
         # Create 의 Tree 팝업은 처음 열 때 Tree 탭에 적힌 경로로 시작한다 (v01.23).
@@ -224,6 +232,11 @@ class MainWindow(QWidget):
         # 탭마다 창 높이를 현재 페이지에 맞춘다 (v01.31, 공용 위젯). 처음 여는 크기(폭 계산)는 fit_to_content 가
         # 예전대로 정하고, 그 끝에서 set_enabled(True) 로 켠다 - 그 뒤로 높이는 현재 탭을 따른다.
         self.tab_fit = JUN_mod_tabFit_qt_v01(self, self.tabs, enabled=False)
+        # v01.39 : 떠나는 탭의 크기를 적고(_on_tab_changed), tabFit 이 맞춘 직후 기억한 크기로 되돌린다(_on_tab_fitted).
+        # tabFit 은 다음 이벤트 루프에서 맞추므로 currentChanged 시점의 창은 아직 떠나는 탭의 크기다.
+        self._prev_tab = self.tabs.currentIndex()
+        self.tabs.currentChanged.connect(self._on_tab_changed)
+        self.tab_fit.fitted.connect(self._on_tab_fitted)
 
     def _wrap_page(self, page):
         """탭 페이지를 자기 스크롤 칸에 담는다 (v01.30).
@@ -298,6 +311,28 @@ class MainWindow(QWidget):
 
         # 처음 여는 크기를 정한 뒤 tabFit 을 켠다 - 이 뒤로는 탭을 바꿀 때마다 높이를 현재 페이지에 맞춘다 (v01.31)
         self.tab_fit.set_enabled(True)
+
+    # ============================================================ per-tab size (v01.39)
+
+    def _on_tab_changed(self, index):
+        """떠나는 탭이 크기를 기억하는 탭이고, 들어왔을 때와 창 크기가 다르면(= 사용자가 바꿨다) 그 크기를 적는다.
+
+        들어왔을 때 그대로면 적지 않는다 - 다른 탭에서 바꾼 폭이 이 탭의 크기로 굳지 않게.
+        """
+        prev, self._prev_tab = self._prev_tab, index
+        entry, self._tab_entry_size = self._tab_entry_size, None
+        if self.shrink_button.isChecked() or prev not in self._keep_size_tabs or entry is None:
+            return
+        size = (self.width(), self.height())
+        if size != entry:
+            self._tab_sizes[prev] = size
+
+    def _on_tab_fitted(self, _height=None):
+        """tabFit 이 창 높이를 맞춘 직후 - 이 탭에 기억한 크기가 있으면 그 크기로 (같은 이벤트 안이라 깜빡이지 않는다)."""
+        saved = self._tab_sizes.get(self.tabs.currentIndex())
+        if saved and not self.shrink_button.isChecked():
+            self.resize(*saved)
+        self._tab_entry_size = (self.width(), self.height())
 
     # ============================================================ shrunk size (v01.38)
 

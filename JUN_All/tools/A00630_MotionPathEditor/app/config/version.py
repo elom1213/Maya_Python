@@ -196,5 +196,13 @@
 #        Set Selected 에 잠긴 오브젝트를 또 고르면 두 번 넣지 않는다. 다중 체크 = 공용 JUN_mod_checkList_qt (고른 행 전부).
 #        공용 TSL 은 그대로 - 하위 클래스 app/ui/path_list.py (PathList). 시험 tests/test_path_lock.py 27/27, 창 시험 8 개 그대로 통과.
 
-VERSION = "01.32"
-LAST_UPDATE = "2026-12-02"
+# 01.33  Paths 리스트 눈 아이콘 (사용자 요청). 행마다 눈 = 그 오브젝트의 경로를 뷰포트에 그릴지 - 누르면 토글(고른 행 위에서 누르면 고른 행 전부),
+#        닫힌 눈 = 회색 + 빗금. 리스트 제목 줄 `Show All` = 모든 경로 한 번에 보이기 / 숨기기(일부만 숨김 = 반쯤 체크).
+#        숨긴 경로는 그리지도 고르지도 않는다(키 · 프레임 점 선택 불가, 고른 점은 버림, 기즈모 · HUD 는 보이는 첫 경로에).
+#        캐시 · 따라가기는 그대로라 다시 켜면 바로 보인다. 숨김은 UUID 로 기억 - 줄을 뺐다 넣어도 · Up/Down 에도 그대로.
+#        아이콘 칸 = [눈 | 자물쇠] (v01.32 잠금 박스는 그대로). 눈 자리 = 스타일이 정한 아이콘 칸(qss 를 따라감).
+#        시험 tests/test_path_eye.py 28/28, path_lock 27 · ui 58 · view_mode 21 · tab_heights 6 · edit_context 19 · gizmo 56 ·
+#        mesh_ghost_ui 18 · deform_drag 30 그대로 통과.
+
+VERSION = "01.33"
+LAST_UPDATE = "2026-12-07"

@@ -528,7 +528,7 @@ class EditContext(object):
                 points, " (falloff {0:g} fr)".format(r) if r > 0 else "", wrote, added))
 
     def _hud_owner(self):
-        caches = self.manager.cache_list()
+        caches = self.manager.shown_caches()            # v01.33 숨긴 경로 노드에 HUD 를 붙이지 않는다
         return caches[0].key if caches else ""
 
     def _show_radius(self, x, y):
