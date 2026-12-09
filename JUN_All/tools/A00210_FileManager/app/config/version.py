@@ -97,5 +97,9 @@
 # 01.64  줄인 창 크기 기억 - Shrink 한 뒤 사용자가 바꾼 창 크기를 기억해 다음 Shrink 도 그 크기(전엔 늘 272 x 155 로 돌아감, 사용자 요청).
 #        ~/.jun_filemanager/ui_state.json 의 shrunk_size 에 남아 다시 켜도 그대로. 펼 때는 예전처럼 줄이기 전 크기.
 
-VERSION = "01.64"
-LAST_UPDATE = "2026-12-02"
+# 01.65  File Date: Maya 하위탭 -> **최상위 탭**(Maya 다음, Sync 앞) + 언리얼 **.uasset** 도 대상(사용자 요청). fbx 와 같은 os.utime -
+#        내용 · 크기 · 만든 날짜 그대로, 읽기 전용 · 읽기로 잡힌 파일도 된다(시험). 트리 File Types 기본에 uasset.
+#        파일 이동 app/maya/core/file_dates.py -> app/core/, app/maya/ui/file_date_tab.py -> app/ui/. 시험 test_file_date 41/41.
+
+VERSION = "01.65"
+LAST_UPDATE = "2026-12-09"

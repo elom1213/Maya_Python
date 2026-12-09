@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-20
-# A00210_FileManager / Maya 탭 / File Date - 체크한 파일의 "수정한 날짜"만 바꾼다 (v01.54)
+# last Update date : 2026-12-09
+# A00210_FileManager / File Date 탭 - 체크한 파일의 "수정한 날짜"만 바꾼다 (v01.54)
+#   v01.65 : Maya 하위탭에서 **최상위 탭**으로 승격(마야 파일만 다루지 않는다) + 언리얼 .uasset 도 대상.
 #
-#   위   : 공용 폴더 트리 (Reference · Export 와 같은 JUN_mod_fileTree_qt_v01 - 경로 입력 · Build · 파일 체크, 기본 타입 ma/mb/fbx)
+#   위   : 공용 폴더 트리 (JUN_mod_fileTree_qt_v01 - 경로 입력 · Build · 파일 체크, 기본 타입 ma/mb/fbx/uasset)
 #   가운데: 체크한 파일 표 - 이름 · 폴더 · 지금 수정한 날짜 · 바뀔 날짜 (트리에서 체크하면 바로 바뀐다)
 #   아래 : New date(기본 오늘, [Today]) · Time(각 파일의 원래 시각 유지 / 고른 시각) · [Set Date] [Undo Last]
 #
@@ -37,9 +38,9 @@ from Framework.qt import path_context
 from Framework.qt.MOD_fileTree_qt_v01 import JUN_mod_fileTree_qt_v01
 
 from ..core import file_dates as fd
-from ...core.paths import ui_path
+from ..core.paths import ui_path
 
-DEFAULT_TYPES = ("ma", "mb", "fbx")
+DEFAULT_TYPES = tuple(x.lstrip(".") for x in fd.EXTENSIONS)     # ma / mb / fbx / uasset
 COL_NAME, COL_FOLDER, COL_NOW, COL_NEW = range(4)
 
 
@@ -62,7 +63,8 @@ class FileDateTab(QWidget):
         root.setContentsMargins(4, 4, 4, 4)
 
         desc = QLabel("Change only the modified date of the checked files - the contents stay as they are.\n"
-                      "Check .ma / .mb / .fbx files in the tree, pick the date (today by default), press Set Date.")
+                      "Check {0} files in the tree, pick the date (today by default), press Set Date.".format(
+                          fd.extensions_text()))
         desc.setWordWrap(True)
         root.addWidget(desc)
 
@@ -217,7 +219,7 @@ class FileDateTab(QWidget):
                 self.table.setItem(row, col, item)
         note = "{0} file(s)".format(len(keep))
         if skipped:
-            note += "  ({0} other checked file(s) are not .ma / .mb / .fbx and are left out)".format(len(skipped))
+            note += "  ({0} other checked file(s) are not {1} and are left out)".format(len(skipped), fd.extensions_text())
         self.lbl_count.setText(note)
         self._sync_buttons()
 
@@ -231,7 +233,7 @@ class FileDateTab(QWidget):
     def on_set_date(self, *_args):
         keep, skipped = self.checked_targets()
         if not keep:
-            self._log("[WARN] Check .ma / .mb / .fbx files in the tree first.")
+            self._log("[WARN] Check {0} files in the tree first.".format(fd.extensions_text()))
             return
         date, tod = self.new_date(), self.new_time()
         when = date.isoformat() + ("" if tod is None else " " + tod.strftime("%H:%M:%S"))
