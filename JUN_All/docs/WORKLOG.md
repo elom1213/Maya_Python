@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,18 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-09 (오늘)
+## 2026-12-10 (오늘)
+
+> [!summary] **`A00480_FileTool` v01.24 — Reference > Default `Replace...` 가 마야 파일이 아닌 것으로도** `#A00480_FileTool`
+- 요청: 레퍼런스가 마야 파일이 아니면 replace 가 안 되는 것 같다 — 사실인지 확인하고, 사실이면 다른 파일로도 되게.
+- 확인: 사실. `replace_references` 가 새 파일 확장자가 `.ma / .mb` 가 아니면 `Not a Maya file` 로 막았다(v01.21 부터).
+- 한 일: 확장자 차단을 풀고 **마야 번역기가 읽는 형식이면 전부**(FBX · OBJ · Alembic · USD) 교체. 파일 창 필터 `Reference Files`.
+  그 형식의 플러그인을 교체 전에 올리고(`ensure_reader_plugin`), 못 읽는 형식은 미리 막고(`readable_extensions`), 에러면 원래 파일로 되돌린다.
+- mayapy 실측: 플러그인 없이 FBX 로 부르면 레퍼런스가 깨진 채 남는다(타입 `Unknown`, 저장 후 다시 열면 사라짐) · 언로드 레퍼런스는
+  `.txt` 로 불러도 에러가 없다 · 깨진 `.fbx / .obj / .abc` 는 임포터가 에러 없이 노드 0개(깨진 `.ma` 는 에러) → 경고 로그.
+- 검증: `test_reference_replace.py` 36 · `test_reference.py` 47 · `test_reference_import.py` 20. 마야 GUI 확인 아직.
+
+## 2026-12-09
 
 > [!summary] **`A00275_skinTool_V01` v01.55 — Weights > Move 에 진행률 팝업** `#A00275_skinTool_V01`
 - 요청: Weights > Move 의 `Move weights` 버튼을 누르면 게이지 팝업으로 진행도를 알 수 있게.

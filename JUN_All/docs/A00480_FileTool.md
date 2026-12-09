@@ -2,7 +2,7 @@
 title: A00480_FileTool 사용법
 aliases: [File Tool, FileTool, A00480]
 tags: [maya-python, tool-guide, file, fbx, export, import, path, reference, mocap, pyside]
-updated: 2026-10-30
+updated: 2026-12-10
 ---
 
 # A00480_FileTool 사용법
@@ -18,7 +18,7 @@ Maya 안에서 도는 **파일 입출력 · 경로** PySide 툴이다(arch B, in
 | **Path** | `Copy Scene Folder` · `Open Scene Folder` | [`A00030_quickTool_V02`](A00030_quickTool_V02.md) `File` |
 | **Reference > Default** (v01.12) | 현재 씬의 레퍼런스를 **중첩(이중 · 삼중)까지 트리**로 → 고른 파일을 탐색기에서 열기 · 경로 복사 | 신규 (§5) |
 
-- **버전**: `app/config/version.py` (v01.23 — Export 때 **File name 이 비었으면 경고 팝업**, 아무것도 안 내보냄(§2-4) · v01.22 — Reference > Default 에 **`Import`**: 고른 레퍼런스를 씬으로 임포트, `Include nested` 로 중첩까지(§5) · v01.13 — Import > FBX 에 **`Mocap FBX Import (Exact Rotation)`**: 마야 FBX 임포터가 비 XYZ 회전 순서 조인트의 회전 키를 뒤집는 문제를 FBX 원본 키로 고침 · `Fix Scene From FBX`(§3-2) · v01.12 — **`Reference` 탭**(하위 탭 `Default`): 씬 레퍼런스를 중첩까지 트리로, `Open in Explorer` · `Copy Path`(§5) · v01.11 — Import > CSV 에 **`Value Scale`**: CSV 값 x 배율로 키(AdvancedSkeleton 페이셜 컨트롤 = `x10`, §3-1) · v01.10 — Import 탭이 하위 탭 **CSV / FBX**, CSV = `A00200_CSV_tool` 이식(영어 UI, 아무 노드에 키, §3-1) · v01.09 — Naming 토큰 규칙에 **`Enum`**(정해진 값 중 고르기, A00330 과 같은 공용 규칙, §2-4) · v01.08 — Naming 칸을 고쳐도 저장 안 함, **`Save` 버튼**으로만 프로파일 기본이 된다(§2-4) · v01.07 — 창이 화면보다 커서 **로그창이 두 개처럼** 보이던 문제 수정(탭 스크롤 + 화면 높이에 맞춤) · v01.06 — **Naming 을 A00330 Token 과 같은 토큰 칸 + Profile** 로(§2-4) · v01.05 — 걸린 메시를 **마야에서 선택** · v01.04 — `Check Hide Mesh` 는 **메시 자신만** 본다 · v01.03 — Export **규칙**: 내보내기 전 검사, 첫 규칙 `Check Hide Mesh` · v01.02 — Pin 글자 잘림 수정)
+- **버전**: `app/config/version.py` (v01.24 — Reference > Default `Replace...` 가 **마야 파일이 아닌 것(FBX · OBJ · Alembic · USD)으로도 교체**, 플러그인 자동 로드 · 실패 시 원래 파일로(§5) · v01.23 — Export 때 **File name 이 비었으면 경고 팝업**, 아무것도 안 내보냄(§2-4) · v01.22 — Reference > Default 에 **`Import`**: 고른 레퍼런스를 씬으로 임포트, `Include nested` 로 중첩까지(§5) · v01.13 — Import > FBX 에 **`Mocap FBX Import (Exact Rotation)`**: 마야 FBX 임포터가 비 XYZ 회전 순서 조인트의 회전 키를 뒤집는 문제를 FBX 원본 키로 고침 · `Fix Scene From FBX`(§3-2) · v01.12 — **`Reference` 탭**(하위 탭 `Default`): 씬 레퍼런스를 중첩까지 트리로, `Open in Explorer` · `Copy Path`(§5) · v01.11 — Import > CSV 에 **`Value Scale`**: CSV 값 x 배율로 키(AdvancedSkeleton 페이셜 컨트롤 = `x10`, §3-1) · v01.10 — Import 탭이 하위 탭 **CSV / FBX**, CSV = `A00200_CSV_tool` 이식(영어 UI, 아무 노드에 키, §3-1) · v01.09 — Naming 토큰 규칙에 **`Enum`**(정해진 값 중 고르기, A00330 과 같은 공용 규칙, §2-4) · v01.08 — Naming 칸을 고쳐도 저장 안 함, **`Save` 버튼**으로만 프로파일 기본이 된다(§2-4) · v01.07 — 창이 화면보다 커서 **로그창이 두 개처럼** 보이던 문제 수정(탭 스크롤 + 화면 높이에 맞춤) · v01.06 — **Naming 을 A00330 Token 과 같은 토큰 칸 + Profile** 로(§2-4) · v01.05 — 걸린 메시를 **마야에서 선택** · v01.04 — `Check Hide Mesh` 는 **메시 자신만** 본다 · v01.03 — Export **규칙**: 내보내기 전 검사, 첫 규칙 `Check Hide Mesh` · v01.02 — Pin 글자 잘림 수정)
 - **설치**: `__dragDrop_A00480.py` 를 Maya 뷰포트로 드래그&드롭 → 셸프 버튼 **FileTool** → `tools.A00480_FileTool.run(True)`
 - **테마**: `slate_dark`
 - **원본 두 툴은 그대로 남아 있다.** quickTool 의 File · Import option 버튼도 지워지지 않았다.
@@ -352,8 +352,17 @@ FBX 임포트가 **파일에 저장된 노멀을 그대로** 쓰게 한다(`Over
 - **`Open in Explorer`** — 고른 행들의 파일을 탐색기에서 연다. **파일마다 창 하나**, 그 파일이 선택된 채로. 더블클릭은 그 행 하나, 우클릭 메뉴 `Reveal in File Explorer (n files)` 는 고른 것 전부.
   같은 파일을 여러 행이 가리키면(복사 번호 · 중첩) **한 번만** 연다. 파일이 없으면(`Missing`) **그 폴더**를 열고 `[WARN] File is missing - opening its folder instead`, 폴더도 없으면 경고만.
 - **`Copy Path`** — 고른 행들의 경로를 클립보드에, **한 줄에 하나**(윈도우 모양 `\`, 같은 파일은 한 번). 우클릭 `Copy file path (n files)` 도 같다. 로그 `Copied to clipboard : 2 paths`.
-- **`Replace...` (v01.21)** — 고른 레퍼런스를 **다른 마야 파일(.ma / .mb)로 교체**한다. Reference Editor 의 `Replace Reference` 와 같다.
+- **`Replace...` (v01.21)** — 고른 레퍼런스를 **다른 파일로 교체**한다. Reference Editor 의 `Replace Reference` 와 같다.
   우클릭 `Replace Reference... (n)` 도 같다.
+  - **마야 파일이 아니어도 된다 (v01.24)** — `.ma / .mb` 뿐 아니라 **마야가 읽는 형식이면 전부**: FBX · OBJ · Alembic(`.abc`) ·
+    USD 등. 파일 창의 첫 필터 `Reference Files` 가 이 형식들을 함께 보여 준다. FBX 로 걸린 레퍼런스를 `.ma` 로 되돌리는 것도 된다.
+    v01.23 까지는 `.ma / .mb` 가 아니면 `Not a Maya file` 로 막았다.
+    - 그 형식의 **플러그인이 안 올라와 있으면 툴이 먼저 올린다**(`fbxmaya` · `AbcImport` · `objExport` · `mayaUsdPlugin`,
+      로그 `[Info] Loaded plug-in : fbxmaya`). 플러그인 없이 바꾸면 마야가 레퍼런스를 깨진 채(타입 `Unknown`) 남기기 때문이다.
+    - 마야가 읽지 못하는 형식(`.txt` 등)은 바꾸기 전에 막는다 — `[WARN] Maya cannot read this file type (.txt)`.
+    - 교체가 에러로 끝나면(예: 내용이 깨진 `.ma`) **원래 파일로 되돌린다** — `[Info] Restored TOPLRN to its original file`.
+    - 내용이 깨졌거나 빈 `.fbx / .obj / .abc` 는 마야 임포터가 에러를 내지 않는다. 그때는 교체는 되고
+      `[WARN] TOPLRN loaded no nodes from x.fbx - the file may be empty or broken.` 로 알린다(다시 `Replace...` 로 바꾸면 된다).
   1. 파일 창이 첫 행 파일의 폴더에서 열린다 → 새 파일을 고른다.
   2. 확인 창(바꿀 레퍼런스 목록 · **undo 안 됨**) → `Yes`.
   3. 교체 뒤 트리를 다시 읽는다. 로그 `Replaced TOPLRN : leaf.ma -> leaf2.ma`.

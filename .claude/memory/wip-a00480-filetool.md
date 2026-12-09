@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 5782f0ec-e7f6-4339-aa79-6790d10548f6
-  modified: 2026-09-17T04:09:52.536Z
+  modified: 2026-12-09T23:59:27.094Z
 ---
 
 **A00480_FileTool** = 파일 임포트 · 익스포트 · 경로 설정/조작을 모아 **계속 늘려 갈** in-Maya PySide 툴(slate_dark).
@@ -68,6 +68,9 @@ UI 가 Check 와 규칙에 막힌 Export 뒤에 `select(replace)`. 통과면 선
 - **v01.21 (2026-11-06) `Replace...`** — 고른 레퍼런스를 다른 .ma/.mb 로(`file new -loadReference rn`). mayapy 실측: 네임스페이스 · 씬 쪽 컨스트레인트 유지,
   **언로드 레퍼런스를 그냥 부르면 로드돼 버린다 → `loadReferenceDepth="none"` 이면 언로드 그대로**, **중첩 레퍼런스 교체는 임시(저장해도 안 남음, 마야 경고)**,
   undo 안 됨(확인 창). 부모 + 중첩 같이 고르면 부모만. 파일 창 · 확인 창은 `_ask_file` / `_confirm` 메서드로 시험에서 교체. `test_reference_replace.py` 20.
+- **v01.24 (2026-12-10) `Replace...` 가 마야 파일이 아닌 것으로도**(사용자 요청, 예전엔 `.ma/.mb` 만). mayapy 실측: FBX · OBJ · Alembic 도 같은 명령으로 됨,
+  **플러그인 없이 부르면 레퍼런스가 깨진 채 남는다(타입 Unknown, 저장하면 사라짐) → 먼저 loadPlugin**, **언로드(depth none)는 `.txt` 여도 에러 없음 → translator 확장자로 미리 차단**,
+  에러면 원래 파일로 다시 불러 복구, **깨진 .fbx/.obj/.abc 는 임포터가 에러 없이 노드 0개**(경고만, 되돌리지 않음). `test_reference_replace.py` 36.
 - **v01.22 (2026-11-25) `Import`** — 고른 레퍼런스를 씬으로(`file(referenceNode=rn, importReference=True)`, 복사 번호 무관). mayapy 실측: **중첩은 혼자 임포트 불가**
   ("parent file is not the top-level scene file") → 부모 먼저, 그러면 최상위로 올라와 그 뒤 가능 · 언로드는 먼저 load · **undo 안 됨**(확인 창, `_confirm(text, title=)`).
   `Include nested` = 아래로 전부. `import_plan` / `import_references`. `test_reference_import.py` 20.
