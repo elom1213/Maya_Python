@@ -64,6 +64,23 @@ def _report(progress, done, total, message=None):
         pass
 
 
+def _stage(progress, index, total, label):
+    """메시(짝) 하나 **안쪽** 단계를 알리는 함수를 만든다 (v01.53).
+
+    `stage(fraction, text)` - fraction 은 그 메시 안에서의 0~1. 게이지는 `index + fraction` 으로 올라가므로
+    대상이 메시 하나뿐이어도 0% 에 멈춰 있지 않는다. `copySkinWeights` 자체는 중간 진행을 주지 않는다 -
+    그래서 그 앞뒤 단계(준비 -> 복사 -> 섞기 -> 쓰기)를 알리고, 복사 중에는 "copying" 글자가 떠 있다.
+    """
+    def stage(fraction, text=None):
+        message = "{0} : {1}".format(label, text) if text else label
+        _report(progress, index + max(0.0, min(1.0, float(fraction))), total, message)
+    return stage
+
+
+def _no_stage(fraction, text=None):
+    """stage 를 안 받은 호출용 빈 함수."""
+
+
 #: 대상을 씬 선택에서 고른다 (원래 동작).
 MODE_SELECTION = "selection"
 #: 소스 리스트와 타겟 리스트를 행 순서로 1:1 짝짓는다 (v01.32~).
@@ -386,9 +403,9 @@ def transfer_to_mesh(source_meshes, respect_soft=True, engine="native", progress
 
     engine="native"   : cmds.copySkinWeights + maya.api (플러그인 무의존, 소프트 falloff 지원).
     engine="kangaroo" : Kangaroo transferSkinCluster (플러그인 필요).
-    progress          : `progress(done, total, message=None)` - **메시 하나가 끝날 때마다**
-                        부른다. `copySkinWeights` 는 메시 안쪽 진행을 주지 않으므로 그보다
-                        잘게 알릴 방법이 없다.
+    progress          : `progress(done, total, message=None)` - 메시 하나가 끝날 때마다, 그리고 메시
+                        **안쪽 단계마다**(v01.53, `_stage` - done 이 소수로 온다) 부른다.
+                        `copySkinWeights` 한 번 안의 진행은 마야가 주지 않는다.
 
     반환: (성공 여부 int, 메시지 str)
     """
@@ -442,10 +459,11 @@ def transfer_to_mesh(source_meshes, respect_soft=True, engine="native", progress
             for mesh, vtx_ids, soft in targets:
                 if not respect_soft:
                     soft = None
+                stage = _stage(progress, done, total, _leaf(mesh))
                 if by_index:
-                    note = _transfer_one_vertex_index(sources[0], mesh, vtx_ids, soft)
+                    note = _transfer_one_vertex_index(sources[0], mesh, vtx_ids, soft, stage=stage)
                 else:
-                    note = _transfer_one_native(sources, union, mesh, vtx_ids, soft)
+                    note = _transfer_one_native(sources, union, mesh, vtx_ids, soft, stage=stage)
                 done += 1
                 detail.append("{0}({1})".format(_leaf(mesh), note))
                 _report(progress, done, total, _leaf(mesh))
@@ -474,18 +492,22 @@ def _copy_selection(sources, target):
 
 
 def _transfer_one_native(sources, union, target, vtx_ids, soft,
-                         surface_association="closestPoint"):
+                         surface_association="closestPoint", stage=None):
     """소스들 → 대상 메시 하나에 전이한다(부분/소프트 마스킹 포함). 짧은 설명 문자열 반환.
 
     surface_association : copySkinWeights 의 최근접 기준. Transfer 탭은 기본값(closestPoint),
                           Weights > Classic 의 Native 부분 전이는 Transfer Mode 에 맞춘 값을 넘긴다.
+    stage               : `_stage` 가 만든 단계 보고 함수(없으면 보고 안 함).
     """
+    stage = stage or _no_stage
 
+    stage(0.05, "preparing skinCluster")
     sc_t, created = _prepare_target_skin(target, union)
 
     # ---- 전체 전이 --------------------------------------------------
     # 버텍스 선택이 없으면 메시 전체를 copySkinWeights (undo 가능, 빠름).
     if not vtx_ids:
+        stage(0.15, "copying weights")
         cmds.select(_copy_selection(sources, target), r=True)
         cmds.copySkinWeights(
             noMirror=True, surfaceAssociation=surface_association,
@@ -497,16 +519,19 @@ def _transfer_one_native(sources, union, target, vtx_ids, soft,
     # copySkinWeights 는 컴포넌트 제한을 지원하지 않으므로: 전이 전(before)/후(after) 웨이트를
     # maya.api 로 **bulk** 로 읽어, 선택 버텍스는 falloff 로 lerp, 나머지는 before 로 되돌린 뒤
     # **bulk setWeights** 한다. (bulk 라서 빠르다. 버텍스마다 skinPercent 로 쓰면 매우 느리다.)
+    stage(0.10, "reading weights")
     before, n_v, idxs, n_inf = _get_all_weights(sc_t, target)
     vtx_ids = [v for v in vtx_ids if 0 <= v < n_v]
     if not vtx_ids:
         return "no valid target vertices"
 
+    stage(0.20, "copying weights")
     cmds.select(_copy_selection(sources, target), r=True)
     cmds.copySkinWeights(
         noMirror=True, surfaceAssociation=surface_association,
         influenceAssociation=["name", "closestJoint", "oneToOne"])
 
+    stage(0.70, "blending {0} selected vertices".format(len(vtx_ids)))
     after, _n, _idx2, n_inf2 = _get_all_weights(sc_t, target)
     if n_inf2 != n_inf or len(after) != len(before):
         # copySkinWeights 가 인플루언스를 바꿔 컬럼이 어긋나면 마스킹을 포기(전체 전이 유지).
@@ -521,6 +546,7 @@ def _transfer_one_native(sources, union, target, vtx_ids, soft,
             a = after[base + i]
             final[base + i] = b + (a - b) * f
 
+    stage(0.90, "writing weights")
     _set_all_weights(sc_t, target, final, idxs)
 
     where = "{0}v".format(len(vtx_ids))
@@ -538,17 +564,24 @@ def _column_names(sc):
     return [_leaf(p.partialPathName()) for p in _sc_fn(sc).influenceObjects()]
 
 
-def _write_rows_undoable(sc, old, new):
+def _write_rows_undoable(sc, old, new, stage=None, span=(0.0, 1.0)):
     """바뀐 버텍스만 `weightList[v].weights[lo:hi]` 구간 setAttr 로 쓴다 - **undo 된다**.
 
     `MFnSkinCluster.setWeights` 는 undo 기록에 남지 않는다(mayapy 실측, weight_layer_manager · weight_smooth_manager
     머리말과 같은 이유). old / new = (버텍스, 열) numpy, 열 = getWeights 순서(물리). 구간은 옛 값 · 새 값 중
     0 이 아닌 열의 논리 인덱스를 모두 덮는다(옛 인플루언스 웨이트가 남아 합이 1 을 넘지 않게).
+
+    stage / span : 버텍스를 쓰는 동안의 진행 보고(v01.53). span = 이 쓰기가 차지하는 (시작, 끝) 비율,
+                   약 2% 마다 한 번만 알린다(버텍스마다 알리면 그리는 쪽이 더 비싸다).
     """
     logical = maya_skin.logical_indices(_sc_fn(sc))
     template = "{0}.weightList[{{0}}].weights[{{1}}:{{2}}]".format(sc)
     changed = np.nonzero(np.any(np.abs(new - old) > 1e-12, axis=1))[0]
-    for v in changed:
+    every = max(1, len(changed) // 50)
+    for n, v in enumerate(changed):
+        if stage and n % every == 0:
+            stage(span[0] + (span[1] - span[0]) * n / float(len(changed)),
+                  "writing weights {0} / {1}".format(n, len(changed)))
         cols = np.nonzero((old[v] != 0.0) | (new[v] != 0.0))[0]
         values = {logical[c]: float(new[v, c]) for c in cols}
         lo, hi = min(values), max(values)
@@ -559,16 +592,19 @@ def _write_rows_undoable(sc, old, new):
     return len(changed)
 
 
-def _transfer_one_vertex_index(source, target, vtx_ids, soft):
+def _transfer_one_vertex_index(source, target, vtx_ids, soft, stage=None):
     """소스 하나 → 대상 메시 하나, **같은 버텍스 번호**끼리 웨이트를 옮긴다. 짧은 설명 문자열 반환.
 
     인플루언스는 이름으로 맞춘다(copySkinWeights 의 influenceAssociation="name" 과 같은 뜻) - 소스 인플루언스는
     `_prepare_target_skin` 이 타겟에 모두 넣어 두므로 빠지는 열이 없다. 타겟에만 있는 인플루언스는 옮긴 버텍스에서 0.
     vtx_ids 가 None 이면 메시 전체. soft 가 있으면 falloff 로 before~source 를 lerp.
     """
+    stage = stage or _no_stage
+    stage(0.05, "preparing skinCluster")
     sc_s = _skincluster(source)
     sc_t, created = _prepare_target_skin(target, _influences(sc_s))
 
+    stage(0.15, "reading weights")
     src, n_s, _i, n_inf_s = _get_all_weights(sc_s, source)
     before, n_t, idxs, n_inf_t = _get_all_weights(sc_t, target)
     src = np.asarray(src, dtype="float64").reshape(n_s, n_inf_s)
@@ -594,7 +630,7 @@ def _transfer_one_vertex_index(source, target, vtx_ids, soft):
     new = cur.copy()
     new[ids] = cur[ids] + (mapped[ids] - cur[ids]) * f
 
-    _write_rows_undoable(sc_t, cur, new)
+    _write_rows_undoable(sc_t, cur, new, stage=stage, span=(0.30, 1.0))
 
     where = "whole" if not vtx_ids else "{0}v".format(len(ids))
     if soft is not None:
@@ -604,6 +640,49 @@ def _transfer_one_vertex_index(source, target, vtx_ids, soft):
     if over:
         where += ", {0} vert(s) past the source count left as is".format(over)
     return where + (", new sc" if created else "")
+
+
+def _vertex_count(mesh):
+    """메시의 버텍스 수. 못 읽으면 None."""
+    try:
+        return int(cmds.polyEvaluate(mesh, vertex=True))
+    except Exception:                                      # noqa: BLE001
+        return None
+
+
+def vertex_count_mismatches(source_meshes, target_meshes=None):
+    """Vertex Index 전이 **전에** 버텍스 수가 다른 (소스, 타겟) 을 찾는다 (v01.54). 씬은 바꾸지 않는다.
+
+    반환 `[(소스, 타겟, 소스 버텍스 수, 타겟 버텍스 수), ...]` - 비어 있으면 전부 같다.
+    UI 가 이걸로 경고창을 띄우고 계속할지 묻는다(수가 달라도 전이는 된다 - 겹치는 번호만 옮긴다).
+
+    target_meshes=None : Target mode = Scene selection. 실제 전이와 같은 규칙으로 짝을 본다 -
+                         소스는 **첫 번째 하나**, 타겟은 씬 선택(메시 또는 그 컴포넌트)에서 소스 리스트의 메시를 뺀 것.
+    target_meshes=[..] : 행 순서 1:1 (Target list · Classic). 메시가 아닌 항목 · 자기 자신과의 짝은 뺀다.
+    """
+    sources = [s for s in (source_meshes or []) if _is_mesh(s)]
+    if target_meshes is None:
+        if not sources:
+            return []
+        src_transforms = {_mesh_transform(s) for s in sources}
+        targets = []
+        for item in cmds.ls(sl=True, l=True) or []:
+            if "." not in item and not _is_mesh(item):
+                continue
+            mesh = _mesh_transform(item)
+            if mesh not in src_transforms and mesh not in targets:
+                targets.append(mesh)
+        pairs = [(sources[0], target) for target in targets]
+    else:
+        pairs, _notes = pair_meshes(source_meshes, target_meshes)
+        pairs = [(s, t) for s, t in pairs if _mesh_transform(s) != _mesh_transform(t)]
+
+    found = []
+    for source, target in pairs:
+        n_s, n_t = _vertex_count(source), _vertex_count(target)
+        if n_s is not None and n_t is not None and n_s != n_t:
+            found.append((source, target, n_s, n_t))
+    return found
 
 
 # =========================
@@ -733,10 +812,13 @@ def transfer_pairs(source_meshes, target_meshes, engine="native", progress=None,
                                  "skipped.".format(_leaf(source)))
                     _report(progress, seen, total, _leaf(source) + " (skipped)")
                     continue
+                stage = _stage(progress, seen - 1, total,
+                               "{0} -> {1}".format(_leaf(source), _leaf(target)))
                 if association == ASSOC_VERTEX_INDEX:
-                    note = _transfer_one_vertex_index(source, target, None, None)
+                    note = _transfer_one_vertex_index(source, target, None, None, stage=stage)
                 else:
-                    note = _transfer_one_native([source], _influences(sc), target, None, None)
+                    note = _transfer_one_native([source], _influences(sc), target, None, None,
+                                                stage=stage)
                 done += 1
                 detail.append("{0} -> {1}({2})".format(
                     _leaf(source), _leaf(target), note))
@@ -782,6 +864,8 @@ def _transfer_pairs_kangaroo(pairs, notes, progress=None, association=ASSOC_CLOS
                                  "skipped.".format(_leaf(source)))
                     _report(progress, seen, total, _leaf(source) + " (skipped)")
                     continue
+                _stage(progress, seen - 1, total, "{0} -> {1}".format(
+                    _leaf(source), _leaf(target)))(0.1, "transferring (kangaroo)")
                 ktw.transferSkinCluster(
                     _pSelection=target,          # 문자열을 kangaroo 가 patch 로 바꾼다
                     sFrom=[source],

@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,49 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-08 (오늘)
+## 2026-12-09 (오늘)
+
+> [!summary] **`A00275_skinTool_V01` v01.55 — Weights > Move 에 진행률 팝업** `#A00275_skinTool_V01`
+- 요청: Weights > Move 의 `Move weights` 버튼을 누르면 게이지 팝업으로 진행도를 알 수 있게.
+- 한 일: core `move_weights(progress=)` 가 메시마다 읽기 · 최근접 · **From 조인트마다 분배** · 섞기 · 쓰기 단계를 알리고(`메시 번호 + 안쪽 단계`), Move 탭이 공용 `JUN_mod_progress_qt_v01` 을 띄운다 + `Move took N s.` 로그. Kangaroo 엔진은 호출 하나라 팝업 + 글자만.
+- 챙긴 것: 섬 검사 질문창을 팝업을 부모로(ApplicationModal 팝업 뒤에 깔리지 않게) · 예외여도 팝업이 닫힘 · `progress` 를 안 넘기는 Flood > Distribute 는 예전 그대로.
+- From 이 하나뿐인 큰 메시에서도 게이지가 멈춰 있지 않게, From 하나 안쪽(모으기 → `smoothing seams` → `adding to the To joints`)도 알린다.
+- 검증: `test_move_ui` 25 → 37, `test_weight_move` 29 · `test_weight_flood` 31 · `test_flood_ui` 57 · `test_transfer_progress` 22 그대로, 결과 웨이트 · undo 한 스텝 불변. GUI 확인 아직.
+
+> [!summary] **`A00275_skinTool_V01` v01.54 — Vertex Index 전이 전 버텍스 수 경고창** `#A00275_skinTool_V01`
+- 요청: Weights > Transfer 에서 Vertex Index 로 전이할 때 소스와 타겟의 버텍스 수가 다르면 먼저 경고창, 진행 / 취소 선택.
+- 한 일: core `vertex_count_mismatches`(실제 전이와 같은 짝 규칙, 씬 불변) + UI 경고창 `Continue` / `Cancel`(기본 · Esc = Cancel). Cancel = 아무것도 안 바뀜 + 로그. Scene selection · Target list · 두 엔진 · Classic `Meshes to Meshes`(Vertex Index) 모두.
+- 함정: mayapy 오프스크린은 `QMessageBox` 를 **띄우는 순간 죽는다**(빈 것도, `QDialog` 는 정상) → 경고창을 만들기(`vertex_count_box`) · 띄우기(`ask_vertex_count`)로 나눠 버튼 · 글자만 시험.
+- 검증: `test_transfer_vertex_count` 25/25(신규), A00275 나머지 9개 시험 그대로. GUI 에서 실제 창 확인은 아직.
+
+> [!summary] **`A00275_skinTool_V01` v01.53 — Weights > Transfer 진행률 팝업이 메시 안쪽 단계까지** `#A00275_skinTool_V01` `#Framework`
+- 요청: Transfer 버튼을 누르면 게이지 팝업으로 진행도를 알 수 있게(공용 위젯 사용).
+- 진단: `TRANSFER` 에는 v01.32 부터 팝업이 있었지만 게이지가 **메시 하나가 끝날 때만** 올라, 대상이 하나면 0% 인 채 닫혔다. Classic 모드의 `Meshes to Meshes` · `Joints to Joints` 는 팝업이 없었다.
+- 한 일: core 가 메시 안쪽 단계(준비 · 복사 · 섞기 · 쓰기)를 알림(`_stage`), Vertex Index 는 버텍스 쓰는 동안 계속. Classic 두 버튼에 같은 팝업 + 걸린 시간 로그. 공용 `JUN_mod_progress_qt_v01` 에 `callback(force=True)`(긴 호출 직전 보고를 바로 그림, 기본은 그대로).
+- 한계: `copySkinWeights` 한 번 안의 진행은 마야가 주지 않는다 — 그동안은 `copying weights` 글자가 떠 있다.
+- 검증: `test_transfer_progress` 22/22(신규), A00275 나머지 8개 시험 · `test_progress_cancel` 21/21 그대로, 결과 웨이트 불변. GUI 확인 아직.
+
+> [!summary] **`A00275_skinTool_V01` v01.51 — Weights > Move 에 `Swap` 버튼** `#A00275_skinTool_V01`
+- 요청: Weights / Move 탭에 swap 버튼.
+- 한 일(`move_tab`): From 과 To 리스트 사이에 `Swap` — 두 리스트를 통째로 맞바꾼다(행 순서 · UUID 그대로, 씬은 안 건드림). 둘 다 비면 꺼짐.
+- 검증: mayapy 오프스크린 `test_move_ui` 23/23(신규 8 — 교환 · 버튼 글자 · 리네임 뒤 UUID · 두 번 = 원래 · 한쪽만), `tab_fit_ui` 34 · `flood_ui` 57 그대로. GUI 확인 아직.
+- v01.52: 요청으로 `Swap` 을 두 리스트 사이에서 **Sort 버튼 밑**(두 리스트 폭에 걸친 한 줄)으로. 동작 그대로, `test_move_ui` 25/25.
+
+> [!summary] **`A00210_FileManager` v01.65 — File Date 최상위 탭 + `.uasset`** `#A00210_FileManager`
+- 요청: 언리얼 리그 폴더의 `.uasset` 도 FBX 처럼 수정한 날짜를 바꿀 수 있는지 진단하고, 되면 기능을 넣고 File Date 를 Maya 탭 밖 최상위 탭으로.
+- 진단: 된다. 수정한 날짜는 파일 시스템 값이라 같은 `os.utime`. 사본으로 시험 — SHA-256 · 크기 · 만든 날짜 동일, 읽기 전용 · 읽기로 잡힌 파일도 통과,
+  임시 SVN 저장소에서 `svn status` 에 수정됨으로 안 잡힘. 실제 폴더는 읽기만 했다.
+- 한 일: 대상 확장자에 `.uasset`, 트리 File Types 기본에 `uasset`. 탭 순서 `… Maya · File Date · Sync`. 파일을 `app/maya/` 에서 `app/core` · `app/ui` 로 `git mv`.
+- 검증: `test_file_date` 41/41, 나머지 기존 시험 그대로. 남은 것 = GUI 확인, 에디터가 떠 있는 동안의 반응.
+
+> [!summary] **공용 `checkTree` / `checkList` — 체크 하나에 범위가 체크되던 것 수정 (`A00210_FileManager` v01.66)** `#Framework` `#A00210_FileManager`
+- 보고: File Date 에서 `a` 를 고르고 체크한 뒤 `r` 을 체크하면 가끔 `a` ~ `r` 이 전부 체크된다.
+- 원인: 체크박스 누르기는 eventFilter 가 먹는데 이동은 뷰로 넘어가, 뷰가 지난번 누른 자리부터 드래그 선택 → 놓을 때 고른 행 전부 체크. 누르는 동안 1~2px 움직이면 생긴다.
+- 수정: 누르는 동안의 `MouseMove` 를 먹는다(트리 · 리스트 판 둘 다). 시험 `Framework/tests/test_check_drag.py` 22/22(수정 전 5/22). GUI 확인 아직.
+- `A00240_PathTool` v01.40: 같은 증상이 Junction > `Tree...` 팝업(폴더 체크)에 있었음을 확인(수정 전 동작으로 재현 18개 → 지금 2개). 공용 수정으로 함께 고쳐져 툴 코드는 그대로, 기록만.
+- `A00630_MotionPathEditor` v01.34: Paths 리스트의 **눈 아이콘**은 공용 모듈이 아닌 툴 자체 필터라 따로 남아 있었다. mayapy 로 재현(0행 선택 → 6행 눈 → 0~7 전체 선택 → 다음 눈 클릭에 8개 전부 숨김) → 누르는 동안의 이동 · 놓기를 먹게 수정. `test_path_eye_drag` 19/19(수정 전 8/19).
+
+## 2026-12-08
 
 > [!summary] **`A00240_PathTool` v01.39 — Tree 탭에서 바꾼 창 크기 유지** `#A00240_PathTool`
 - 요청: Tree 탭에서 창 크기를 바꾸고 다른 탭을 봤다가 돌아오면 크기가 바뀐다 → 그대로이게.

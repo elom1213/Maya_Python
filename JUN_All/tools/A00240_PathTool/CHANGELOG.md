@@ -2,6 +2,15 @@
 
 All notable changes to this tool are documented here.
 
+## [01.40] - 2026-12-09
+
+- **[버그] Junction > `Tree...` 팝업에서 체크박스 하나에 범위가 통째로 체크되던 것** (사용자 요청으로 확인 — A00210 File Date 와 같은 증상).
+  폴더 `a` 를 고르고 체크한 뒤 다른 폴더 `r` 의 체크박스를 누르는 동안 마우스가 1~2px 움직이면 `a` ~ `r` 이 전부 체크됐다.
+  - 확인: 수정 전 공용 동작을 끼워 이 팝업에서 그대로 재현(18개 전부 체크, `Checked: 18`) → 지금은 `a` · `r` 만(`Checked: 2`).
+  - 원인 · 수정은 공용 `Framework/qt/MOD_checkTree_qt_v01`(체크박스를 누르는 동안의 마우스 이동을 먹는다). **이 툴의 코드는 바뀌지 않았다.**
+  - 이 툴에서 체크박스가 있는 곳은 이 팝업뿐이다 — Tree 탭 · Sources / Create In 리스트 · Junctions 표에는 체크박스가 없어 해당 없음.
+  - 시험 `Framework/tests/test_check_drag.py` 22/22. **GUI 확인 아직.**
+
 ## [01.39] - 2026-12-08
 
 - **[UI] Tree 탭에서 바꾼 창 크기가 유지된다** (사용자 요청). Tree 탭에서 창 크기를 바꾸고 다른 탭을 봤다가 돌아오면,

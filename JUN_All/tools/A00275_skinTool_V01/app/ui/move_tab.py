@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-27
-# A00275_skinTool_V01 - Weights > Move 탭 UI (v01.37)
+# last Update date : 2026-12-09
+# A00275_skinTool_V01 - Weights > Move 탭 UI (v01.37, v01.51 Swap, v01.52 Swap 위치, v01.55 진행률 팝업)
 """
 Weights > Move - 조인트 **n 개(From) -> k 개(To)** 웨이트 이동. Kangaroo `SkinCluster > Move` 이식.
 
@@ -17,6 +17,7 @@ from Framework.qt import JUN_mod_tsl_qt
 
 from Framework.core.maya_undo import undo_chunk
 from Framework.qt.MOD_sliderStyle_qt_v01 import JUN_mod_sliderStyle_qt_v01
+from Framework.qt.MOD_progress_qt_v01 import JUN_mod_progress_qt_v01
 from tools.A00275_skinTool_V01.app.core import weight_move_manager as mv_mgr
 
 
@@ -71,6 +72,7 @@ class MoveTab(QWidget):
         super(MoveTab, self).__init__(parent)
         self._log = log_callback or (lambda text: None)
         self._syncing = False
+        self._progress_dlg = None       # v01.55 - Move 가 도는 동안의 진행률 팝업
         self._build_ui()
         # v01.47 - 테마 qss 에 QSlider 규칙이 없어 어두운 배경에서 홈이 묻히고 손잡이만 보였다 -> 공용 위젯이 테마 색으로 칠한다(Flood 와 같다).
         self.slider_style = JUN_mod_sliderStyle_qt_v01(self)
@@ -116,8 +118,20 @@ class MoveTab(QWidget):
             model.rowsInserted.connect(self._update_button)
             model.rowsRemoved.connect(self._update_button)
             model.modelReset.connect(self._update_button)
-            lists.addWidget(tsl)
+        lists.addWidget(self.tsl_from, 1)
+        lists.addWidget(self.tsl_to, 1)
         root.addLayout(lists)
+        # v01.51 Swap : From <-> To 를 통째로 맞바꾼다(순서 · UUID 그대로).
+        # v01.52 - 두 리스트 사이에서 **Sort 버튼 밑**으로(사용자 요청). 두 리스트에 걸친 한 줄, 여백은 TSL 안쪽(2px)에 맞춘다.
+        self.btn_swap = QPushButton("Swap")
+        self.btn_swap.setToolTip(
+            "Swap the From and To lists (row order is kept).\n"
+            "Use it to move the weights back the other way.")
+        self.btn_swap.clicked.connect(self.on_swap)
+        swap_row = QHBoxLayout()
+        swap_row.setContentsMargins(2, 0, 2, 0)
+        swap_row.addWidget(self.btn_swap)
+        root.addLayout(swap_row)
 
         root.addWidget(self._build_options_group())
         row = QHBoxLayout()
@@ -279,6 +293,7 @@ class MoveTab(QWidget):
         k = len(self.tsl_to.get_all_items())
         self.btn_move.setText("Move weights  {0} -> {1}".format(n, k) if n and k else "Move")
         self.btn_move.setEnabled(bool(n and k))
+        self.btn_swap.setEnabled(bool(n or k))
 
     # ==============================================================
     # 값 읽기
@@ -314,22 +329,62 @@ class MoveTab(QWidget):
     # ==============================================================
 
     def _confirm(self, question):
-        answer = QMessageBox.question(self, "Move weights", question, QMessageBox.Yes | QMessageBox.No)
+        # v01.55 - 진행률 팝업(ApplicationModal)이 떠 있는 동안에는 그 팝업을 부모로 - 질문창이 팝업 뒤에 깔리지 않게.
+        parent = self._progress_dlg or self
+        answer = QMessageBox.question(parent, "Move weights", question, QMessageBox.Yes | QMessageBox.No)
         return answer == QMessageBox.Yes
+
+    def on_swap(self, *args):
+        """From <-> To 맞바꾸기. 씬은 건드리지 않는다(리스트만).
+
+        펼쳐진 리스트는 (글자, UUID) 째로 옮긴다 - 글자로 다시 채우면 담은 뒤 리네임된 조인트의 UUID 를 잃는다.
+        요약 모드(list_limit 이상)는 UUID 가 없으므로 글자로 옮긴다.
+        """
+        a, b = self.tsl_from, self.tsl_to
+        if not (a.count() or b.count()):
+            return
+        if a.is_deferred() or b.is_deferred():
+            items_a, items_b = a.get_all_items(), b.get_all_items()
+            a.set_items(items_b)
+            b.set_items(items_a)
+        else:
+            records_a, records_b = a._records(), b._records()
+            a._set_records(records_b)
+            b._set_records(records_a)
+        self._update_button()
+        self._log("[OK] Swapped From and To : From {0}, To {1}.".format(a.count(), b.count()))
 
     def on_move(self, *args):
         joints_from = self.tsl_from.get_all_items()
         joints_to = self.tsl_to.get_all_items()
         options = self.options()
+        # v01.55 - 공용 진행률 팝업. 메시마다 읽기 -> 최근접 -> From 조인트마다 분배 -> 섞기 -> 쓰기 단계가 보인다.
+        # force : 보고가 드물고(메시당 몇 번 + From 수) 보고 사이가 길다 - 간격에 걸리면 그 단계가 끝나야 그려진다.
+        dlg = JUN_mod_progress_qt_v01(
+            self.window(), title="Skin Tool - Move", message="Moving weights", phases=[("Moving weights", 100)])
+        dlg.start()
+        dlg.begin_phase()
+        self._progress_dlg = dlg
+        progress = dlg.callback(force=True)
+        moved, elapsed = 0, 0.0
         try:
             if self.rb_kangaroo.isChecked():
                 with undo_chunk():
-                    _ok, messages = mv_mgr.move_weights_kangaroo(joints_from, joints_to, **options)
+                    moved, messages = mv_mgr.move_weights_kangaroo(
+                        joints_from, joints_to, progress=progress, **options)
             else:
                 with undo_chunk():
-                    _done, messages = mv_mgr.move_weights(joints_from, joints_to, confirm=self._confirm, **options)
+                    moved, messages = mv_mgr.move_weights(
+                        joints_from, joints_to, confirm=self._confirm, progress=progress, **options)
         except Exception as exc:                           # noqa: BLE001
             self._log("[FAIL] Move failed : {0}".format(exc))
             return
+        finally:
+            # 팝업은 결과와 상관없이 닫는다 - 모달 팝업이 뜬 채 남으면 창이 멈춘 것으로 보인다.
+            self._progress_dlg = None
+            elapsed = dlg.elapsed()
+            dlg.finish()
         for message in messages:
             self._log(message)
+        if moved:
+            self._log("Move took {0:.1f}s.".format(elapsed))

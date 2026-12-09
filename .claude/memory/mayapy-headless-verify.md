@@ -22,3 +22,7 @@ what a query returns), write a throwaway mayapy script in the scratchpad and run
 reasoning from docs/mel. Then say plainly whether it was verified in real Maya too.
 
 Related: [[wip-a00290-shape-editor-tab]]
+
+- **2026-12-09 ★ mayapy 오프스크린에서 `QMessageBox` 는 띄우면 죽는다**(`Fatal Error`, 실측 — 텍스트만 넣은 빈 QMessageBox 의 `exec_()` · `show()` 도,
+  일반 `QDialog.exec_()` 는 정상). QTimer 로 버튼을 눌러 주는 시험은 못 쓴다 → 대화상자는 **만드는 함수**(box · 버튼 반환)와 **띄우는 함수**(`exec_`)로 나누고,
+  시험은 만드는 함수의 버튼 · 글자 · `btn.click()` 뒤 `clickedButton()` 만 본다. 흐름 시험은 띄우는 함수를 가짜로 바꾼다(A00275 `vertex_count_box` / `ask_vertex_count`).

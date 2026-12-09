@@ -1,14 +1,17 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-20
-# A00210_FileManager / Maya 탭 - 파일 "수정한 날짜" 바꾸기 코어 (v01.54, UI 비의존)
+# last Update date : 2026-12-09
+# A00210_FileManager / File Date 탭 - 파일 "수정한 날짜" 바꾸기 코어 (v01.54, .uasset · 최상위 탭 v01.65, UI 비의존)
 """
 파일 **내용은 그대로 두고** 수정한 날짜(mtime, 탐색기의 "수정한 날짜")만 바꾼다.
 
 - `os.utime(path, (접근 시각, 새 수정 시각))` 만 쓴다 - 파일을 열어 쓰지 않으므로 내용 · 크기는 바뀌지 않는다.
   접근 시각(atime)은 원래대로 둔다. 만든 날짜(Windows creation time)는 건드리지 않는다.
 - 새 시각 = 고른 **날짜** + (기본) **각 파일의 원래 시:분:초** 를 그대로, 또는 고른 시각 하나로 모두.
-- 대상은 지금 `.ma` · `.mb` · `.fbx` 만(요청 2026-11-20). 그 밖의 파일 · 없는 파일은 건너뛰고 알린다.
+- 대상은 `.ma` · `.mb` · `.fbx`(요청 2026-11-20) + 언리얼 `.uasset`(요청 2026-12-09, v01.65). 그 밖의 파일 · 없는 파일은 건너뛰고 알린다.
+- `.uasset` 도 같은 방법으로 된다(v01.65 진단): 수정한 날짜는 파일 시스템 값이고 패키지 안에 저장 시각이 없다.
+  내용 해시 · 크기 그대로, 읽기 전용(체크아웃 안 한 파일) · 다른 프로세스가 읽으려고 잡고 있는 파일도 바뀐다
+  (속성 쓰기 권한만 쓰므로 공유 모드와 부딪치지 않는다 - 시험으로 확인).
 - 바꾼 기록(원래 수정 시각)을 돌려준다 - UI 의 Undo Last 가 그것으로 되돌린다(`restore`).
 - 읽기 전용 파일도 수정 시각은 바뀐다(Windows 의 읽기 전용은 내용 쓰기만 막는다 - 시험으로 확인).
 """
@@ -16,7 +19,12 @@
 import datetime
 import os
 
-EXTENSIONS = (".ma", ".mb", ".fbx")
+EXTENSIONS = (".ma", ".mb", ".fbx", ".uasset")
+
+
+def extensions_text():
+    """UI 문구용 '.ma / .mb / .fbx / .uasset'."""
+    return " / ".join(EXTENSIONS)
 
 
 class DateChange(object):
@@ -50,7 +58,7 @@ def split_targets(paths):
             continue
         seen.add(key)
         if not is_target(path):
-            skipped.append((path, "not a .ma / .mb / .fbx file"))
+            skipped.append((path, "not a {0} file".format(extensions_text())))
         elif not os.path.isfile(path):
             skipped.append((path, "file not found"))
         else:

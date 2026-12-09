@@ -90,5 +90,34 @@
 #        Native 쓰기 = 바뀐 버텍스만 구간 setAttr (MFnSkinCluster.setWeights 는 undo 가 안 된다) -> Ctrl+Z 한 번.
 #        시험 tests/test_transfer_vertex_index.py 14/14, transfer_classic_ui 12 · flood_ui 57 · tab_fit_ui 34 · move_ui 15 그대로.
 
-VERSION = "01.50"
-LAST_UPDATE = "2026-12-07"
+# 01.51  Weights > Move - From 과 To 리스트 사이에 `Swap` 버튼 (사용자 요청). 두 리스트를 통째로 맞바꾼다 - 행 순서 그대로,
+#        담은 뒤 리네임된 조인트도 UUID 째로 옮겨져 그대로 풀린다. 씬은 건드리지 않는다(리스트만, undo 대상 아님).
+#        둘 다 비면 꺼짐, 한쪽만 있어도 됨. 시험 tests/test_move_ui.py 15 -> 23, tab_fit_ui 34 · flood_ui 57 그대로.
+
+# 01.52  Weights > Move - `Swap` 버튼을 두 리스트 사이에서 **Sort 버튼 밑**으로 (사용자 요청). 두 리스트 폭에 걸친 한 줄.
+#        동작은 그대로. 시험 tests/test_move_ui.py 23 -> 25(위치 2).
+
+# 01.53  Weights > Transfer - 진행률 팝업이 **메시 안쪽 단계**도 보여 준다 (사용자 요청). 예전엔 메시(짝) 하나가 끝날 때만
+#        게이지가 올라, 대상이 하나면 0% 에 멈춰 있다 닫혔다 -> 준비 · 복사 · 섞기 · 쓰기 단계마다 오르고 지금 하는 일이
+#        글자로 뜬다. Vertex Index 는 버텍스를 쓰는 동안 게이지가 따라간다. `copySkinWeights` 한 번 안의 진행은 마야가
+#        주지 않아 그동안은 `copying weights` 글자가 떠 있다.
+#        Target mode = Classic 의 `Meshes to Meshes` · `Joints to Joints` 에도 같은 팝업(예전엔 없음) + 걸린 시간 로그.
+#        공용 JUN_mod_progress_qt_v01 : `callback(force=True)` · `step(force=)` - 보고 직후 긴 호출이 오면 바로 그린다
+#        (기본은 예전 그대로). 결과 웨이트는 불변. 시험 tests/test_transfer_progress.py 22/22, 나머지 그대로.
+
+# 01.54  Weights > Transfer - Mode = `Vertex Index` 에서 소스와 타겟의 **버텍스 수가 다르면 먼저 경고창** (사용자 요청).
+#        짝마다 `src (25) -> tgt (81)` 를 보여 주고 `Continue` / `Cancel` (기본 · Esc = Cancel). Cancel 이면 아무것도 바꾸지
+#        않고 로그만, Continue 면 예전처럼 겹치는 번호만 옮긴다. 수가 같거나 Closest Point 면 묻지 않는다.
+#        Scene selection(첫 소스 vs 고른 메시들) · Target list (1:1) · Native / Kangaroo 엔진 모두, Classic 의
+#        `Meshes to Meshes` 도 Transfer Mode = Vertex Index 면 같은 창. 진행률 팝업보다 먼저 뜬다.
+#        core `vertex_count_mismatches`(씬 불변). 시험 tests/test_transfer_vertex_count.py 25/25, 나머지 그대로.
+
+# 01.55  Weights > Move - `Move weights` 를 누르면 **진행률 팝업** (사용자 요청, 공용 JUN_mod_progress_qt_v01).
+#        메시마다 읽기 -> 최근접 To 찾기 -> **From 조인트마다 분배**(`moving jnt (3/12)`) -> 섞기 -> 쓰기 단계로 게이지가
+#        오르고(From 하나 안에서도 스무딩 · 더하기 단계), 메시가 여럿이면 메시 단위로도 오른다. 끝나면 `Move took 1.2s.` 로그. 에러가 나도 팝업은 닫힌다.
+#        섬 검사 질문창은 팝업을 부모로 띄운다(팝업 뒤에 깔리지 않게). Kangaroo 엔진은 플러그인 호출 하나라 팝업 + 글자만.
+#        core `move_weights(progress=)` · `move_weights_kangaroo(progress=)` - 안 넘기면 예전 그대로(Flood > Distribute).
+#        결과 웨이트 · undo 한 스텝은 불변. 시험 tests/test_move_ui.py 25 -> 37, weight_move 29 · flood 31 · flood_ui 57 그대로.
+
+VERSION = "01.55"
+LAST_UPDATE = "2026-12-09"

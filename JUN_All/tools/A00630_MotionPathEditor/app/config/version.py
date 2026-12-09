@@ -204,5 +204,11 @@
 #        시험 tests/test_path_eye.py 28/28, path_lock 27 · ui 58 · view_mode 21 · tab_heights 6 · edit_context 19 · gizmo 56 ·
 #        mesh_ghost_ui 18 · deform_drag 30 그대로 통과.
 
-VERSION = "01.33"
-LAST_UPDATE = "2026-12-07"
+# 01.34  Paths 리스트(사용자 요청으로 확인 - A00210 File Date 와 같은 증상): 행을 하나 고른 뒤 다른 행의 **눈 아이콘**을 누르는 동안
+#        마우스가 1~2px 움직이면 그 사이 행이 전부 골라지고, 다음 눈 · 잠금 박스 클릭이 "고른 행 전부" 로 범위를 통째로 바꾸던 것 수정.
+#        원인 = 눈 위 누르기는 먹고 이동은 리스트로 넘겨, 리스트가 지난번 누른 행부터 드래그 선택. 누르는 동안의 이동 · 놓기를 먹는다.
+#        잠금 박스 쪽은 공용 Framework checkList 수정으로 함께. 시험 tests/test_path_eye_drag.py 19/19 (수정 전 8/19),
+#        path_eye 28 · path_lock 27 · ui 58 그대로 통과.
+
+VERSION = "01.34"
+LAST_UPDATE = "2026-12-09"

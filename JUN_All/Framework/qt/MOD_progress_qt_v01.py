@@ -237,12 +237,17 @@ class JUN_mod_progress_qt_v01(QDialog):
     # 진행 보고
     # ==================================================================
 
-    def step(self, done, total, message=None):
-        """현재 단계 안에서의 진행. `total` 이 0 이면 단계 끝으로 본다."""
+    def step(self, done, total, message=None, force=False):
+        """현재 단계 안에서의 진행. `total` 이 0 이면 단계 끝으로 본다.
+
+        force=True 면 갱신 간격을 무시하고 **바로 그린다** - 이 보고 직후에 중간 진행을 주지 않는
+        긴 호출 하나(`copySkinWeights` 등)가 오는 경우용. 안 그러면 간격에 걸린 보고는 그 호출이
+        끝날 때까지 화면에 안 올라간다. 촘촘한 루프에서는 쓰지 말 것(그리는 쪽이 더 비싸다).
+        """
         total = float(total or 0.0)
         local = 1.0 if total <= 0.0 else max(0.0, min(1.0, float(done) / total))
         base, span = self._window()
-        self.set_fraction(base + span * local, message)
+        self.set_fraction(base + span * local, message, force=force)
 
     def set_fraction(self, fraction, message=None, force=False):
         """전체 진행(0.0~1.0)을 직접 지정한다."""
@@ -256,10 +261,13 @@ class JUN_mod_progress_qt_v01(QDialog):
         self.lbl_detail.setText(str(text))
         self._draw(force=True)
 
-    def callback(self):
-        """core 에 넘길 `progress(done, total, message=None)` 콜백."""
+    def callback(self, force=False):
+        """core 에 넘길 `progress(done, total, message=None)` 콜백.
+
+        force=True 면 보고마다 바로 그린다(`step` 의 force) - 보고가 드물고 그 사이가 긴 작업용.
+        """
         def _progress(done, total, message=None):
-            self.step(done, total, message)
+            self.step(done, total, message, force=force)
         return _progress
 
     def _draw(self, force=False):

@@ -591,14 +591,20 @@ class MainWindow(QWidget):
     def on_transfer_to_mesh(self):
         """전이 실행. 도는 동안 공용 진행률 팝업이 뜬다(v01.32~).
 
-        메시 하나(짝 하나)가 끝날 때마다 게이지가 올라간다 - core 가 그 단위로만
-        진행을 알려 주기 때문이다(`copySkinWeights` 는 중간 진행을 주지 않는다).
+        게이지는 메시 하나(짝 하나)가 끝날 때마다, 그리고 **메시 안쪽 단계마다**(v01.53 : 준비 -> 복사 ->
+        섞기 -> 쓰기) 올라간다 - 예전엔 메시 단위로만 알려서 대상이 하나면 0% 에 멈춰 있다 닫혔다.
+        `copySkinWeights` 한 번 안의 진행은 마야가 주지 않으므로 그동안은 "copying weights" 글자가 떠 있다.
         """
         sources = self.tsl_transfer_src.get_all_items()
         engine = "kangaroo" if self.rb_transfer_kangaroo.isChecked() else "native"
         pairs = self.transfer_mode() == wt_mgr.MODE_PAIRS
         targets = self.tsl_transfer_tgt.get_all_items() if pairs else []
         association = self.cmb_transfer_assoc.currentData()
+
+        # v01.54 - Vertex Index 는 버텍스 수가 다르면 먼저 묻는다(진행률 팝업보다 앞).
+        if association == wt_mgr.ASSOC_VERTEX_INDEX and not self._vertex_count_ok(
+                wt_mgr.vertex_count_mismatches(sources, targets if pairs else None)):
+            return
 
         dlg = JUN_mod_progress_qt_v01(
             self, title="Skin Tool - Transfer",
@@ -610,12 +616,12 @@ class MainWindow(QWidget):
         try:
             if pairs:
                 count, msg = wt_mgr.transfer_pairs(
-                    sources, targets, engine=engine, progress=dlg.callback(),
+                    sources, targets, engine=engine, progress=dlg.callback(force=True),
                     association=association)
             else:
                 count, msg = wt_mgr.transfer_to_mesh(
                     sources, respect_soft=self.cb_transfer_soft.isChecked(),
-                    engine=engine, progress=dlg.callback(), association=association)
+                    engine=engine, progress=dlg.callback(force=True), association=association)
         except Exception as exc:                            # noqa: BLE001
             # 코어는 실패를 메시지로 돌려주지만, 뚫고 올라온 것이 있으면 로그로 남긴다 -
             # 모달 팝업이 뜬 채로 트레이스백만 나오면 사용자는 창이 멈춘 것으로 본다.
@@ -628,6 +634,66 @@ class MainWindow(QWidget):
         self.log(msg)
         if count:
             self.log("Transfer took {0:.1f}s.".format(elapsed))
+
+    # ---- Vertex Index : 버텍스 수가 다를 때의 경고창 (v01.54) ----
+
+    #: 경고창에 적는 짝 수의 한계 (넘으면 "... and N more")
+    VERTEX_COUNT_LINES = 10
+
+    @staticmethod
+    def _leaf_name(node):
+        return node.split("|")[-1]
+
+    def vertex_count_lines(self, mismatches):
+        """경고창 · 로그에 쓰는 줄들 : `src (81) -> tgt (100)`."""
+        return ["{0} ({1}) -> {2} ({3})".format(self._leaf_name(s), n_s, self._leaf_name(t), n_t)
+                for s, t, n_s, n_t in mismatches]
+
+    def vertex_count_text(self, mismatches):
+        lines = self.vertex_count_lines(mismatches)
+        shown = lines[:self.VERTEX_COUNT_LINES]
+        if len(lines) > len(shown):
+            shown.append("... and {0} more".format(len(lines) - len(shown)))
+        return ("The vertex counts are different (source -> target):\n\n    {0}\n\n"
+                "Vertex Index copies the weights of the vertex with the same number,\n"
+                "so it is meant for meshes with the same topology.\n"
+                "If you continue, only the vertex numbers that both meshes have are\n"
+                "transferred - the rest of the target is left as it is.\n\n"
+                "Continue the transfer?").format("\n    ".join(shown))
+
+    def vertex_count_box(self, mismatches):
+        """경고창을 **만들기만** 한다. `(box, Continue 버튼, Cancel 버튼)`. 기본 · Esc 버튼은 Cancel.
+
+        띄우는 것(`ask_vertex_count`)과 나눈 이유 : mayapy 오프스크린에서는 QMessageBox 를 띄우는 순간
+        죽는다(빈 QMessageBox 도, 실측) - 시험은 이 함수로 버튼 · 글자만 본다.
+        """
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle("Skin Tool - Vertex Index")
+        box.setText(self.vertex_count_text(mismatches))
+        btn_continue = box.addButton("Continue", QMessageBox.AcceptRole)
+        btn_cancel = box.addButton("Cancel", QMessageBox.RejectRole)
+        box.setDefaultButton(btn_cancel)
+        box.setEscapeButton(btn_cancel)
+        return box, btn_continue, btn_cancel
+
+    def ask_vertex_count(self, mismatches):
+        """경고창을 띄운다. Continue = True, Cancel(· Esc · 창 닫기) = False."""
+        box, btn_continue, _btn_cancel = self.vertex_count_box(mismatches)
+        box.exec_()
+        return box.clickedButton() is btn_continue
+
+    def _vertex_count_ok(self, mismatches):
+        """버텍스 수가 같으면 True. 다르면 묻고, 취소면 로그를 남기고 False."""
+        if not mismatches:
+            return True
+        if self.ask_vertex_count(mismatches):
+            self.log("[Info] Vertex counts differ, continued by the user: {0}".format(
+                ", ".join(self.vertex_count_lines(mismatches))))
+            return True
+        self.log("[Warning] Transfer cancelled - vertex counts differ: {0}".format(
+            ", ".join(self.vertex_count_lines(mismatches))))
+        return False
 
     # --------------------------------------------------
     # Weights > Copy Weights (한 메시 안에서 버텍스 -> 버텍스)
@@ -2061,21 +2127,63 @@ class MainWindow(QWidget):
     def _classic_engine(self):
         return "kangaroo" if self.rb_classic_kangaroo.isChecked() else "native"
 
+    def _run_with_progress(self, phase, run):
+        """`run(progress)` 를 공용 진행률 팝업과 함께 돌린다 (v01.53). 반환 ((count, msg), 경과 초).
+
+        팝업은 결과와 상관없이 닫는다. 뚫고 올라온 예외는 메시지로 바꾼다 - 모달 팝업이 뜬 채
+        트레이스백만 나오면 창이 멈춘 것으로 보인다(on_transfer_to_mesh 와 같은 규칙).
+        """
+        dlg = JUN_mod_progress_qt_v01(
+            self, title="Skin Tool - Transfer", message=phase, phases=[(phase, 100)])
+        dlg.start()
+        dlg.begin_phase()
+        result = (0, None)
+        try:
+            # force : 보고 직후 긴 호출 하나(copySkinWeights)가 오므로 바로 그린다.
+            result = run(dlg.callback(force=True))
+        except Exception as exc:                            # noqa: BLE001
+            result = (0, "[Error] {0}".format(exc))
+        finally:
+            elapsed = dlg.elapsed()
+            dlg.finish()
+        return result, elapsed
+
     def on_move_joints(self):
         joints_from = self.tsl_classic_from.get_all_items()
         joints_to = self.tsl_classic_to.get_all_items()
-        count, msg = SkinMigrateManager.move_joints_in_mesh(
-            joints_from, joints_to, engine=self._classic_engine())
+        engine = self._classic_engine()
+
+        def run(progress):
+            # 본 컬럼 이동은 한 번의 호출이라 안쪽 진행이 없다 - 무엇을 하는 중인지만 알린다.
+            progress(0, 1, "{0} joint pair(s)".format(min(len(joints_from), len(joints_to))))
+            return SkinMigrateManager.move_joints_in_mesh(joints_from, joints_to, engine=engine)
+
+        (count, msg), elapsed = self._run_with_progress("Moving joint weights", run)
         self.log(msg)
+        if count:
+            self.log("Move took {0:.1f}s.".format(elapsed))
 
     def on_transfer_meshes(self):
         meshes_from = self.tsl_classic_from.get_all_items()
         meshes_to = self.tsl_classic_to.get_all_items()
-        count, msg = SkinMigrateManager.transfer_meshes(
-            meshes_from, meshes_to,
-            transfer_mode=self.cmb_classic_mode.currentIndex(),
-            engine=self._classic_engine())
+        transfer_mode = self.cmb_classic_mode.currentIndex()
+        engine = self._classic_engine()
+
+        # v01.54 - Transfer Mode = Vertex Index 면 TRANSFER 버튼과 같은 경고창. 개수가 맞을 때만 짝을 본다
+        # (리스트 길이가 다르면 core 가 경고로 돌려준다).
+        if (SkinMigrateManager.TRANSFER_MODES[transfer_mode] == "Vertex Index"
+                and len(meshes_from) == len(meshes_to)
+                and not self._vertex_count_ok(wt_mgr.vertex_count_mismatches(meshes_from, meshes_to))):
+            return
+
+        (count, msg), elapsed = self._run_with_progress(
+            "Transferring",
+            lambda progress: SkinMigrateManager.transfer_meshes(
+                meshes_from, meshes_to, transfer_mode=transfer_mode, engine=engine,
+                progress=progress))
         self.log(msg)
+        if count:
+            self.log("Transfer took {0:.1f}s.".format(elapsed))
 
     # --------------------------------------------------
     # Handlers : Migrate A -> B

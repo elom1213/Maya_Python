@@ -190,7 +190,7 @@ class SkinMigrateManager:
                        moved, SkinMigrateManager._leaf(mesh), where))
 
     @staticmethod
-    def transfer_meshes(meshes_from, meshes_to, transfer_mode=2, engine="kangaroo"):
+    def transfer_meshes(meshes_from, meshes_to, transfer_mode=2, engine="kangaroo", progress=None):
         """Classic 'meshes to meshes'.
 
         각 쌍에 대해 meshes_from[i] 의 skinCluster 를 meshes_to[i] 로 전이한다
@@ -198,6 +198,7 @@ class SkinMigrateManager:
 
         engine="kangaroo" : Kangaroo transferSkinCluster (플러그인 필요).
         engine="native"   : rebind + cmds.copySkinWeights (플러그인 무의존).
+        progress          : `progress(done, total, message=None)` (v01.53) - 쌍마다, 그리고 쌍 안쪽 단계마다.
         """
         if not meshes_from or not meshes_to:
             return (0, "[Warning] Fill both From and To mesh lists.")
@@ -207,7 +208,7 @@ class SkinMigrateManager:
 
         if engine == "native":
             return SkinMigrateManager._transfer_meshes_native(
-                meshes_from, meshes_to, transfer_mode)
+                meshes_from, meshes_to, transfer_mode, progress=progress)
 
         try:
             ktw = SkinMigrateManager._import_kangaroo(
@@ -216,9 +217,14 @@ class SkinMigrateManager:
             return (0, "[Error] {0}".format(exc))
 
         done = 0
+        total = len(meshes_from)
+        leaf = SkinMigrateManager._leaf
         try:
             with undo_chunk():
                 for mesh_from, mesh_to in zip(meshes_from, meshes_to):
+                    label = "{0} -> {1}".format(leaf(mesh_from), leaf(mesh_to))
+                    # Kangaroo 는 쌍 하나를 한 번의 호출로 처리한다 - 그 안쪽 진행은 알 수 없다.
+                    wt._stage(progress, done, total, label)(0.1, "transferring (kangaroo)")
                     cmds.select(clear=True)
                     cmds.select(mesh_to)
                     ktw.transferSkinCluster(
@@ -228,6 +234,7 @@ class SkinMigrateManager:
                         sFrom=[mesh_from],
                     )
                     done += 1
+                    wt._report(progress, done, total, label)
         except Exception as exc:
             return (0, "[Error] {0} (after {1} mesh(es))".format(exc, done))
 
@@ -235,7 +242,7 @@ class SkinMigrateManager:
             done, SkinMigrateManager.TRANSFER_MODES[transfer_mode]))
 
     @staticmethod
-    def _transfer_meshes_native(meshes_from, meshes_to, transfer_mode):
+    def _transfer_meshes_native(meshes_from, meshes_to, transfer_mode, progress=None):
         """Native: 각 쌍을 rebind + copySkinWeights 로 전이.
 
         To 메시의 **버텍스를 선택**해 두면 부분 전이가 된다(v01.36~).
@@ -253,9 +260,11 @@ class SkinMigrateManager:
         done = 0
         detail = []
         skipped = []
+        total = len(meshes_from)
         try:
             with undo_chunk():
-                for mesh_from, mesh_to in zip(meshes_from, meshes_to):
+                wt._report(progress, 0, total, "{0} pair(s)".format(total))
+                for seen, (mesh_from, mesh_to) in enumerate(zip(meshes_from, meshes_to)):
                     if not SkinMigrateManager._is_mesh(mesh_from):
                         return (0, "[Warning] '{0}' is not a mesh.".format(mesh_from))
                     if not SkinMigrateManager._is_mesh(mesh_to):
@@ -265,28 +274,32 @@ class SkinMigrateManager:
                         return (0, "[Warning] '{0}' has no skinCluster.".format(mesh_from))
 
                     to_leaf = SkinMigrateManager._leaf(mesh_to)
+                    label = "{0} -> {1}".format(SkinMigrateManager._leaf(mesh_from), to_leaf)
                     vtx_ids, soft = None, None
                     if partial is not None:
                         key = wt._mesh_transform(mesh_to)
                         if key not in partial:
                             skipped.append(to_leaf)
+                            wt._report(progress, seen + 1, total, label + " (skipped)")
                             continue
                         vtx_ids, soft = partial[key]
 
+                    stage = wt._stage(progress, seen, total, label)
                     # 버텍스 선택이 있어도 지킬 skinCluster 가 없으면 전체 전이로 바인드한다.
                     if vtx_ids and SkinMigrateManager._find_skincluster(mesh_to):
                         inf_from = cmds.skinCluster(sc_from, q=True, influence=True) or []
                         note = wt._transfer_one_native(
                             [mesh_from], inf_from, mesh_to, vtx_ids, soft,
-                            surface_association=surface_assoc)
+                            surface_association=surface_assoc, stage=stage)
                     else:
                         SkinMigrateManager._native_transfer_mesh(
-                            mesh_from, mesh_to, transfer_mode)
+                            mesh_from, mesh_to, transfer_mode, stage=stage)
                         note = "whole"
                         if vtx_ids:
                             note += " (no skinCluster to keep)"
                     detail.append("{0}({1})".format(to_leaf, note))
                     done += 1
+                    wt._report(progress, seen + 1, total, label)
 
                 # copySkinWeights 를 위해 바꾼 선택을 되돌린다(같은 버텍스로 다시 누를 수 있게).
                 existing = [s for s in prev_sel if cmds.objExists(s)]
@@ -321,8 +334,13 @@ class SkinMigrateManager:
         return picked
 
     @staticmethod
-    def _native_transfer_mesh(mesh_from, mesh_to, transfer_mode):
-        """mesh_from 의 skinCluster 를 mesh_to 로 전이(B 를 A 본으로 새로 바인드)."""
+    def _native_transfer_mesh(mesh_from, mesh_to, transfer_mode, stage=None):
+        """mesh_from 의 skinCluster 를 mesh_to 로 전이(B 를 A 본으로 새로 바인드).
+
+        stage : `weight_transfer_manager._stage` 가 만든 단계 보고 함수(없으면 보고 안 함, v01.53).
+        """
+        stage = stage or wt._no_stage
+        stage(0.05, "binding to the source joints")
         sc_from = SkinMigrateManager._find_skincluster(mesh_from)
         inf_from = cmds.skinCluster(sc_from, q=True, influence=True) or []
 
@@ -336,6 +354,7 @@ class SkinMigrateManager:
 
         surface_assoc = SkinMigrateManager._NATIVE_SURFACE_ASSOC.get(
             transfer_mode, "closestPoint")
+        stage(0.30, "copying weights")
         cmds.copySkinWeights(
             sourceSkin=sc_from, destinationSkin=sc_to,
             noMirror=True, surfaceAssociation=surface_assoc,

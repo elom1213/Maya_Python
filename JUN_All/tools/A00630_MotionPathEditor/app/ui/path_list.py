@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-07
+# last Update date : 2026-12-09
 # A00630_MotionPathEditor - Paths 리스트 + 행 잠금 (v01.32) + 경로 보이기 눈 아이콘 (v01.33)
 """
 공용 TSL(JUN_mod_tsl_qt_v01) 의 하위 클래스. 행마다 작은 체크 박스가 있고, 켜면 그 행이 **잠긴다**(자물쇠 아이콘).
@@ -146,6 +146,7 @@ class PathList(JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01):
     def __init__(self, *args, **kwargs):
         self._decorating = False
         self._hidden = set()                    # v01.33 경로를 숨긴 오브젝트 UUID (줄을 빼도 기억)
+        self._eye_pressed = False               # v01.34 눈 위에서 누른 채인가 (그동안의 이동 · 놓기는 뷰에 넘기지 않는다)
         super().__init__(*args, **kwargs)
         self._icons = {(l, v): _row_icon(l, v) for l in (True, False) for v in (True, False)}
         size = self._icons[(True, True)].availableSizes()[0]
@@ -262,14 +263,29 @@ class PathList(JUN_mod_tsl_qt.JUN_mod_tsl_qt_v01):
         return QRect(deco.left(), opt.rect.top(), deco.width() // 2, opt.rect.height())
 
     def eventFilter(self, obj, event):
-        if obj is self.list_widget.viewport() and event.type() in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
+        if obj is not self.list_widget.viewport():
+            return super().eventFilter(obj, event)
+        etype = event.type()
+        if etype in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
+            self._eye_pressed = False
             if event.button() == Qt.LeftButton and not (event.modifiers() & (Qt.ShiftModifier | Qt.ControlModifier)):
                 pos = event.pos()
                 item = self.list_widget.itemAt(pos)
                 if item is not None and self.eye_rect(item).contains(pos):
-                    if event.type() == QEvent.MouseButtonPress:
+                    if etype == QEvent.MouseButtonPress:
                         self.toggle_eye(item)
+                    self._eye_pressed = True
                     return True                          # 선택 · 더블클릭은 바꾸지 않는다
+        elif self._eye_pressed and etype == QEvent.MouseMove:
+            # v01.34 - 눈 위 누르기를 먹었으므로 뷰는 이번 누르기를 모른다. 이동이 뷰로 넘어가면 뷰는 **지난번에 누른 행**부터
+            # 지금 행까지를 드래그 선택해 범위가 통째로 골라지고, 다음 눈 · 박스 클릭이 "고른 행 전부" 로 그 범위를 바꾼다.
+            # 누르는 동안 1~2px 만 움직여도 생긴다 (공용 checkList / checkTree 와 같은 원인, 2026-12-09).
+            if event.buttons() & Qt.LeftButton:
+                return True
+            self._eye_pressed = False                    # 놓기를 못 받았다 - 다음 이동부터는 뷰에 맡긴다
+        elif self._eye_pressed and etype == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton:
+            self._eye_pressed = False
+            return True                                  # 먹은 누르기의 짝 - 뷰가 옛 누름 자리로 클릭 · 선택을 처리하지 않게
         return super().eventFilter(obj, event)
 
     def _queue_eye_sync(self, *args):

@@ -632,14 +632,16 @@ mayapy [C:\Program Files\Autodesk\Maya2024\bin\mayapy.exe] [Browse...] [Detect] 
 
 ---
 
-## 4-G. Maya 탭 — File Date (v01.54)
+## 4-G. File Date 탭 — 수정한 날짜만 바꾸기 (v01.54, 최상위 탭 · `.uasset` v01.65)
 
-**체크한 `.ma` · `.mb` · `.fbx` 파일의 "수정한 날짜"만 바꾼다. 파일 내용 · 크기는 그대로다.** 기본은 **오늘**.
+**체크한 `.ma` · `.mb` · `.fbx` · `.uasset` 파일의 "수정한 날짜"만 바꾼다. 파일 내용 · 크기는 그대로다.** 기본은 **오늘**.
 마야를 쓰지 않는다(mayapy 없이 바로 끝난다).
+
+> v01.54 에 `Maya` 탭의 하위탭으로 생겼고, **v01.65 에 최상위 탭**이 됐다(`Maya` 와 `Sync` 사이). 언리얼 `.uasset` 도 다루게 되면서 Maya 아래에 둘 이유가 없어졌다.
 
 ```
 Change only the modified date of the checked files - the contents stay as they are.
-┌ Path Tree (Reference · Export 와 같은 공용 폴더 트리 + 파일 체크, File Types 기본 .ma .mb .fbx) ┐
+┌ Path Tree (공용 폴더 트리 + 파일 체크, File Types 기본 .ma .mb .fbx .uasset) ─────────────────┐
 │ Path [..........] [Browse...]  Adaptive  Depth  Show files  File Types  [Build Tree] [Expand] │
 │ ▸ 📁 Anim     [v] walk_01.ma   [ ] run_02.mb   [v] jump_03.fbx                               │
 └──────────────────────────────────────────────────────────────────────────────────────┘
@@ -669,11 +671,28 @@ Change only the modified date of the checked files - the contents stay as they a
 
 - 바꾸는 것은 **수정한 날짜(mtime)** 하나다. 접근 시각은 원래대로 두고, **만든 날짜(Windows creation time)는 건드리지 않는다.**
   파일을 열어 쓰지 않는다(`os.utime`) — 내용 해시 · 크기 그대로(시험으로 확인).
-- 대상 확장자는 지금 `.ma` · `.mb` · `.fbx`(대소문자 무관). 트리에서 다른 확장자를 켜고 체크해도 표에서 빠지고 `[SKIP]` 로 알린다.
+- 대상 확장자는 `.ma` · `.mb` · `.fbx` · `.uasset`(대소문자 무관). 트리에서 다른 확장자를 켜고 체크해도 표에서 빠지고 `[SKIP]` 로 알린다.
 - 읽기 전용 파일도 바뀐다(Windows 의 읽기 전용은 내용 쓰기만 막는다).
 - **Sync 탭 주의**: Sync 는 수정 시각이 바뀌면 그 파일을 다시 해시한다(판정은 해시라 결과는 그대로, 다음 스캔만 조금 느려진다).
 - 표 우클릭 = Reveal in File Explorer / Copy file path, 더블클릭 = Reveal.
-- 코어 `app/maya/core/file_dates.py`(UI 비의존) · UI `app/maya/ui/file_date_tab.py` · 시험 `tests/test_file_date.py`(24 항목).
+- 코어 `app/core/file_dates.py`(UI 비의존) · UI `app/ui/file_date_tab.py` · 시험 `tests/test_file_date.py`(41 항목).
+
+### 언리얼 `.uasset` (v01.65)
+
+`.uasset` 의 수정한 날짜도 FBX 와 **같은 방법**으로 바뀐다. 진단 결과:
+
+| 확인한 것 | 결과 |
+|-----------|------|
+| 날짜만 옮긴 뒤 내용(SHA-256) · 크기 | **동일** |
+| 만든 날짜(creation time) | 그대로 |
+| 읽기 전용 파일(체크아웃 안 한 파일) | 바뀐다 |
+| 다른 프로세스가 공유 없이 읽기로 잡고 있는 파일 | 바뀐다 (속성 쓰기 권한만 쓴다) |
+| SVN — 날짜만 바꾼 파일의 `svn status` | **수정됨으로 잡히지 않는다** (임시 저장소 시험) |
+
+- 바꾸는 시험은 전부 **사본 · 임시 파일**로 했다. 실제 프로젝트 폴더는 읽기만 했다(탭에서 13개가 표에 뜨는 것까지).
+- **확인하지 않은 것**: 언리얼 에디터가 떠 있는 동안 바꿨을 때의 에디터 반응. 에디터를 닫고 쓰는 쪽이 안전하다.
+- `.umap` 은 대상이 아니다(요청 범위 밖). 필요하면 `file_dates.EXTENSIONS` 에 한 줄이다.
+- 언리얼 콘텐츠 브라우저는 디스크의 수정한 날짜를 보여 주지 않는다 — 바뀐 날짜는 탐색기 · SVN 클라이언트의 파일 목록에서 보인다.
 
 ---
 
@@ -791,6 +810,7 @@ A00210_FileManager/
     │   ├── sync_settings.py # Sync: 공유 설정(루트 · 제외 경로 · 무시 패턴), is_excluded / is_ignored (v01.47)
     │   ├── sync_manifest.py # Sync: PC 매니페스트 스캔(해시 캐시 · 저장 중 건너뜀 · 정션) · 저장 / 읽기
     │   ├── sync_compare.py  # Sync: 매니페스트 비교 -> 파일마다 PC 별 상태 (순수 함수)
+    │   ├── file_dates.py    # File Date: 수정한 날짜만 바꾸기 (os.utime, .ma/.mb/.fbx/.uasset) - v01.65 에 maya/core 에서 옮김
     │   └── lineage.py       # 브랜치/병합 DAG 모델 + 레인/색상 계산 (compute_lanes)
     ├── ui/
     │   ├── main_window.py   # MainWindow(QWidget) 조립 + 핸들러
@@ -798,6 +818,7 @@ A00210_FileManager/
     │   ├── region_capture.py# 화면 영역 캡쳐 오버레이
     │   ├── path_structure_tab.py # Path Structure 탭
     │   ├── lineage_tab.py   # Lineage 탭 (QGraphicsView 캔버스 + 노드/엣지 아이템)
+    │   ├── file_date_tab.py # File Date 탭 (트리 체크 -> 표 미리보기 -> Set Date / Undo Last) - v01.65 최상위 탭
     │   └── sync_tab.py      # Sync 탭 (Status · Roots · Excluded, 스캔은 QThread) (v01.47)
     └── maya/                # Maya 탭 (v01.35, Export v01.41) - 이 폴더가 통째로 분리 단위 (밖은 Framework · prefs 만 본다)
         ├── core/            # Qt 없음. maya.cmds 를 쓰는 모듈은 mayapy 워커 안에서 돈다

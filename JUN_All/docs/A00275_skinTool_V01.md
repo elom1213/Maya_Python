@@ -2,7 +2,7 @@
 title: A00275_skinTool_V01 사용법
 aliases: [Skin Tool, SkinTool, A00275, Update Bind Pose, Move Joints, Edit Mesh, Expand Bind, Smooth Weights, Move Weights n to k, Flood Weights]
 tags: [maya-python, tool-guide, skin, skincluster, bind-pose, rigging]
-updated: 2026-11-19
+updated: 2026-12-09
 ---
 
 # A00275_skinTool_V01 사용법
@@ -10,7 +10,7 @@ updated: 2026-11-19
 스킨 관련 **범용** in-Maya PySide 툴(arch B). `A00270_skinMigrate` 의 기능을 그대로 담고,
 **Transfer · Bind Pose 탭**을 추가했다. (`A00270_skinMigrate` 는 그대로 남아 있다.)
 
-- **버전**: `app/config/version.py` (v01.50 — Transfer 의 **Mode 에 `Vertex Index`**(같은 번호 버텍스끼리, 토폴로지가 같은 메시) · v01.49 — Flood 의 **`Add Influence` 뒤 그 조인트들이 리스트에서 선택**(바로 Flood 하면 그 조인트만) · v01.48 — Flood 의 Joints 리스트가 **계층으로**(아웃라이너 순서 + 들여쓰기) · **`Select in List`**(씬에서 고른 조인트를 리스트에서 골라 그 조인트만 Flood) · v01.47 — Move · Smooth 탭 **슬라이더도 테마 색으로 보이게** · v01.46 — Transfer 의 Target mode 를 바꿔도 **라디오 버튼이 제자리**(설명은 위 한 자리에서 글만 바뀜) · v01.45 — Flood 의 **슬라이더가 테마 색으로 보이게**(공용 `JUN_mod_sliderStyle_qt_v01`) · v01.44 — **리스트 이름을 아웃라이너처럼**(같은 이름은 툴팁으로 전체 경로, 우클릭 `Show Names`) · v01.43 — **`Weights > Classic` 탭 제거 → `Transfer` 의 `Target mode = Classic`** 으로 이동 · v01.42 — Flood 에 **`Add Influence`**(고른 조인트를 그 메시 skinCluster 에 웨이트 0 으로) · v01.41 — Flood 에 **`Get Bound Joints`**(선택 메시의 바인드 조인트로 리스트 채우기) · v01.40 — **`Weights > Flood`** 신규: 조인트(들)에 웨이트 채우기, Kangaroo `SkinCluster > Flood` 이식 + **같은 이름 조인트가 있어도 동작**(원본은 에러) · v01.37 — **`Weights > Move`** 신규: 조인트 n 개 → k 개 웨이트 이동, Kangaroo `SkinCluster > Move` 이식(플러그인 무의존 · Kangaroo 엔진 선택) + Respect selection · v01.36 — Classic Native 가 **선택 버텍스만** (Joints to Joints · Meshes to Meshes) · v01.35 — By Weight 조인트 리스트에 **이름 필터** · v01.32 — Transfer 에 **`Target mode`**(소스↔타겟 리스트 1:1) + **진행률 팝업** · v01.31 — **`Weights > Smooth`** 신규: Kangaroo `SkinCluster > Smooth` 이식(플러그인 무의존) · v01.30 — Bind Pose 가 **마야를 내리던** 것 수정: 노멀 쓰기를 컴포넌트 명령에서 `MFnMesh` 로 (메모리 +1.2GB -> +114MB, 참조 리그 편집 131,698 -> 145) · v01.29 — Bind Pose 가 **잠긴 버텍스 노멀**을 바꿔 버리던 버그 수정 · v01.28 — By Weight 다중 체크를 Framework 공용 동작으로 · v01.27 — **`Select > By Weight`** 신규: 체크한 조인트의 웨이트가 기준값 이상/이하인 버텍스를 메시 전체 또는 저장한 버텍스 안에서 선택 · v01.23 — Layer 의 lock 이 넘칠 때 **위 레이어부터 잘리도록** 방향 수정
+- **버전**: `app/config/version.py` (v01.55 — Move 의 **`Move weights` 에 진행률 팝업**(메시 · From 조인트 단계마다 게이지) · v01.54 — Transfer 의 Vertex Index 에서 **버텍스 수가 다르면 경고창**(Continue / Cancel) · v01.53 — Transfer **진행률 팝업이 메시 안쪽 단계도** 보여 주고 Classic 두 버튼에도 팝업 · v01.52 — Move 의 **`Swap` 을 Sort 버튼 밑으로** · v01.51 — Move 에 **`Swap`** 버튼(From / To 리스트 맞바꾸기) · v01.50 — Transfer 의 **Mode 에 `Vertex Index`**(같은 번호 버텍스끼리, 토폴로지가 같은 메시) · v01.49 — Flood 의 **`Add Influence` 뒤 그 조인트들이 리스트에서 선택**(바로 Flood 하면 그 조인트만) · v01.48 — Flood 의 Joints 리스트가 **계층으로**(아웃라이너 순서 + 들여쓰기) · **`Select in List`**(씬에서 고른 조인트를 리스트에서 골라 그 조인트만 Flood) · v01.47 — Move · Smooth 탭 **슬라이더도 테마 색으로 보이게** · v01.46 — Transfer 의 Target mode 를 바꿔도 **라디오 버튼이 제자리**(설명은 위 한 자리에서 글만 바뀜) · v01.45 — Flood 의 **슬라이더가 테마 색으로 보이게**(공용 `JUN_mod_sliderStyle_qt_v01`) · v01.44 — **리스트 이름을 아웃라이너처럼**(같은 이름은 툴팁으로 전체 경로, 우클릭 `Show Names`) · v01.43 — **`Weights > Classic` 탭 제거 → `Transfer` 의 `Target mode = Classic`** 으로 이동 · v01.42 — Flood 에 **`Add Influence`**(고른 조인트를 그 메시 skinCluster 에 웨이트 0 으로) · v01.41 — Flood 에 **`Get Bound Joints`**(선택 메시의 바인드 조인트로 리스트 채우기) · v01.40 — **`Weights > Flood`** 신규: 조인트(들)에 웨이트 채우기, Kangaroo `SkinCluster > Flood` 이식 + **같은 이름 조인트가 있어도 동작**(원본은 에러) · v01.37 — **`Weights > Move`** 신규: 조인트 n 개 → k 개 웨이트 이동, Kangaroo `SkinCluster > Move` 이식(플러그인 무의존 · Kangaroo 엔진 선택) + Respect selection · v01.36 — Classic Native 가 **선택 버텍스만** (Joints to Joints · Meshes to Meshes) · v01.35 — By Weight 조인트 리스트에 **이름 필터** · v01.32 — Transfer 에 **`Target mode`**(소스↔타겟 리스트 1:1) + **진행률 팝업** · v01.31 — **`Weights > Smooth`** 신규: Kangaroo `SkinCluster > Smooth` 이식(플러그인 무의존) · v01.30 — Bind Pose 가 **마야를 내리던** 것 수정: 노멀 쓰기를 컴포넌트 명령에서 `MFnMesh` 로 (메모리 +1.2GB -> +114MB, 참조 리그 편집 131,698 -> 145) · v01.29 — Bind Pose 가 **잠긴 버텍스 노멀**을 바꿔 버리던 버그 수정 · v01.28 — By Weight 다중 체크를 Framework 공용 동작으로 · v01.27 — **`Select > By Weight`** 신규: 체크한 조인트의 웨이트가 기준값 이상/이하인 버텍스를 메시 전체 또는 저장한 버텍스 안에서 선택 · v01.23 — Layer 의 lock 이 넘칠 때 **위 레이어부터 잘리도록** 방향 수정
   (v01.22 는 아래 레이어 lock 이 사라졌다) · v01.22 — **`Weights > Layer`** 신규: 버텍스 순서가 같은 메시 N 개의
   웨이트를 메시마다 lock + Blend 로 레이어처럼 합성해 새 메시로 만들거나 기존 메시를 갱신 · v01.15 — **탭 재분류**:
   평평한 탭 7개를 `카테고리 3 → 기능 7` 의 2단 구조로, 아래 표)
@@ -111,12 +111,23 @@ Kangaroo 의 *SkinCluster > Transfer* 를 흉내낸 기능. 소스 메시들의 
 - 소스에 skinCluster 가 없거나 **자기 자신과 짝**이 된 항목은 사유와 함께 건너뛰고 나머지는
   계속한다. 전체가 **한 번의 undo** 다.
 
-### 진행률 팝업 (v01.32~)
+### 진행률 팝업 (v01.32~, v01.53 부터 메시 안쪽 단계까지)
 
-`TRANSFER` 를 누르면 **게이지 팝업**(공용 `JUN_mod_progress_qt_v01`)이 뜨고, **메시 하나
-(짝 하나)가 끝날 때마다** 차면서 지금 처리 중인 이름이 보인다. `copySkinWeights` 는 메시
-안쪽 진행을 알려 주지 않으므로 그보다 잘게 표시할 방법이 없다. 끝나면 걸린 시간이 로그에
-남고, 에러가 나도 팝업은 닫힌다.
+`TRANSFER` 를 누르면 **게이지 팝업**(공용 `JUN_mod_progress_qt_v01`)이 뜬다. 게이지는 **메시 하나
+(짝 하나)가 끝날 때마다**, 그리고 그 **메시 안쪽 단계마다** 차고, 아래 줄에 `tgt : copying weights` 처럼
+지금 하는 일이 보인다. 끝나면 걸린 시간이 로그에 남고, 에러가 나도 팝업은 닫힌다.
+
+| 경로 | 게이지가 오르는 단계 |
+|------|----------------------|
+| Closest Point, 메시 전체 | 준비(`preparing skinCluster`) → 복사(`copying weights`) → 끝 |
+| Closest Point, 선택 버텍스 | 준비 → 읽기 → 복사 → 섞기(`blending N selected vertices`) → 쓰기 |
+| Vertex Index | 준비 → 읽기 → **버텍스를 쓰는 동안 계속**(`writing weights 120 / 4000`) |
+| Classic `Meshes to Meshes` (v01.53~) | 쌍마다 바인드 → 복사 → 끝. Kangaroo 엔진은 쌍 단위만 |
+| Classic `Joints to Joints` (v01.53~) | 팝업만(본 컬럼 이동은 한 번의 호출이라 안쪽 진행이 없다) |
+
+> **한계** : `copySkinWeights` **한 번 안의 진행은 마야가 알려 주지 않는다.** 큰 메시 하나를 Closest Point 로 전이하면
+> 대부분의 시간 동안 게이지가 복사 단계 값에 머물고 `copying weights` 글자가 떠 있다 — 멈춘 것이 아니다.
+> v01.52 까지는 메시 단위로만 알려서, 대상이 메시 하나면 0% 인 채로 있다가 닫혔다.
 
 ### 사용법
 
@@ -136,6 +147,12 @@ Kangaroo 의 *SkinCluster > Transfer* 를 흉내낸 기능. 소스 메시들의 
     (모양이 다르거나 떨어져 있어도 된다 - 블렌드셰이프 타겟 · 수정한 메시 사본 등). 인플루언스는 **이름**으로 맞추고 소스 인플루언스는
     타겟에 없으면 웨이트 0 으로 추가한다. **소스는 하나만** 쓴다 - 여럿이면 첫 번째만 쓰고 로그에 경고(Kangaroo 와 같은 규칙).
     버텍스 수가 다르면 겹치는 번호만 옮기고, 소스 버텍스 수를 넘는 타겟 버텍스는 그대로 둔다(로그에 개수).
+    - **버텍스 수가 다르면 먼저 묻는다** (v01.54~) — 전이를 시작하기 전에 경고창이 뜬다. 수가 다른 짝을
+      `src (25) -> tgt (81)` 처럼 적고(10줄까지, 넘으면 `... and N more`) **`Continue`** / **`Cancel`** 을 고른다.
+      `Cancel`(기본 버튼 · Esc · 창 닫기)이면 **아무것도 바뀌지 않고** 로그에 `Transfer cancelled` 가 남는다.
+      `Continue` 면 위 규칙대로 겹치는 번호만 옮긴다. 수가 같으면 창 없이 바로 전이한다.
+      `Scene selection` 은 첫 번째 소스와 고른 메시들을, `Target list (1:1)` 은 행 순서의 짝을 본다. 엔진(Native / Kangaroo)과 무관.
+      `Classic` 의 `Meshes to Meshes` 도 Transfer Mode 가 `Vertex Index` 면 같은 창이 뜬다.
     선택 버텍스 · 소프트 falloff · `Target list (1:1)` · Kangaroo 엔진(`iMode=0`) 모두 같은 Mode 를 따른다. Native 는 Ctrl+Z 한 번에 되돌아간다.
 - **선택 버텍스에만 전이** — 타겟의 버텍스를 골라두면 **그 버텍스만** 바뀌고 나머지는 **아예 손대지 않는다**.
 - **소프트 셀렉션 falloff** — `Respect soft selection falloff` 가 켜져 있고 소프트 셀렉션이 활성이면,
@@ -497,8 +514,10 @@ Engine    (o) Native  ( ) Kangaroo
 ┌ From (n) ──────────┐ ┌ To (k) ───────────┐
 │ fA                 │ │ t1                │
 │ fB                 │ │ t2                │
-│ [Select From] ...  │ │ [Select To] ...   │
+│ [Add][Del][Up][Down]│ │ [Add][Del][Up][Down]│
+│ [       Sort      ]│ │ [      Sort      ]│
 └────────────────────┘ └───────────────────┘
+[                  Swap                    ]
 ┌ Options ───────────────────────────────────────────────┐
 │ Smooth Steps [====|      ] 5     Blend [==========] 1.000│
 │ [x] Respect selection   [x] Use soft selection          │
@@ -516,8 +535,18 @@ Engine    (o) Native  ( ) Kangaroo
 
 1. `From (n)` 에 옮길 조인트들, `To (k)` 에 받을 조인트들을 담는다(씬에서 고르고 `Select From` / `Select To`).
    버튼 글자가 `Move weights 2 -> 3` 처럼 개수를 보여 준다.
+   - **`Swap`** (v01.51~, v01.52 부터 **Sort 버튼 밑** 한 줄) — From 과 To 를 **통째로 맞바꾼다**(행 순서 그대로). 방금 옮긴 웨이트를 반대 방향으로
+     다시 옮기거나, 리스트를 반대로 담았을 때 쓴다. 리스트만 바꾸고 씬은 건드리지 않는다. 담은 뒤 이름이 바뀐 조인트도 그대로 따라간다.
+     둘 다 비어 있으면 꺼져 있다.
 2. 씬에서 **스킨된 메시**(여러 개 가능) 또는 그 **버텍스 · 엣지 · 페이스**를 고른다.
 3. `Move weights n -> k` — **한 번 = undo 한 스텝**(Native). 로그에 메시마다 바뀐 버텍스 수가 적힌다.
+   - **진행률 팝업** (v01.55~) — 누르면 게이지 팝업(공용 `JUN_mod_progress_qt_v01`, 제목 `Skin Tool - Move`)이 뜬다.
+     메시마다 `reading weights` → `finding the closest To joints` → **From 조인트마다** `moving jnt (3/12)`
+     (그 안에서 `smoothing seams` → `adding to the To joints`) →
+     `blending` → `writing N vertices` 순으로 게이지가 차고, 아래 줄에 `mesh : 지금 하는 일` 이 보인다. 메시가 여럿이면
+     메시 하나가 전체의 1/N 이다. 끝나면 로그에 `Move took 1.2s.`, 에러가 나도 팝업은 닫힌다.
+     섬 검사 질문(`split into N islands. Continue?`)은 팝업 위에 뜬다.
+     Kangaroo 엔진은 플러그인 호출 하나라 안쪽 진행이 없다 — 팝업과 `kangaroo : moving n -> k joint(s)` 글자만 보인다.
 
 ### 동작 (Kangaroo 와 같다)
 

@@ -2,6 +2,33 @@
 
 All notable changes to this tool are documented here.
 
+## [01.66] - 2026-12-09
+
+- **[버그] 체크박스 하나를 눌렀는데 범위가 통째로 체크되던 것** (사용자 보고, File Date). 행 `a` 를 고르고 체크한 뒤 다른 행 `r` 의 체크박스를
+  누르면 **가끔** `a` ~ `r` 사이가 전부 체크됐다.
+  - 재현: 체크박스를 누르고 있는 동안 마우스가 **1~2px 움직이면** 생긴다(그래서 "가끔"). 오프스크린에서 그대로 재현 — 수정 전 `a` ~ `r` 18개 전부 체크.
+  - 원인: 공용 `Framework/qt/MOD_checkTree_qt_v01`(리스트 판 `MOD_checkList_qt_v01` 도 같다)이 체크박스 위 **누르기는 먹고 이동은 뷰로 넘겼다.**
+    뷰는 이번 누르기를 모르므로 **지난번에 누른 자리(`a`)** 부터 지금 자리까지를 드래그 선택으로 보고 그 범위를 고른다 →
+    놓을 때 "고른 행 중 하나의 체크박스 = 고른 행 전부" 규칙이 범위를 한꺼번에 체크한다.
+  - 수정: 체크박스를 누르고 있는 동안의 마우스 이동을 먹는다. 누르지 않은 이동 · 행 글자 위 드래그 선택 · Shift 로 고른 뒤 체크 하나로 전부는 그대로.
+  - 같은 공용 동작을 쓰는 곳도 함께 고쳐진다 — 이 툴의 Maya > Reference 트리 · Sync > Excluded 트리, A00240 Tree, A00130 등.
+- 검증: 새 시험 `Framework/tests/test_check_drag.py` **22/22**(트리 11 · 리스트 11, 수정 전 5/22). `test_file_date` 41/41 등 기존 시험 그대로. **GUI 확인 아직.**
+
+## [01.65] - 2026-12-09
+
+- **[UI] File Date 를 최상위 탭으로** (사용자 요청). `Maya > File Date` 하위탭이던 것을 Maya 탭 밖으로 꺼냈다 — 탭 순서
+  `File Manager · Path Structure · Lineage · Maya · File Date · Sync`. 마야 · mayapy 를 쓰지 않고 이제 언리얼 파일도 다루므로 Maya 아래에 둘 이유가 없다.
+  Maya 탭은 `Reference · Export` 두 하위탭으로 돌아간다.
+- **[기능] 언리얼 `.uasset` 의 수정한 날짜도 바꾼다** (사용자 요청). 대상 확장자 `.ma · .mb · .fbx` → `+ .uasset`, 트리 `File Types` 기본에도 `uasset`.
+  - 진단(실제 리그 폴더의 `.uasset` 13개를 **읽기만** 하고, 바꾸는 시험은 사본으로): 수정한 날짜는 파일 시스템 값이라 FBX 와 같은 `os.utime` 으로 된다.
+    날짜만 옮긴 뒤 **SHA-256 · 크기 · 만든 날짜 동일**, 읽기 전용 파일 · 다른 핸들이 공유 없이 읽기로 잡은 파일도 통과.
+    임시 SVN 저장소에서 날짜만 바꾼 `.uasset` 은 `svn status` 에 **수정됨으로 잡히지 않았다**.
+  - 확인하지 않은 것: **언리얼 에디터가 떠 있는 동안** 바꿨을 때의 에디터 반응(에디터를 띄워 시험하지 않았다).
+- **[구조]** `app/maya/core/file_dates.py` → `app/core/file_dates.py`, `app/maya/ui/file_date_tab.py` → `app/ui/file_date_tab.py`(내용 이력 유지 `git mv`).
+  UI 문구의 확장자 목록은 `file_dates.extensions_text()` 한 곳에서 만든다.
+- 검증: `tests/test_file_date.py` **41/41**(기존 24 + `.uasset` 코어 8 · UI 5 · 최상위 탭 4 — 순 증가 17). 나머지 오프스크린 · 순수 파이썬 시험 그대로 통과
+  (`test_export_worker` 는 mayapy 전용이라 이 환경에서 돌리지 않았다 — 변경 전에도 같다). **GUI 확인 아직.**
+
 ## [01.64] - 2026-12-02
 
 - **[UI] 줄인 창 크기를 기억한다** (사용자 요청). Shrink 한 뒤 창 가장자리를 끌어 크기를 바꾸고 펴었다가 다시 Shrink 하면,

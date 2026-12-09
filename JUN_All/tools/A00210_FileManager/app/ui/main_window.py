@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-02
+# last Update date : 2026-12-09
 # v01.64 : Shrink 했을 때의 크기를 기억 - 줄어든 창 크기를 바꾸면 다음 Shrink 도 그 크기(~/.jun_filemanager/ui_state.json 의 shrunk_size).
 # v01.62 : View > Shrink Animation - Log Replay(기본, app/ui/log_replay_anim.py) / Folder(기존). anim_area 는 QStackedWidget,
 #          고른 위젯 하나만 돈다. 선택은 PC 단위 ~/.jun_filemanager/ui_state.json (core/ui_state.py).
@@ -81,6 +81,7 @@ from .folder_anim import FolderAnimWidget
 from .log_replay_anim import LogReplayAnimWidget
 from ..core import ui_state
 from ..maya.ui.maya_tab import MayaTab
+from .file_date_tab import FileDateTab
 
 
 THUMB_W = 320
@@ -413,6 +414,14 @@ class MainWindow(QWidget):
         # Maya 탭 (v01.35) - 마야 파일 자체를 다룬다. 마야 일은 mayapy 하위 프로세스로.
         self.maya_tab = MayaTab(log=self.log)
         self.tabs.addTab(self.maya_tab, "Maya")
+
+        # File Date 탭 (v01.54 Maya 하위탭 -> v01.65 최상위) - 체크한 .ma / .mb / .fbx / .uasset 의 수정한 날짜만 바꾼다.
+        # 마야 · mayapy 를 쓰지 않고 언리얼 파일도 다루므로 Maya 탭 밖에 둔다.
+        self.file_date_tab = FileDateTab(log=self.log)
+        _idx = self.tabs.addTab(self.file_date_tab, "File Date")
+        self.tabs.setTabToolTip(
+            _idx, "Change only the modified date of the checked .ma / .mb / .fbx / .uasset files (today by default).\n"
+                  "The file contents are not touched.")
 
         # Sync 탭 (v01.47) - PC 간 작업 파일 동기화 추적. PC 마다 파일 목록(매니페스트)을 데이터 폴더로 주고받아 비교.
         self.sync_tab = SyncTab(
