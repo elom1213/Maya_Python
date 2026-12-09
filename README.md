@@ -4,7 +4,7 @@
 독립 실행(standalone) Qt 앱을 직접 설계·개발한 포트폴리오 저장소입니다.
 
 > 작성자: **Ji Hun Park (Junny)** · Technical Artist / Rigging & Pipeline Tools Developer
-> 최근 갱신: 2026-12-08 · 툴 폴더 **82개**(템플릿·구버전 포함, **현행 67종**) · 공용 프레임워크 1개
+> 최근 갱신: 2026-12-09 · 툴 폴더 **82개**(템플릿·구버전 포함, **현행 67종**) · 공용 프레임워크 1개
 
 ---
 
@@ -203,6 +203,7 @@ A narrative work summary lives in
 
 | 시기 | 내용 |
 |------|------|
+| 2026-12-09 | **`A00210_FileManager` v01.65** — `File Date` 를 Maya 하위탭에서 **최상위 탭**으로 올리고 언리얼 **`.uasset`** 의 수정한 날짜도 바꾼다(FBX 와 같은 `os.utime` — 내용 · 크기 · 만든 날짜 그대로, 읽기 전용 · 읽기로 잡힌 파일도). 시험 41/41. |
 | 2026-12-08 | **`B00000_License_Checker` v01.00** — 라이선스 파일 검사기 + 검사 로직 `Framework/license/`(순수 파이썬 Ed25519 서명 검증 · PC 지문 · 만료 · 유예 · 툴 범위) + 발급 CLI `dev/license_issuer`. 마야 셸프 / 윈도우 스탠드얼론 두 진입점. 시험 순수 66 · UI 20. |
 | 2026-12-07 | **`A00630_MotionPathEditor` v01.33** — Paths 리스트 행마다 **눈 아이콘**(누르면 그 오브젝트의 경로 보이기 / 숨기기, 고른 행 위면 고른 행 전부) · 제목 줄 `Show All`(전부 토글, 일부 숨김 = 반쯤 체크) · 숨긴 경로는 그리기 · 고르기에서 빠지고 다시 켜면 바로(다시 굽지 않음), 시험 28 · **`A00275_skinTool_V01` v01.50** — Weights > Transfer 의 Mode 에 **Vertex Index**(같은 번호 버텍스끼리, 토폴로지가 같은 메시 · 인플루언스 이름 매칭 · 선택 버텍스 · 소프트 · 1:1 · Kangaroo 도 같은 Mode, Ctrl+Z 한 번), 시험 14 · **`A00009_JUN_Tools_Loader` v01.00 (새 툴)** — 체크한 마야 셸프를 **프로파일로 저장**(New / Rename / Delete, 읽기 전용 Default) · 다른 PC 에서 **불러오기**(셸프마다 Overwrite / Create 팝업, 덮어써도 탭 위치 유지) · 프로파일 저장소 **Pull / Push / Open Folder**, 안 연 탭(버튼 0 개)도 빈 셸프로 저장되지 않게, 시험 59 |
 | 2026-12-03 | **소개 문서 → `JUN_Study/PortFolio/003000~` 로 이주**(`docs/intro/` 폐지 · JALI 소개 문구 포함, 저장소 링크는 GitHub URL) · 처음 만든 소개 문서 폴더 `JUN_All/docs/intro/` — 툴마다 처음 쓰는 작업자 안내 + 게임 · 애니메이션 회사 채용 담당자용 강점을 한 문서에 · 첫 문서 `A00630_MotionPathEditor_intro.md`(마야 Motion Trail 대비: 편집 반응 0.15 s → 0.002 s, 속도 그래프 · 스무딩 브러시 · 폴오프 · 매니퓰레이터, English version 포함) · **`A00450_manipulatorTool` v01.04** — Move 슬라이더 굵기가 이동 매니퓰레이터에 안 들어가던 것 수정(툴 전환 알림 순간엔 아직 이전 툴 → 판단을 idle 로) · **`A00670_MoviePlane` 신규 v01.00** — mp4 → 프레임마다 한 장면(ffmpeg 캐시 + 이미지 플레인 expression), 시험 67 |

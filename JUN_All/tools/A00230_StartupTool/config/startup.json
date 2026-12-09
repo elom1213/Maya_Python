@@ -1,9 +1,9 @@
 {
   "open_missing": false,
   "folders": [
-    { "path": "C:\\MANUSetup\\MANUProject", "enabled": true },
-    { "path": "C:\\Users\\USER\\Desktop\\JP\\0030_maya_python_JUN", "enabled": true },
-    { "path": "C:\\Users\\USER\\Desktop\\JP\\0001_PJ\\JP__02.Art\\JP__Asset\\JP__CH", "enabled": true },
+    { "path": "C:\\MANUSetup\\MANUProject", "enabled": false },
+    { "path": "C:\\Users\\USER\\Desktop\\JP\\0030_maya_python_JUN", "enabled": false },
+    { "path": "C:\\Users\\USER\\Desktop\\JP\\0001_PJ\\JP__02.Art\\JP__Asset\\JP__CH", "enabled": false },
     // { "path": "%USERPROFILE%\\Documents", "enabled": true },
     { "path": "D:\\Work\\Project", "enabled": false }
   ],

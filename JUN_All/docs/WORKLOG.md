@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,16 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-08 (오늘)
+## 2026-12-09 (오늘)
+
+> [!summary] **`A00210_FileManager` v01.65 — File Date 최상위 탭 + `.uasset`** `#A00210_FileManager`
+- 요청: 언리얼 리그 폴더의 `.uasset` 도 FBX 처럼 수정한 날짜를 바꿀 수 있는지 진단하고, 되면 기능을 넣고 File Date 를 Maya 탭 밖 최상위 탭으로.
+- 진단: 된다. 수정한 날짜는 파일 시스템 값이라 같은 `os.utime`. 사본으로 시험 — SHA-256 · 크기 · 만든 날짜 동일, 읽기 전용 · 읽기로 잡힌 파일도 통과,
+  임시 SVN 저장소에서 `svn status` 에 수정됨으로 안 잡힘. 실제 폴더는 읽기만 했다.
+- 한 일: 대상 확장자에 `.uasset`, 트리 File Types 기본에 `uasset`. 탭 순서 `… Maya · File Date · Sync`. 파일을 `app/maya/` 에서 `app/core` · `app/ui` 로 `git mv`.
+- 검증: `test_file_date` 41/41, 나머지 기존 시험 그대로. 남은 것 = GUI 확인, 에디터가 떠 있는 동안의 반응.
+
+## 2026-12-08
 
 > [!summary] **`A00240_PathTool` v01.39 — Tree 탭에서 바꾼 창 크기 유지** `#A00240_PathTool`
 - 요청: Tree 탭에서 창 크기를 바꾸고 다른 탭을 봤다가 돌아오면 크기가 바뀐다 → 그대로이게.
