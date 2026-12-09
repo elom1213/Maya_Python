@@ -642,6 +642,49 @@ def _transfer_one_vertex_index(source, target, vtx_ids, soft, stage=None):
     return where + (", new sc" if created else "")
 
 
+def _vertex_count(mesh):
+    """메시의 버텍스 수. 못 읽으면 None."""
+    try:
+        return int(cmds.polyEvaluate(mesh, vertex=True))
+    except Exception:                                      # noqa: BLE001
+        return None
+
+
+def vertex_count_mismatches(source_meshes, target_meshes=None):
+    """Vertex Index 전이 **전에** 버텍스 수가 다른 (소스, 타겟) 을 찾는다 (v01.54). 씬은 바꾸지 않는다.
+
+    반환 `[(소스, 타겟, 소스 버텍스 수, 타겟 버텍스 수), ...]` - 비어 있으면 전부 같다.
+    UI 가 이걸로 경고창을 띄우고 계속할지 묻는다(수가 달라도 전이는 된다 - 겹치는 번호만 옮긴다).
+
+    target_meshes=None : Target mode = Scene selection. 실제 전이와 같은 규칙으로 짝을 본다 -
+                         소스는 **첫 번째 하나**, 타겟은 씬 선택(메시 또는 그 컴포넌트)에서 소스 리스트의 메시를 뺀 것.
+    target_meshes=[..] : 행 순서 1:1 (Target list · Classic). 메시가 아닌 항목 · 자기 자신과의 짝은 뺀다.
+    """
+    sources = [s for s in (source_meshes or []) if _is_mesh(s)]
+    if target_meshes is None:
+        if not sources:
+            return []
+        src_transforms = {_mesh_transform(s) for s in sources}
+        targets = []
+        for item in cmds.ls(sl=True, l=True) or []:
+            if "." not in item and not _is_mesh(item):
+                continue
+            mesh = _mesh_transform(item)
+            if mesh not in src_transforms and mesh not in targets:
+                targets.append(mesh)
+        pairs = [(sources[0], target) for target in targets]
+    else:
+        pairs, _notes = pair_meshes(source_meshes, target_meshes)
+        pairs = [(s, t) for s, t in pairs if _mesh_transform(s) != _mesh_transform(t)]
+
+    found = []
+    for source, target in pairs:
+        n_s, n_t = _vertex_count(source), _vertex_count(target)
+        if n_s is not None and n_t is not None and n_s != n_t:
+            found.append((source, target, n_s, n_t))
+    return found
+
+
 # =========================
 # Kangaroo 엔진
 # =========================

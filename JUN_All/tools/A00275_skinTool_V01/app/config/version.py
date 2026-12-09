@@ -105,5 +105,12 @@
 #        공용 JUN_mod_progress_qt_v01 : `callback(force=True)` · `step(force=)` - 보고 직후 긴 호출이 오면 바로 그린다
 #        (기본은 예전 그대로). 결과 웨이트는 불변. 시험 tests/test_transfer_progress.py 22/22, 나머지 그대로.
 
-VERSION = "01.53"
+# 01.54  Weights > Transfer - Mode = `Vertex Index` 에서 소스와 타겟의 **버텍스 수가 다르면 먼저 경고창** (사용자 요청).
+#        짝마다 `src (25) -> tgt (81)` 를 보여 주고 `Continue` / `Cancel` (기본 · Esc = Cancel). Cancel 이면 아무것도 바꾸지
+#        않고 로그만, Continue 면 예전처럼 겹치는 번호만 옮긴다. 수가 같거나 Closest Point 면 묻지 않는다.
+#        Scene selection(첫 소스 vs 고른 메시들) · Target list (1:1) · Native / Kangaroo 엔진 모두, Classic 의
+#        `Meshes to Meshes` 도 Transfer Mode = Vertex Index 면 같은 창. 진행률 팝업보다 먼저 뜬다.
+#        core `vertex_count_mismatches`(씬 불변). 시험 tests/test_transfer_vertex_count.py 25/25, 나머지 그대로.
+
+VERSION = "01.54"
 LAST_UPDATE = "2026-12-09"

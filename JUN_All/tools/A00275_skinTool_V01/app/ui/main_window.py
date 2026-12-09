@@ -601,6 +601,11 @@ class MainWindow(QWidget):
         targets = self.tsl_transfer_tgt.get_all_items() if pairs else []
         association = self.cmb_transfer_assoc.currentData()
 
+        # v01.54 - Vertex Index 는 버텍스 수가 다르면 먼저 묻는다(진행률 팝업보다 앞).
+        if association == wt_mgr.ASSOC_VERTEX_INDEX and not self._vertex_count_ok(
+                wt_mgr.vertex_count_mismatches(sources, targets if pairs else None)):
+            return
+
         dlg = JUN_mod_progress_qt_v01(
             self, title="Skin Tool - Transfer",
             message="Transferring skin weights...",
@@ -629,6 +634,66 @@ class MainWindow(QWidget):
         self.log(msg)
         if count:
             self.log("Transfer took {0:.1f}s.".format(elapsed))
+
+    # ---- Vertex Index : 버텍스 수가 다를 때의 경고창 (v01.54) ----
+
+    #: 경고창에 적는 짝 수의 한계 (넘으면 "... and N more")
+    VERTEX_COUNT_LINES = 10
+
+    @staticmethod
+    def _leaf_name(node):
+        return node.split("|")[-1]
+
+    def vertex_count_lines(self, mismatches):
+        """경고창 · 로그에 쓰는 줄들 : `src (81) -> tgt (100)`."""
+        return ["{0} ({1}) -> {2} ({3})".format(self._leaf_name(s), n_s, self._leaf_name(t), n_t)
+                for s, t, n_s, n_t in mismatches]
+
+    def vertex_count_text(self, mismatches):
+        lines = self.vertex_count_lines(mismatches)
+        shown = lines[:self.VERTEX_COUNT_LINES]
+        if len(lines) > len(shown):
+            shown.append("... and {0} more".format(len(lines) - len(shown)))
+        return ("The vertex counts are different (source -> target):\n\n    {0}\n\n"
+                "Vertex Index copies the weights of the vertex with the same number,\n"
+                "so it is meant for meshes with the same topology.\n"
+                "If you continue, only the vertex numbers that both meshes have are\n"
+                "transferred - the rest of the target is left as it is.\n\n"
+                "Continue the transfer?").format("\n    ".join(shown))
+
+    def vertex_count_box(self, mismatches):
+        """경고창을 **만들기만** 한다. `(box, Continue 버튼, Cancel 버튼)`. 기본 · Esc 버튼은 Cancel.
+
+        띄우는 것(`ask_vertex_count`)과 나눈 이유 : mayapy 오프스크린에서는 QMessageBox 를 띄우는 순간
+        죽는다(빈 QMessageBox 도, 실측) - 시험은 이 함수로 버튼 · 글자만 본다.
+        """
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle("Skin Tool - Vertex Index")
+        box.setText(self.vertex_count_text(mismatches))
+        btn_continue = box.addButton("Continue", QMessageBox.AcceptRole)
+        btn_cancel = box.addButton("Cancel", QMessageBox.RejectRole)
+        box.setDefaultButton(btn_cancel)
+        box.setEscapeButton(btn_cancel)
+        return box, btn_continue, btn_cancel
+
+    def ask_vertex_count(self, mismatches):
+        """경고창을 띄운다. Continue = True, Cancel(· Esc · 창 닫기) = False."""
+        box, btn_continue, _btn_cancel = self.vertex_count_box(mismatches)
+        box.exec_()
+        return box.clickedButton() is btn_continue
+
+    def _vertex_count_ok(self, mismatches):
+        """버텍스 수가 같으면 True. 다르면 묻고, 취소면 로그를 남기고 False."""
+        if not mismatches:
+            return True
+        if self.ask_vertex_count(mismatches):
+            self.log("[Info] Vertex counts differ, continued by the user: {0}".format(
+                ", ".join(self.vertex_count_lines(mismatches))))
+            return True
+        self.log("[Warning] Transfer cancelled - vertex counts differ: {0}".format(
+            ", ".join(self.vertex_count_lines(mismatches))))
+        return False
 
     # --------------------------------------------------
     # Weights > Copy Weights (한 메시 안에서 버텍스 -> 버텍스)
@@ -2103,6 +2168,13 @@ class MainWindow(QWidget):
         meshes_to = self.tsl_classic_to.get_all_items()
         transfer_mode = self.cmb_classic_mode.currentIndex()
         engine = self._classic_engine()
+
+        # v01.54 - Transfer Mode = Vertex Index 면 TRANSFER 버튼과 같은 경고창. 개수가 맞을 때만 짝을 본다
+        # (리스트 길이가 다르면 core 가 경고로 돌려준다).
+        if (SkinMigrateManager.TRANSFER_MODES[transfer_mode] == "Vertex Index"
+                and len(meshes_from) == len(meshes_to)
+                and not self._vertex_count_ok(wt_mgr.vertex_count_mismatches(meshes_from, meshes_to))):
+            return
 
         (count, msg), elapsed = self._run_with_progress(
             "Transferring",

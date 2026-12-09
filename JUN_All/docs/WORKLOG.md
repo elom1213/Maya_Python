@@ -35,6 +35,12 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-09 (오늘)
 
+> [!summary] **`A00275_skinTool_V01` v01.54 — Vertex Index 전이 전 버텍스 수 경고창** `#A00275_skinTool_V01`
+- 요청: Weights > Transfer 에서 Vertex Index 로 전이할 때 소스와 타겟의 버텍스 수가 다르면 먼저 경고창, 진행 / 취소 선택.
+- 한 일: core `vertex_count_mismatches`(실제 전이와 같은 짝 규칙, 씬 불변) + UI 경고창 `Continue` / `Cancel`(기본 · Esc = Cancel). Cancel = 아무것도 안 바뀜 + 로그. Scene selection · Target list · 두 엔진 · Classic `Meshes to Meshes`(Vertex Index) 모두.
+- 함정: mayapy 오프스크린은 `QMessageBox` 를 **띄우는 순간 죽는다**(빈 것도, `QDialog` 는 정상) → 경고창을 만들기(`vertex_count_box`) · 띄우기(`ask_vertex_count`)로 나눠 버튼 · 글자만 시험.
+- 검증: `test_transfer_vertex_count` 25/25(신규), A00275 나머지 9개 시험 그대로. GUI 에서 실제 창 확인은 아직.
+
 > [!summary] **`A00275_skinTool_V01` v01.53 — Weights > Transfer 진행률 팝업이 메시 안쪽 단계까지** `#A00275_skinTool_V01` `#Framework`
 - 요청: Transfer 버튼을 누르면 게이지 팝업으로 진행도를 알 수 있게(공용 위젯 사용).
 - 진단: `TRANSFER` 에는 v01.32 부터 팝업이 있었지만 게이지가 **메시 하나가 끝날 때만** 올라, 대상이 하나면 0% 인 채 닫혔다. Classic 모드의 `Meshes to Meshes` · `Joints to Joints` 는 팝업이 없었다.
