@@ -55,3 +55,8 @@ finally:
   ★ `bakeResults` 등 C++ 한 번 호출은 못 끊는다(시간 콜백 예외를 마야가 삼킴) → 끝난 뒤 멈춤. 마야 콜백 안 progress 는 `BaseException` 까지 잡을 것.
   ★ mayapy 에선 currentTime 도 undo 큐에 쌓인다 → 시간 복원은 다를 때만. 적용: A00120 Bake IK/FK(v01.13). 나머지 툴은 아직(한 줄씩 붙이면 됨).
   시험 `Framework/tests/test_progress_cancel.py` 21/21.
+
+- **2026-12-09 `callback(force=True)` · `step(force=)`**(A00275 v01.53 Transfer): 보고 **직후에 중간 진행을 안 주는 긴 호출 하나**(`copySkinWeights` 등)가
+  오면, 그 보고가 30ms 간격에 걸려 호출이 끝날 때까지 화면에 안 올라간다 → 보고가 드문 작업은 `dlg.callback(force=True)`. 촘촘한 루프에는 쓰지 말고
+  core 가 보고 횟수를 줄일 것(2% 마다). `done` 은 소수 가능 → 메시 하나 안쪽 단계는 `index + fraction` 으로(`weight_transfer_manager._stage`).
+  ★ 팝업이 "이미 있는데 진행을 모르겠다" 는 요청은 **보고 단위가 굵은 것**(메시 1개 = 0% → 닫힘)부터 의심.

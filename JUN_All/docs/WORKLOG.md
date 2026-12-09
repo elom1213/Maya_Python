@@ -35,6 +35,13 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-09 (오늘)
 
+> [!summary] **`A00275_skinTool_V01` v01.53 — Weights > Transfer 진행률 팝업이 메시 안쪽 단계까지** `#A00275_skinTool_V01` `#Framework`
+- 요청: Transfer 버튼을 누르면 게이지 팝업으로 진행도를 알 수 있게(공용 위젯 사용).
+- 진단: `TRANSFER` 에는 v01.32 부터 팝업이 있었지만 게이지가 **메시 하나가 끝날 때만** 올라, 대상이 하나면 0% 인 채 닫혔다. Classic 모드의 `Meshes to Meshes` · `Joints to Joints` 는 팝업이 없었다.
+- 한 일: core 가 메시 안쪽 단계(준비 · 복사 · 섞기 · 쓰기)를 알림(`_stage`), Vertex Index 는 버텍스 쓰는 동안 계속. Classic 두 버튼에 같은 팝업 + 걸린 시간 로그. 공용 `JUN_mod_progress_qt_v01` 에 `callback(force=True)`(긴 호출 직전 보고를 바로 그림, 기본은 그대로).
+- 한계: `copySkinWeights` 한 번 안의 진행은 마야가 주지 않는다 — 그동안은 `copying weights` 글자가 떠 있다.
+- 검증: `test_transfer_progress` 22/22(신규), A00275 나머지 8개 시험 · `test_progress_cancel` 21/21 그대로, 결과 웨이트 불변. GUI 확인 아직.
+
 > [!summary] **`A00275_skinTool_V01` v01.51 — Weights > Move 에 `Swap` 버튼** `#A00275_skinTool_V01`
 - 요청: Weights / Move 탭에 swap 버튼.
 - 한 일(`move_tab`): From 과 To 리스트 사이에 `Swap` — 두 리스트를 통째로 맞바꾼다(행 순서 · UUID 그대로, 씬은 안 건드림). 둘 다 비면 꺼짐.

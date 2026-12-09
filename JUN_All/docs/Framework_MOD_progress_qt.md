@@ -2,7 +2,7 @@
 title: Framework 공용 위젯 — MOD_progress_qt (진행률 팝업)
 aliases: [JUN_mod_progress_qt, 진행률 팝업, 프로그레스 바, 게이지 창]
 tags: [framework, qt, widget, maya-python]
-updated: 2026-09-09
+updated: 2026-12-09
 ---
 
 # `JUN_mod_progress_qt_v01` — 0~100% 게이지 모달 팝업
@@ -101,6 +101,13 @@ phases.append(("Baking keys", 65))
 > **함정**: 값 갱신까지 같이 스로틀하면, **갱신이 뚝 끊긴 순간의 퍼센트가 화면에 영영 안 올라간다**
 > (마지막 보고가 스로틀 창 안에 들어오면 그대로 묻힌다). 묶어야 할 것은 `processEvents` 쪽뿐이다.
 
+**보고 직후에 긴 호출 하나가 오는 작업 — `callback(force=True)`** (2026-12-09, A00275 Transfer)
+
+`copySkinWeights` 처럼 중간 진행을 주지 않는 호출 바로 앞에서 "copying weights" 를 보고하면, 그 보고가 30ms
+간격에 걸려 **그 호출이 끝날 때까지 화면에 안 올라간다**(값은 들어갔지만 그리지 않았다). 보고가 드물고 그 사이가
+긴 작업은 `dlg.callback(force=True)` 로 보고마다 바로 그린다. 촘촘한 루프(버텍스 · 키 수천 번)에는 쓰지 말 것 —
+그런 core 는 보고 횟수 자체를 줄여서(예: 2% 마다) 부른다.
+
 ---
 
 ## 5. 취소 · 창 닫기
@@ -148,10 +155,10 @@ if cancelled:
 | `set_phases(phases)` | `[(label, weight), ...]` 또는 `[label, ...]`(균등). 가중치 재정규화 |
 | `begin_phase(label=None, index=None)` | 다음(또는 지정) 단계로. 게이지는 단계 시작점으로 |
 | `skip_phase()` | 현재 단계를 돌지 않고 끝까지 채운다 |
-| `step(done, total, message=None)` | 현재 단계 안에서의 진행 |
+| `step(done, total, message=None, force=False)` | 현재 단계 안에서의 진행. `done` 은 소수도 된다(메시 1.3 개째). `force` = 바로 그리기 |
 | `set_fraction(f, message=None)` | 전체 진행(0.0~1.0)을 직접 지정 |
 | `set_message(text)` | 세부 메시지만 갱신 |
-| `callback()` | core 에 넘길 `progress(done, total, message=None)` |
+| `callback(force=False)` | core 에 넘길 `progress(done, total, message=None)`. `force=True` = 보고마다 바로 그리기 |
 | `start()` / `finish()` | 팝업 띄우기 / 닫기 |
 | `elapsed()` | 시작 후 경과 초 (로그에 "(3.4s)" 로 붙이기 좋다) |
 | `was_cancelled()` | Cancel 눌렸는가 (`cancellable=True` 일 때만) |
@@ -165,6 +172,7 @@ if cancelled:
 | 툴 | 어디에 |
 |----|--------|
 | `A00410_SecondaryMotion` | Apply — 샘플링 / 솔브 / 키·레이어 기록 |
+| `A00275_skinTool_V01` | Weights > Transfer(`TRANSFER` · Classic 두 버튼, 메시 안쪽 단계 = `callback(force=True)`) · Bind > Bind Pose |
 
 > 무거운 작업이 있는데 아직 진행 표시가 없는 툴(`A00420_Wrapper` 의 로그 줄,
 > `A00430_DemBone` 의 창 내장 게이지)은 이 위젯으로 옮길 수 있다.

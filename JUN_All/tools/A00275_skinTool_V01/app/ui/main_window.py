@@ -591,8 +591,9 @@ class MainWindow(QWidget):
     def on_transfer_to_mesh(self):
         """전이 실행. 도는 동안 공용 진행률 팝업이 뜬다(v01.32~).
 
-        메시 하나(짝 하나)가 끝날 때마다 게이지가 올라간다 - core 가 그 단위로만
-        진행을 알려 주기 때문이다(`copySkinWeights` 는 중간 진행을 주지 않는다).
+        게이지는 메시 하나(짝 하나)가 끝날 때마다, 그리고 **메시 안쪽 단계마다**(v01.53 : 준비 -> 복사 ->
+        섞기 -> 쓰기) 올라간다 - 예전엔 메시 단위로만 알려서 대상이 하나면 0% 에 멈춰 있다 닫혔다.
+        `copySkinWeights` 한 번 안의 진행은 마야가 주지 않으므로 그동안은 "copying weights" 글자가 떠 있다.
         """
         sources = self.tsl_transfer_src.get_all_items()
         engine = "kangaroo" if self.rb_transfer_kangaroo.isChecked() else "native"
@@ -610,12 +611,12 @@ class MainWindow(QWidget):
         try:
             if pairs:
                 count, msg = wt_mgr.transfer_pairs(
-                    sources, targets, engine=engine, progress=dlg.callback(),
+                    sources, targets, engine=engine, progress=dlg.callback(force=True),
                     association=association)
             else:
                 count, msg = wt_mgr.transfer_to_mesh(
                     sources, respect_soft=self.cb_transfer_soft.isChecked(),
-                    engine=engine, progress=dlg.callback(), association=association)
+                    engine=engine, progress=dlg.callback(force=True), association=association)
         except Exception as exc:                            # noqa: BLE001
             # 코어는 실패를 메시지로 돌려주지만, 뚫고 올라온 것이 있으면 로그로 남긴다 -
             # 모달 팝업이 뜬 채로 트레이스백만 나오면 사용자는 창이 멈춘 것으로 본다.
@@ -2061,21 +2062,56 @@ class MainWindow(QWidget):
     def _classic_engine(self):
         return "kangaroo" if self.rb_classic_kangaroo.isChecked() else "native"
 
+    def _run_with_progress(self, phase, run):
+        """`run(progress)` 를 공용 진행률 팝업과 함께 돌린다 (v01.53). 반환 ((count, msg), 경과 초).
+
+        팝업은 결과와 상관없이 닫는다. 뚫고 올라온 예외는 메시지로 바꾼다 - 모달 팝업이 뜬 채
+        트레이스백만 나오면 창이 멈춘 것으로 보인다(on_transfer_to_mesh 와 같은 규칙).
+        """
+        dlg = JUN_mod_progress_qt_v01(
+            self, title="Skin Tool - Transfer", message=phase, phases=[(phase, 100)])
+        dlg.start()
+        dlg.begin_phase()
+        result = (0, None)
+        try:
+            # force : 보고 직후 긴 호출 하나(copySkinWeights)가 오므로 바로 그린다.
+            result = run(dlg.callback(force=True))
+        except Exception as exc:                            # noqa: BLE001
+            result = (0, "[Error] {0}".format(exc))
+        finally:
+            elapsed = dlg.elapsed()
+            dlg.finish()
+        return result, elapsed
+
     def on_move_joints(self):
         joints_from = self.tsl_classic_from.get_all_items()
         joints_to = self.tsl_classic_to.get_all_items()
-        count, msg = SkinMigrateManager.move_joints_in_mesh(
-            joints_from, joints_to, engine=self._classic_engine())
+        engine = self._classic_engine()
+
+        def run(progress):
+            # 본 컬럼 이동은 한 번의 호출이라 안쪽 진행이 없다 - 무엇을 하는 중인지만 알린다.
+            progress(0, 1, "{0} joint pair(s)".format(min(len(joints_from), len(joints_to))))
+            return SkinMigrateManager.move_joints_in_mesh(joints_from, joints_to, engine=engine)
+
+        (count, msg), elapsed = self._run_with_progress("Moving joint weights", run)
         self.log(msg)
+        if count:
+            self.log("Move took {0:.1f}s.".format(elapsed))
 
     def on_transfer_meshes(self):
         meshes_from = self.tsl_classic_from.get_all_items()
         meshes_to = self.tsl_classic_to.get_all_items()
-        count, msg = SkinMigrateManager.transfer_meshes(
-            meshes_from, meshes_to,
-            transfer_mode=self.cmb_classic_mode.currentIndex(),
-            engine=self._classic_engine())
+        transfer_mode = self.cmb_classic_mode.currentIndex()
+        engine = self._classic_engine()
+
+        (count, msg), elapsed = self._run_with_progress(
+            "Transferring",
+            lambda progress: SkinMigrateManager.transfer_meshes(
+                meshes_from, meshes_to, transfer_mode=transfer_mode, engine=engine,
+                progress=progress))
         self.log(msg)
+        if count:
+            self.log("Transfer took {0:.1f}s.".format(elapsed))
 
     # --------------------------------------------------
     # Handlers : Migrate A -> B

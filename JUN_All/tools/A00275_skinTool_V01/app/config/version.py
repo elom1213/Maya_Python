@@ -97,5 +97,13 @@
 # 01.52  Weights > Move - `Swap` 버튼을 두 리스트 사이에서 **Sort 버튼 밑**으로 (사용자 요청). 두 리스트 폭에 걸친 한 줄.
 #        동작은 그대로. 시험 tests/test_move_ui.py 23 -> 25(위치 2).
 
-VERSION = "01.52"
+# 01.53  Weights > Transfer - 진행률 팝업이 **메시 안쪽 단계**도 보여 준다 (사용자 요청). 예전엔 메시(짝) 하나가 끝날 때만
+#        게이지가 올라, 대상이 하나면 0% 에 멈춰 있다 닫혔다 -> 준비 · 복사 · 섞기 · 쓰기 단계마다 오르고 지금 하는 일이
+#        글자로 뜬다. Vertex Index 는 버텍스를 쓰는 동안 게이지가 따라간다. `copySkinWeights` 한 번 안의 진행은 마야가
+#        주지 않아 그동안은 `copying weights` 글자가 떠 있다.
+#        Target mode = Classic 의 `Meshes to Meshes` · `Joints to Joints` 에도 같은 팝업(예전엔 없음) + 걸린 시간 로그.
+#        공용 JUN_mod_progress_qt_v01 : `callback(force=True)` · `step(force=)` - 보고 직후 긴 호출이 오면 바로 그린다
+#        (기본은 예전 그대로). 결과 웨이트는 불변. 시험 tests/test_transfer_progress.py 22/22, 나머지 그대로.
+
+VERSION = "01.53"
 LAST_UPDATE = "2026-12-09"
