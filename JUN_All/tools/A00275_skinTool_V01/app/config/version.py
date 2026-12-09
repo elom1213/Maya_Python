@@ -90,5 +90,9 @@
 #        Native 쓰기 = 바뀐 버텍스만 구간 setAttr (MFnSkinCluster.setWeights 는 undo 가 안 된다) -> Ctrl+Z 한 번.
 #        시험 tests/test_transfer_vertex_index.py 14/14, transfer_classic_ui 12 · flood_ui 57 · tab_fit_ui 34 · move_ui 15 그대로.
 
-VERSION = "01.50"
-LAST_UPDATE = "2026-12-07"
+# 01.51  Weights > Move - From 과 To 리스트 사이에 `Swap` 버튼 (사용자 요청). 두 리스트를 통째로 맞바꾼다 - 행 순서 그대로,
+#        담은 뒤 리네임된 조인트도 UUID 째로 옮겨져 그대로 풀린다. 씬은 건드리지 않는다(리스트만, undo 대상 아님).
+#        둘 다 비면 꺼짐, 한쪽만 있어도 됨. 시험 tests/test_move_ui.py 15 -> 23, tab_fit_ui 34 · flood_ui 57 그대로.
+
+VERSION = "01.51"
+LAST_UPDATE = "2026-12-09"

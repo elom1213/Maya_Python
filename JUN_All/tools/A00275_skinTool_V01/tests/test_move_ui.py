@@ -68,6 +68,36 @@ app.processEvents()
 check("button text follows the lists", tab.btn_move.isEnabled() and tab.btn_move.text() == "Move weights  2 -> 3",
       tab.btn_move.text())
 
+# ---- v01.51 Swap : From <-> To
+check("swap disabled with empty lists", not mt.MoveTab().btn_swap.isEnabled())
+check("swap enabled with items", tab.btn_swap.isEnabled())
+del logs[:]
+tab.btn_swap.click()
+app.processEvents()
+check("swap exchanges the lists (order kept)", tab.tsl_from.get_all_items() == ["t1", "t2", "t3"]
+      and tab.tsl_to.get_all_items() == ["fA", "fB"], (tab.tsl_from.get_all_items(), tab.tsl_to.get_all_items()))
+check("swap : button text + Number labels follow", tab.btn_move.text() == "Move weights  3 -> 2"
+      and tab.tsl_from.lbl_number.text() == "Number: 3" and tab.tsl_to.lbl_number.text() == "Number: 2",
+      (tab.btn_move.text(), tab.tsl_from.lbl_number.text(), tab.tsl_to.lbl_number.text()))
+check("swap logs [OK]", len(logs) == 1 and logs[0].startswith("[OK] Swapped"), logs)
+cmds.rename("t1", "t1x")            # 담은 뒤 리네임 -> UUID 가 따라와야 한다
+tab.btn_swap.click()
+app.processEvents()
+check("swap keeps UUIDs (renamed joint still resolves)", tab.tsl_to.get_all_nodes() == ["|t1x", "|t1x|t2", "|t1x|t2|t3"]
+      and tab.tsl_from.get_all_nodes() == ["|fA", "|fA|fB"], (tab.tsl_from.get_all_nodes(), tab.tsl_to.get_all_nodes()))
+cmds.rename("t1x", "t1")
+check("swap twice = back", tab.tsl_from.get_all_items() == ["fA", "fB"]
+      and tab.tsl_to.get_all_items() == ["t1", "t2", "t3"] and tab.btn_move.text() == "Move weights  2 -> 3")
+tab.tsl_to.clear()
+app.processEvents()
+tab.btn_swap.click()
+app.processEvents()
+check("swap with one empty side", tab.tsl_from.get_all_items() == [] and tab.tsl_to.get_all_items() == ["fA", "fB"]
+      and not tab.btn_move.isEnabled() and tab.btn_swap.isEnabled())
+tab.tsl_from.set_items(["fA", "fB"])
+tab.tsl_to.set_items(["t1", "t2", "t3"])
+app.processEvents()
+
 before = [cmds.skinPercent(skin, "m.vtx[{0}]".format(v), q=True, v=True) for v in range(5)]
 cmds.select("m")
 del logs[:]

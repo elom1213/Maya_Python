@@ -2,7 +2,7 @@
 title: A00275_skinTool_V01 사용법
 aliases: [Skin Tool, SkinTool, A00275, Update Bind Pose, Move Joints, Edit Mesh, Expand Bind, Smooth Weights, Move Weights n to k, Flood Weights]
 tags: [maya-python, tool-guide, skin, skincluster, bind-pose, rigging]
-updated: 2026-11-19
+updated: 2026-12-09
 ---
 
 # A00275_skinTool_V01 사용법
@@ -10,7 +10,7 @@ updated: 2026-11-19
 스킨 관련 **범용** in-Maya PySide 툴(arch B). `A00270_skinMigrate` 의 기능을 그대로 담고,
 **Transfer · Bind Pose 탭**을 추가했다. (`A00270_skinMigrate` 는 그대로 남아 있다.)
 
-- **버전**: `app/config/version.py` (v01.50 — Transfer 의 **Mode 에 `Vertex Index`**(같은 번호 버텍스끼리, 토폴로지가 같은 메시) · v01.49 — Flood 의 **`Add Influence` 뒤 그 조인트들이 리스트에서 선택**(바로 Flood 하면 그 조인트만) · v01.48 — Flood 의 Joints 리스트가 **계층으로**(아웃라이너 순서 + 들여쓰기) · **`Select in List`**(씬에서 고른 조인트를 리스트에서 골라 그 조인트만 Flood) · v01.47 — Move · Smooth 탭 **슬라이더도 테마 색으로 보이게** · v01.46 — Transfer 의 Target mode 를 바꿔도 **라디오 버튼이 제자리**(설명은 위 한 자리에서 글만 바뀜) · v01.45 — Flood 의 **슬라이더가 테마 색으로 보이게**(공용 `JUN_mod_sliderStyle_qt_v01`) · v01.44 — **리스트 이름을 아웃라이너처럼**(같은 이름은 툴팁으로 전체 경로, 우클릭 `Show Names`) · v01.43 — **`Weights > Classic` 탭 제거 → `Transfer` 의 `Target mode = Classic`** 으로 이동 · v01.42 — Flood 에 **`Add Influence`**(고른 조인트를 그 메시 skinCluster 에 웨이트 0 으로) · v01.41 — Flood 에 **`Get Bound Joints`**(선택 메시의 바인드 조인트로 리스트 채우기) · v01.40 — **`Weights > Flood`** 신규: 조인트(들)에 웨이트 채우기, Kangaroo `SkinCluster > Flood` 이식 + **같은 이름 조인트가 있어도 동작**(원본은 에러) · v01.37 — **`Weights > Move`** 신규: 조인트 n 개 → k 개 웨이트 이동, Kangaroo `SkinCluster > Move` 이식(플러그인 무의존 · Kangaroo 엔진 선택) + Respect selection · v01.36 — Classic Native 가 **선택 버텍스만** (Joints to Joints · Meshes to Meshes) · v01.35 — By Weight 조인트 리스트에 **이름 필터** · v01.32 — Transfer 에 **`Target mode`**(소스↔타겟 리스트 1:1) + **진행률 팝업** · v01.31 — **`Weights > Smooth`** 신규: Kangaroo `SkinCluster > Smooth` 이식(플러그인 무의존) · v01.30 — Bind Pose 가 **마야를 내리던** 것 수정: 노멀 쓰기를 컴포넌트 명령에서 `MFnMesh` 로 (메모리 +1.2GB -> +114MB, 참조 리그 편집 131,698 -> 145) · v01.29 — Bind Pose 가 **잠긴 버텍스 노멀**을 바꿔 버리던 버그 수정 · v01.28 — By Weight 다중 체크를 Framework 공용 동작으로 · v01.27 — **`Select > By Weight`** 신규: 체크한 조인트의 웨이트가 기준값 이상/이하인 버텍스를 메시 전체 또는 저장한 버텍스 안에서 선택 · v01.23 — Layer 의 lock 이 넘칠 때 **위 레이어부터 잘리도록** 방향 수정
+- **버전**: `app/config/version.py` (v01.51 — Move 의 From / To 사이에 **`Swap`** 버튼(두 리스트 맞바꾸기) · v01.50 — Transfer 의 **Mode 에 `Vertex Index`**(같은 번호 버텍스끼리, 토폴로지가 같은 메시) · v01.49 — Flood 의 **`Add Influence` 뒤 그 조인트들이 리스트에서 선택**(바로 Flood 하면 그 조인트만) · v01.48 — Flood 의 Joints 리스트가 **계층으로**(아웃라이너 순서 + 들여쓰기) · **`Select in List`**(씬에서 고른 조인트를 리스트에서 골라 그 조인트만 Flood) · v01.47 — Move · Smooth 탭 **슬라이더도 테마 색으로 보이게** · v01.46 — Transfer 의 Target mode 를 바꿔도 **라디오 버튼이 제자리**(설명은 위 한 자리에서 글만 바뀜) · v01.45 — Flood 의 **슬라이더가 테마 색으로 보이게**(공용 `JUN_mod_sliderStyle_qt_v01`) · v01.44 — **리스트 이름을 아웃라이너처럼**(같은 이름은 툴팁으로 전체 경로, 우클릭 `Show Names`) · v01.43 — **`Weights > Classic` 탭 제거 → `Transfer` 의 `Target mode = Classic`** 으로 이동 · v01.42 — Flood 에 **`Add Influence`**(고른 조인트를 그 메시 skinCluster 에 웨이트 0 으로) · v01.41 — Flood 에 **`Get Bound Joints`**(선택 메시의 바인드 조인트로 리스트 채우기) · v01.40 — **`Weights > Flood`** 신규: 조인트(들)에 웨이트 채우기, Kangaroo `SkinCluster > Flood` 이식 + **같은 이름 조인트가 있어도 동작**(원본은 에러) · v01.37 — **`Weights > Move`** 신규: 조인트 n 개 → k 개 웨이트 이동, Kangaroo `SkinCluster > Move` 이식(플러그인 무의존 · Kangaroo 엔진 선택) + Respect selection · v01.36 — Classic Native 가 **선택 버텍스만** (Joints to Joints · Meshes to Meshes) · v01.35 — By Weight 조인트 리스트에 **이름 필터** · v01.32 — Transfer 에 **`Target mode`**(소스↔타겟 리스트 1:1) + **진행률 팝업** · v01.31 — **`Weights > Smooth`** 신규: Kangaroo `SkinCluster > Smooth` 이식(플러그인 무의존) · v01.30 — Bind Pose 가 **마야를 내리던** 것 수정: 노멀 쓰기를 컴포넌트 명령에서 `MFnMesh` 로 (메모리 +1.2GB -> +114MB, 참조 리그 편집 131,698 -> 145) · v01.29 — Bind Pose 가 **잠긴 버텍스 노멀**을 바꿔 버리던 버그 수정 · v01.28 — By Weight 다중 체크를 Framework 공용 동작으로 · v01.27 — **`Select > By Weight`** 신규: 체크한 조인트의 웨이트가 기준값 이상/이하인 버텍스를 메시 전체 또는 저장한 버텍스 안에서 선택 · v01.23 — Layer 의 lock 이 넘칠 때 **위 레이어부터 잘리도록** 방향 수정
   (v01.22 는 아래 레이어 lock 이 사라졌다) · v01.22 — **`Weights > Layer`** 신규: 버텍스 순서가 같은 메시 N 개의
   웨이트를 메시마다 lock + Blend 로 레이어처럼 합성해 새 메시로 만들거나 기존 메시를 갱신 · v01.15 — **탭 재분류**:
   평평한 탭 7개를 `카테고리 3 → 기능 7` 의 2단 구조로, 아래 표)
@@ -494,11 +494,11 @@ From 에 조인트 **n 개**, To 에 조인트 **k 개**를 넣고(n, k 는 아�
 
 ```
 Engine    (o) Native  ( ) Kangaroo
-┌ From (n) ──────────┐ ┌ To (k) ───────────┐
-│ fA                 │ │ t1                │
-│ fB                 │ │ t2                │
-│ [Select From] ...  │ │ [Select To] ...   │
-└────────────────────┘ └───────────────────┘
+┌ From (n) ──────────┐        ┌ To (k) ───────────┐
+│ fA                 │        │ t1                │
+│ fB                 │ [Swap] │ t2                │
+│ [Select From] ...  │        │ [Select To] ...   │
+└────────────────────┘        └───────────────────┘
 ┌ Options ───────────────────────────────────────────────┐
 │ Smooth Steps [====|      ] 5     Blend [==========] 1.000│
 │ [x] Respect selection   [x] Use soft selection          │
@@ -516,6 +516,9 @@ Engine    (o) Native  ( ) Kangaroo
 
 1. `From (n)` 에 옮길 조인트들, `To (k)` 에 받을 조인트들을 담는다(씬에서 고르고 `Select From` / `Select To`).
    버튼 글자가 `Move weights 2 -> 3` 처럼 개수를 보여 준다.
+   - **`Swap`** (v01.51~) — 두 리스트 사이 버튼. From 과 To 를 **통째로 맞바꾼다**(행 순서 그대로). 방금 옮긴 웨이트를 반대 방향으로
+     다시 옮기거나, 리스트를 반대로 담았을 때 쓴다. 리스트만 바꾸고 씬은 건드리지 않는다. 담은 뒤 이름이 바뀐 조인트도 그대로 따라간다.
+     둘 다 비어 있으면 꺼져 있다.
 2. 씬에서 **스킨된 메시**(여러 개 가능) 또는 그 **버텍스 · 엣지 · 페이스**를 고른다.
 3. `Move weights n -> k` — **한 번 = undo 한 스텝**(Native). 로그에 메시마다 바뀐 버텍스 수가 적힌다.
 
