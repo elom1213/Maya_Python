@@ -39,6 +39,7 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 - 요청: Weights / Move 탭에 swap 버튼.
 - 한 일(`move_tab`): From 과 To 리스트 사이에 `Swap` — 두 리스트를 통째로 맞바꾼다(행 순서 · UUID 그대로, 씬은 안 건드림). 둘 다 비면 꺼짐.
 - 검증: mayapy 오프스크린 `test_move_ui` 23/23(신규 8 — 교환 · 버튼 글자 · 리네임 뒤 UUID · 두 번 = 원래 · 한쪽만), `tab_fit_ui` 34 · `flood_ui` 57 그대로. GUI 확인 아직.
+- v01.52: 요청으로 `Swap` 을 두 리스트 사이에서 **Sort 버튼 밑**(두 리스트 폭에 걸친 한 줄)으로. 동작 그대로, `test_move_ui` 25/25.
 
 > [!summary] **`A00210_FileManager` v01.65 — File Date 최상위 탭 + `.uasset`** `#A00210_FileManager`
 - 요청: 언리얼 리그 폴더의 `.uasset` 도 FBX 처럼 수정한 날짜를 바꿀 수 있는지 진단하고, 되면 기능을 넣고 File Date 를 Maya 탭 밖 최상위 탭으로.

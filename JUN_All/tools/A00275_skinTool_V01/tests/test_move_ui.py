@@ -71,6 +71,16 @@ check("button text follows the lists", tab.btn_move.isEnabled() and tab.btn_move
 # ---- v01.51 Swap : From <-> To
 check("swap disabled with empty lists", not mt.MoveTab().btn_swap.isEnabled())
 check("swap enabled with items", tab.btn_swap.isEnabled())
+tab.resize(700, 700)                 # v01.52 - Swap 은 두 리스트의 Sort 버튼 밑, 두 리스트 폭에 걸친다
+tab.show()
+app.processEvents()
+_top = lambda w: w.mapTo(tab, w.rect().topLeft())
+_sorts = (tab.tsl_from.btn_sort, tab.tsl_to.btn_sort)
+check("swap sits below both Sort buttons", all(_top(tab.btn_swap).y() >= _top(b).y() + b.height() for b in _sorts)
+      and _top(tab.btn_swap).y() < _top(tab.sb_smooth).y(), (_top(tab.btn_swap).y(), [_top(b).y() for b in _sorts]))
+check("swap spans both lists", _top(tab.btn_swap).x() == _top(_sorts[0]).x()
+      and _top(tab.btn_swap).x() + tab.btn_swap.width() == _top(_sorts[1]).x() + _sorts[1].width(),
+      (_top(tab.btn_swap).x(), tab.btn_swap.width(), _top(_sorts[1]).x(), _sorts[1].width()))
 del logs[:]
 tab.btn_swap.click()
 app.processEvents()

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
 # last Update date : 2026-12-09
-# A00275_skinTool_V01 - Weights > Move 탭 UI (v01.37, v01.51 Swap)
+# A00275_skinTool_V01 - Weights > Move 탭 UI (v01.37, v01.51 Swap, v01.52 Swap 위치)
 """
 Weights > Move - 조인트 **n 개(From) -> k 개(To)** 웨이트 이동. Kangaroo `SkinCluster > Move` 이식.
 
@@ -117,17 +117,19 @@ class MoveTab(QWidget):
             model.rowsRemoved.connect(self._update_button)
             model.modelReset.connect(self._update_button)
         lists.addWidget(self.tsl_from, 1)
-        # v01.51 - 두 리스트 사이 Swap : From <-> To 를 통째로 맞바꾼다(순서 · UUID 그대로).
+        lists.addWidget(self.tsl_to, 1)
+        root.addLayout(lists)
+        # v01.51 Swap : From <-> To 를 통째로 맞바꾼다(순서 · UUID 그대로).
+        # v01.52 - 두 리스트 사이에서 **Sort 버튼 밑**으로(사용자 요청). 두 리스트에 걸친 한 줄, 여백은 TSL 안쪽(2px)에 맞춘다.
         self.btn_swap = QPushButton("Swap")
-        self.btn_swap.setFixedWidth(52)
-        self.btn_swap.setMinimumHeight(32)
         self.btn_swap.setToolTip(
             "Swap the From and To lists (row order is kept).\n"
             "Use it to move the weights back the other way.")
         self.btn_swap.clicked.connect(self.on_swap)
-        lists.addWidget(self.btn_swap, 0, Qt.AlignVCenter)
-        lists.addWidget(self.tsl_to, 1)
-        root.addLayout(lists)
+        swap_row = QHBoxLayout()
+        swap_row.setContentsMargins(2, 0, 2, 0)
+        swap_row.addWidget(self.btn_swap)
+        root.addLayout(swap_row)
 
         root.addWidget(self._build_options_group())
         row = QHBoxLayout()

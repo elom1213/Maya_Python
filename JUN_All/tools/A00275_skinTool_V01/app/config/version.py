@@ -94,5 +94,8 @@
 #        담은 뒤 리네임된 조인트도 UUID 째로 옮겨져 그대로 풀린다. 씬은 건드리지 않는다(리스트만, undo 대상 아님).
 #        둘 다 비면 꺼짐, 한쪽만 있어도 됨. 시험 tests/test_move_ui.py 15 -> 23, tab_fit_ui 34 · flood_ui 57 그대로.
 
-VERSION = "01.51"
+# 01.52  Weights > Move - `Swap` 버튼을 두 리스트 사이에서 **Sort 버튼 밑**으로 (사용자 요청). 두 리스트 폭에 걸친 한 줄.
+#        동작은 그대로. 시험 tests/test_move_ui.py 23 -> 25(위치 2).
+
+VERSION = "01.52"
 LAST_UPDATE = "2026-12-09"
