@@ -112,5 +112,12 @@
 #        `Meshes to Meshes` 도 Transfer Mode = Vertex Index 면 같은 창. 진행률 팝업보다 먼저 뜬다.
 #        core `vertex_count_mismatches`(씬 불변). 시험 tests/test_transfer_vertex_count.py 25/25, 나머지 그대로.
 
-VERSION = "01.54"
+# 01.55  Weights > Move - `Move weights` 를 누르면 **진행률 팝업** (사용자 요청, 공용 JUN_mod_progress_qt_v01).
+#        메시마다 읽기 -> 최근접 To 찾기 -> **From 조인트마다 분배**(`moving jnt (3/12)`) -> 섞기 -> 쓰기 단계로 게이지가
+#        오르고(From 하나 안에서도 스무딩 · 더하기 단계), 메시가 여럿이면 메시 단위로도 오른다. 끝나면 `Move took 1.2s.` 로그. 에러가 나도 팝업은 닫힌다.
+#        섬 검사 질문창은 팝업을 부모로 띄운다(팝업 뒤에 깔리지 않게). Kangaroo 엔진은 플러그인 호출 하나라 팝업 + 글자만.
+#        core `move_weights(progress=)` · `move_weights_kangaroo(progress=)` - 안 넘기면 예전 그대로(Flood > Distribute).
+#        결과 웨이트 · undo 한 스텝은 불변. 시험 tests/test_move_ui.py 25 -> 37, weight_move 29 · flood 31 · flood_ui 57 그대로.
+
+VERSION = "01.55"
 LAST_UPDATE = "2026-12-09"

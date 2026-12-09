@@ -35,6 +35,13 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-09 (오늘)
 
+> [!summary] **`A00275_skinTool_V01` v01.55 — Weights > Move 에 진행률 팝업** `#A00275_skinTool_V01`
+- 요청: Weights > Move 의 `Move weights` 버튼을 누르면 게이지 팝업으로 진행도를 알 수 있게.
+- 한 일: core `move_weights(progress=)` 가 메시마다 읽기 · 최근접 · **From 조인트마다 분배** · 섞기 · 쓰기 단계를 알리고(`메시 번호 + 안쪽 단계`), Move 탭이 공용 `JUN_mod_progress_qt_v01` 을 띄운다 + `Move took N s.` 로그. Kangaroo 엔진은 호출 하나라 팝업 + 글자만.
+- 챙긴 것: 섬 검사 질문창을 팝업을 부모로(ApplicationModal 팝업 뒤에 깔리지 않게) · 예외여도 팝업이 닫힘 · `progress` 를 안 넘기는 Flood > Distribute 는 예전 그대로.
+- From 이 하나뿐인 큰 메시에서도 게이지가 멈춰 있지 않게, From 하나 안쪽(모으기 → `smoothing seams` → `adding to the To joints`)도 알린다.
+- 검증: `test_move_ui` 25 → 37, `test_weight_move` 29 · `test_weight_flood` 31 · `test_flood_ui` 57 · `test_transfer_progress` 22 그대로, 결과 웨이트 · undo 한 스텝 불변. GUI 확인 아직.
+
 > [!summary] **`A00275_skinTool_V01` v01.54 — Vertex Index 전이 전 버텍스 수 경고창** `#A00275_skinTool_V01`
 - 요청: Weights > Transfer 에서 Vertex Index 로 전이할 때 소스와 타겟의 버텍스 수가 다르면 먼저 경고창, 진행 / 취소 선택.
 - 한 일: core `vertex_count_mismatches`(실제 전이와 같은 짝 규칙, 씬 불변) + UI 경고창 `Continue` / `Cancel`(기본 · Esc = Cancel). Cancel = 아무것도 안 바뀜 + 로그. Scene selection · Target list · 두 엔진 · Classic `Meshes to Meshes`(Vertex Index) 모두.

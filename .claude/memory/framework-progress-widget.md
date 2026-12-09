@@ -60,3 +60,7 @@ finally:
   오면, 그 보고가 30ms 간격에 걸려 호출이 끝날 때까지 화면에 안 올라간다 → 보고가 드문 작업은 `dlg.callback(force=True)`. 촘촘한 루프에는 쓰지 말고
   core 가 보고 횟수를 줄일 것(2% 마다). `done` 은 소수 가능 → 메시 하나 안쪽 단계는 `index + fraction` 으로(`weight_transfer_manager._stage`).
   ★ 팝업이 "이미 있는데 진행을 모르겠다" 는 요청은 **보고 단위가 굵은 것**(메시 1개 = 0% → 닫힘)부터 의심.
+
+- **2026-12-09 A00275 v01.55 Weights > Move**: `move_weights(progress=)` — 메시 번호 + 안쪽 단계(From 조인트마다, 그 안에서도 스무딩 · 더하기).
+  ★ 팝업이 떠 있는 동안 core 가 `confirm` 으로 **질문창을 띄우면 팝업(ApplicationModal)을 부모로** — 툴 창을 부모로 두면 팝업 뒤에 깔릴 수 있다
+  (`move_tab._confirm` 이 `self._progress_dlg or self`). 시험은 `QMessageBox.question` 을 바꿔 끼워 부모를 확인.
