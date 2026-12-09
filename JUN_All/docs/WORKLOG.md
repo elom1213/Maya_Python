@@ -42,6 +42,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 - 한 일: 대상 확장자에 `.uasset`, 트리 File Types 기본에 `uasset`. 탭 순서 `… Maya · File Date · Sync`. 파일을 `app/maya/` 에서 `app/core` · `app/ui` 로 `git mv`.
 - 검증: `test_file_date` 41/41, 나머지 기존 시험 그대로. 남은 것 = GUI 확인, 에디터가 떠 있는 동안의 반응.
 
+> [!summary] **공용 `checkTree` / `checkList` — 체크 하나에 범위가 체크되던 것 수정 (`A00210_FileManager` v01.66)** `#Framework` `#A00210_FileManager`
+- 보고: File Date 에서 `a` 를 고르고 체크한 뒤 `r` 을 체크하면 가끔 `a` ~ `r` 이 전부 체크된다.
+- 원인: 체크박스 누르기는 eventFilter 가 먹는데 이동은 뷰로 넘어가, 뷰가 지난번 누른 자리부터 드래그 선택 → 놓을 때 고른 행 전부 체크. 누르는 동안 1~2px 움직이면 생긴다.
+- 수정: 누르는 동안의 `MouseMove` 를 먹는다(트리 · 리스트 판 둘 다). 시험 `Framework/tests/test_check_drag.py` 22/22(수정 전 5/22). GUI 확인 아직.
+
 ## 2026-12-08
 
 > [!summary] **`A00240_PathTool` v01.39 — Tree 탭에서 바꾼 창 크기 유지** `#A00240_PathTool`

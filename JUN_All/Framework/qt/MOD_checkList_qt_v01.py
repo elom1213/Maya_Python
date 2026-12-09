@@ -19,6 +19,8 @@ JUN_mod_checkList_qt_v01 - 체크박스가 달린 QListWidget 에 **다중 선�
 QListWidget 에 맡기면 체크박스 위 **누르기가 선택을 그 한 행으로 풀어 버린다**(A00275 에서
 오프스크린 QTest 로 실측). 첫 클릭은 여러 행에 전파돼도 그 뒤로는 한 행씩만 바뀐다.
 그래서 체크박스 위 누르기/놓기/더블클릭은 viewport eventFilter 에서 **직접 먹고**, 놓을 때 한 번만 뒤집는다.
+체크박스를 **누르고 있는 동안의 마우스 이동도 먹는다** - 넘기면 뷰가 지난번에 누른 행부터 지금 행까지를
+드래그 선택해, 놓을 때 그 범위가 전부 체크된다(2026-12-09 수정, A00210 File Date 에서 보고).
 
 "보이는 것이 작업 대상"
 ----------------------
@@ -141,6 +143,19 @@ class JUN_mod_checkList_qt_v01(QObject):
 
         if obj is not lw.viewport():
             return False
+
+        # 체크박스를 누르고 있는 동안의 마우스 이동은 먹는다 (2026-12-09).
+        # 누르기를 먹었으므로 뷰는 **이번 누르기를 모른다** - 이동이 뷰로 넘어가면 뷰는 **지난번에 누른 자리**
+        # (예: 아까 고른 a 행)부터 지금 자리까지를 드래그 선택으로 보고 그 범위를 전부 고른다. 그러면 놓을 때
+        # "고른 행 전부" 규칙이 a ~ 지금 행을 한꺼번에 체크한다. 클릭하다 손이 1px 만 움직여도 생긴다.
+        if etype == QEvent.MouseMove:
+            if self._pressed is None:
+                return False
+            if event.buttons() & Qt.LeftButton:
+                return True
+            self._pressed = None        # 놓기를 못 받았다(창 밖에서 놓음 등) - 다음 이동부터는 뷰에 맡긴다
+            return False
+
         if etype not in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease,
                          QEvent.MouseButtonDblClick):
             return False

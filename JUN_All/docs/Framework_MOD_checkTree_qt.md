@@ -36,6 +36,15 @@ self.chk_tree.checksChanged.connect(lambda items: ...)                         #
 "보이는 것이 작업 대상" 도 같다 — 숨긴 행(`isHidden`)과 **접힌 부모 아래** 행은 전파하지 않는다.
 신호는 `checksChanged(바뀐 전부)` 한 번 → `itemChanged(누른 행, col)` 한 번.
 
+## 누르는 동안의 이동도 먹는다 (2026-12-09)
+
+체크박스 위 **누르기**를 먹으면 뷰는 그 누르기를 모른다. 이때 **이동**이 뷰로 넘어가면 뷰는 **지난번에 누른 자리**부터 지금 자리까지를
+드래그 선택으로 보고 범위를 고른다. 그러면 놓을 때 "고른 행 전부" 규칙이 그 범위를 한꺼번에 체크한다.
+
+- 증상: 행 `a` 를 고르고 체크한 뒤 `r` 의 체크박스를 누르면 **가끔** `a` ~ `r` 이 전부 체크된다(A00210 File Date 에서 보고). 누르는 동안 1~2px 만 움직여도 생긴다.
+- 수정: 체크박스를 누르고 있는 동안(`_pressed` 가 있고 왼쪽 버튼이 눌린 동안)의 `MouseMove` 를 먹는다. 리스트 판(`MOD_checkList_qt_v01`)도 같다.
+- 시험: `Framework/tests/test_check_drag.py` 22/22 (수정 전 5/22).
+
 ## 쓰는 곳
 
 - [`JUN_mod_fileTree_qt_v01`](Framework_MOD_fileTree_qt.md) (`checkable_files=True`) — 파일 행

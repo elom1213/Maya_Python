@@ -101,5 +101,10 @@
 #        내용 · 크기 · 만든 날짜 그대로, 읽기 전용 · 읽기로 잡힌 파일도 된다(시험). 트리 File Types 기본에 uasset.
 #        파일 이동 app/maya/core/file_dates.py -> app/core/, app/maya/ui/file_date_tab.py -> app/ui/. 시험 test_file_date 41/41.
 
-VERSION = "01.65"
+# 01.66  File Date 등 체크 트리(사용자 보고): 행 a 를 고르고 체크한 뒤 다른 행 r 의 체크박스를 누르면 가끔 a ~ r 이 전부 체크되던 것 수정.
+#        원인 = 공용 Framework checkTree / checkList 가 체크박스 누르기는 먹고 **이동은 뷰로 넘겨**, 뷰가 지난번 누른 자리(a)부터
+#        드래그 선택 -> 놓을 때 "고른 행 전부" 규칙이 그 범위를 체크(누르는 동안 1px 만 움직여도). 누르는 동안의 이동을 먹는다.
+#        시험 Framework/tests/test_check_drag.py 22/22 (수정 전 5/22).
+
+VERSION = "01.66"
 LAST_UPDATE = "2026-12-09"
