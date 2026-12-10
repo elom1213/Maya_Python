@@ -65,9 +65,43 @@ def _after_docstring(lines, start):
     return start                        # 닫힘을 못 찾으면 건드리지 않는다
 
 
-def inject_guard(text, tool_name, indent="    "):
+def _guard_block(tool_name, indent, fail_closed):
+    """주입할 줄 목록.
+
+    fail_closed=False (관찰 빌드) : 검사 모듈을 못 불러도 툴은 열린다 - 관찰 모드는 절대 막지 않는다.
+    fail_closed=True  (집행 빌드) : 검사를 못 돌리면 막는다. 안 그러면 Framework/license 폴더를
+                                    지우는 것만으로 import 가 실패해 검사를 건너뛴다.
+    """
+    if not fail_closed:
+        return [
+            indent + "# --- JUN license guard (release, auto-injected) ---",
+            indent + "try:",
+            indent + "    from Framework.license import jun_license as _jun_lic",
+            indent + '    if not _jun_lic.guard("' + tool_name + '"):',
+            indent + "        return",
+            indent + "except Exception:",
+            indent + "    pass",
+            indent + "# --- end JUN license guard ---",
+        ]
+    return [
+        indent + "# --- JUN license guard (release, auto-injected, enforce) ---",
+        indent + "try:",
+        indent + "    from Framework.license import jun_license as _jun_lic",
+        indent + '    _jun_ok = _jun_lic.guard("' + tool_name + '", enforce=True)',
+        indent + "except Exception as _jun_exc:",
+        indent + "    _jun_ok = False",
+        indent + '    print("[JUN License] License check could not run: {0}. "',
+        indent + '          "This tool is not licensed on this computer.".format(_jun_exc))',
+        indent + "if _jun_ok is not True:",
+        indent + "    return",
+        indent + "# --- end JUN license guard ---",
+    ]
+
+
+def inject_guard(text, tool_name, indent="    ", fail_closed=False):
     """진입 함수 본문 첫 줄에 guard 블록을 넣는다.
-    이미 마커가 있으면 그대로. 진입 함수를 못 찾으면 None(호출 쪽이 경고)."""
+    이미 마커가 있으면 그대로. 진입 함수를 못 찾으면 None(호출 쪽이 경고).
+    fail_closed 는 _guard_block 참고 (집행 빌드에서 True)."""
     if GUARD_MARKER in text:
         return text
     nl = _newline(text)
@@ -76,17 +110,7 @@ def inject_guard(text, tool_name, indent="    "):
     if def_idx is None:
         return None
     insert_at = _after_docstring(lines, _signature_end(lines, def_idx) + 1)
-    block = [
-        indent + "# --- JUN license guard (release, auto-injected) ---",
-        indent + "try:",
-        indent + "    from Framework.license import jun_license as _jun_lic",
-        indent + '    if not _jun_lic.guard("' + tool_name + '"):',
-        indent + "        return",
-        indent + "except Exception:",
-        indent + "    pass",
-        indent + "# --- end JUN license guard ---",
-    ]
-    lines[insert_at:insert_at] = block
+    lines[insert_at:insert_at] = _guard_block(tool_name, indent, fail_closed)
     return nl.join(lines)
 
 
@@ -124,5 +148,5 @@ Copyright (c) 2026 Ji Hun Park (elom1213). All rights reserved.
 6. No warranty. The software is provided "AS IS", without warranty of any kind.
    The developer is not liable for any damages arising from its use.
 
-7. Contact. For a license, renewal, or questions: <CONTACT>.
+7. Contact. For a license, renewal, or questions: junny.park1213@gmail.com.
 """

@@ -22,6 +22,10 @@ IGNORE_PATTERNS = [
 # guard 를 넣을 진입 파일 후보 (앞에 있을수록 먼저). run()/main() 이 있는 첫 파일에 넣는다.
 ENTRY_CANDIDATES = ["launcher.py", "launch.py"]
 
+# guard 를 넣지 않는 툴. 라이선스 검사기는 라이선스가 없는 사람이 Machine ID 를 보고 발급을
+# 요청하는 창이라, 막히면 라이선스를 받을 길이 없어진다.
+NO_GUARD_TOOLS = ("B00000_License_Checker",)
+
 
 class ReleaseBuilder:
 
@@ -53,14 +57,18 @@ class ReleaseBuilder:
 
         return sorted(self.docs_root.glob(f"{prefix}*.md"))
 
-    def _inject_guard(self, dst, tool_name, log):
-        """릴리즈로 복사된 진입 파일(run/main)에 guard 블록을 넣는다."""
+    def _inject_guard(self, dst, tool_name, log, fail_closed=False):
+        """릴리즈로 복사된 진입 파일(run/main)에 guard 블록을 넣는다.
+        fail_closed=True (집행 빌드) 면 검사를 못 돌릴 때도 막는 블록을 넣는다."""
+        if tool_name in NO_GUARD_TOOLS:
+            log(f"[guard] skipped for {tool_name} (must open without a license)")
+            return False
         for cand in ENTRY_CANDIDATES:
             entry = dst / cand
             if not entry.is_file():
                 continue
             text = entry.read_text(encoding="utf-8")
-            out = license_inject.inject_guard(text, tool_name)
+            out = license_inject.inject_guard(text, tool_name, fail_closed=fail_closed)
             if out is None:                       # 이 파일엔 run/main 이 없다 - 다음 후보
                 continue
             if out != text:
@@ -117,9 +125,9 @@ class ReleaseBuilder:
                             encoding="utf-8")
                         log(f"[enforce] {name}: ENFORCE = True")
 
-            # 진입 파일에 라이선스 guard 주입 (관찰 모드면 로그만, 차단 안 함)
+            # 진입 파일에 라이선스 guard 주입 (관찰 모드면 로그만, 차단 안 함 / 집행이면 fail-closed)
             if inject_guard:
-                self._inject_guard(dst, name, log)
+                self._inject_guard(dst, name, log, fail_closed=bool(enforce_license))
 
             # 안내 문서 동봉 (툴 폴더 안 docs/ 서브폴더)
             if include_docs:

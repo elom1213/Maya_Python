@@ -17,5 +17,11 @@
 #        (예전엔 launch import 만으로 마야 프로세스의 작업 표시줄 ID 가 바뀌었다). 다시 누르면 이전 창을 닫는다.
 #        Run_ReleaseBuilder.bat (더블클릭 실행) + make_shortcut.py - 툴 아이콘이 박힌 `Release Builder.lnk`.
 
-VERSION = "01.04"
-LAST_UPDATE = "2026-11-03"
+# 01.05  ★ 집행 빌드(`enforce_license=True`)의 guard 블록을 **fail-closed** 로 - 예전 블록은
+#        `except Exception: pass` 라 `Framework/license` 폴더만 지우면 import 가 실패해 검사를 건너뛰었다.
+#        집행 블록은 `guard(tool, enforce=True)` 를 부르고, 검사를 못 돌리면 막는다. 관찰 빌드 블록은 그대로.
+#        `NO_GUARD_TOOLS` - 라이선스 검사기(B00000)에는 guard 를 넣지 않는다 (Machine ID 를 보는 창).
+#        LICENSE 7번 연락처를 채움.
+
+VERSION = "01.05"
+LAST_UPDATE = "2026-12-10"

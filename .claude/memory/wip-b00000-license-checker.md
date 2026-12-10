@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 020a0bb4-adb0-4dd0-9f67-798ef59b43fd
-  modified: 2026-12-08T00:49:33.768Z
+  modified: 2026-12-10T00:06:29.286Z
 ---
 
 `B00000_License_Checker` v01.00 (2026-12-08) — 라이선스 파일(`*.jlic`)을 찾아 유효한지 알려 주는 검사기.
@@ -37,7 +37,15 @@ mayapy 스모크 끝의 Fatal Error 는 `maya.standalone` 뒤 `os._exit` 때 마
 - **빌더** `dev/A00510_release_builder/app/core/license_inject.py`: 진입 함수(run/main) 본문 첫 줄에 guard 블록 자동 주입(도크스트링 보존 · 멱등 · 마커 `# --- JUN license guard`) · `set_enforce`(복사본 `ENFORCE=False`→True) · `LICENSE_TEXT`. `release(..., inject_guard, enforce_license, license_text)`. **dev 원본 불변, 복사본만.** 시험 `tests/test_license_inject.py` 43(실제 6툴 compile).
 - **세 저장소**: ① 매니저 `C:\...\JP\0031_JUN_License_Manager`(remote JUN_License_Manager, 비공개) = `manager/{issue_cli,revoke_cli,_bootstrap}.py` + `vendor/Framework/license`(프로덕션과 바이트 동일 — canonical 일치, 골든 시험으로 드리프트 방어) + `ledger/{issued.jsonl,revoked.json}` + README 도식. **개인키·`.jlic` 는 `.gitignore`(repo 금지).** ② 해지 `C:\...\JP\0031_maya_python_Release_Revocation`(remote Maya_Tool_Revoke, 공개) = 서명된 `revocation.json`(raw URL `.../Maya_Tool_Revoke/main/revocation.json`), `revoke_cli.py add/remove/publish --revoke-repo`. ③ V02 `C:\...\JP\0030_maya_python_Release_v02`(remote Maya_Tool_Release_V02) = 5툴+검사기, guard 관찰 주입, Framework/license 동봉, **MIT→독점 LICENSE**, install.bat REPO_URL 만 V02 로 리타깃(나머지 스캐폴딩은 v01 그대로).
 - **파라미터**: 만료 기본 90일 · 유예 7일 · 오프라인 7일 · 관찰 시작(기존 사용자 보호, 배포 보류). 연락처 LICENSE 7번 = `<CONTACT>` 미정.
-- **남은 것** — 매니저 PySide 발급 창(S3 GUI, CLI 로는 동작), 외부 3저장소 push(요청 시), `enforce=True` 전환 빌드, 마야 GUI 확인(사람).
+- **남은 것** — 매니저 PySide 발급 창(S3 GUI, CLI 로는 동작), 외부 3저장소 push(요청 시), 마야 GUI 확인(사람). (`enforce=True` 전환 빌드는 2026-12-10 완료, 아래)
+
+**V02 집행 전환 (2026-12-10, 빌더 v01.05)** — 사용자가 "발급한 라이선스가 있어야 쓸 수 있는지" 확인을 요청 → 관찰 빌드라 그냥 열렸다. 사용자 지시로 집행 빌드로 전환, 연락처 = `junny.park1213@gmail.com`.
+- 집행 빌드의 주입 블록은 **fail-closed** (`guard(tool, enforce=True)`, 결과가 True 가 아니면 return). 예전 `except Exception: pass` 는 `Framework/license` 폴더만 지우면 통과했다. 관찰 블록은 그대로 (관찰은 절대 안 막는다).
+- **검사기(B00000)는 guard 제외** (`release_builder.NO_GUARD_TOOLS`) — 막히면 Machine ID 를 못 봐서 발급 요청을 못 한다.
+- `release(license_text=True)` 는 LICENSE 를 `dest_parent`(= `tools/`)에 쓴다 → V02 루트 LICENSE 는 `LICENSE_TEXT` 로 따로 쓴다. 빌더 창에는 라이선스 옵션이 없어 스크립트로 `release(..., enforce_license=True)` 를 부른다.
+- 실측법: mayapy 에서 릴리즈본 진입 함수를 부르되 `JL.guard` 를 감싸 통과 시 `BaseException` 을 던지고(창을 안 만들게), `show_block_dialog` 를 바꿔 끼운다(오프스크린 QMessageBox 방지). `JUN_LICENSE_DIR` · `MAYA_APP_DIR` · `APPDATA` 는 임시 폴더.
+- 재빌드 줄바꿈 때문에 `git status` 는 300+ 파일이 바뀐 것처럼 보인다 — 실제 변경은 `git diff --numstat` 로.
+- **push 전에 사용자가 볼 것**: `A00240_PathTool/data/profiles/*.json` 에 개발자 개인 경로 · 프로젝트 폴더 이름이 그대로 실린다 (2026-12-10 보고함, 결정 대기).
 
 **v01.01 (2026-12-08) 검사기도 온라인 해지를 본다** — v01.00 은 `evaluate_file`(오프라인)만 불러 해지된 라이선스가 VALID 로 보였다(사용자 해지 테스트에서 발견).
 `main_window._apply_online` 이 오프라인 통과분에 `evaluate_online` 을 더한다 = `guard()` 와 같은 순서. 검사 단계를 `jun_license` 에 더하면 검사기 화면에도 붙였는지 볼 것.

@@ -143,4 +143,4 @@
 - A00660 — [MayaUITheme v01.02 (Tint = 팔레트 색상만 · qss 테마 · State Check, GUI 확인 대기)](wip-a00660-mayauitheme.md)
 - A00650 — [SegmentSkin (Kangaroo Segments 재구현, S9 ✅ · 재개 = 계획서 맨 위 진행표)](wip-a00650-segments.md)
 - A00670 — [MoviePlane v01.00 (mp4 → 캐시 + 이미지 플레인 expression, 캐시 = 영상 폴더/movie_cache, GUI 확인 대기)](wip-a00670-movieplane.md)
-- B00000 — [License_Checker v01.00 (검사 로직 = `Framework/license/`, 개인키 = `~/.jun_license`, 진입점 2개, GUI 확인 · 배포 대기)](wip-b00000-license-checker.md)
+- B00000 — [License_Checker v01.01 (검사 로직 = `Framework/license/`, 개인키 = `~/.jun_license`, **V02 = 집행 빌드 · fail-closed · 검사기 guard 제외**, GUI 확인 · push 대기)](wip-b00000-license-checker.md)

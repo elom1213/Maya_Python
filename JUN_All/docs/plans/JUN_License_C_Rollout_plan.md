@@ -11,7 +11,7 @@ updated: 2026-12-08
 이 문서 하나만 보고 구현할 수 있게 쓴다 — 파일 경로 · 모듈 API · 파일 형식 · 주입 코드 · 시험 · 단계 순서까지.
 
 - **작성일**: 2026-12-08
-- **상태**: **S1~S6 구현 완료 (2026-12-08), 로컬 커밋만.** S2(온라인·guard, 시험 22) · S5(빌더 주입, 시험 43) = Maya_Python. S3(매니저 `0031_JUN_License_Manager`) · S4(해지 `0031_maya_python_Release_Revocation` 초기 발행) · S6(V02 `0030_maya_python_Release_v02` 빌드·검증) = 외부 repo 로컬 커밋. **남음**: 매니저 PySide 발급 창(S3 의 GUI 부분 — CLI 로는 동작), 외부 3저장소 push(요청 시), enforce 전환 빌드. 아래 11장 참고.
+- **상태**: **S1~S6 구현 완료 (2026-12-08), 로컬 커밋만. 2026-12-10 V02 를 집행(enforce) 빌드로 전환 — 주입 블록 fail-closed · 검사기 guard 제외 · 연락처 확정(빌더 v01.05, 실측은 `A00510_release_builder.md` 8장).** S2(온라인·guard, 시험 22) · S5(빌더 주입, 시험 43) = Maya_Python. S3(매니저 `0031_JUN_License_Manager`) · S4(해지 `0031_maya_python_Release_Revocation` 초기 발행) · S6(V02 `0030_maya_python_Release_v02` 빌드·검증) = 외부 repo 로컬 커밋. **남음**: 매니저 PySide 발급 창(S3 의 GUI 부분 — CLI 로는 동작), 외부 3저장소 push(요청 시), enforce 전환 빌드. 아래 11장 참고.
 - **전제**: P0·P1 은 이미 끝났다 — `Framework/license/{ed25519,jun_license,machine_id}.py`, 발급 CLI `dev/license_issuer/issue_license.py`, 검사기 `tools/B00000_License_Checker`. 이 계획은 그 위에 **온라인 해지(P4) · 매니저 툴(P2) · V02 빌드(P3)** 를 얹는다.
 - **집행 모드**: V02 는 **관찰 모드(`ENFORCE=False`)** — 검사는 돌지만 차단은 안 한다. 기존 사용자를 막지 않으려는 결정(D10).
 

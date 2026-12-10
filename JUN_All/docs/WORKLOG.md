@@ -35,6 +35,14 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-10 (오늘)
 
+> [!summary] **`A00510_release_builder` v01.05 — 집행 빌드 guard 를 fail-closed 로 + V02 집행 빌드** `#A00510_release_builder` `#licensing`
+- 요청: V02 릴리즈본이 개발자가 발급한 라이선스 없이는 안 열리는지 확인 → 관찰 모드(`ENFORCE = False`)라 그대로 열렸다. 집행 모드로 다시 빌드.
+- 한 일: 집행 빌드의 주입 블록이 `guard(tool, enforce=True)` 를 부르고 **검사를 못 돌리면 막는다**(예전 `except Exception: pass` 는
+  `Framework/license` 폴더만 지우면 통과). 관찰 빌드 블록은 그대로. `NO_GUARD_TOOLS` 로 검사기(B00000)는 guard 제외 — 막히면 Machine ID 를 볼 수 없다.
+  LICENSE 연락처 채움. V02(`0030_maya_python_Release_v02`)를 집행으로 재빌드 + README 의 MIT 표기를 독점 라이선스 · 발급 순서로.
+- mayapy 실측(릴리즈본 실제 진입 함수, 5툴): 라이선스 없음 → 차단 · 유효 → 통과. 해지 · 다른 PC · 만료 · 신뢰 목록 밖 키 서명 · 검사 모듈 삭제 → 전부 차단.
+  실제 해지 목록 URL 로도 유효 라이선스 통과. 빌더 시험 58/58. 마야 GUI 확인 아직. V02 는 로컬 커밋만(push 는 요청 시).
+
 > [!summary] **`A00600_SceneCleanup` v01.02 — 항목 `Delete all keyframes on joints`** `#A00600_SceneCleanup`
 - 요청: 씬의 모든 조인트 중 키프레임이 1프레임이라도 있는 조인트가 있으면 그 키프레임을 지우는 규칙.
 - 한 일: 공용 `maya_cleanup.delete_joint_keys()` + `cleanup_items.JointKeysItem`(ITEMS 한 줄, UI 수정 없음). 조인트를 움직이는 시간 키 커브를
