@@ -3429,9 +3429,10 @@ class MainWindow(QWidget):
 
     # Graph Focus > Layer curves 콤보 (표시 라벨, graph_view_manager.LAYER_FILTER_MODES 값). 첫 줄이 기본.
     # View > Graph Focus 구간 모드 (v02.66). 값 = graph_view_manager.RANGE_MODES
+    # 처음 고른 값은 graph_view_manager.DEFAULT_RANGE_MODE (v02.68 부터 current) - 기본을 첫 줄에 둔다.
     GRAPH_RANGE_MODES = (
-        ("Playback range", "playback"),
         ("Current frame +/- margin", "current"),
+        ("Playback range", "playback"),
     )
 
     GRAPH_LAYER_FILTERS = (
@@ -3473,7 +3474,7 @@ class MainWindow(QWidget):
 
         # -------------------------
         # 구간 모드 (v02.66, 사용자 요청): 재생 구간(playbackOptions -minTime ~ -maxTime) 을 가로 구간 겸
-        # 세로(값) 계산 구간으로 / 예전처럼 현재 프레임 ± margin. 기본 = 재생 구간.
+        # 세로(값) 계산 구간으로 / 현재 프레임 ± margin. 기본 = 현재 프레임 ± margin (v02.68, 그 전엔 재생 구간).
         # 예) 애니메이션 구간 [0, 100] · 재생 구간 [10, 20] -> 그래프 에디터 [10, 20], Value margin 도 [10, 20] 값으로.
         # -------------------------
 
@@ -3485,10 +3486,10 @@ class MainWindow(QWidget):
         self.cmb_graph_range.setCurrentIndex(max(0, self.cmb_graph_range.findData(DEFAULT_RANGE_MODE)))
         self.cmb_graph_range.setToolTip(
             "Time range to frame (and to measure the value axis in).\n"
+            "  Current frame +/- margin : current frame +/- Frame margin (default).\n"
             "  Playback range : the Time Slider playback range (inner range,\n"
             "                   playbackOptions min/max). e.g. animation 0-100,\n"
-            "                   playback 10-20 -> shows and fits 10-20 only.\n"
-            "  Current frame +/- margin : current frame +/- Frame margin.")
+            "                   playback 10-20 -> shows and fits 10-20 only.")
         range_row.addWidget(self.cmb_graph_range)
         range_row.addStretch(1)
         grp_layout.addLayout(range_row)

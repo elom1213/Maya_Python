@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# A00110_animTool_V02 v02.66 - View > Graph Focus `Range` (Playback range / Current frame +/- margin) 시험
+# A00110_animTool_V02 v02.66 - View > Graph Focus `Range` (Current frame +/- margin(기본, v02.68) / Playback range) 시험
 #   "C:\Program Files\Autodesk\Maya2024\bin\mayapy.exe" test_graph_focus_range.py
 # 씬 : 애니메이션 구간 [0, 100], 재생 구간 [10, 20], 현재 15f. tx 키 0:0 · 15:5 · 50:100 · 100:0.
 # 그래프 에디터는 mayapy 에 없어 animView 는 못 본다 → 구간 계산 · 값 범위 · 매니저 전달 · UI 상태를 본다.
@@ -42,7 +42,7 @@ check("R1 playback mode = playback range [10, 20] (margin ignored)", (s, e) == (
       (s, e, where))
 s, e, where = GVM.focus_window(gvm.RANGE_CURRENT, 30)
 check("R2 current mode = current 15 +/- 30 -> [-15, 45]", (s, e) == (-15.0, 45.0), (s, e, where))
-check("R3 default range mode is playback", gvm.DEFAULT_RANGE_MODE == gvm.RANGE_PLAYBACK)
+check("R3 default range mode is current (v02.68)", gvm.DEFAULT_RANGE_MODE == gvm.RANGE_CURRENT)
 
 # ---------------------------------------------------------------- 값 범위 = 재생 구간 안의 값만
 vr_play = GVM._value_range_in_window(10.0, 20.0)
@@ -78,13 +78,13 @@ try:
     mgr = GraphFocusManager()
     mgr._margin_getter = lambda: 30
     mgr.apply_now()
-    check("M1 manager default range = playback", seen[-1:] == ["playback"], seen)
-    mgr._range_getter = lambda: "current"
+    check("M1 manager default range = current", seen[-1:] == ["current"], seen)
+    mgr._range_getter = lambda: "playback"
     mgr.apply_now()
-    check("M2 manager passes range_getter value", seen[-1:] == ["current"], seen)
+    check("M2 manager passes range_getter value", seen[-1:] == ["playback"], seen)
     mgr._range_getter = lambda: "bogus"
     mgr.apply_now()
-    check("M3 unknown range falls back to playback", seen[-1:] == ["playback"], seen)
+    check("M3 unknown range falls back to the default (current)", seen[-1:] == ["current"], seen)
 
     # 재생 구간 변경 이벤트 경로
     del seen[:]
@@ -108,17 +108,19 @@ from tools.A00110_animTool_V02.app.ui.main_window import MainWindow   # noqa: E4
 win = MainWindow()
 win.show()
 APP.processEvents()
-check("U1 Range combo default = Playback range", win.cmb_graph_range.currentData() == "playback",
+check("U1 Range combo default = Current frame +/- margin (first row)",
+      win.cmb_graph_range.currentData() == "current" and win.cmb_graph_range.currentIndex() == 0,
       win.cmb_graph_range.currentText())
-check("U2 Frame margin disabled in playback mode", not win.sb_graph_margin.isEnabled())
-win.cmb_graph_range.setCurrentIndex(win.cmb_graph_range.findData("current"))
-APP.processEvents()
-check("U3 Frame margin enabled in current mode", win.sb_graph_margin.isEnabled())
-check("U4 window getter follows combo", win._graph_range_mode() == "current")
-check("U5 manager reads the UI range getter",
-      win.graph_focus_mgr._range_getter is None or win.graph_focus_mgr._range_mode() == "current",
-      win.graph_focus_mgr._range_getter)
+check("U2 Frame margin enabled by default (current mode)", win.sb_graph_margin.isEnabled())
+check("U2b window getter default = current", win._graph_range_mode() == "current")
 win.cmb_graph_range.setCurrentIndex(win.cmb_graph_range.findData("playback"))
+APP.processEvents()
+check("U3 Frame margin disabled in playback mode", not win.sb_graph_margin.isEnabled())
+check("U4 window getter follows combo", win._graph_range_mode() == "playback")
+check("U5 manager reads the UI range getter",
+      win.graph_focus_mgr._range_getter is None or win.graph_focus_mgr._range_mode() == "playback",
+      win.graph_focus_mgr._range_getter)
+win.cmb_graph_range.setCurrentIndex(win.cmb_graph_range.findData("current"))
 win.close()
 APP.processEvents()
 

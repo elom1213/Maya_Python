@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-10 (오늘)
 
+> [!summary] **`A00110_animTool_V02` v02.68 — Graph Focus `Range` 기본값 = Current frame +/- margin** `#A00110_animTool` `#graph-editor`
+- 요청: View > Graph Focus 의 `Range` 가 기본으로 `Current frame +/- margin` 이 되게.
+- 한 일: `graph_view_manager.DEFAULT_RANGE_MODE` 를 `playback` → `current` 로(콤보 초기값 · 매니저 폴백이 이 상수 하나를 따른다). 콤보 순서도 기본이 첫 줄에 오게 Current / Playback. 두 모드의 동작은 그대로.
+- 검증: `tests/test_graph_focus_range.py` 22/22 (mayapy 2024, 기본값 · 폴백 · 콤보 첫 줄 · Frame margin 칸 켜짐). 마야 GUI 확인은 사람 대기.
+
 > [!summary] **`B00010_License_Test` v01.00 — 릴리즈본의 라이선스 차단을 개발 PC 에서 확인하는 시험 툴** `#B00010_License_Test` `#licensing`
 - 요청: 라이선스를 해지하고 해지 저장소를 푸시했는데 릴리즈본 `A00330_NamingTool` 은 마야에서 계속 열린다(`A00240_PathTool` 은 막힘). 릴리즈 전용 시험 툴을 만들 것.
 - 원인: 이 PC 의 `userSetup.py` 가 dev `JUN_All` 을 경로 앞에 올려, 릴리즈 셸프 버튼의 `import tools.A00330_NamingTool` 이 **검사 블록이 없는 dev 사본**을 부른다. 해지 자체는 정상(릴리즈 로직 판정 `REVOKED`).

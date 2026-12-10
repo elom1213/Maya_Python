@@ -29,12 +29,12 @@ _EDITOR_OPTVAR_TO_MODE = {1: "allAffecting", 2: "active", 3: "selected", 4: "act
 _TIME_CURVE_TYPES = ("animCurveTL", "animCurveTA", "animCurveTU", "animCurveTT")
 
 # 가로 구간(= 세로 값 계산 구간) 정하는 방법 (v02.66).
-#   current  : 현재 프레임 ± margin (예전 동작)
+#   current  : 현재 프레임 ± margin (기본 - v02.68 사용자 요청, v02.66 · 02.67 에서는 playback 이 기본이었다)
 #   playback : 재생 구간 playbackOptions -minTime ~ -maxTime (margin 무시)
 RANGE_CURRENT = "current"
 RANGE_PLAYBACK = "playback"
 RANGE_MODES = (RANGE_CURRENT, RANGE_PLAYBACK)
-DEFAULT_RANGE_MODE = RANGE_PLAYBACK
+DEFAULT_RANGE_MODE = RANGE_CURRENT
 
 
 class GraphViewManager:

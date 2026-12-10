@@ -282,5 +282,10 @@
 #        질의로 안 보임). 공용 Framework/core/maya_refresh.py close_leaked_undo_chunks. 시험 tests/test_fix_viewport.py 43/43.
 #        GUI 에서 실제로 풀리는지는 미확인.
 
-VERSION = "02.67"
-LAST_UPDATE = "2026-12-01"
+# 02.68  View > Graph Focus `Range` 기본값을 **Current frame +/- margin** 으로(사용자 요청) - v02.66 · 02.67 은 Playback range 가
+#        기본이었다. 코어 상수 graph_view_manager.DEFAULT_RANGE_MODE 하나로 콤보 초기값 · GraphFocusManager 폴백을 맞추고,
+#        콤보도 기본이 첫 줄에 오게 순서를 바꿨다(Current / Playback). 두 모드의 동작은 그대로 - 툴을 열면 Frame margin 칸이
+#        켜진 채로 시작한다. 선택은 저장하지 않으므로 창을 열 때마다 이 기본값. 시험 tests/test_graph_focus_range.py 22/22.
+
+VERSION = "02.68"
+LAST_UPDATE = "2026-12-10"
