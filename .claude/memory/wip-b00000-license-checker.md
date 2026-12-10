@@ -51,6 +51,11 @@ mayapy 스모크 끝의 Fatal Error 는 `maya.standalone` 뒤 `os._exit` 때 마
 `main_window._apply_online` 이 오프라인 통과분에 `evaluate_online` 을 더한다 = `guard()` 와 같은 순서. 검사 단계를 `jun_license` 에 더하면 검사기 화면에도 붙였는지 볼 것.
 시험 주입은 `w.online_deps = dict(fetcher, state_io)` (없으면 실제 해지 목록 · 실제 state.json 을 쓴다). UI 시험 24. GitHub raw 는 푸시 뒤 최대 5분쯤 캐시.
 
+**v01.02 (2026-12-10) 등록 = 드래그 & 드롭** — 사용자가 V02 시험 중 "Browse 로는 VALID 인데 툴은 안 열림" 을 발견(Browse 는 검사만, guard 는 라이선스 폴더만 본다) → 창에 `.jlic` 을 드롭하면 검사 후 `default_dir()` 로 복사.
+복사 로직은 **툴의 `app/core/register.py`** (`Framework/license` 를 고치면 매니저 vendor 사본과 어긋난다 - 검사 규칙이 아닌 것은 툴 쪽에). `Register` 버튼 · `Registered` 열 · 띠 `VALID - NOT REGISTERED`.
+드롭을 창이 받으려면 자식 위젯(QLineEdit · 로그창)의 `setAcceptDrops(False)` — 안 끄면 입력 칸이 경로를 글자로 받는다. UI 시험 37 (python · mayapy 2024). 실제 탐색기 드롭은 사람 확인 대기.
+dev 의 검사기를 고치면 **V02 의 검사기도 다시 빌드**해야 사용자가 시험하는 쪽에 반영된다 (`release(["B00000_License_Checker"], <V02>/tools, enforce_license=True)`).
+
 **이전(P0·P1) 남은 것** — 마야 GUI · bat 더블클릭 · 다른 PC 지문 확인(사람).
 QLabel 에 긴 경로(띄어쓰기 없음)를 넣으면 창 최소 폭이 경로 길이만큼 밀린다 → 읽기 전용 QLineEdit 로.
 

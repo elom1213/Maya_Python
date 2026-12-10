@@ -14,5 +14,15 @@
 #        - 새 상태 표시 : REVOKED · OFFLINE_STALE (NOT VALID) / OK_OFFLINE = "VALID (OFFLINE)"
 #        - 해지 목록은 Search 한 번에 한 번만 받는다. 통과한 파일이 없으면 네트워크를 쓰지 않는다.
 
-VERSION = "01.01"
-LAST_UPDATE = "2026-12-08"
+#
+# 01.02  라이선스 **등록** - 파일을 창에 드래그 & 드롭하면 검사한 뒤 라이선스 폴더로 복사한다.
+#        예전에는 Browse 로 고른 파일이 VALID 로 보여도 툴은 열리지 않았다 (Browse 는 검사만 하고,
+#        릴리즈 툴의 guard 는 라이선스 폴더만 본다). 한 번 등록하면 유효한 동안 다시 할 필요가 없다.
+#        - 드롭 = 등록. 유효하지 않은 파일(다른 PC · 만료 · 위조)은 복사하지 않고 이유만 보여 준다
+#        - `Register` 버튼 (File > Register Selected) = 목록에서 고른 파일을 등록
+#        - 목록에 `Registered` 열 (Yes = 툴이 찾는 폴더에 있음), 등록 전 유효 파일은 띠가
+#          `VALID - NOT REGISTERED` (노랑)
+#        - 같은 이름 · 다른 내용은 덮어쓴다 (갱신 받은 라이선스). 복사 로직 = app/core/register.py
+
+VERSION = "01.02"
+LAST_UPDATE = "2026-12-10"

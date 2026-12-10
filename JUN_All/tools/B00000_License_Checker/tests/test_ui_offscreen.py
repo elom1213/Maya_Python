@@ -64,6 +64,28 @@ def window():
     return w
 
 
+class FakeDrop(object):
+    """드래그 · 드롭 이벤트 흉내 - 창이 쓰는 것(mimeData · acceptProposedAction · ignore)만."""
+
+    def __init__(self, paths):
+        from Framework.qt.qt import QMimeData, QUrl
+        self._mime = QMimeData()
+        if paths:
+            self._mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
+        else:
+            self._mime.setText("just some text")
+        self.accepted = False
+
+    def mimeData(self):
+        return self._mime
+
+    def acceptProposedAction(self):
+        self.accepted = True
+
+    def ignore(self):
+        self.accepted = False
+
+
 def statuses(w):
     return [w.tree.topLevelItem(i).text(MW.COL_STATUS) for i in range(w.tree.topLevelItemCount())]
 
@@ -176,6 +198,112 @@ def main(tmp):
     REV["payload"] = saved
     w.on_search()
     check("U24 back online -> OK again", statuses(w) == st, statuses(w))
+
+    # ---- 등록 (v01.02) : 드롭 / Register = 라이선스 폴더로 복사
+    reg_dir = JL.default_dir()
+    check("R0 default folder is the temp one, still empty",
+          reg_dir.startswith(tmp) and not os.path.isdir(reg_dir), reg_dir)
+
+    def row_of(path):
+        for i, result in enumerate(w.results):
+            if os.path.normcase(result.path) == os.path.normcase(path):
+                return i
+        return -1
+
+    def drop(*paths):
+        ev = FakeDrop(paths)
+        w.dragEnterEvent(ev)
+        if ev.accepted:
+            w.dropEvent(ev)
+        app.processEvents()
+        return ev
+
+    # R1 : Browse 는 검사만 - 유효해도 등록 전에는 NOT REGISTERED
+    new_src = make(other, "g_new.jlic")
+    QFileDialog.getOpenFileName = staticmethod(lambda *a, **k: (new_src, ""))
+    w.on_browse()
+    r = row_of(new_src)
+    check("R1 browsed valid file -> VALID - NOT REGISTERED, column No",
+          r >= 0 and w.tree.topLevelItem(r).text(MW.COL_REGISTERED) == "No"
+          and w.lbl_banner.text().startswith("VALID - NOT REGISTERED")
+          and not os.path.exists(os.path.join(reg_dir, "g_new.jlic")), w.lbl_banner.text())
+    in_folder = row_of(os.path.join(lic_dir, "b_good.jlic"))
+    check("R2 file in a license folder -> column Yes",
+          w.tree.topLevelItem(in_folder).text(MW.COL_REGISTERED) == "Yes")
+
+    # R3 : 드롭 -> 복사 + 원본 행은 빠지고 등록된 사본이 선택된다
+    rows_before = w.tree.topLevelItemCount()
+    drop(new_src)
+    new_dst = os.path.join(reg_dir, "g_new.jlic")
+    r = row_of(new_dst)
+    check("R3 drop copies the file into the license folder",
+          os.path.isfile(new_dst) and open(new_dst, "rb").read() == open(new_src, "rb").read()
+          and os.path.isfile(new_src))
+    check("R4 registered copy listed (Yes) + selected, source row gone, VALID banner",
+          r >= 0 and row_of(new_src) == -1 and w.tree.topLevelItemCount() == rows_before
+          and w.tree.topLevelItem(r).text(MW.COL_REGISTERED) == "Yes"
+          and w.tree.indexOfTopLevelItem(w.tree.currentItem()) == r
+          and w.lbl_banner.text().startswith("VALID\n"), w.lbl_banner.text())
+    check("R5 the tools' search finds it (same lookup as guard)",
+          os.path.normcase(new_dst) in [os.path.normcase(p) for p in JL.find_license_files()])
+
+    # R6 : 다시 드롭 -> 그대로
+    drop(new_src)
+    check("R6 dropping again changes nothing",
+          w.tree.topLevelItemCount() == rows_before and os.listdir(reg_dir) == ["g_new.jlic"]
+          and "Already registered" in w.log_view.toPlainText(), os.listdir(reg_dir))
+
+    # R7 : 유효하지 않은 파일은 복사하지 않고 이유만 보여 준다
+    bad_src = make(other, "h_other_pc.jlic", machine="1234-5678")
+    drop(bad_src)
+    r = row_of(bad_src)
+    check("R7 invalid license is not registered, reason shown",
+          not os.path.exists(os.path.join(reg_dir, "h_other_pc.jlic")) and r >= 0
+          and w.tree.topLevelItem(r).text(MW.COL_STATUS) == JL.WRONG_MACHINE
+          and w.tree.topLevelItem(r).text(MW.COL_REGISTERED) == "No"
+          and "WRONG_MACHINE" in w.lbl_banner.text(), w.lbl_banner.text())
+
+    # R8 : 같은 이름 · 다른 내용 -> 덮어쓴다 (갱신 받은 라이선스)
+    renew_dir = os.path.join(tmp, "renew")
+    os.makedirs(renew_dir)
+    renewed = make(renew_dir, "g_new.jlic", expires="2028-01-01")
+    drop(renewed)
+    check("R8 same name, new content -> replaced",
+          open(new_dst, "rb").read() == open(renewed, "rb").read()
+          and w.results[row_of(new_dst)].payload.get("expires") == "2028-01-01"
+          and "License replaced" in w.log_view.toPlainText())
+
+    # R9 : Register 버튼 = 고른 행을 등록
+    btn_src = make(other, "i_button.jlic")
+    QFileDialog.getOpenFileName = staticmethod(lambda *a, **k: (btn_src, ""))
+    w.on_browse()
+    w.on_register()
+    check("R9 Register button registers the selected row",
+          os.path.isfile(os.path.join(reg_dir, "i_button.jlic")) and row_of(btn_src) == -1
+          and row_of(os.path.join(reg_dir, "i_button.jlic")) >= 0)
+
+    # R10 : 확장자가 다른 유효 파일 -> .jlic 을 붙여 등록 (guard 는 *.jlic 만 본다)
+    txt_src = make(other, "j_renamed.txt")
+    drop(txt_src)
+    check("R10 other extension gets .jlic appended", os.path.isfile(os.path.join(reg_dir, "j_renamed.txt.jlic")),
+          os.listdir(reg_dir))
+
+    # R11 : 파일이 아닌 드롭(글자 · 폴더)은 받지 않는다
+    ev_text = FakeDrop([])
+    w.dragEnterEvent(ev_text)
+    ev_dir = FakeDrop([other])
+    w.dragEnterEvent(ev_dir)
+    check("R11 text / folder drags are refused", not ev_text.accepted and not ev_dir.accepted)
+
+    # R12 : 입력 칸 · 로그창이 드롭을 가로채지 않는다 (경로가 글자로 들어가지 않게)
+    from Framework.qt.qt import QWidget
+    check("R12 window accepts drops, children do not",
+          w.acceptDrops() and not any(c.acceptDrops() for c in w.findChildren(QWidget)))
+
+    # 뒤 시험(U16~)이 보는 목록을 원래대로
+    w.extra_files = [p for p in w.extra_files if os.path.normcase(p) != os.path.normcase(bad_src)]
+    shutil.rmtree(reg_dir)
+    w.on_search()
 
     # U16 : 내장 공개키로 보면 임시 키 파일은 전부 실패 (주입이 빠졌을 때의 기본 동작)
     w.eval_kwargs = {}

@@ -35,6 +35,13 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-10 (오늘)
 
+> [!summary] **`B00000_License_Checker` v01.02 — 라이선스 등록 (드래그 & 드롭)** `#B00000_License_Checker` `#licensing`
+- 요청: V02 를 시험해 보니 검사기에서 Browse 로 고른 `.jlic` 은 유효로 나오는데 PathTool 은 안 열렸다. `Documents\maya\JUN_License` 에 파일을 넣어야 열렸다 → 검사기에 드롭 한 번으로 등록되게.
+- 원인: Browse 는 그 자리의 파일을 **검사만** 하고, 릴리즈 툴의 guard 는 라이선스 폴더만 본다.
+- 한 일: 창에 파일을 드롭하면 검사 후 통과한 것만 기본 라이선스 폴더로 복사(`app/core/register.py`). `Register` 버튼 · `Registered` 열 · 등록 전 유효 파일은 띠가 `VALID - NOT REGISTERED`.
+  유효하지 않은 파일은 복사하지 않고 이유만. 같은 이름 · 다른 내용은 덮어쓴다. 입력 칸 · 로그창이 드롭을 가로채지 않게 자식 위젯의 드롭을 끔. `Framework/license` 는 그대로(매니저 vendor 사본과 어긋나지 않게).
+- 검증: UI 시험 37/37 (임시 폴더 · 임시 키). 실제 탐색기에서 끌어다 놓는 것은 사람 확인 대기. V02 의 검사기만 다시 빌드(로컬 커밋).
+
 > [!summary] **`A00510_release_builder` v01.06 — 개인 데이터를 릴리즈에서 제외 + V02 의 PathTool 프로파일 삭제** `#A00510_release_builder` `#A00240_PathTool`
 - 요청: V02 릴리즈본(`0030_maya_python_Release_v02`)의 PathTool 프로파일을 모두 지울 것.
 - 원인: 빌더가 툴 폴더를 통째로 복사해 개발 PC 의 `A00240_PathTool/data/`(프로파일 6개 · `active.json` · `ui_state.json`)와 절대 경로 `.lnk` 가 실렸다.

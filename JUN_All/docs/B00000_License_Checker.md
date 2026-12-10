@@ -2,7 +2,7 @@
 title: B00000_License_Checker 사용법 - 라이선스 파일을 찾아 유효한지 확인
 aliases: [License Checker, B00000, 라이선스 검사기, jlic]
 tags: [tool, maya-python, licensing, pyside, standalone]
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # B00000_License_Checker
@@ -12,7 +12,7 @@ updated: 2026-12-08
 계획 · 결정은 [`plans/B00000_License_Checker_plan.md`](plans/B00000_License_Checker_plan.md),
 상위 계획은 [`plans/JUN_Tool_Licensing_plan.md`](plans/JUN_Tool_Licensing_plan.md).
 
-- 버전: v01.01 (2026-12-08)
+- 버전: v01.02 (2026-12-10) — **라이선스 등록**: 파일을 창에 드래그 & 드롭 (2-1)
 - 형태: PySide 창 하나 + 진입점 두 개 (마야 셸프 / 윈도우 스탠드얼론)
 - 검사 로직: `Framework/license/` (이 툴은 화면만 맡는다 — 릴리즈 툴의 `jun_license.guard()` 와 같은 순서: 오프라인 검사 → 온라인 해지)
 
@@ -33,9 +33,10 @@ updated: 2026-12-08
 ```
 This PC    Machine ID [0F7D-8CA3-....-....]  [Copy]
 License    Tool [ (optional) ]
-           [Search] [Browse...] [Open License Folder]
-           File          Status   Licensee    Expires
-           studio.jlic   OK       studio-A    2027-03-07
+           [Search] [Browse...] [Register] [Open License Folder]
+           ┄ Drop a license file (*.jlic) on this window to register it on this PC. ┄
+           File          Status   Licensee    Expires      Registered
+           studio.jlic   OK       studio-A    2027-03-07   Yes
 ┌────────────────────────────────────────────────────┐
 │ VALID  -  The license is valid until 2027-03-07 ... │   초록 = 통과 · 노랑 = 유예 · 빨강 = 실패
 └────────────────────────────────────────────────────┘
@@ -47,12 +48,28 @@ Details    License ID · Licensee · Issued · Expires · Tools · PC · File
 |------|------|
 | `Copy` | 이 PC 의 지문(Machine ID)을 클립보드로. **라이선스를 요청할 때 개발자에게 보내는 값** |
 | `Search` | 라이선스 폴더를 다시 찾는다 (창을 열 때 한 번 자동으로 찾는다) |
-| `Browse...` | 아무 위치의 `.jlic` 하나를 목록에 더해 검사 |
+| `Browse...` | 아무 위치의 `.jlic` 하나를 목록에 더해 **검사만** 한다 (등록은 아님) |
+| **파일을 창에 드롭** | 검사한 뒤 라이선스 폴더로 복사 = **등록** (2-1) |
+| `Register` | 목록에서 고른 파일을 등록 (`File > Register Selected` 도 같다) |
 | `Open License Folder` | 기본 라이선스 폴더를 탐색기로 연다 (없으면 만든다) |
 | `Tool` 칸 | 비우면 라이선스 자체만 검사. 툴 폴더 이름(예: `A00410_SecondaryMotion`)을 넣으면 그 툴이 열리는지까지 본다 |
 | 목록의 행 | 고르면 그 파일의 결과와 내용이 결과 띠 · Details 에 나온다 |
 
 파일이 여럿이면 통과한 것(가장 오래 남은 것)을 먼저 골라 보여 준다. 통과가 없으면 가장 아까운 실패를 보여 준다.
+
+### 2-1. 등록 — 드래그 & 드롭 (v01.02~)
+
+**받은 `.jlic` 파일을 이 창 아무 데나 끌어다 놓으면 끝이다.** 검사기가 파일을 검사하고, 통과하면
+기본 라이선스 폴더(`<Documents>\maya\JUN_License\`)로 복사한다. 릴리즈 툴은 그 폴더에서 라이선스를 찾으므로
+**한 번 등록하면 라이선스가 유효한 동안 다시 할 일이 없다** (원본 파일은 그대로 남고, 지워도 된다).
+
+- **`Browse...` 만으로는 툴이 열리지 않는다.** Browse 는 그 자리의 파일을 검사만 한다. 유효하지만 등록되지 않은 파일은
+  결과 띠가 노란 `VALID - NOT REGISTERED` 로 나오고 `Registered` 열이 `No` 다 → `Register` 를 누르거나 드롭한다.
+- 유효하지 않은 파일(다른 PC 용 · 만료 · 서명 불일치)은 **복사하지 않고** 목록에 올려 이유만 보여 준다.
+- 같은 이름의 파일이 이미 있으면: 내용이 같으면 그대로(`Already registered`), 다르면 덮어쓴다(갱신 받은 라이선스).
+- 확장자가 `.jlic` 이 아닌 유효 파일은 `.jlic` 을 붙여 복사한다 (툴은 `*.jlic` 만 찾는다).
+- 여러 파일을 한꺼번에 놓아도 된다. 폴더 · 글자는 받지 않는다.
+- 등록을 없애려면 `Open License Folder` 로 폴더를 열어 파일을 지운다.
 
 ## 3. 라이선스 파일을 두는 곳
 
@@ -118,6 +135,7 @@ tools/B00000_License_Checker/
 ├── run_standalone.bat
 ├── __dragDrop_B00000.py
 ├── app/config/version.py
+├── app/core/register.py      등록 = 라이선스 폴더로 복사 (검사 규칙은 없다)
 ├── app/ui/main_window.py
 ├── icon/
 └── tests/test_ui_offscreen.py
@@ -130,7 +148,7 @@ Framework/tests/test_license.py
 
 ```
 python Framework/tests/test_license.py                                 # 순수 66 항목 (mayapy 로도)
-mayapy tools/B00000_License_Checker/tests/test_ui_offscreen.py         # 오프스크린 UI 24 항목
+mayapy tools/B00000_License_Checker/tests/test_ui_offscreen.py         # 오프스크린 UI 37 항목 (등록 R0~R12 포함)
 ```
 
 시험은 임시 키쌍 · 임시 폴더만 쓴다 (실제 개인키 · 실제 문서 폴더를 건드리지 않는다).

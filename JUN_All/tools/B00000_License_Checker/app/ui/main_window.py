@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-08
+# last Update date : 2026-12-10
 # B00000_License_Checker - Qt UI (마야 · 스탠드얼론 공용)
 #
 # 계획서 docs/plans/B00000_License_Checker_plan.md 5장.
@@ -38,11 +38,12 @@ from Framework.license import machine_id as MID
 from Framework.license import online as ONLINE
 
 from tools.B00000_License_Checker.app.config.version import VERSION
+from tools.B00000_License_Checker.app.core import register as REG
 
 
 WINDOW_OBJECT_NAME = "JUN_B00000_License_Checker_window"
 
-COL_FILE, COL_STATUS, COL_LICENSEE, COL_EXPIRES = range(4)
+COL_FILE, COL_STATUS, COL_LICENSEE, COL_EXPIRES, COL_REGISTERED = range(5)
 
 # 결과 띠 색 (배경, 글자) - 통과 / 유예 · 오프라인 / 실패 / 아직 없음
 BANNER_OK = ("#2e6b47", "#eafff2")
@@ -63,7 +64,7 @@ class MainWindow(QWidget):
         self.setObjectName(WINDOW_OBJECT_NAME)
         self.setWindowTitle("License Checker v{0}".format(VERSION))
         self.setWindowFlags(Qt.Window)
-        self.resize(520, 560)
+        self.resize(590, 560)
 
         self.results = []            # 목록 행과 같은 순서의 LicenseResult
         self.extra_files = []        # Browse 로 더한 파일
@@ -71,6 +72,7 @@ class MainWindow(QWidget):
         self.online_deps = {}        # 시험용 주입 (fetcher · state_io) - 기본 = 실제 해지 목록 · 상태 파일
 
         self._build_ui()
+        self._enable_file_drop()
         self.refresh()
 
     # ------------------------------------------------------------------
@@ -84,6 +86,7 @@ class MainWindow(QWidget):
         file_menu = self.menu_bar.addMenu("File")
         file_menu.addAction("Search Again").triggered.connect(self.on_search)
         file_menu.addAction("Browse...").triggered.connect(self.on_browse)
+        file_menu.addAction("Register Selected").triggered.connect(self.on_register)
         file_menu.addAction("Open License Folder").triggered.connect(self.on_open_folder)
         self.menu_bar.addMenu("Help")
         main.setMenuBar(self.menu_bar)
@@ -120,24 +123,38 @@ class MainWindow(QWidget):
         self.btn_search.setToolTip("Look for license files in the license folders again.")
         self.btn_search.clicked.connect(self.on_search)
         self.btn_browse = QPushButton("Browse...")
-        self.btn_browse.setToolTip("Check a license file from any location.")
+        self.btn_browse.setToolTip("Check a license file from any location.\n"
+                                   "This only checks the file. Press Register to install it.")
         self.btn_browse.clicked.connect(self.on_browse)
+        self.btn_register = QPushButton("Register")
+        self.btn_register.setToolTip("Copy the selected license into the license folder,\n"
+                                     "so the tools can find it. Needed once per license.")
+        self.btn_register.clicked.connect(self.on_register)
         self.btn_folder = QPushButton("Open License Folder")
         self.btn_folder.setToolTip(JL.default_dir())
         self.btn_folder.clicked.connect(self.on_open_folder)
-        for btn in (self.btn_search, self.btn_browse, self.btn_folder):
+        for btn in (self.btn_search, self.btn_browse, self.btn_register, self.btn_folder):
             row_btn.addWidget(btn)
         lay_lic.addLayout(row_btn)
 
+        self.lbl_drop = QLabel("Drop a license file (*{0}) on this window to register it on this PC."
+                               .format(JL.LICENSE_EXT))
+        self.lbl_drop.setAlignment(Qt.AlignCenter)
+        self.lbl_drop.setWordWrap(True)
+        self.lbl_drop.setStyleSheet(
+            "QLabel { border: 1px dashed #6b7078; border-radius: 4px; padding: 6px; color: #c8ccd2; }")
+        lay_lic.addWidget(self.lbl_drop)
+
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["File", "Status", "Licensee", "Expires"])
+        self.tree.setHeaderLabels(["File", "Status", "Licensee", "Expires", "Registered"])
         self.tree.setRootIsDecorated(False)
         self.tree.setSelectionMode(QAbstractItemView.SingleSelection)
         self.tree.setMinimumHeight(90)
         self.tree.setMaximumHeight(150)
         self.tree.setColumnWidth(COL_FILE, 140)
         self.tree.setColumnWidth(COL_STATUS, 110)
-        self.tree.setColumnWidth(COL_LICENSEE, 100)
+        self.tree.setColumnWidth(COL_LICENSEE, 90)
+        self.tree.setColumnWidth(COL_EXPIRES, 80)
         self.tree.currentItemChanged.connect(self.on_row_changed)
         lay_lic.addWidget(self.tree)
 
@@ -209,7 +226,10 @@ class MainWindow(QWidget):
                 result.status,
                 str(payload.get("licensee", "")),
                 str(payload.get("expires", "")),
+                "Yes" if REG.is_registered(result.path) else "No",
             ])
+            item.setToolTip(COL_REGISTERED, "Yes = the file is in a license folder, so the tools can find it.\n"
+                                            "No = checked only. Press Register or drop it on this window.")
             item.setToolTip(COL_FILE, result.path)
             item.setToolTip(COL_STATUS, result.message)
             item.setForeground(
@@ -281,7 +301,13 @@ class MainWindow(QWidget):
         else:
             colors, title = BANNER_FAIL, "NOT VALID  [{0}]".format(result.status)
 
-        self.lbl_banner.setText("{0}\n{1}".format(title, result.message))
+        message = result.message
+        if result.ok and result.path and not REG.is_registered(result.path):
+            # 검사는 통과했지만 툴이 찾는 폴더에 없다 - 이대로면 툴은 열리지 않는다.
+            colors, title = BANNER_GRACE, title + " - NOT REGISTERED"
+            message += "\nThe tools cannot find this file yet. Press Register, or drop it on this window."
+
+        self.lbl_banner.setText("{0}\n{1}".format(title, message))
         # 테마 qss 위에 이 라벨만 덮는다.
         self.lbl_banner.setStyleSheet(
             "QLabel {{ background-color: {0}; color: {1}; border-radius: 4px; padding: 6px;"
@@ -331,7 +357,7 @@ class MainWindow(QWidget):
             self.show_result(self.results[index])
 
     def add_file(self, path):
-        """Browse 로 고른 파일을 목록에 더하고 그 행을 고른다."""
+        """Browse 로 고른 파일을 목록에 더하고 그 행을 고른다 (검사만 - 등록은 register_files)."""
         path = os.path.normpath(path)
         if os.path.normcase(path) not in [os.path.normcase(p) for p in self.extra_files]:
             self.extra_files.append(path)
@@ -348,6 +374,95 @@ class MainWindow(QWidget):
         path, _filter = QFileDialog.getOpenFileName(self, "Select License File", start, FILE_FILTER)
         if path:
             self.add_file(path)
+
+    # ------------------------------------------------------------------
+    # 등록 (라이선스 폴더로 복사) - 버튼 · 드래그 & 드롭
+    # ------------------------------------------------------------------
+
+    def _enable_file_drop(self):
+        """창 어디에 떨어뜨려도 이 창이 받는다.
+
+        입력 칸 · 로그창은 스스로 드롭을 받아 파일 경로를 글자로 넣어 버리므로 꺼 둔다
+        (꺼진 위젯의 드래그 이벤트는 부모로 올라온다).
+        """
+        for child in self.findChildren(QWidget):
+            child.setAcceptDrops(False)
+        self.setAcceptDrops(True)
+
+    @staticmethod
+    def _dropped_files(event):
+        mime = event.mimeData()
+        if not mime.hasUrls():
+            return []
+        paths = [url.toLocalFile() for url in mime.urls() if url.isLocalFile()]
+        return [os.path.normpath(p) for p in paths if p and os.path.isfile(p)]
+
+    def dragEnterEvent(self, event):
+        if self._dropped_files(event):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event):
+        self.dragEnterEvent(event)
+
+    def dropEvent(self, event):
+        paths = self._dropped_files(event)
+        if not paths:
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        self.register_files(paths)
+
+    def register_files(self, paths):
+        """파일마다 검사하고, 통과한 것만 라이선스 폴더로 복사한다. -> 등록된 경로 목록.
+
+        통과하지 못한 파일은 복사하지 않고 목록에만 올려 이유를 보여 준다 (다른 PC 용 · 만료 · 위조).
+        툴 범위는 여기서 따지지 않는다 - 라이선스 자체가 이 PC 에서 유효한가만 본다.
+        """
+        registered = []
+        show = None
+        for path in paths:
+            path = os.path.normpath(path)
+            name = os.path.basename(path)
+            result = JL.evaluate_file(path, None, **self.eval_kwargs)
+            if not result.ok:
+                self.log("[ERROR] Not registered - {0} : {1} - {2}".format(name, result.status, result.message))
+                if os.path.normcase(path) not in [os.path.normcase(p) for p in self.extra_files]:
+                    self.extra_files.append(path)
+                show = show or path
+                continue
+            try:
+                state, dest = REG.register(path)
+            except Exception as exc:
+                self.log("[ERROR] Cannot copy {0} into the license folder: {1}".format(name, exc))
+                continue
+
+            # 등록된 사본이 목록에 오르므로 Browse 로 더한 원본 행은 뺀다.
+            self.extra_files = [p for p in self.extra_files if os.path.normcase(p) != os.path.normcase(path)]
+            registered.append(dest)
+            if state == REG.ALREADY:
+                self.log("[OK] Already registered : {0}".format(dest))
+            else:
+                self.log("[OK] License {0} : {1}".format(
+                    "replaced" if state == REG.REPLACED else "registered", dest))
+                self.log("     The tools will open while this license is valid. You do not need to register it again.")
+
+        self.refresh()
+        target = registered[-1] if registered else show
+        for i, result in enumerate(self.results):
+            if target and os.path.normcase(result.path) == os.path.normcase(target):
+                self.tree.setCurrentItem(self.tree.topLevelItem(i))
+                self.show_result(result)
+                break
+        return registered
+
+    def on_register(self, *_args):
+        index = self.tree.indexOfTopLevelItem(self.tree.currentItem()) if self.tree.currentItem() else -1
+        if not 0 <= index < len(self.results):
+            self.log("[WARN] Select a license in the list first (or Browse... to a license file).")
+            return
+        self.register_files([self.results[index].path])
 
     def on_open_folder(self, *_args):
         folder = JL.default_dir()
