@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <rect x="1" y="1" width="30" height="30" rx="6" fill="#2d2d30" stroke="#4a4a4f" stroke-width="1.5"/>
+  <!-- 자물쇠 : 고리 + 몸통 -->
+  <path d="M11 15 V11.5 A5 5 0 0 1 21 11.5 V15" fill="none" stroke="#f2c14e" stroke-width="2.6" stroke-linecap="round"/>
+  <rect x="8" y="14.5" width="16" height="11.5" rx="2.5" fill="#f2c14e"/>
+  <!-- 재생 표시 (시험 실행) -->
+  <path d="M14 17.3 L19.6 20.3 L14 23.3 Z" fill="#2d2d30"/>
+</svg>

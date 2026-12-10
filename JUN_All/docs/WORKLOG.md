@@ -35,6 +35,12 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-10 (오늘)
 
+> [!summary] **`B00010_License_Test` v01.00 — 릴리즈본의 라이선스 차단을 개발 PC 에서 확인하는 시험 툴** `#B00010_License_Test` `#licensing`
+- 요청: 라이선스를 해지하고 해지 저장소를 푸시했는데 릴리즈본 `A00330_NamingTool` 은 마야에서 계속 열린다(`A00240_PathTool` 은 막힘). 릴리즈 전용 시험 툴을 만들 것.
+- 원인: 이 PC 의 `userSetup.py` 가 dev `JUN_All` 을 경로 앞에 올려, 릴리즈 셸프 버튼의 `import tools.A00330_NamingTool` 이 **검사 블록이 없는 dev 사본**을 부른다. 해지 자체는 정상(릴리즈 로직 판정 `REVOKED`).
+- 한 일: `launch.py` 하나짜리 툴. 셸프 버튼이 `import tools.` 대신 **드롭한 폴더의 launch.py 를 경로로** 부른다. 유효하면 창(`LICENSE CHECK PASSED`), 아니면 차단 안내창. 창이 실행된 사본 · 검사 블록 유무를 보여 준다. 아이콘 포함.
+- 검증: `tests/test_release_block.py` 16/16 (python · mayapy 2024, dev 트리를 경로 앞에 둔 조건). 실제 V02 빌드 + 이 PC 의 해지된 라이선스 → `REVOKED` 로 차단 확인. 마야 GUI 확인은 사람 대기. V02 에 빌드해 로컬 커밋.
+
 > [!summary] **`B00000_License_Checker` v01.02 — 라이선스 등록 (드래그 & 드롭)** `#B00000_License_Checker` `#licensing`
 - 요청: V02 를 시험해 보니 검사기에서 Browse 로 고른 `.jlic` 은 유효로 나오는데 PathTool 은 안 열렸다. `Documents\maya\JUN_License` 에 파일을 넣어야 열렸다 → 검사기에 드롭 한 번으로 등록되게.
 - 원인: Browse 는 그 자리의 파일을 **검사만** 하고, 릴리즈 툴의 guard 는 라이선스 폴더만 본다.

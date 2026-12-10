@@ -136,6 +136,7 @@
 - A00580 — [FacialBoardBuilder · Ctl_Only_V05](wip-facial-arkit52-ctl-v05.md)
 - JALI 슬라이더 리그 — [A0020_jali_slider_ctl](wip-jali-slider-ctl.md)
 - JALI 메타휴먼 혀 — [JALI_TONGUE_TUNE 계획](wip-jali-mh-tongue-tune.md) (`docs/plans/JALI_MH_TongueTune_plan.md`, 0060 구현 · 검증 완료, GUI 확인 대기 · JUN_All 세션에서 진행 · A00540 매핑이 COARTIC 에 음소 열 중복)
+- B00010 — [License_Test v01.00 (릴리즈본 차단 확인용 · **개발 PC 의 마야는 릴리즈 버튼을 눌러도 dev 사본을 실행** → 이 툴만 launch.py 를 경로로 로드)](wip-b00010-license-test.md)
 - A00620 — [NameDecoder](wip-a00620-namedecoder.md)
 - A00610 — [PmxImporter](wip-a00610-pmximporter.md)
 - A00630 — [MotionPathEditor v01.33 (Paths 눈 아이콘 = 경로 보이기 · Show All · v01.32 행 잠금 = 제자리)](wip-a00630-motion-path.md)
