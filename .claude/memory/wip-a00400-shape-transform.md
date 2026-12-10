@@ -8,6 +8,8 @@ metadata:
   modified: 2026-09-21T02:38:54.502Z
 ---
 
+**v01.33 (2026-12-10) Shape Visibility** — `Show / Hide / Toggle`, `curve_manager.set_shape_visibility(curves, state)` = 목록 커브의 **모든 nurbsCurve 셰이프** `.visibility`(트랜스폼 · 메시 셰이프 · intermediate 는 그대로, None = 셰이프마다 반대로). 사용자 요구의 핵심 = "셰이프 노드의 visibility 를 켜고 끈 것과 같은 효과". ★ 상자를 아래로 쌓으면 탭 최소 높이가 934 → 1010(오프스크린)으로 늘어 **Always Draw On Top 상자와 한 줄에 나란히**, 제목도 짧게(`Shape Visibility`) — 긴 제목 둘이 나란하면 창 폭이 1176 → 1222. 이 탭에 상자를 더할 때는 높이 · 폭을 재 볼 것. 시험 `tests/test_shape_visibility.py` 40. GUI 확인 아직.
+
 **v01.30 (2026-10-30) Always Draw On Top** — 같은 커브 목록 아래 `On / Off / Toggle` 버튼 한 줄, `curve_manager.set_always_draw_on_top(curves, state)`(None = 셰이프마다 반대로, 이미 그 값이면 쓰지 않고 `already on/off` 로 셈). 사용자가 A00145 `Attribute > Set Value` 로 매번 하던 일. `alwaysDrawOnTop` 은 nurbsCurve · mesh 에만(nurbsSurface 없음). `undo_chunk()` 는 **인자 없음**. GUI 확인 아직. [[wip-a00400-curvetool]]
 
 `A00400_CurveTool` **Display > Transform** 탭 (v01.17 -> 01.18, 2026-09-21, 사용자 요청).

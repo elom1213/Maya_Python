@@ -5,8 +5,9 @@
 툴을 **골라서 릴리즈 폴더로 복사**하는 개발용 Qt 창이다. 손으로 `dev/build_release.py`(지금은 `legacy/` 에 보존)의
 `TOOL_PATH` 를 고쳐 가며 돌리던 일을 대체한다.
 
-- 버전: `v01.04` (`app/config/version.py`) — v01.02 에 **목록 검색(Filter)** · **공용 로그창** · **아이콘**, v01.03 에 이름 변경 + 셸프 설치,
-  v01.04 에 **마야 UI 테마 오염 수정** + `Run_ReleaseBuilder.bat` · 아이콘 바로가기
+- 버전: `v01.06` (`app/config/version.py`) — v01.02 에 **목록 검색(Filter)** · **공용 로그창** · **아이콘**, v01.03 에 이름 변경 + 셸프 설치,
+  v01.04 에 **마야 UI 테마 오염 수정** + `Run_ReleaseBuilder.bat` · 아이콘 바로가기, v01.05 에 **집행 빌드 guard fail-closed** (8장),
+  v01.06 에 **개인 데이터 제외** (9장)
 - 위치: `JUN_All/dev/A00510_release_builder` (배포 대상이 아니라 **개발 도구**다)
 - 형태: 아키텍처 (B) — PySide. 복사 로직(`app/core/release_builder.py`)은 **Qt 비의존**
 
@@ -151,3 +152,50 @@ v01.04 (오프스크린, PySide6): **앱이 이미 있을 때**(= 마야) `run()
 다른 위젯 qss 없음 · 창에만 qss · 프로세스 AUMID 그대로 · 이전 창 닫힘. **앱이 없을 때** → 앱 qss 적용 후
 정상 종료. `Run_ReleaseBuilder.bat --no-launch` → Python 3.11 선택 · 바로가기 생성(대상 pythonw + launch.py,
 아이콘 .ico), 두 번째 실행은 스탬프로 건너뜀(0.46초). **실제 마야 GUI 확인 아직.**
+
+---
+
+## 8. 라이선스 주입 — 관찰 빌드 / 집행 빌드 (v01.05~)
+
+창에는 아직 옵션이 없다. `ReleaseBuilder().release(...)` 의 인자로만 고른다 (`app/core/license_inject.py`).
+
+| | 관찰 빌드 (기본) | 집행 빌드 `enforce_license=True` |
+|---|---|---|
+| 복사본 `jun_license.ENFORCE` | `False` | `True` |
+| 주입 블록 | `guard(tool)` — 실패해도 로그만 | `guard(tool, enforce=True)` — 실패면 `return` |
+| 검사 모듈을 못 부를 때 | 툴이 열린다 | **막는다** (fail-closed) |
+
+- **v01.05 전의 집행 빌드는 뚫려 있었다** — 블록이 `except Exception: pass` 라 릴리즈본에서 `Framework/license`
+  폴더만 지우면 import 가 실패해 검사를 건너뛰었다. 집행 블록은 결과가 `True` 가 아니면 전부 막는다.
+- **`NO_GUARD_TOOLS`** (`release_builder.py`) — `B00000_License_Checker` 에는 guard 를 넣지 않는다. 라이선스가 없는
+  사람이 Machine ID 를 보고 발급을 요청하는 창이라, 막히면 라이선스를 받을 길이 없다.
+- `license_text=True` 는 `LICENSE` 를 **`dest_parent`** 에 쓴다. 목적지가 `<repo>/tools` 면 저장소 루트가 아니라
+  `tools/LICENSE` 가 되므로, 루트 `LICENSE` 는 `license_inject.LICENSE_TEXT` 로 따로 쓴다.
+- dev 원본은 건드리지 않는다 (복사본만).
+
+**한계** — 파이썬 소스 배포라 사용자가 주입 블록을 지우면 풀린다. 억지력이지 잠금이 아니다 (LICENSE 3번이 금지).
+한 마야 세션에서 `Framework` 는 **먼저 열린 툴의 사본**이 쓰이므로, `Framework/license` 가 없는 옛 릴리즈(v01) 툴을
+먼저 열면 집행 빌드 툴은 검사 모듈을 못 찾아 막힌다.
+
+**검증 (v01.05)** — `tests/test_license_inject.py` 58/58 (집행 블록: guard True → 열림 · False / 예외 / 모듈 없음 /
+None → 차단). mayapy 로 V02 릴리즈본의 실제 진입 함수 5개: 라이선스 없음 → 차단 · 유효 → 통과, 해지 · 다른 PC ·
+만료 · 신뢰 목록 밖 키 서명 · `Framework/license` 삭제 → 차단. **실제 마야 GUI 확인 아직.**
+
+---
+
+## 9. 개인 데이터 제외 — `TOOL_TOP_EXCLUDES` (v01.06~)
+
+릴리즈는 dev 의 툴 폴더를 통째로 복사하므로, 툴이 **자기 폴더 안에 쓰는 사용자 데이터**가 그대로 실린다.
+`release_builder.TOOL_TOP_EXCLUDES` 에 툴 이름 → 빼는 항목(이름 · 글롭)을 적는다.
+
+| 툴 | 빼는 것 | 이유 |
+|---|---|---|
+| `A00240_PathTool` | `data/` | 프로파일 = 개발 PC 의 경로 · 프로젝트 폴더 이름. 없으면 첫 실행 때 빈 Default 를 만든다 (`prefs._ensure_setup`) |
+| `A00240_PathTool` | `*.lnk` | 개발 PC 절대 경로를 담은 바로가기 — 다른 PC 에서는 깨진다 |
+
+- **툴 폴더 맨 위에서만** 뺀다. 공통 `IGNORE_PATTERNS` 는 모든 깊이에 걸리지만 이쪽은 `Framework` · `app` 안의
+  같은 이름을 건드리지 않는다 (`_tool_ignore`).
+- dev 원본의 `data/` 는 그대로 둔다 — 개발자가 쓰는 프로파일이다.
+- 릴리즈 저장소 쪽은 `.gitignore` 에 `tools/A00240_PathTool/data/` 를 넣어, 받은 사람의 프로파일이 커밋 · 업데이트에 섞이지 않게 한다.
+
+**검증 (v01.06)** — `tests/test_license_inject.py` 62/62 (PathTool 복사됨 · `data/` 없음 · `*.lnk` 없음 · `Framework/license` · `app/core` 는 온전).

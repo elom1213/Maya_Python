@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# A00480_FileTool v01.21 - Reference > Default `Replace...` 시험 (mayapy 오프스크린)
+# A00480_FileTool v01.21 - Reference > Default `Replace...` 시험 (mayapy 오프스크린) · v01.24 마야 파일이 아닌 것(N 항목)
 #   합성 씬: top <- mid.ma(<- leaf.ma 중첩) · leaf.ma(로드, 컨스트레인트 걸림) · leaf.ma(언로드)
 #   "C:\Program Files\Autodesk\Maya2024\bin\mayapy.exe" test_reference_replace.py
 import os
@@ -84,7 +84,8 @@ check("C6 nested replace works + temporary warning", c == 1 and fname("MID_A:LEA
 c, logs = ops.replace_references(["TOPLRN"], TMP + "/nope.ma")
 check("C7 missing file -> warning, nothing changed", c == 0 and "does not exist" in logs[0] and fname("TOPLRN") == LEAF2)
 c, logs = ops.replace_references(["TOPLRN"], TXT)
-check("C8 not a Maya file -> warning", c == 0 and "Not a Maya file" in logs[0])
+check("C8 unreadable file type (.txt) -> warning, nothing changed",
+      c == 0 and "cannot read this file type (.txt)" in logs[-1] and fname("TOPLRN") == LEAF2, logs)
 c, logs = ops.replace_references(["nope_RN", "driver"], LEAF)
 check("C9 non-reference nodes skipped", c == 0 and sum("skipped" in line for line in logs) == 2, logs)
 
@@ -97,6 +98,79 @@ check("C12 several rows -> same file", c == 2 and fname("TOPLRN") == LEAF2 and f
 cmds.file(save=True)
 cmds.file(TOP, open=True, force=True)
 check("C13 top-level replace is saved with the scene", fname("TOPLRN") == LEAF2)
+
+# ---------------------------------------------------------------- core : non-Maya files (v01.24)
+# FBX / OBJ / Alembic 파일을 만들고, 플러그인을 내린 뒤(교체가 스스로 올리는지 보려고) 시험한다.
+cmds.file(new=True, force=True)
+cmds.polySphere(name="leaf")
+cmds.select("leaf")
+FBX = TMP + "/leaf.fbx"
+OBJ = TMP + "/leaf.obj"
+ABC = TMP + "/leaf.abc"
+cmds.loadPlugin("fbxmaya", quiet=True)
+cmds.file(FBX, force=True, exportSelected=True, type="FBX export")
+cmds.loadPlugin("objExport", quiet=True)
+cmds.file(OBJ, force=True, exportSelected=True, type="OBJexport")
+cmds.loadPlugin("AbcExport", quiet=True)
+cmds.AbcExport(j="-frameRange 1 1 -root |leaf -file " + ABC)
+BAD = TMP + "/broken.fbx"
+with open(BAD, "w") as fh:
+    fh.write("this is not an fbx file")
+cmds.file(new=True, force=True)
+for plugin in ("fbxmaya", "AbcExport", "AbcImport", "objExport"):
+    if cmds.pluginInfo(plugin, q=True, loaded=True):
+        cmds.unloadPlugin(plugin, force=True)
+check("N0 test files exist, plug-ins unloaded", all(os.path.isfile(p) for p in (FBX, OBJ, ABC))
+      and not cmds.pluginInfo("fbxmaya", q=True, loaded=True) and not cmds.pluginInfo("AbcImport", q=True, loaded=True))
+
+TOP = build()
+check("N1 readable_extensions has Maya files without any plug-in",
+      {".ma", ".mb"} <= ops.readable_extensions() and ".txt" not in ops.readable_extensions())
+c, logs = ops.replace_references(["TOPLRN"], FBX)
+check("N2 Maya -> FBX : plug-in loaded by the tool, replaced", c == 1 and fname("TOPLRN") == FBX
+      and cmds.pluginInfo("fbxmaya", q=True, loaded=True) and "[Info] Loaded plug-in : fbxmaya" in logs, logs)
+check("N3 FBX : loaded, namespace + constraint kept", cmds.referenceQuery("TOPLRN", isLoaded=True)
+      and cmds.objExists("TOPL:leaf") and cmds.listConnections("TOPL:leaf.tx", source=True))
+c, logs = ops.replace_references(["UNLRN"], FBX)
+check("N4 unloaded -> FBX stays unloaded", c == 1 and fname("UNLRN") == FBX
+      and not cmds.referenceQuery("UNLRN", isLoaded=True) and any("(kept unloaded)" in line for line in logs), logs)
+cmds.file(save=True)
+cmds.file(TOP, open=True, force=True)
+check("N5 FBX replace is saved with the scene", fname("TOPLRN") == FBX and cmds.objExists("TOPL:leaf")
+      and fname("UNLRN") == FBX)
+c, logs = ops.replace_references(["TOPLRN"], LEAF2)
+check("N6 FBX reference -> Maya file", c == 1 and fname("TOPLRN") == LEAF2
+      and cmds.listConnections("TOPL:leaf.tx", source=True), logs)
+c, logs = ops.replace_references(["TOPLRN"], OBJ)
+check("N7 Maya -> OBJ", c == 1 and fname("TOPLRN") == OBJ and cmds.objExists("TOPL:leaf")
+      and cmds.listConnections("TOPL:leaf.tx", source=True), logs)
+c, logs = ops.replace_references(["TOPLRN"], ABC)
+check("N8 OBJ -> Alembic : AbcImport loaded by the tool", c == 1 and fname("TOPLRN") == ABC
+      and cmds.objExists("TOPL:leaf") and cmds.pluginInfo("AbcImport", q=True, loaded=True), logs)
+c, logs = ops.replace_references(["TOPLRN"], FBX)
+check("N9 Alembic -> FBX (plug-in already loaded -> no load line)", c == 1 and fname("TOPLRN") == FBX
+      and not any("Loaded plug-in" in line for line in logs), logs)
+
+TOP = build()
+c, logs = ops.replace_references(["UNLRN"], TXT)
+check("N10 unloaded + unreadable type -> blocked before Maya is called", c == 0 and fname("UNLRN") == LEAF, logs)
+c, logs = ops.replace_references(["TOPLRN"], BAD)
+check("N11 broken .fbx (importer raises nothing) -> replaced + 'loaded no nodes' warning",
+      c == 1 and any("loaded no nodes from broken.fbx" in line for line in logs), logs)
+BADMA = TMP + "/broken.ma"
+with open(BADMA, "w") as fh:
+    fh.write("this is not a scene file")
+TOP = build()
+c, logs = ops.replace_references(["TOPLRN"], BADMA)
+check("N12 broken .ma -> error, restored to the original file", c == 0 and fname("TOPLRN") == LEAF
+      and any(line.startswith("[ERROR] Could not replace TOPLRN") for line in logs)
+      and any("Restored TOPLRN" in line for line in logs), logs)
+check("N12b after restore : loaded, constraint kept", cmds.referenceQuery("TOPLRN", isLoaded=True)
+      and cmds.objExists("TOPL:leaf") and cmds.listConnections("TOPL:leaf.tx", source=True))
+check("N13 file dialog filter offers the common non-Maya types",
+      all(("*" + ext) in ops.REPLACE_FILTER for ext in (".ma", ".mb", ".fbx", ".obj", ".abc", ".usd")))
+check("N14 readable_extensions now has fbx / obj / abc",
+      {".fbx", ".obj", ".abc"} <= ops.readable_extensions(), sorted(ops.readable_extensions()))
 
 # ---------------------------------------------------------------- UI
 TOP = build()

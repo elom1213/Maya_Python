@@ -100,33 +100,105 @@ check("enforced jun_license still compiles", ec)
 
 
 # ----------------------------------------------------------------------
-# release() 최소 동작 (B00000 하나, enforce + LICENSE)
+# 집행 빌드 블록 (fail_closed) - 검사를 못 돌리면 막는다
+# ----------------------------------------------------------------------
+
+src = 'def run():\n    "doc"\n    return "opened"\n'
+fc = LI.inject_guard(src, "T", fail_closed=True)
+check("fail_closed: has marker & enforce=True", LI.GUARD_MARKER in fc and 'guard("T", enforce=True)' in fc)
+check("fail_closed: no bare pass", "    pass" not in fc)
+check("fail_closed: idempotent", LI.inject_guard(fc, "T", fail_closed=True) == fc)
+check("observe block unchanged (still fail-open)",
+      "except Exception:" in LI.inject_guard(src, "T") and "_jun_ok" not in LI.inject_guard(src, "T"))
+
+
+def run_injected(code, guard_impl):
+    """주입된 run() 을 가짜 Framework.license 로 돌려 본다. guard_impl=None 이면 모듈이 없는 상황."""
+    import types
+    saved = {k: sys.modules.get(k) for k in ("Framework", "Framework.license", "Framework.license.jun_license")}
+    try:
+        for k in saved:
+            sys.modules.pop(k, None)
+        if guard_impl is None:
+            sys.modules["Framework"] = types.ModuleType("Framework")        # license 서브모듈 없음
+        else:
+            fw = types.ModuleType("Framework"); fw.__path__ = []
+            lic = types.ModuleType("Framework.license"); lic.__path__ = []
+            jl = types.ModuleType("Framework.license.jun_license")
+            jl.guard = guard_impl
+            lic.jun_license = jl; fw.license = lic
+            sys.modules.update({"Framework": fw, "Framework.license": lic,
+                                "Framework.license.jun_license": jl})
+        ns = {}
+        exec(compile(code, "<inj>", "exec"), ns)
+        return ns["run"]()
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = v
+
+
+def boom(*a, **k):
+    raise RuntimeError("x")
+
+
+ob = LI.inject_guard(src, "T")
+check("fail_closed: guard True -> opens", run_injected(fc, lambda *a, **k: True) == "opened")
+check("fail_closed: guard False -> blocked", run_injected(fc, lambda *a, **k: False) is None)
+check("fail_closed: guard raises -> blocked", run_injected(fc, boom) is None)
+check("fail_closed: license module missing -> blocked", run_injected(fc, None) is None)
+check("fail_closed: guard returns None -> blocked", run_injected(fc, lambda *a, **k: None) is None)
+check("observe: license module missing -> opens", run_injected(ob, None) == "opened")
+check("LICENSE has a contact (no placeholder)", "<CONTACT" not in LI.LICENSE_TEXT and "@" in LI.LICENSE_TEXT)
+
+
+# ----------------------------------------------------------------------
+# release() 최소 동작 (A00050 + 검사기, enforce + LICENSE)
 # ----------------------------------------------------------------------
 
 tmp = tempfile.mkdtemp(prefix="rb_rel_")
 logs = []
 RB.ReleaseBuilder().release(
-    ["B00000_License_Checker"], tmp, include_docs=False,
+    ["A00050_uvTool", "B00000_License_Checker"], tmp, include_docs=False,
     inject_guard=True, enforce_license=True, license_text=True, log=logs.append)
 
-entry = os.path.join(tmp, "B00000_License_Checker", "launch.py")
+entry = os.path.join(tmp, "A00050_uvTool", "launcher.py")
 check("release: entry exists", os.path.isfile(entry))
 if os.path.isfile(entry):
     etext = open(entry, encoding="utf-8").read()
-    check("release: entry has guard", 'guard("B00000_License_Checker")' in etext)
+    check("release: entry has enforce guard", 'guard("A00050_uvTool", enforce=True)' in etext)
+    check("release: enforce build is fail-closed", "_jun_ok is not True" in etext)
     try:
         compile(etext, entry, "exec"); ok = True
     except SyntaxError:
         ok = False
     check("release: entry compiles", ok)
 
-rel_jl = os.path.join(tmp, "B00000_License_Checker", "Framework", "license", "jun_license.py")
-check("release: Framework/license bundled", os.path.isfile(rel_jl))
-if os.path.isfile(rel_jl):
-    check("release: ENFORCE flipped in bundle", "ENFORCE = True" in open(rel_jl, encoding="utf-8").read())
+# 검사기는 라이선스 없이 열려야 한다 (Machine ID 를 보는 창)
+chk = os.path.join(tmp, "B00000_License_Checker", "launch.py")
+check("release: checker has NO guard", os.path.isfile(chk) and LI.GUARD_MARKER not in open(chk, encoding="utf-8").read())
+
+for t in ("A00050_uvTool", "B00000_License_Checker"):
+    rel_jl = os.path.join(tmp, t, "Framework", "license", "jun_license.py")
+    check("release: {0} Framework/license bundled".format(t), os.path.isfile(rel_jl))
+    if os.path.isfile(rel_jl):
+        check("release: {0} ENFORCE flipped in bundle".format(t),
+              "ENFORCE = True" in open(rel_jl, encoding="utf-8").read())
 
 lic = os.path.join(tmp, "LICENSE")
 check("release: LICENSE written", os.path.isfile(lic) and "Software License Agreement" in open(lic, encoding="utf-8").read())
+
+# 개인 데이터 제외 (TOOL_TOP_EXCLUDES) - PathTool 의 프로파일 폴더 · 바로가기는 릴리즈에 싣지 않는다
+tmp2 = tempfile.mkdtemp(prefix="rb_rel_")
+RB.ReleaseBuilder().release(["A00240_PathTool"], tmp2, include_docs=False, log=lambda m: None)
+pt = os.path.join(tmp2, "A00240_PathTool")
+check("release: PathTool copied", os.path.isfile(os.path.join(pt, "launch.py")))
+check("release: PathTool data/ not shipped", not os.path.exists(os.path.join(pt, "data")))
+check("release: PathTool *.lnk not shipped", not [f for f in os.listdir(pt) if f.lower().endswith(".lnk")])
+check("release: exclude is top-level only (Framework kept whole)",
+      os.path.isdir(os.path.join(pt, "Framework", "license")) and os.path.isdir(os.path.join(pt, "app", "core")))
 
 # 원본(dev) 은 그대로여야 한다
 check("dev jun_license untouched (still False)", "ENFORCE = False" in open(jl_path, encoding="utf-8").read())

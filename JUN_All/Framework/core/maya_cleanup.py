@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-25
+# last Update date : 2026-12-10
 # Framework - 씬 정리(cleanup) 공용 함수. A00600_SceneCleanup 이 쓰고, 다른 툴도 그대로 쓸 수 있다.
 #
 #   delete_display_layers()   디스플레이 레이어 전부 (defaultLayer · 레퍼런스 레이어 제외)
 #   delete_animation_layers() 애니메이션 레이어 전부 - **루트(BaseAnimation)까지** 지워 Layer Editor 에 안 보이게
 #   delete_namespaces()       네임스페이스 전부 - 노드는 루트로 옮겨 남긴다 (레퍼런스 네임스페이스 · 그 부모 제외)
+#   delete_joint_keys()       모든 조인트의 키프레임 전부 (드리븐 키 · 레퍼런스 파일 안의 커브 제외)
 #   delete_unused_nodes()     Hypershade > Edit > Delete Unused Nodes 와 같은 것 = MEL MLdeleteUnused 그대로
 #   refresh_layer_editors()   GUI 의 Layer Editor Anim 탭 다시 그리기 (없으면 아무것도 안 함)
 #
@@ -187,6 +188,77 @@ def delete_namespaces():
     if refs:
         result.warnings.append("Kept {0} referenced namespace(s) : {1} (import the reference to remove)".format(
             len(refs), ", ".join(refs)))
+    return result
+
+
+# ------------------------------------------------------------------ joint keyframes
+
+_TIME_CURVES = ("animCurveTL", "animCurveTA", "animCurveTU", "animCurveTT")     # 시간 키. 드리븐 키(animCurveU*)는 아니다
+# 커브와 어트리뷰트 사이에 낄 수 있는 노드 - 이 타입만 거슬러 올라간다(컨스트레인트 등은 안 넘어간다)
+_KEY_PASS_THROUGH = ("animBlendNodeBase", "pairBlend", "unitConversion")
+
+
+def _joint_time_curves(joint):
+    """조인트의 어트리뷰트를 움직이는 **시간 키 커브** 전부. 애니 레이어 blend · pairBlend 뒤의 것까지.
+
+    `keyframe -q -name` 은 활성 레이어의 커브만 주므로 쓰지 않고 연결을 직접 거슬러 올라간다.
+    """
+    curves = []
+    seen = set()
+    todo = [joint]
+    while todo:
+        node = todo.pop()
+        for src in cmds.listConnections(node, source=True, destination=False) or []:
+            if src in seen:
+                continue
+            seen.add(src)
+            kinds = cmds.nodeType(src, inherited=True) or []
+            if kinds and kinds[-1] in _TIME_CURVES:
+                curves.append(src)
+            elif any(kind in kinds for kind in _KEY_PASS_THROUGH):
+                todo.append(src)
+    return curves
+
+
+def delete_joint_keys():
+    """씬의 **모든 조인트**에서 키프레임을 전부 지운다(키가 하나뿐이어도). 조인트는 지금 자세로 남는다.
+
+    조인트를 움직이는 시간 키 커브(animCurveT*)를 지운다 - 애니메이션 레이어에 있는 키도 함께.
+    **드리븐 키(Set Driven Key)는 키프레임이 아니므로 남긴다.** 조인트가 아닌 노드의 키는 건드리지 않는다.
+    레퍼런스 파일 안에 있는 커브는 지울 수 없어 남기고 경고한다(레퍼런스 조인트에 이 씬에서 찍은 키는 지워진다).
+
+    result.removed = **키가 지워진 조인트 이름**(커브 이름이 아니다).
+    """
+    result = CleanupResult()
+    kept = []           # 레퍼런스 커브 때문에 키가 남은 조인트
+    for joint in cmds.ls(type="joint", long=True) or []:
+        curves = _joint_time_curves(joint)
+        if not curves:
+            continue
+        short = joint.split("|")[-1]
+        deleted = 0
+        referenced = 0
+        for curve in curves:
+            if not cmds.objExists(curve):
+                continue
+            if _is_referenced(curve):
+                referenced += 1
+                continue
+            try:
+                _unlock(curve)
+                cmds.delete(curve)
+                deleted += 1
+            except (RuntimeError, ValueError) as exc:
+                result.warnings.append("Could not delete keys of {0} ({1}) : {2}".format(
+                    short, curve, str(exc).strip()))
+        if deleted:
+            result.removed.append(short)
+        if referenced:
+            kept.append(short)
+    if kept:
+        result.warnings.append(
+            "Kept keys on {0} joint(s) : the animation curves are inside a referenced file ({1})".format(
+                len(kept), ", ".join(kept[:12]) + (", ..." if len(kept) > 12 else "")))
     return result
 
 

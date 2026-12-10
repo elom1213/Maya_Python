@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,64 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-09 (오늘)
+## 2026-12-10 (오늘)
+
+> [!summary] **`A00400_CurveTool` v01.33 — Shape Edit 에 Shape Visibility (Show / Hide / Toggle)** `#A00400_CurveTool` `#display`
+- 요청: Display > Shape Edit 의 Curves 목록에 담긴 커브의 셰이프를 보이기 / 숨기기 / 토글. 목록의 항목이 커브면 그 아래 **모든 커브 셰이프**의 visibility 를 켜고 끈 것과 같아야 한다.
+- 한 일: 코어 `curve_manager.set_shape_visibility(curves, state)` — nurbsCurve 셰이프마다 `visibility` 를 쓴다(트랜스폼 visibility · 메시 셰이프 · intermediate 는 그대로, Toggle 은 셰이프마다 반대로, 이미 그 값이면 건너뜀, 잠김 · 연결은 사유와 함께 건너뜀). 탭에 `Shape Visibility` 상자(Show / Hide / Toggle), 한 번 = undo 한 스텝.
+  상자를 아래로 쌓으면 탭 최소 높이가 60px 쯤 늘어(오프스크린 934 → 1010) `Always Draw On Top` 상자와 **한 줄에 나란히** 두었다 — 창 크기는 전과 같다(1176 × 1128, 오프스크린).
+- 검증: `tests/test_shape_visibility.py` 40/40 (mayapy 2024 — 셰이프 둘인 컨트롤, 커브 + 메시 셰이프, 자식 컨트롤, 잠김 · 연결, intermediate, 레퍼런스 커브 저장 → 재열기, UI undo 한 스텝). `test_draw_on_top.py` 30/30. 마야 GUI 확인은 사람 대기.
+
+> [!summary] **`A00110_animTool_V02` v02.68 — Graph Focus `Range` 기본값 = Current frame +/- margin** `#A00110_animTool` `#graph-editor`
+- 요청: View > Graph Focus 의 `Range` 가 기본으로 `Current frame +/- margin` 이 되게.
+- 한 일: `graph_view_manager.DEFAULT_RANGE_MODE` 를 `playback` → `current` 로(콤보 초기값 · 매니저 폴백이 이 상수 하나를 따른다). 콤보 순서도 기본이 첫 줄에 오게 Current / Playback. 두 모드의 동작은 그대로.
+- 검증: `tests/test_graph_focus_range.py` 22/22 (mayapy 2024, 기본값 · 폴백 · 콤보 첫 줄 · Frame margin 칸 켜짐). 마야 GUI 확인은 사람 대기.
+
+> [!summary] **`B00010_License_Test` v01.00 — 릴리즈본의 라이선스 차단을 개발 PC 에서 확인하는 시험 툴** `#B00010_License_Test` `#licensing`
+- 요청: 라이선스를 해지하고 해지 저장소를 푸시했는데 릴리즈본 `A00330_NamingTool` 은 마야에서 계속 열린다(`A00240_PathTool` 은 막힘). 릴리즈 전용 시험 툴을 만들 것.
+- 원인: 이 PC 의 `userSetup.py` 가 dev `JUN_All` 을 경로 앞에 올려, 릴리즈 셸프 버튼의 `import tools.A00330_NamingTool` 이 **검사 블록이 없는 dev 사본**을 부른다. 해지 자체는 정상(릴리즈 로직 판정 `REVOKED`).
+- 한 일: `launch.py` 하나짜리 툴. 셸프 버튼이 `import tools.` 대신 **드롭한 폴더의 launch.py 를 경로로** 부른다. 유효하면 창(`LICENSE CHECK PASSED`), 아니면 차단 안내창. 창이 실행된 사본 · 검사 블록 유무를 보여 준다. 아이콘 포함.
+- 검증: `tests/test_release_block.py` 16/16 (python · mayapy 2024, dev 트리를 경로 앞에 둔 조건). 실제 V02 빌드 + 이 PC 의 해지된 라이선스 → `REVOKED` 로 차단 확인. 마야 GUI 확인은 사람 대기. V02 에 빌드해 로컬 커밋.
+
+> [!summary] **`B00000_License_Checker` v01.02 — 라이선스 등록 (드래그 & 드롭)** `#B00000_License_Checker` `#licensing`
+- 요청: V02 를 시험해 보니 검사기에서 Browse 로 고른 `.jlic` 은 유효로 나오는데 PathTool 은 안 열렸다. `Documents\maya\JUN_License` 에 파일을 넣어야 열렸다 → 검사기에 드롭 한 번으로 등록되게.
+- 원인: Browse 는 그 자리의 파일을 **검사만** 하고, 릴리즈 툴의 guard 는 라이선스 폴더만 본다.
+- 한 일: 창에 파일을 드롭하면 검사 후 통과한 것만 기본 라이선스 폴더로 복사(`app/core/register.py`). `Register` 버튼 · `Registered` 열 · 등록 전 유효 파일은 띠가 `VALID - NOT REGISTERED`.
+  유효하지 않은 파일은 복사하지 않고 이유만. 같은 이름 · 다른 내용은 덮어쓴다. 입력 칸 · 로그창이 드롭을 가로채지 않게 자식 위젯의 드롭을 끔. `Framework/license` 는 그대로(매니저 vendor 사본과 어긋나지 않게).
+- 검증: UI 시험 37/37 (임시 폴더 · 임시 키). 실제 탐색기에서 끌어다 놓는 것은 사람 확인 대기. V02 의 검사기만 다시 빌드(로컬 커밋).
+
+> [!summary] **`A00510_release_builder` v01.06 — 개인 데이터를 릴리즈에서 제외 + V02 의 PathTool 프로파일 삭제** `#A00510_release_builder` `#A00240_PathTool`
+- 요청: V02 릴리즈본(`0030_maya_python_Release_v02`)의 PathTool 프로파일을 모두 지울 것.
+- 원인: 빌더가 툴 폴더를 통째로 복사해 개발 PC 의 `A00240_PathTool/data/`(프로파일 6개 · `active.json` · `ui_state.json`)와 절대 경로 `.lnk` 가 실렸다.
+- 한 일: `TOOL_TOP_EXCLUDES` — 툴 폴더 **맨 위에서만** 빼는 항목(PathTool 의 `data` · `*.lnk`). `Framework` · `app` 안은 그대로. dev 원본의 프로파일은 건드리지 않는다.
+  V02 에서는 `data/` · `.lnk` 삭제 + `.gitignore` 에 `tools/A00240_PathTool/data/`. 프로파일이 없으면 툴이 첫 실행 때 빈 Default 를 만든다.
+- 검증: 빌더 시험 62/62. 작업 중 PC 가 꺼져 재개 — 두 저장소 `git fsck` 이상 없음, 당일 수정 파일 깨진 것 없음.
+
+> [!summary] **`A00510_release_builder` v01.05 — 집행 빌드 guard 를 fail-closed 로 + V02 집행 빌드** `#A00510_release_builder` `#licensing`
+- 요청: V02 릴리즈본이 개발자가 발급한 라이선스 없이는 안 열리는지 확인 → 관찰 모드(`ENFORCE = False`)라 그대로 열렸다. 집행 모드로 다시 빌드.
+- 한 일: 집행 빌드의 주입 블록이 `guard(tool, enforce=True)` 를 부르고 **검사를 못 돌리면 막는다**(예전 `except Exception: pass` 는
+  `Framework/license` 폴더만 지우면 통과). 관찰 빌드 블록은 그대로. `NO_GUARD_TOOLS` 로 검사기(B00000)는 guard 제외 — 막히면 Machine ID 를 볼 수 없다.
+  LICENSE 연락처 채움. V02(`0030_maya_python_Release_v02`)를 집행으로 재빌드 + README 의 MIT 표기를 독점 라이선스 · 발급 순서로.
+- mayapy 실측(릴리즈본 실제 진입 함수, 5툴): 라이선스 없음 → 차단 · 유효 → 통과. 해지 · 다른 PC · 만료 · 신뢰 목록 밖 키 서명 · 검사 모듈 삭제 → 전부 차단.
+  실제 해지 목록 URL 로도 유효 라이선스 통과. 빌더 시험 58/58. 마야 GUI 확인 아직. V02 는 로컬 커밋만(push 는 요청 시).
+
+> [!summary] **`A00600_SceneCleanup` v01.02 — 항목 `Delete all keyframes on joints`** `#A00600_SceneCleanup`
+- 요청: 씬의 모든 조인트 중 키프레임이 1프레임이라도 있는 조인트가 있으면 그 키프레임을 지우는 규칙.
+- 한 일: 공용 `maya_cleanup.delete_joint_keys()` + `cleanup_items.JointKeysItem`(ITEMS 한 줄, UI 수정 없음). 조인트를 움직이는 시간 키 커브를
+  연결로 거슬러 찾아(애니 레이어 blend · pairBlend 뒤까지) 지운다. 조인트는 지금 자세로 남는다.
+- 남기는 것: 드리븐 키 · 조인트가 아닌 노드의 키 · 레퍼런스 파일 안의 커브(경고).
+- 검증: `tests/test_scene_cleanup.py` 58/58. 마야 GUI 확인 아직.
+
+> [!summary] **`A00480_FileTool` v01.24 — Reference > Default `Replace...` 가 마야 파일이 아닌 것으로도** `#A00480_FileTool`
+- 요청: 레퍼런스가 마야 파일이 아니면 replace 가 안 되는 것 같다 — 사실인지 확인하고, 사실이면 다른 파일로도 되게.
+- 확인: 사실. `replace_references` 가 새 파일 확장자가 `.ma / .mb` 가 아니면 `Not a Maya file` 로 막았다(v01.21 부터).
+- 한 일: 확장자 차단을 풀고 **마야 번역기가 읽는 형식이면 전부**(FBX · OBJ · Alembic · USD) 교체. 파일 창 필터 `Reference Files`.
+  그 형식의 플러그인을 교체 전에 올리고(`ensure_reader_plugin`), 못 읽는 형식은 미리 막고(`readable_extensions`), 에러면 원래 파일로 되돌린다.
+- mayapy 실측: 플러그인 없이 FBX 로 부르면 레퍼런스가 깨진 채 남는다(타입 `Unknown`, 저장 후 다시 열면 사라짐) · 언로드 레퍼런스는
+  `.txt` 로 불러도 에러가 없다 · 깨진 `.fbx / .obj / .abc` 는 임포터가 에러 없이 노드 0개(깨진 `.ma` 는 에러) → 경고 로그.
+- 검증: `test_reference_replace.py` 36 · `test_reference.py` 47 · `test_reference_import.py` 20. 마야 GUI 확인 아직.
+
+## 2026-12-09
 
 > [!summary] **`A00275_skinTool_V01` v01.55 — Weights > Move 에 진행률 팝업** `#A00275_skinTool_V01`
 - 요청: Weights > Move 의 `Move weights` 버튼을 누르면 게이지 팝업으로 진행도를 알 수 있게.

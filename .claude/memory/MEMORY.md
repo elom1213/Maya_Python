@@ -136,6 +136,7 @@
 - A00580 — [FacialBoardBuilder · Ctl_Only_V05](wip-facial-arkit52-ctl-v05.md)
 - JALI 슬라이더 리그 — [A0020_jali_slider_ctl](wip-jali-slider-ctl.md)
 - JALI 메타휴먼 혀 — [JALI_TONGUE_TUNE 계획](wip-jali-mh-tongue-tune.md) (`docs/plans/JALI_MH_TongueTune_plan.md`, 0060 구현 · 검증 완료, GUI 확인 대기 · JUN_All 세션에서 진행 · A00540 매핑이 COARTIC 에 음소 열 중복)
+- B00010 — [License_Test v01.00 (릴리즈본 차단 확인용 · **개발 PC 의 마야는 릴리즈 버튼을 눌러도 dev 사본을 실행** → 이 툴만 launch.py 를 경로로 로드)](wip-b00010-license-test.md)
 - A00620 — [NameDecoder](wip-a00620-namedecoder.md)
 - A00610 — [PmxImporter](wip-a00610-pmximporter.md)
 - A00630 — [MotionPathEditor v01.33 (Paths 눈 아이콘 = 경로 보이기 · Show All · v01.32 행 잠금 = 제자리)](wip-a00630-motion-path.md)
@@ -143,4 +144,4 @@
 - A00660 — [MayaUITheme v01.02 (Tint = 팔레트 색상만 · qss 테마 · State Check, GUI 확인 대기)](wip-a00660-mayauitheme.md)
 - A00650 — [SegmentSkin (Kangaroo Segments 재구현, S9 ✅ · 재개 = 계획서 맨 위 진행표)](wip-a00650-segments.md)
 - A00670 — [MoviePlane v01.00 (mp4 → 캐시 + 이미지 플레인 expression, 캐시 = 영상 폴더/movie_cache, GUI 확인 대기)](wip-a00670-movieplane.md)
-- B00000 — [License_Checker v01.00 (검사 로직 = `Framework/license/`, 개인키 = `~/.jun_license`, 진입점 2개, GUI 확인 · 배포 대기)](wip-b00000-license-checker.md)
+- B00000 — [License_Checker v01.02 (**드롭 = 등록**, 복사 로직은 툴 `app/core/register.py` · 검사 로직 = `Framework/license/`, 개인키 = `~/.jun_license`, **V02 = 집행 빌드 · fail-closed · 검사기 guard 제외**, GUI 확인 · push 대기)](wip-b00000-license-checker.md)

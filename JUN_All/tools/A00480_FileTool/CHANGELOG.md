@@ -1,5 +1,18 @@
 # Changelog — A00480_FileTool
 
+## v01.24 (2026-12-10)
+
+- **[Fix] Reference > Default `Replace...` — 마야 파일이 아닌 것으로도 교체된다.** 예전엔 새 파일이 `.ma / .mb` 가 아니면
+  `Not a Maya file` 경고로 막았다. 이제 **마야 번역기가 읽는 형식이면 전부**(FBX · OBJ · Alembic · USD ...) 되고,
+  파일 창의 첫 필터가 `Reference Files (*.ma *.mb *.fbx *.obj *.abc *.usd ...)` 다. FBX 레퍼런스 → `.ma / .mb` 도 된다.
+- 그 형식의 플러그인(`fbxmaya` · `AbcImport` · `objExport` · `mayaUsdPlugin`)이 안 올라와 있으면 교체 전에 올린다 —
+  mayapy 실측: 플러그인 없이 부르면 에러와 함께 레퍼런스가 **깨진 채 남는다**(경로만 새 파일, 타입 `Unknown`, 저장하면 다시 열 때 사라짐).
+- 읽을 수 없는 형식(`.txt` 등)은 마야를 부르기 전에 막는다(언로드 레퍼런스는 에러도 없이 바뀌어 버린다).
+  교체가 에러로 끝나면 **원래 파일로 되돌린다**. 깨진 / 빈 `.fbx` 처럼 임포터가 에러 없이 노드 0개를 읽으면 경고 로그.
+- 검증 `tests/test_reference_replace.py` **36 항목**(N0~N14: 플러그인 내린 상태에서 FBX · OBJ · Alembic 교체, 언로드 유지,
+  저장 후 다시 열기, FBX → `.ma`, 못 읽는 형식 차단, 깨진 `.ma` 되돌리기) · `test_reference.py` 47 · `test_reference_import.py` 20.
+  **마야 GUI 확인 아직.**
+
 ## v01.23 (2026-12-01)
 
 - **[Change] Export — File name 이 비었으면 경고 팝업, 파일을 하나도 안 쓴다.** `Set Name` 을 누르지 않아 File name 리스트가

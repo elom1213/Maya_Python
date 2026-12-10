@@ -55,7 +55,7 @@ Maya 안에서 도는 **커브** PySide 툴이다(arch B, in-Maya).
 
 > 분류표는 코드에서 `MainWindow.CATEGORIES` 한 곳이 정한다. 탭을 추가·이동하려면 그 표만 고치면 된다.
 
-- **버전**: `app/config/version.py` (v01.32 — `Create > From Hair`)
+- **버전**: `app/config/version.py` (v01.33 — `Display > Shape Edit` 의 Shape Visibility)
 - **설치**: `__dragDrop_A00400.py` 를 Maya 뷰포트로 드래그&드롭 → 셸프 버튼 **CurveTool** → `tools.A00400_CurveTool.run(True)`
 - **참고**: 엣지→커브 생성은 `ref/ref_01.mel`(`duplicateCurve`+`attachCurve`)의 아이디어를, 축 비교 방식은 `A00360_SortTool` 을 이식/응용.
 
@@ -380,6 +380,36 @@ Create 직후 **얼마나 잘 맞았는지 로그에 찍는다** — 최대 편�
 - 리스트는 UUID 로 현재 경로를 되찾으므로 **리네임·리페어런트 후에도** 같은 대상을 잡는다.
 
 ---
+
+## Display > Shape Edit — Shape Visibility (v01.33~) — 커브 셰이프만 보이기 / 숨기기
+
+같은 커브 목록으로 **nurbsCurve 셰이프의 `visibility`** 를 켜고 끈다. Attribute Editor 에서 그 셰이프 노드의 `Visibility` 를
+직접 누른 것과 같은 결과다 (사용자 요청 2026-12-10). `Always Draw On Top` 상자 오른쪽에 나란히 있다.
+
+> **트랜스폼의 visibility 는 건드리지 않는다.** 트랜스폼을 숨기면 그 아래 자식(다음 컨트롤 · 조인트 · 메시)까지 같이 사라지지만,
+> 셰이프를 끄면 **그 커브만** 사라진다. 트랜스폼 채널 · 형상 · 연결도 그대로다.
+
+### 사용법
+
+1. 씬에서 커브(트랜스폼이든 셰이프든)를 고르고 **List Selected Curves** 로 담는다 — 셰이프 변환 · 선 굵기 · Always Draw On Top 과 같은 리스트.
+2. **Show** / **Hide** / **Toggle** 중 하나를 누른다. 한 번 누름이 undo 한 스텝이다.
+
+| 버튼 | 뜻 |
+|------|-----|
+| **Show** | 목록의 모든 커브 셰이프 `visibility = on` |
+| **Hide** | 전부 `off` |
+| **Toggle** | **셰이프마다 반대로** — 보이는 건 숨기고 숨긴 건 보인다. 로그에 `N now shown, M now hidden` |
+
+### 알아둘 것
+
+- 목록의 항목이 커브면 그 아래 **모든 nurbsCurve 셰이프**에 쓴다 — Combine 으로 셰이프가 여럿인 컨트롤도 한 번에.
+  같은 트랜스폼 아래의 **메시 등 다른 종류의 셰이프**와 intermediate(orig) 셰이프는 건드리지 않는다.
+- 셰이프를 직접 담으면 **그 셰이프 하나만** 바뀐다.
+- **Show 를 눌러도 안 보일 수 있다** — 트랜스폼이나 부모가 숨겨져 있거나, 디스플레이 레이어 · override 로 가려진 커브는
+  셰이프 visibility 와 별개라 그쪽을 따로 풀어야 한다.
+- **이미 그 값인 셰이프는 쓰지 않는다** — 로그에 `N shape(s) were already hidden.` 으로만 센다.
+- 커브가 아닌 항목(`not a curve`) · 잠기거나 연결된 visibility(`locked or connected`) 는 사유와 함께 `[WARN] Skipped` 로 남는다.
+- 레퍼런스 커브에도 통하고, 저장한 뒤 다시 열어도 남는다(레퍼런스 edit).
 
 ## Create > From Hair (v01.32~) — 헤어 가닥마다 중심선 커브
 

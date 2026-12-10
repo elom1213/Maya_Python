@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-25
+# last Update date : 2026-12-10
 # A00480_FileTool - Reference 탭 로직 (maya.cmds, UI 비의존)
 """
 reference_ops - 현재 씬의 레퍼런스(중첩 포함)를 모으고, 파일을 탐색기로 열고, 경로 문자열을 만든다.
@@ -19,6 +19,7 @@ mayapy 2024 실측 (2026-10-26):
 """
 
 import os
+import re
 
 from Framework.core.file_opener import open_path
 
@@ -256,8 +257,80 @@ def clipboard_text(paths):
 # - 같은 파일을 이미 다른 레퍼런스가 쓰면 마야가 `{1}` 복사 번호를 붙인다(정상).
 # - **undo 안 된다**(undoInfo 에 남지 않는다) → UI 가 실행 전에 확인을 받는다.
 
-REPLACE_EXTENSIONS = (".ma", ".mb")
-REPLACE_FILTER = "Maya Files (*.ma *.mb);;All Files (*)"
+#
+# v01.24 - 마야 파일이 아닌 것으로도 교체 (mayapy 2024 실측, 2026-12-10):
+# - FBX · OBJ · Alembic 도 `file(path, loadReference=rn)` 그대로 된다(타입은 확장자로 마야가 고른다, .ma 에 `-typ "FBX"` 로 저장).
+#   네임스페이스 · 씬 쪽 연결 · 로드 상태 · 저장 후 다시 열기 전부 마야 파일과 같다. 거꾸로 FBX 레퍼런스 -> .ma / .mb 도 된다.
+# - **그 형식의 플러그인이 안 올라와 있으면** 에러가 나면서 레퍼런스가 **깨진 채로 남는다**(경로는 새 파일, 언로드, 타입 "Unknown" -
+#   그대로 저장하면 다시 열 때 레퍼런스가 사라진다) -> 교체 전에 플러그인을 올린다.
+# - **언로드 레퍼런스(loadReferenceDepth none)는 읽을 수 없는 파일(.txt)이어도 에러가 안 난다** -> 부르기 전에
+#   마야 번역기(translator)가 읽는 확장자인지 본다.
+# - 실패해 깨진 레퍼런스는 원래 파일로 다시 부르면 고스란히 돌아온다(연결 포함) -> 에러면 되돌린다.
+# - **내용이 깨진 .fbx / .obj / .abc 는 임포터가 에러를 안 낸다**(로드됨 · 노드 0개, 깨진 .ma 는 에러) -> 노드가 0개면 경고만.
+
+# 파일 창의 첫 필터에 넣는 흔한 형식. **허용 여부는 이 목록이 아니라** readable_extensions() (마야 번역기)가 정한다.
+REPLACE_EXTENSIONS = (".ma", ".mb", ".fbx", ".obj", ".abc", ".usd", ".usda", ".usdc", ".usdz")
+REPLACE_FILTER = ("Reference Files (*.ma *.mb *.fbx *.obj *.abc *.usd *.usda *.usdc *.usdz);;"
+                  "Maya Files (*.ma *.mb);;FBX (*.fbx);;OBJ (*.obj);;Alembic (*.abc);;"
+                  "USD (*.usd *.usda *.usdc *.usdz);;All Files (*)")
+
+# 확장자 -> 그 형식을 읽는 플러그인. 없는 확장자는 플러그인 없이 본다(마야 내장 번역기).
+REPLACE_PLUGINS = {
+    ".fbx": "fbxmaya",
+    ".dae": "fbxmaya",
+    ".abc": "AbcImport",
+    ".obj": "objExport",
+    ".usd": "mayaUsdPlugin",
+    ".usda": "mayaUsdPlugin",
+    ".usdc": "mayaUsdPlugin",
+    ".usdz": "mayaUsdPlugin",
+}
+# 씬 내용을 읽는 번역기가 아닌 것 - 레퍼런스로 걸 파일이 아니다
+SKIP_TRANSLATORS = ("directory", "plug-in", "audio", "image", "mel", "move", "fluidCache")
+MAYA_EXTENSIONS = (".ma", ".mb")
+
+
+def ensure_reader_plugin(path):
+    """그 확장자를 읽는 플러그인을 올린다. 반환 로그 리스트(새로 올렸을 때 · 못 올렸을 때만 한 줄)."""
+    cmds = _cmds()
+    plugin = REPLACE_PLUGINS.get(os.path.splitext(path or "")[1].lower())
+    if cmds is None or not plugin:
+        return []
+    try:
+        if cmds.pluginInfo(plugin, q=True, loaded=True):
+            return []
+        cmds.loadPlugin(plugin, quiet=True)
+        return ["[Info] Loaded plug-in : {0}".format(plugin)]
+    except Exception as exc:                                # noqa: BLE001
+        return ["[WARN] Could not load plug-in {0} : {1}".format(plugin, str(exc).strip())]
+
+
+def readable_extensions():
+    """지금 마야가 **읽을 수 있는** 파일 확장자 집합(소문자, 점 포함) - 올라와 있는 번역기 기준."""
+    out = set(MAYA_EXTENSIONS)
+    cmds = _cmds()
+    if cmds is None:
+        return out
+    try:
+        names = cmds.translator(q=True, list=True) or []
+    except Exception:                                       # noqa: BLE001
+        return out
+    for name in names:
+        if name in SKIP_TRANSLATORS:
+            continue
+        try:
+            if not cmds.translator(name, q=True, readSupport=True):
+                continue
+            tokens = [cmds.translator(name, q=True, extension=True) or ""]
+            # filter 는 "*.usd;*.usda" 처럼 여러 확장자를 줄 수 있다
+            tokens += re.split(r"[;,\s]+", cmds.translator(name, q=True, filter=True) or "")
+        except Exception:                                   # noqa: BLE001
+            continue
+        for token in tokens:
+            ext = token.rsplit(".", 1)[-1].strip().lower()
+            if ext and ext.isalnum():
+                out.add("." + ext)
+    return out
 
 
 def _is_nested(cmds, node):
@@ -308,8 +381,30 @@ def nested_targets(nodes):
     return [n for n in nodes or [] if cmds.objExists(n) and _is_nested(cmds, n)]
 
 
+def _restore_reference(cmds, node, old, keep_unloaded):
+    """교체가 에러로 끝났을 때 레퍼런스를 원래 파일로 되돌린다(마야는 실패해도 경로를 새 파일로 바꿔 둔다). 반환 로그."""
+    now = _query(cmds, node, filename=True, withoutCopyNumber=True) or ""
+    if not old or norm_key(now) == norm_key(old):
+        return []
+    try:
+        if keep_unloaded:
+            cmds.file(old, loadReference=node, loadReferenceDepth="none")
+        else:
+            cmds.file(old, loadReference=node)
+    except Exception:                                       # noqa: BLE001
+        pass                                                # 원래 파일이 Missing 이면 에러가 나도 경로는 돌아온다
+    now = _query(cmds, node, filename=True, withoutCopyNumber=True) or ""
+    if norm_key(now) == norm_key(old):
+        return ["[Info] Restored {0} to its original file : {1}".format(node, os.path.basename(old))]
+    return ["[WARN] Could not restore {0} to {1} - check it in the Reference Editor.".format(
+        node, os.path.normpath(old))]
+
+
 def replace_references(nodes, new_path):
     """고른 레퍼런스 노드들을 `new_path` 파일로 바꾼다(Reference Editor 의 Replace Reference). 반환 (count, logs).
+
+    마야 파일(.ma / .mb)뿐 아니라 마야가 읽는 다른 형식(FBX · OBJ · Alembic · USD ...)도 된다(v01.24) -
+    필요한 플러그인은 여기서 올린다. 교체가 에러로 끝나면 원래 파일로 되돌린다.
 
     로드 상태는 지킨다 - 로드돼 있던 것은 로드, 언로드였던 것은 언로드 그대로(Missing 이던 것은 로드해 본다).
     중첩 레퍼런스는 바뀌지만 저장되지 않는다는 경고를 남긴다. undo 는 안 된다(호출 전에 확인 받을 것).
@@ -322,12 +417,19 @@ def replace_references(nodes, new_path):
         return 0, ["[WARN] No replacement file chosen."]
     if not os.path.isfile(path):
         return 0, ["[WARN] File does not exist : {0}".format(os.path.normpath(path))]
-    if os.path.splitext(path)[1].lower() not in REPLACE_EXTENSIONS:
-        return 0, ["[WARN] Not a Maya file (.ma / .mb) : {0}".format(os.path.normpath(path))]
 
     targets, logs = replace_plan(nodes)
     if not targets:
         return 0, logs or ["[WARN] No reference selected."]
+
+    # v01.24 - 마야 파일이 아니어도 된다. 그 형식의 플러그인을 올리고, 마야가 읽는 형식인지 먼저 본다
+    # (못 읽는 파일로 부르면 레퍼런스가 깨진 채 남고, 언로드 레퍼런스는 에러조차 안 난다).
+    ext = os.path.splitext(path)[1].lower()
+    plugin_logs = ensure_reader_plugin(path)
+    if ext not in readable_extensions():
+        return 0, logs + plugin_logs + ["[WARN] Maya cannot read this file type ({0}) : {1}".format(
+            ext or "no extension", os.path.normpath(path))]
+    logs.extend(plugin_logs)
 
     count = 0
     nested = 0
@@ -345,7 +447,8 @@ def replace_references(nodes, new_path):
             else:
                 cmds.file(path, loadReference=node)
         except Exception as exc:                            # noqa: BLE001
-            logs.append("[ERROR] Could not replace {0} : {1}".format(node, exc))
+            logs.append("[ERROR] Could not replace {0} : {1}".format(node, str(exc).strip()))
+            logs.extend(_restore_reference(cmds, node, old, keep_unloaded))
             continue
         count += 1
         line = "Replaced {0} : {1} -> {2}".format(
@@ -353,6 +456,11 @@ def replace_references(nodes, new_path):
         if keep_unloaded:
             line += " (kept unloaded)"
         logs.append(line)
+        # FBX · OBJ · Alembic 임포터는 깨진 / 빈 파일에도 에러를 안 낸다(로드됨, 노드 0개) - 되돌리지는 않고 알린다
+        # (빈 씬으로 바꾼 것일 수도 있다).
+        if (not keep_unloaded) and _query(cmds, node, isLoaded=True) and not _query(cmds, node, nodes=True):
+            logs.append("[WARN] {0} loaded no nodes from {1} - the file may be empty or broken.".format(
+                node, os.path.basename(path)))
         if was_nested:
             nested += 1
     if nested:

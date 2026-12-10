@@ -10,6 +10,10 @@ metadata:
 
 DONE (Maya-verified + pushed Dnable/dev, latest commit 835ce8f, v01.30): A00110_animTool **Graph Focus** tab (7th tab).
 
+**V02 v02.68 (2026-12-10) — `Range` default is now Current frame +/- margin** (user request; v02.66-02.67 defaulted to Playback range).
+One constant `graph_view_manager.DEFAULT_RANGE_MODE` feeds the combo's initial value and the manager fallback; combo order = Current / Playback.
+The choice is not saved, so every window open starts from the default. Test `tests/test_graph_focus_range.py` 22/22. GUI check pending.
+
 **V02 v02.66 (2026-11-30) — `Range` combo: Playback range (default) / Current frame +/- margin.** User: animation range [0,100], playback
 [10,20] → Value margin was measured outside [10,20]. Cause: the window was always current ± margin. Now `GraphViewManager.focus_window(range_mode,
 margin)` → playback = `playbackOptions -minTime/-maxTime` (margin spinbox disabled), and the same window feeds the value fit. Auto-Focus also

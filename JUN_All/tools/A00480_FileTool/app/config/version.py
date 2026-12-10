@@ -101,5 +101,14 @@
 #        예전엔 빈 칸을 세트 leaf 이름으로 대신해 그대로 내보냈다. 규칙(Rules) 검사보다 먼저.
 #        tests/test_export_filename_required.py.
 
-VERSION = "01.23"
-LAST_UPDATE = "2026-12-01"
+# 01.24  Reference > Default `Replace...` 가 마야 파일이 아닌 것으로도 교체 (사용자 요청). 예전엔 .ma / .mb 가 아니면
+#        `Not a Maya file` 로 막았다. 이제 마야 번역기가 읽는 형식이면 전부 - FBX · OBJ · Alembic · USD ...
+#        (파일 창 필터 `Reference Files`). 그 형식의 플러그인(fbxmaya · AbcImport · objExport · mayaUsdPlugin)이 안 올라와
+#        있으면 먼저 올린다 - 없이 부르면 마야가 레퍼런스를 깨진 채(타입 Unknown) 남긴다. 읽을 수 없는 형식(.txt 등)은
+#        부르기 전에 막고(언로드 레퍼런스는 에러도 없이 바뀌어 버린다), 교체가 에러로 끝나면 원래 파일로 되돌린다.
+#        FBX 등으로 걸린 레퍼런스를 .ma / .mb 로 되돌리는 것도 된다. 로드 상태 · 네임스페이스 · 씬 쪽 연결 유지는 그대로.
+#        깨진 / 빈 .fbx · .obj · .abc 는 임포터가 에러를 안 낸다(로드됨 · 노드 0개) -> 교체는 되고 경고 로그.
+#        core.reference_ops.ensure_reader_plugin / readable_extensions / _restore_reference. tests/test_reference_replace.py 36.
+
+VERSION = "01.24"
+LAST_UPDATE = "2026-12-10"

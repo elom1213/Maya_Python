@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-25
+# last Update date : 2026-12-10
 # A00480_FileTool - Reference 탭 (in-Maya)
 #
 # 하위 탭 `Default` : 현재 씬의 레퍼런스를 **중첩(이중 · 삼중)까지 트리**로 보여 주고,
@@ -15,6 +15,7 @@
 # `Replace...`(v01.21) : 고른 레퍼런스를 다른 .ma / .mb 로 교체(Reference Editor 의 Replace Reference). 파일 고르기 →
 # 확인(undo 안 됨 · 중첩은 저장 안 됨 안내) → core.reference_ops.replace_references → 트리 다시 읽기.
 # 파일 창 / 확인 창은 `_ask_file` / `_confirm` 메서드 - 시험에서 바꿔 끼운다.
+# v01.24 : 마야 파일이 아닌 것(FBX · OBJ · Alembic · USD ...)으로도 교체 - 파일 창 필터 `ops.REPLACE_FILTER`.
 # `Import`(v01.22) : 고른 레퍼런스를 씬으로 임포트(Reference Editor 의 Import Objects from Reference). 확인(undo 안 됨) →
 # core.reference_ops.import_references → 트리 다시 읽기. `Include nested` 를 켜면 그 안의 중첩까지 전부.
 
@@ -131,8 +132,10 @@ class ReferenceDefaultPage(QWidget):
             ("Copy Path", self.on_copy,
              "Copy the paths of the selected references to the clipboard, one per line."),
             ("Replace...", self.on_replace,
-             "Replace the selected references with another Maya file (.ma / .mb) -\n"
-             "the same as Reference Editor > Replace Reference. Namespaces and the scene's\n"
+             "Replace the selected references with another file - a Maya file (.ma / .mb)\n"
+             "or any other type Maya can read (FBX, OBJ, Alembic, USD ...). The plug-in for\n"
+             "that type is loaded if needed. The same as Reference Editor > Replace Reference.\n"
+             "Namespaces and the scene's\n"
              "connections (constraints, keys) stay. Loaded stays loaded, unloaded stays unloaded.\n"
              "Several rows: all of them get the same file.\n"
              "Nested references can be replaced too, but only for this session -\n"

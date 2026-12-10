@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# A00600_SceneCleanup v01.00 - 정리 항목 · runner · UI 시험 (mayapy 오프스크린)
+# A00600_SceneCleanup v01.00 - 정리 항목 · runner · UI 시험 (mayapy 오프스크린) · v01.02 조인트 키프레임(11)
 #   "C:\Program Files\Autodesk\Maya2024\bin\mayapy.exe" test_scene_cleanup.py
 import os
 import sys
@@ -75,7 +75,7 @@ def namespaces():
 
 
 # ---------------------------------------------------------------- 1. 레지스트리
-check("1 registry order", [i.key for i in CI.ITEMS] == ["display_layers", "anim_layers", "namespaces", "unused_nodes"])
+check("1 registry order", [i.key for i in CI.ITEMS] == ["display_layers", "anim_layers", "namespaces", "joint_keys", "unused_nodes"])
 check("1 every item default checked", all(i.default for i in CI.ITEMS))
 check("1 labels are English ascii", all(i.label.isascii() and i.tooltip.isascii() for i in CI.ITEMS))
 
@@ -97,7 +97,7 @@ check("2 Base keys kept on tx (AL1 key gone)", abs(tx - 5.0) < 1e-6 and cmds.key
 check("2 namespaces all gone", namespaces() == [], namespaces())
 check("2 namespace nodes moved to root (clash renamed)", cmds.objExists("item") and cmds.objExists("box1")
       and cmds.nodeType(cmds.listRelatives("box1", shapes=True, fullPath=True)[0]) == "locator")
-check("2 four outcomes, no error", len(out) == 4 and all(e is None for _, _, e in out))
+check("2 five outcomes, no error", len(out) == 5 and all(e is None for _, _, e in out))
 check("2 log has Done line", any(l.startswith("Done : ") for l in logs), logs[-1:])
 cmds.undo()
 check("2 one undo restores every node", set(cmds.ls()) == before_nodes, sorted(before_nodes ^ set(cmds.ls()))[:8])
@@ -192,7 +192,7 @@ check("9 run with nothing checked does nothing", layers()[1] == ["AL1", "BaseAni
 w.set_all_checked(True)
 check("9 Check All", [i.key for i in w.checked_items()] == [i.key for i in CI.ITEMS])
 lw.item(1).setCheckState(Qt.Unchecked)
-check("9 checked_items skips unchecked", [i.key for i in w.checked_items()] == ["display_layers", "namespaces", "unused_nodes"])
+check("9 checked_items skips unchecked", [i.key for i in w.checked_items()] == ["display_layers", "namespaces", "joint_keys", "unused_nodes"])
 w.run_cleanup()
 disp, anim = layers()
 check("9 run: anim layers untouched, others cleaned", disp == ["defaultLayer"] and anim == ["AL1", "BaseAnimation"]
@@ -237,6 +237,97 @@ check("10 referenced + their parent kept", namespaces() == ["OUT", "OUT:REF", "R
       and cmds.objExists("OUT:REF:rb") and cmds.objExists("REF2:rb"), namespaces())
 check("10 warnings for referenced + parent", any("referenced namespace" in w for w in res.warnings)
       and any("Kept namespace OUT" in w for w in res.warnings), res.warnings)
+
+# ---------------------------------------------------------------- 11. 조인트 키프레임 (v01.02)
+def joint_scene():
+    """j_one(키 1개) · j_many(tx 2키 + rz 2키) · j_layer(Base + AL1 키) · j_sdk(드리븐 키만) · j_none · box(조인트 아님, 키)."""
+    cmds.file(new=True, force=True)
+    for name in ("j_one", "j_many", "j_layer", "j_sdk", "j_none"):
+        cmds.select(clear=True)
+        cmds.joint(name=name)
+    cmds.polyCube(name="box")
+    cmds.setKeyframe("j_one", attribute="tx", time=7, value=2)
+    cmds.setKeyframe("j_many", attribute="tx", time=1, value=0)
+    cmds.setKeyframe("j_many", attribute="tx", time=10, value=5)
+    cmds.setKeyframe("j_many", attribute="rz", time=1, value=0)
+    cmds.setKeyframe("j_many", attribute="rz", time=10, value=90)
+    cmds.setKeyframe("box", attribute="ty", time=1, value=0)
+    cmds.setKeyframe("box", attribute="ty", time=10, value=4)
+    cmds.setKeyframe("j_layer", attribute="ty", time=1, value=1)
+    cmds.setDrivenKeyframe("j_sdk.rx", currentDriver="box.tz", driverValue=0, value=0)
+    cmds.setDrivenKeyframe("j_sdk.rx", currentDriver="box.tz", driverValue=10, value=45)
+    cmds.select(clear=True)
+
+
+def time_curves(node):
+    return sorted(MC._joint_time_curves(node))
+
+
+joint_scene()
+cmds.currentTime(10)
+check("11 setup: joints have time curves", len(time_curves("j_one")) == 1 and len(time_curves("j_many")) == 2
+      and time_curves("j_sdk") == [] and time_curves("j_none") == [])
+res = MC.delete_joint_keys()
+check("11 joints with keys reported (one key counts)", sorted(res.removed) == ["j_layer", "j_many", "j_one"]
+      and res.warnings == [], res)
+check("11 no keys left on any joint", not any(cmds.keyframe(j, q=True, keyframeCount=True)
+                                              for j in ("j_one", "j_many", "j_layer")))
+check("11 joints keep the current pose", abs(cmds.getAttr("j_many.tx") - 5.0) < 1e-6
+      and abs(cmds.getAttr("j_many.rz") - 90.0) < 1e-4 and abs(cmds.getAttr("j_one.tx") - 2.0) < 1e-6,
+      (cmds.getAttr("j_many.tx"), cmds.getAttr("j_many.rz"), cmds.getAttr("j_one.tx")))
+check("11 keys on a non-joint kept", cmds.keyframe("box.ty", q=True, keyframeCount=True) == 2)
+cmds.setAttr("box.tz", 10)
+check("11 driven key kept and still drives", cmds.listConnections("j_sdk.rx", source=True, type="animCurve")
+      and abs(cmds.getAttr("j_sdk.rx") - 45.0) < 1e-4, cmds.getAttr("j_sdk.rx"))
+check("11 second run -> nothing", MC.delete_joint_keys().removed == [])
+
+# 애니메이션 레이어에 얹힌 키 (레이어 항목을 안 돌렸을 때)
+joint_scene()
+cmds.select("j_layer")
+cmds.animLayer("AL1", addSelectedObjects=True)
+cmds.setKeyframe("j_layer", attribute="ty", time=5, value=3, animLayer="AL1")
+cmds.select(clear=True)
+check("11 setup: layered joint has Base + AL1 curves", len(time_curves("j_layer")) >= 2, time_curves("j_layer"))
+res = MC.delete_joint_keys()
+check("11 layered keys removed on every layer", "j_layer" in res.removed and time_curves("j_layer") == []
+      and layers()[1] == ["AL1", "BaseAnimation"], (res, time_curves("j_layer")))
+
+# 컨스트레인트 + 키 (pairBlend 뒤의 커브) · 잠긴 커브
+joint_scene()
+cmds.parentConstraint("box", "j_many")
+check("11 setup: pairBlend sits between curve and joint", cmds.ls(type="pairBlend") and len(time_curves("j_many")) == 2)
+cmds.lockNode(time_curves("j_one")[0], lock=True)
+res = MC.delete_joint_keys()
+check("11 curves behind pairBlend + locked curve removed, constraint kept",
+      time_curves("j_many") == [] and time_curves("j_one") == [] and cmds.ls(type="parentConstraint"), res)
+
+# undo (runner 가 청크 하나로 묶는다)
+joint_scene()
+before_nodes = set(cmds.ls())
+logs = []
+CR.run_items([CI.item_by_key("joint_keys")], log=logs.append)
+check("11 runner log names the joints", any(l.startswith("Delete all keyframes on joints : removed 3") for l in logs), logs)
+check("11 runner removed joint keys only", time_curves("j_many") == [] and cmds.keyframe("box.ty", q=True, keyframeCount=True) == 2)
+cmds.undo()
+check("11 one undo restores the keys", set(cmds.ls()) == before_nodes and len(time_curves("j_many")) == 2
+      and cmds.keyframe("j_one.tx", q=True, keyframeCount=True) == 1)
+
+# 레퍼런스: 파일 안의 커브는 남기고 경고, 레퍼런스 조인트에 이 씬에서 찍은 키는 지운다
+joint_scene()
+ref_j = os.path.join(TMP, "ref_joints.ma")
+cmds.file(rename=ref_j)
+cmds.file(save=True, type="mayaAscii", force=True)
+cmds.file(new=True, force=True)
+cmds.file(ref_j, reference=True, namespace="RJ")
+cmds.setKeyframe("RJ:j_none", attribute="tx", time=3, value=1)
+cmds.select(clear=True)
+cmds.joint(name="localJ")
+cmds.setKeyframe("localJ", attribute="tx", time=3, value=1)
+res = MC.delete_joint_keys()
+check("11 local keys on local + referenced joints removed", sorted(res.removed) == ["RJ:j_none", "localJ"]
+      and time_curves("RJ:j_none") == [] and time_curves("localJ") == [], res)
+check("11 referenced curves kept + warning", len(time_curves("RJ:j_many")) == 2
+      and any("referenced file" in w and "RJ:j_many" in w for w in res.warnings), res.warnings)
 
 print("\n{0}/{1} passed".format(sum(R), len(R)))
 maya.standalone.uninitialize()
