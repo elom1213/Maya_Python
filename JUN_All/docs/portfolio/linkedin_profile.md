@@ -2,7 +2,7 @@
 title: LinkedIn 프로필 정리안
 aliases: [LinkedIn profile]
 tags: [portfolio, linkedin, technical-artist]
-updated: 2026-11-30
+updated: 2026-12-10
 ---
 
 # LinkedIn 프로필 정리안
@@ -28,7 +28,8 @@ KR 병기안: `Technical Artist · 파이프라인 TD | Maya · 언리얼 · Met
 
 ## About
 
-About 은 2,600자 제한이고, 펼치기 전에 보이는 첫 3줄에 핵심을 둔다. 아래 EN 본문은 약 1,500자다.
+About 은 2,600자 제한이고, 펼치기 전에 보이는 첫 3줄에 핵심을 둔다. 아래 EN 본문은 약 1,700자다.
+맨 끝 문단은 프리랜서 의뢰 안내다 (2026-12-10 추가) — 연락을 유도하는 문장이라 본문 마지막에 둔다.
 
 ### EN
 
@@ -46,6 +47,8 @@ What I focus on:
 
 I use AI as a coding partner, and I verify every Maya behaviour by measuring it headlessly in mayapy rather than trusting a plausible answer.
 
+I also have freelance experience and I'm currently taking on freelance work — rigging, facial setup, and Maya / Unreal tool development. If you have a project in mind, feel free to message me.
+
 ### KR
 
 Maya·언리얼·MetaHuman 을 잇는 리깅/페이셜 파이프라인을 만드는 Technical Artist 입니다. 순수예술과 컴퓨터공학을 함께 전공해, 리그를 아티스트와 엔지니어의 눈으로 동시에 봅니다.
@@ -59,6 +62,8 @@ Maya·언리얼·MetaHuman 을 잇는 리깅/페이셜 파이프라인을 만드
 - 파이프라인으로서의 툴 — 공용 위젯·테마·언두·드래그&드롭 설치·릴리스 빌더로 신규 툴을 반나절에.
 
 AI 를 코딩 파트너로 쓰되, 모든 마야 동작은 mayapy 헤드리스로 직접 재서 검증합니다.
+
+프리랜서로 일한 경력이 있고, 지금도 프리랜서 의뢰를 받고 있습니다 — 리깅, 페이셜 세팅, Maya · 언리얼 툴 개발. 맡기고 싶은 작업이 있으면 편하게 메시지 주세요.
 
 ---
 
@@ -136,3 +141,5 @@ Projects 에 5개를 올리고, Featured 에는 영상이 있는 1번(JALI)과 2
 - [ ] 수치를 하나로 맞춘다. 이 문서는 "50+ tools, since May 2026" 기준이다. portfolio 의 한 줄 소개는 아직 "40+ tools, 14 weeks", 커밋 수는 299건(07-15 기준)과 526건(09-04 기준)이 섞여 있어 커밋 수는 빼 두었다.
 - [ ] Featured 용 영상 2개(JALI 두 캐릭터, splineIK 물리)를 준비한다.
 - [ ] Contact info 에 포트폴리오 노션 링크를 넣는다.
+- [ ] 프리랜서 의뢰를 받는다면 프로필의 `Open to` > `Providing services` 도 켠다 — About 문장만으로는 서비스 검색에 걸리지 않는다.
+- [ ] About 끝 문단의 의뢰 분야(리깅 · 페이셜 세팅 · 툴 개발)가 실제로 받을 일과 맞는지 확인한다.
