@@ -94,5 +94,12 @@
 #        링 중심점(위상 고르지 않으면 측지 거리 구간). 크기 · 길이 필터, Count / Spacing / Per Ring,
 #        Degree 1/3, Analyze, Select Skipped, Send to Joints(By parameter 로 조인트 = CV). LUN 149 가닥 1.1 초.
 
-VERSION = "01.32"
-LAST_UPDATE = "2026-11-09"
+# 01.33  Display > Shape Edit - **Shape Visibility** Show / Hide / Toggle (사용자 요청).
+#        Curves 목록의 커브마다 **모든 nurbsCurve 셰이프의 visibility** 를 켜고 끈다 - 셰이프 노드의 Visibility 를 직접
+#        누른 것과 같다. 트랜스폼 visibility 는 건드리지 않으므로 컨트롤러 커브만 사라지고 자식은 그대로 보인다.
+#        Combine 한 컨트롤(셰이프 여럿)은 전부, 메시 셰이프 · intermediate 는 그대로. Toggle 은 셰이프마다 반대로.
+#        한 번 = undo 한 스텝, 이미 그 값인 셰이프는 건너뛰고 셈만. 코어 curve_manager.set_shape_visibility.
+#        시험 tests/test_shape_visibility.py (mayapy 2024).
+
+VERSION = "01.33"
+LAST_UPDATE = "2026-12-10"

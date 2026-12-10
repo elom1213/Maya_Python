@@ -245,6 +245,63 @@ def set_always_draw_on_top(curves, state):
     return changed, skipped
 
 
+def get_shape_visibility(node):
+    """nurbsCurve shape 마다의 `visibility` 리스트(True/False). 커브가 아니면 빈 리스트."""
+    values = []
+    for shape in curve_shapes(node):
+        try:
+            values.append(bool(cmds.getAttr(shape + ".visibility")))
+        except Exception:                                  # noqa: BLE001
+            values.append(None)
+    return values
+
+
+def set_shape_visibility(curves, state):
+    """리스트업된 커브(트랜스폼이든 셰이프든)의 **모든 nurbsCurve 셰이프**의 `visibility` 를 쓴다. (v01.33)
+
+    Attribute Editor 에서 그 셰이프의 `Visibility` 를 켜고 끄는 것과 같다 - **트랜스폼의 visibility 는
+    건드리지 않는다.** 그래서 컨트롤러 커브만 감추고 그 아래 자식(다음 컨트롤 · 조인트)은 그대로 보인다.
+    트랜스폼 아래 커브 셰이프가 여럿이면(Combine 한 컨트롤) **전부** 쓴다. 메시 같은 다른 종류의 셰이프와
+    intermediate(orig) 셰이프는 건드리지 않는다.
+
+    state : True(보이기) / False(숨기기) / None(**셰이프마다 반대로** 뒤집기)
+
+    ★ 켠다고 반드시 보이는 것은 아니다 - 트랜스폼 · 부모가 숨겨졌거나 디스플레이 레이어 · override 로
+      가려진 커브는 셰이프 visibility 를 켜도 안 보인다(그쪽은 이 함수의 일이 아니다).
+
+    Returns (changed, skipped)
+      changed : (shape, 새 값) 리스트 - 이미 그 값이던 셰이프는 쓰지 않는다
+      skipped : (이름, 사유) 리스트 - 커브가 아님 / 잠기거나 연결됨 / 이미 그 값(`already shown|hidden`)
+    """
+    changed = []
+    skipped = []
+    for name in curves or []:
+        shapes = curve_shapes(name)
+        if not shapes:
+            skipped.append((name, "not a curve"))
+            continue
+        for shape in shapes:
+            plug = shape + ".visibility"
+            try:
+                now = bool(cmds.getAttr(plug))
+            except Exception as exc:                       # noqa: BLE001
+                skipped.append((shape, str(exc)))
+                continue
+            want = (not now) if state is None else bool(state)
+            if want == now:
+                skipped.append((shape, "already %s" % ("shown" if now else "hidden")))
+                continue
+            if not cmds.getAttr(plug, settable=True):
+                skipped.append((shape, "locked or connected"))
+                continue
+            try:
+                cmds.setAttr(plug, want)
+                changed.append((shape, want))
+            except Exception as exc:                       # noqa: BLE001
+                skipped.append((shape, str(exc)))
+    return changed, skipped
+
+
 def reverse_curves_by_axis(curves, mode, cv0_at_max=True):
     """커브들의 방향을 지정 축 기준으로 통일한다.
 

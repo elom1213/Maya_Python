@@ -60,6 +60,12 @@
 # 같은 커브 목록으로 `nurbsCurve.alwaysDrawOnTop` 을 On / Off / Toggle 한다. 켜진 커브는 메시에
 # 묻혀도 **늘 위에 그려져** 잡기 쉽다. 사용자가 A00145 `Attribute > Set Value` 로 매번 하던 일이라
 # (너무 잦아서) 버튼 하나로 옮겼다. 표시 전용 — 형상 · 트랜스폼 · 렌더 무관. 한 번 누름 = undo 한 스텝.
+#
+# ── Shape Visibility (v01.33) ────────────────────────────────────────────
+# 같은 커브 목록으로 **nurbsCurve 셰이프의 `visibility`** 를 Show / Hide / Toggle 한다. 트랜스폼이 아니라
+# 셰이프를 끄므로 컨트롤러 커브만 사라지고 그 아래 자식은 그대로 보인다. 트랜스폼 아래 커브 셰이프가
+# 여럿이면 전부. 한 번 누름 = undo 한 스텝.
+#
 # 굵게 해 두면 씬에서 커브가 눈에 띄고 클릭으로 집기 쉬워진다. 위의 Scale/Move/Rotate 와
 # 달리 **Apply 가 없다** — 슬라이더에서 손을 떼는 순간이 곧 적용이고, 드래그 한 번이
 # undo 한 스텝이다. `-1` 은 마야 전역 설정을 따른다는 뜻이다.
@@ -368,9 +374,49 @@ class ShapeEditTab(QWidget):
         # 손을 떼는 순간 적용된다. 그래서 버튼 줄 아래에 제 상자로 둔다.
         root.addWidget(self._build_width_group())
         # 늘 위에 그리기(alwaysDrawOnTop) — 역시 같은 목록. 버튼 한 줄. (v01.30)
-        root.addWidget(self._build_draw_on_top_group())
+        # 셰이프 보이기 / 숨기기(nurbsCurve.visibility) — 역시 같은 목록. (v01.33)
+        # 두 상자를 **한 줄에 나란히** 둔다 — 이 탭은 이미 세로로 길어서, 아래로 한 줄 더 쌓으면
+        # 탭 최소 높이(= 창 높이)가 60px 쯤 늘어 낮은 화면에서 창이 화면 밖으로 나간다.
+        display_row = QHBoxLayout()
+        display_row.addWidget(self._build_draw_on_top_group(), 1)
+        display_row.addWidget(self._build_visibility_group(), 1)
+        root.addLayout(display_row)
 
         return self
+
+    def _build_visibility_group(self):
+        """`nurbsCurve.visibility` Show / Hide / Toggle — 위 커브 목록을 그대로 쓴다."""
+
+        box = QGroupBox("Shape Visibility")
+        row = QHBoxLayout(box)
+
+        self.btn_vis_show = QPushButton("Show")
+        self.btn_vis_show.setToolTip(
+            "Turn visibility ON on every nurbsCurve shape of the listed curves.\n"
+            "Same as ticking Visibility on each curve shape node - the transform's own\n"
+            "visibility is not touched. A curve with several shapes gets all of them.\n"
+            "A curve still hidden by its transform, a parent or a display layer stays hidden.\n"
+            "One undo step.")
+        self.btn_vis_show.clicked.connect(lambda *_a: self.on_shape_visibility(True))
+        row.addWidget(self.btn_vis_show)
+
+        self.btn_vis_hide = QPushButton("Hide")
+        self.btn_vis_hide.setToolTip(
+            "Turn visibility OFF on every nurbsCurve shape of the listed curves.\n"
+            "Only the curve shapes disappear - the transform, its channels and anything\n"
+            "parented under it (child controls, joints, meshes) stay as they are.\n"
+            "One undo step.")
+        self.btn_vis_hide.clicked.connect(lambda *_a: self.on_shape_visibility(False))
+        row.addWidget(self.btn_vis_hide)
+
+        self.btn_vis_toggle = QPushButton("Toggle")
+        self.btn_vis_toggle.setToolTip(
+            "Flip visibility on every nurbsCurve shape of the listed curves -\n"
+            "shown ones are hidden and hidden ones are shown (each shape on its own).")
+        self.btn_vis_toggle.clicked.connect(lambda *_a: self.on_shape_visibility(None))
+        row.addWidget(self.btn_vis_toggle)
+
+        return box
 
     def _build_draw_on_top_group(self):
         """`nurbsCurve.alwaysDrawOnTop` On / Off / Toggle — 위 커브 목록을 그대로 쓴다."""
@@ -562,6 +608,34 @@ class ShapeEditTab(QWidget):
                 len(changed), on_n, len(changed) - on_n))
         else:
             self._log("Always Draw On Top {0} -> {1} curve shape(s).".format(label, len(changed)))
+        same = [n for n, why in skipped if why.startswith("already")]
+        others = [(n, why) for n, why in skipped if not why.startswith("already")]
+        if same:
+            self._log("{0} shape(s) were already {1}.".format(len(same), label))
+        if others:
+            details = ", ".join("{0} ({1})".format(n.split("|")[-1], why) for n, why in others)
+            self._log("[WARN] Skipped {0}: {1}".format(len(others), details))
+        return len(changed), skipped
+
+    # ==================================================================
+    # Shape Visibility (v01.33)
+    # ==================================================================
+
+    def on_shape_visibility(self, state):
+        """리스트의 커브마다 모든 nurbsCurve 셰이프의 visibility 를 state(True/False/None=toggle) 로. 한 번 = undo 한 스텝."""
+        curves = self._nodes()
+        if not curves:
+            self._log("[WARN] Curve list is empty. List some curves first.")
+            return 0, []
+        label = "toggled" if state is None else ("shown" if state else "hidden")
+        with undo_chunk():
+            changed, skipped = curve_mgr.set_shape_visibility(curves, state)
+        if state is None and changed:
+            on_n = sum(1 for _s, v in changed if v)
+            self._log("Shape Visibility toggled on {0} curve shape(s): {1} now shown, {2} now hidden.".format(
+                len(changed), on_n, len(changed) - on_n))
+        else:
+            self._log("Shape Visibility : {0} curve shape(s) {1}.".format(len(changed), label))
         same = [n for n, why in skipped if why.startswith("already")]
         others = [(n, why) for n, why in skipped if not why.startswith("already")]
         if same:

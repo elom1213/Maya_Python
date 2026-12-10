@@ -35,6 +35,12 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-10 (오늘)
 
+> [!summary] **`A00400_CurveTool` v01.33 — Shape Edit 에 Shape Visibility (Show / Hide / Toggle)** `#A00400_CurveTool` `#display`
+- 요청: Display > Shape Edit 의 Curves 목록에 담긴 커브의 셰이프를 보이기 / 숨기기 / 토글. 목록의 항목이 커브면 그 아래 **모든 커브 셰이프**의 visibility 를 켜고 끈 것과 같아야 한다.
+- 한 일: 코어 `curve_manager.set_shape_visibility(curves, state)` — nurbsCurve 셰이프마다 `visibility` 를 쓴다(트랜스폼 visibility · 메시 셰이프 · intermediate 는 그대로, Toggle 은 셰이프마다 반대로, 이미 그 값이면 건너뜀, 잠김 · 연결은 사유와 함께 건너뜀). 탭에 `Shape Visibility` 상자(Show / Hide / Toggle), 한 번 = undo 한 스텝.
+  상자를 아래로 쌓으면 탭 최소 높이가 60px 쯤 늘어(오프스크린 934 → 1010) `Always Draw On Top` 상자와 **한 줄에 나란히** 두었다 — 창 크기는 전과 같다(1176 × 1128, 오프스크린).
+- 검증: `tests/test_shape_visibility.py` 40/40 (mayapy 2024 — 셰이프 둘인 컨트롤, 커브 + 메시 셰이프, 자식 컨트롤, 잠김 · 연결, intermediate, 레퍼런스 커브 저장 → 재열기, UI undo 한 스텝). `test_draw_on_top.py` 30/30. 마야 GUI 확인은 사람 대기.
+
 > [!summary] **`A00110_animTool_V02` v02.68 — Graph Focus `Range` 기본값 = Current frame +/- margin** `#A00110_animTool` `#graph-editor`
 - 요청: View > Graph Focus 의 `Range` 가 기본으로 `Current frame +/- margin` 이 되게.
 - 한 일: `graph_view_manager.DEFAULT_RANGE_MODE` 를 `playback` → `current` 로(콤보 초기값 · 매니저 폴백이 이 상수 하나를 따른다). 콤보 순서도 기본이 첫 줄에 오게 Current / Playback. 두 모드의 동작은 그대로.
