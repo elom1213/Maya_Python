@@ -35,6 +35,13 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-10 (오늘)
 
+> [!summary] **`A00510_release_builder` v01.06 — 개인 데이터를 릴리즈에서 제외 + V02 의 PathTool 프로파일 삭제** `#A00510_release_builder` `#A00240_PathTool`
+- 요청: V02 릴리즈본(`0030_maya_python_Release_v02`)의 PathTool 프로파일을 모두 지울 것.
+- 원인: 빌더가 툴 폴더를 통째로 복사해 개발 PC 의 `A00240_PathTool/data/`(프로파일 6개 · `active.json` · `ui_state.json`)와 절대 경로 `.lnk` 가 실렸다.
+- 한 일: `TOOL_TOP_EXCLUDES` — 툴 폴더 **맨 위에서만** 빼는 항목(PathTool 의 `data` · `*.lnk`). `Framework` · `app` 안은 그대로. dev 원본의 프로파일은 건드리지 않는다.
+  V02 에서는 `data/` · `.lnk` 삭제 + `.gitignore` 에 `tools/A00240_PathTool/data/`. 프로파일이 없으면 툴이 첫 실행 때 빈 Default 를 만든다.
+- 검증: 빌더 시험 62/62. 작업 중 PC 가 꺼져 재개 — 두 저장소 `git fsck` 이상 없음, 당일 수정 파일 깨진 것 없음.
+
 > [!summary] **`A00510_release_builder` v01.05 — 집행 빌드 guard 를 fail-closed 로 + V02 집행 빌드** `#A00510_release_builder` `#licensing`
 - 요청: V02 릴리즈본이 개발자가 발급한 라이선스 없이는 안 열리는지 확인 → 관찰 모드(`ENFORCE = False`)라 그대로 열렸다. 집행 모드로 다시 빌드.
 - 한 일: 집행 빌드의 주입 블록이 `guard(tool, enforce=True)` 를 부르고 **검사를 못 돌리면 막는다**(예전 `except Exception: pass` 는

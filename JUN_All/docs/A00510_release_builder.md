@@ -5,8 +5,9 @@
 툴을 **골라서 릴리즈 폴더로 복사**하는 개발용 Qt 창이다. 손으로 `dev/build_release.py`(지금은 `legacy/` 에 보존)의
 `TOOL_PATH` 를 고쳐 가며 돌리던 일을 대체한다.
 
-- 버전: `v01.05` (`app/config/version.py`) — v01.02 에 **목록 검색(Filter)** · **공용 로그창** · **아이콘**, v01.03 에 이름 변경 + 셸프 설치,
-  v01.04 에 **마야 UI 테마 오염 수정** + `Run_ReleaseBuilder.bat` · 아이콘 바로가기, v01.05 에 **집행 빌드 guard fail-closed** (8장)
+- 버전: `v01.06` (`app/config/version.py`) — v01.02 에 **목록 검색(Filter)** · **공용 로그창** · **아이콘**, v01.03 에 이름 변경 + 셸프 설치,
+  v01.04 에 **마야 UI 테마 오염 수정** + `Run_ReleaseBuilder.bat` · 아이콘 바로가기, v01.05 에 **집행 빌드 guard fail-closed** (8장),
+  v01.06 에 **개인 데이터 제외** (9장)
 - 위치: `JUN_All/dev/A00510_release_builder` (배포 대상이 아니라 **개발 도구**다)
 - 형태: 아키텍처 (B) — PySide. 복사 로직(`app/core/release_builder.py`)은 **Qt 비의존**
 
@@ -179,3 +180,22 @@ v01.04 (오프스크린, PySide6): **앱이 이미 있을 때**(= 마야) `run()
 **검증 (v01.05)** — `tests/test_license_inject.py` 58/58 (집행 블록: guard True → 열림 · False / 예외 / 모듈 없음 /
 None → 차단). mayapy 로 V02 릴리즈본의 실제 진입 함수 5개: 라이선스 없음 → 차단 · 유효 → 통과, 해지 · 다른 PC ·
 만료 · 신뢰 목록 밖 키 서명 · `Framework/license` 삭제 → 차단. **실제 마야 GUI 확인 아직.**
+
+---
+
+## 9. 개인 데이터 제외 — `TOOL_TOP_EXCLUDES` (v01.06~)
+
+릴리즈는 dev 의 툴 폴더를 통째로 복사하므로, 툴이 **자기 폴더 안에 쓰는 사용자 데이터**가 그대로 실린다.
+`release_builder.TOOL_TOP_EXCLUDES` 에 툴 이름 → 빼는 항목(이름 · 글롭)을 적는다.
+
+| 툴 | 빼는 것 | 이유 |
+|---|---|---|
+| `A00240_PathTool` | `data/` | 프로파일 = 개발 PC 의 경로 · 프로젝트 폴더 이름. 없으면 첫 실행 때 빈 Default 를 만든다 (`prefs._ensure_setup`) |
+| `A00240_PathTool` | `*.lnk` | 개발 PC 절대 경로를 담은 바로가기 — 다른 PC 에서는 깨진다 |
+
+- **툴 폴더 맨 위에서만** 뺀다. 공통 `IGNORE_PATTERNS` 는 모든 깊이에 걸리지만 이쪽은 `Framework` · `app` 안의
+  같은 이름을 건드리지 않는다 (`_tool_ignore`).
+- dev 원본의 `data/` 는 그대로 둔다 — 개발자가 쓰는 프로파일이다.
+- 릴리즈 저장소 쪽은 `.gitignore` 에 `tools/A00240_PathTool/data/` 를 넣어, 받은 사람의 프로파일이 커밋 · 업데이트에 섞이지 않게 한다.
+
+**검증 (v01.06)** — `tests/test_license_inject.py` 62/62 (PathTool 복사됨 · `data/` 없음 · `*.lnk` 없음 · `Framework/license` · `app/core` 는 온전).

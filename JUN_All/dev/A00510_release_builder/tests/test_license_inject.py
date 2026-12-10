@@ -190,6 +190,16 @@ for t in ("A00050_uvTool", "B00000_License_Checker"):
 lic = os.path.join(tmp, "LICENSE")
 check("release: LICENSE written", os.path.isfile(lic) and "Software License Agreement" in open(lic, encoding="utf-8").read())
 
+# 개인 데이터 제외 (TOOL_TOP_EXCLUDES) - PathTool 의 프로파일 폴더 · 바로가기는 릴리즈에 싣지 않는다
+tmp2 = tempfile.mkdtemp(prefix="rb_rel_")
+RB.ReleaseBuilder().release(["A00240_PathTool"], tmp2, include_docs=False, log=lambda m: None)
+pt = os.path.join(tmp2, "A00240_PathTool")
+check("release: PathTool copied", os.path.isfile(os.path.join(pt, "launch.py")))
+check("release: PathTool data/ not shipped", not os.path.exists(os.path.join(pt, "data")))
+check("release: PathTool *.lnk not shipped", not [f for f in os.listdir(pt) if f.lower().endswith(".lnk")])
+check("release: exclude is top-level only (Framework kept whole)",
+      os.path.isdir(os.path.join(pt, "Framework", "license")) and os.path.isdir(os.path.join(pt, "app", "core")))
+
 # 원본(dev) 은 그대로여야 한다
 check("dev jun_license untouched (still False)", "ENFORCE = False" in open(jl_path, encoding="utf-8").read())
 
