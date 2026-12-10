@@ -35,6 +35,13 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-10 (오늘)
 
+> [!summary] **`A00600_SceneCleanup` v01.02 — 항목 `Delete all keyframes on joints`** `#A00600_SceneCleanup`
+- 요청: 씬의 모든 조인트 중 키프레임이 1프레임이라도 있는 조인트가 있으면 그 키프레임을 지우는 규칙.
+- 한 일: 공용 `maya_cleanup.delete_joint_keys()` + `cleanup_items.JointKeysItem`(ITEMS 한 줄, UI 수정 없음). 조인트를 움직이는 시간 키 커브를
+  연결로 거슬러 찾아(애니 레이어 blend · pairBlend 뒤까지) 지운다. 조인트는 지금 자세로 남는다.
+- 남기는 것: 드리븐 키 · 조인트가 아닌 노드의 키 · 레퍼런스 파일 안의 커브(경고).
+- 검증: `tests/test_scene_cleanup.py` 58/58. 마야 GUI 확인 아직.
+
 > [!summary] **`A00480_FileTool` v01.24 — Reference > Default `Replace...` 가 마야 파일이 아닌 것으로도** `#A00480_FileTool`
 - 요청: 레퍼런스가 마야 파일이 아니면 replace 가 안 되는 것 같다 — 사실인지 확인하고, 사실이면 다른 파일로도 되게.
 - 확인: 사실. `replace_references` 가 새 파일 확장자가 `.ma / .mb` 가 아니면 `Not a Maya file` 로 막았다(v01.21 부터).

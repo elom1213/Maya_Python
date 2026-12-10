@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-25
+# last Update date : 2026-12-10
 # A00600_SceneCleanup - 정리 항목 레지스트리.
 #
 # **새 항목 = CleanupItem 서브클래스 하나 + 아래 ITEMS 에 한 줄.** UI 는 ITEMS 를 읽어 체크 행을 만들고,
@@ -54,6 +54,18 @@ class NamespacesItem(CleanupItem):
         return maya_cleanup.delete_namespaces()
 
 
+class JointKeysItem(CleanupItem):
+    key = "joint_keys"
+    label = "Delete all keyframes on joints"
+    tooltip = ("Delete every keyframe on every joint in the scene (a joint with a single key counts too).\n"
+               "The joints stay in their current pose. Keys on animation layers are removed as well.\n"
+               "Set Driven Keys and keys on other objects are kept.\n"
+               "Animation curves inside a referenced file can not be deleted.")
+
+    def run(self):
+        return maya_cleanup.delete_joint_keys()
+
+
 class UnusedNodesItem(CleanupItem):
     key = "unused_nodes"
     label = "Delete unused nodes (Hypershade)"
@@ -67,10 +79,12 @@ class UnusedNodesItem(CleanupItem):
 
 
 # 실행 순서 = 이 순서. Unused nodes 는 앞 항목이 남긴 고아 노드까지 정리하도록 맨 뒤에 둔다.
+# Joint keys 는 Animation layers 뒤 - 레이어를 먼저 지워야 남은 Base 커브까지 한 번에 지워진다.
 ITEMS = [
     DisplayLayersItem(),
     AnimLayersItem(),
     NamespacesItem(),
+    JointKeysItem(),
     UnusedNodesItem(),
 ]
 
