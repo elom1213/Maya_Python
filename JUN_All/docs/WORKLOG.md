@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-10
+updated: 2026-12-13
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,17 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-10 (오늘)
+## 2026-12-13 (오늘)
+
+> [!summary] **`A00240_PathTool` v01.41 — `Copy Names` 탭: 체크한 폴더 이름으로 빈 폴더 만들기** `#A00240_PathTool` `#naming`
+- 요청: 체크박스로 고른 경로들의 이름을 복사해 원하는 목적지에 빈 폴더로 만들기. 이름은 그대로가 아니라 A00330_NamingTool 처럼 원하는 위치에 Insert · 앞/뒤 글자 하나씩 삭제 · Replace 로 바꿀 수 있게, 탭으로.
+- 한 일: 코어 `app/core/name_copy.py` — 규칙을 **Replace → Trim → Insert** 순서로 적용(`apply_rules`, Position 규칙은 A00330 `insert_ops` 와 같음), `plan()` 이 행마다 목적지 경로 · 상태(ready / exists / duplicate / invalid name / empty name / no destination)를 계산, `create_folders()` 는 ready 행만 `os.makedirs`. Windows 금지 글자 · 끝 공백/점 · 예약 이름 검사. `Keep hierarchy` 옵션(체크한 폴더끼리의 위치 관계 유지).
+- UI `app/ui/name_copy_tab.py` — 좌 체크 트리(공용 fileTree, Tree 탭 경로로 시작) · 우 미리보기 표(넣은 글자 초록) · Rules(Replace · Trim `-1 Front` / `-1 Rear` · Insert + Position) · Destination(Browse / Paste / Open) · `Create Folders` · 로그. Tree 탭처럼 바꾼 창 크기 기억.
+- 검증: 코어 21/21 · 오프스크린 GUI 10/10. **GUI 확인 아직.**
+
+---
+
+## 2026-12-10
 
 > [!summary] **`A00400_CurveTool` v01.33 — Shape Edit 에 Shape Visibility (Show / Hide / Toggle)** `#A00400_CurveTool` `#display`
 - 요청: Display > Shape Edit 의 Curves 목록에 담긴 커브의 셰이프를 보이기 / 숨기기 / 토글. 목록의 항목이 커브면 그 아래 **모든 커브 셰이프**의 visibility 를 켜고 끈 것과 같아야 한다.

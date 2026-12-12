@@ -2,6 +2,24 @@
 
 All notable changes to this tool are documented here.
 
+## [01.41] - 2026-12-13
+
+- **[기능] `Copy Names` 탭 추가** (사용자 요청). 트리에서 **체크한 폴더들의 이름**으로 원하는 목적지에 **빈 폴더**를 만든다 — 파일은 복사하지 않는다.
+  - 좌: 체크 트리(공용 `JUN_mod_fileTree_qt_v01(checkable_folders=True)`, Junction `Tree...` 팝업과 같은 것). 처음 열면 Tree 탭의 경로로 시작.
+  - 우: 미리보기 표 `Source | New folder | Status` — 넣은 글자는 초록(A00330 Insert 미리보기와 같은 모양), 더블클릭 = 원본 폴더 열기.
+  - **Rules** — A00330_NamingTool Quick Rename 과 같은 규칙, 늘 **Replace → Trim → Insert** 순서:
+    - Replace : Search → Replace (글자 그대로, 전부, `Match case`)
+    - Trim : `Front n` / `Rear n` 글자 삭제, `-1 Front` · `-1 Rear` 버튼으로 한 글자씩
+    - Insert : Text + Position (`0` 맨 앞 · `3` 앞 3 글자 뒤 · `-1` 맨 끝 · `-4` 뒤 3 글자 앞, 이름 밖이면 끝/앞에 붙임 — A00330 `insert_ops` 와 같은 규칙)
+    - `Reset Rules`
+  - **Destination** : Browse... · Paste · Open. 없는 목적지는 함께 만든다.
+  - **Keep hierarchy** : 끄면(기본) 체크한 폴더마다 `<목적지>\<새 이름>`. 켜면 체크한 폴더끼리의 위치 관계를 유지 — 기준은 체크한 폴더 부모들의 공통 조상,
+    체크한 폴더는 (바뀐) 위 폴더 안에, 사이에 낀 체크 안 한 폴더는 원래 이름 그대로.
+  - 상태: `ready` · `exists`(있으면 건드리지 않음) · `duplicate`(두 폴더가 같은 경로) · `invalid name`(Windows 금지 글자 `<>:"/\|?*` · 끝 공백/점 · 예약 이름) · `empty name` · `no destination`.
+    `Create Folders` 는 `ready` 행만 만든다. 로그창 별도.
+  - 로직 `app/core/name_copy.py`(UI 비의존), UI `app/ui/name_copy_tab.py`. Tree 탭처럼 바꾼 창 크기를 탭을 오가도 기억한다.
+  - 검증: 코어 21/21(규칙 · flat / hierarchy 경로 · 중복 · 금지 이름 · 실제 생성 · 원본 무변경) · 오프스크린 GUI 10/10(탭 · 트리 경로 시드 · 체크 → 미리보기 · 초록 표시 · Create → `Model_v2` `Motion_v2` · exists 전환 · Reset). **GUI 확인 아직.**
+
 ## [01.40] - 2026-12-09
 
 - **[버그] Junction > `Tree...` 팝업에서 체크박스 하나에 범위가 통째로 체크되던 것** (사용자 요청으로 확인 — A00210 File Date 와 같은 증상).

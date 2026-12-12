@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-02
+# last Update date : 2026-12-13
 # A00240_PathTool - version info
 # 01.31  창 높이 자동 맞춤 - 탭(중첩 포함)을 바꿀 때마다 창 높이를 지금 보이는 페이지에 맞춘다.
 #        스크롤 없이 다 보이고 짧은 페이지로 가면 줄어든다. 페이지가 화면보다 길면 화면 높이에서 멈춤.
@@ -35,5 +35,9 @@
 #        (사용자 요청으로 확인 - A00210 File Date 와 같은 증상). 원인 · 수정은 공용 Framework checkTree(누르는 동안의 마우스 이동을 먹는다) -
 #        이 툴의 코드는 바뀌지 않았다. 체크박스가 있는 곳은 이 팝업뿐(Tree 탭 · 리스트 · Junctions 표에는 없다).
 
-VERSION = "01.40"
-LAST_UPDATE = "2026-12-09"
+# 01.41  Copy Names 탭 - 트리에서 체크한 폴더들의 이름으로 목적지에 빈 폴더를 만든다(파일은 복사 안 함, 사용자 요청).
+#        이름 규칙은 A00330_NamingTool Quick Rename 처럼 Replace -> Trim(-1 Front / -1 Rear) -> Insert(Position) 순서,
+#        미리보기 표에 새 이름 · 상태(ready / exists / duplicate / invalid name), Keep hierarchy 옵션. 로직은 core/name_copy.py.
+
+VERSION = "01.41"
+LAST_UPDATE = "2026-12-13"
