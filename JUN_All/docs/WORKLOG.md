@@ -41,6 +41,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 - UI `app/ui/name_copy_tab.py` — 좌 체크 트리(공용 fileTree, Tree 탭 경로로 시작) · 우 미리보기 표(넣은 글자 초록) · Rules(Replace · Trim `-1 Front` / `-1 Rear` · Insert + Position) · Destination(Browse / Paste / Open) · `Create Folders` · 로그. Tree 탭처럼 바꾼 창 크기 기억.
 - 검증: 코어 21/21 · 오프스크린 GUI 10/10. **GUI 확인 아직.**
 
+> [!summary] **`A00240_PathTool` v01.42 — Copy Names 의 Path Tree 를 끝까지 좁히기** `#A00240_PathTool` `#ui`
+- 요청: Path Tree 와 Preview 사이 선을 끌어도 트리가 일정 폭에서 멈춤 → Preview 가 트리를 덮으며 더 왼쪽까지 끌리게.
+- 원인 · 수정: `QSplitter` 가 트리의 `minimumSizeHint`(컨트롤 줄 때문에 834px) 아래로 안 줄였다. 트리에 최소 폭 1px 명시 + 접힘 끔 — 좁아지면 트리 내용이 오른쪽부터 잘려 Preview 가 덮는다.
+- 검증: 오프스크린 `[1, 747]` 까지 줄고 다시 넓혀짐, GUI 시험 10/10. **GUI 확인 아직.**
+
 ---
 
 ## 2026-12-10

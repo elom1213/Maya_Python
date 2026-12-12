@@ -39,5 +39,8 @@
 #        이름 규칙은 A00330_NamingTool Quick Rename 처럼 Replace -> Trim(-1 Front / -1 Rear) -> Insert(Position) 순서,
 #        미리보기 표에 새 이름 · 상태(ready / exists / duplicate / invalid name), Keep hierarchy 옵션. 로직은 core/name_copy.py.
 
-VERSION = "01.41"
+# 01.42  Copy Names - Path Tree 와 Preview 사이 선을 끌면 트리가 컨트롤 줄 최소 폭(약 830px)에서 멈추지 않고 끝까지 줄어든다(사용자 요청).
+#        좁아지면 트리 내용은 오른쪽부터 잘리고 Preview 가 덮는다.
+
+VERSION = "01.42"
 LAST_UPDATE = "2026-12-13"

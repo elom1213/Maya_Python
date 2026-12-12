@@ -2,6 +2,14 @@
 
 All notable changes to this tool are documented here.
 
+## [01.42] - 2026-12-13
+
+- **[UI] Copy Names — Path Tree 를 끝까지 좁힐 수 있다** (사용자 요청). Path Tree 와 Preview 사이 선을 왼쪽으로 끌면 트리가 일정 폭에서 멈췄다.
+  - 원인: `QSplitter` 는 위젯의 `minimumSizeHint` 아래로 줄이지 않는데, 트리 위 컨트롤 줄(경로 · Depth · Filter …) 때문에 그 값이 834px 였다.
+  - 수정: 트리에 최소 폭을 명시로 1px 로 건다(0 은 "지정 안 함" 이라 hint 로 돌아간다) + `setChildrenCollapsible(False)`(완전히 접혀 사라지지 않게).
+    그보다 좁아지면 트리 내용은 제 폭으로 그려진 채 **오른쪽부터 잘려 Preview 가 덮는** 모양이 된다. 다시 끌면 그대로 돌아온다.
+  - 검증: 오프스크린 — 끝까지 끌기 `[1, 747]` · 5px · 다시 넓히기 정상, 기존 GUI 시험 10/10. **GUI 확인 아직.**
+
 ## [01.41] - 2026-12-13
 
 - **[기능] `Copy Names` 탭 추가** (사용자 요청). 트리에서 **체크한 폴더들의 이름**으로 원하는 목적지에 **빈 폴더**를 만든다 — 파일은 복사하지 않는다.

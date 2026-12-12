@@ -119,12 +119,18 @@ class NameCopyTab(QWidget):
         self.table.itemDoubleClicked.connect(self._on_row_double_clicked)
         pv.addWidget(self.table, 1)
 
-        split = QSplitter(Qt.Horizontal)
-        split.addWidget(self.tree)
-        split.addWidget(preview)
-        split.setStretchFactor(0, 1)
-        split.setStretchFactor(1, 1)
-        root.addWidget(split, stretch=1)
+        # v01.42 : 트리 폭이 위쪽 컨트롤 줄의 최소 폭에서 멈추지 않게 한다 (사용자 요청).
+        #   QSplitter 는 위젯의 minimumSizeHint 아래로 줄이지 않는다 - 최소 폭을 명시로 1 로 걸면 그 값을 따르고,
+        #   그보다 좁아지면 트리 내용은 제 최소 폭으로 그려진 채 오른쪽부터 잘린다(= Preview 가 덮는다).
+        #   0 은 "지정 안 함" 으로 읽혀 minimumSizeHint 로 돌아가므로 1. 접혀 사라지지 않게 collapsible 은 끈다.
+        self.tree.setMinimumWidth(1)
+        self.split = QSplitter(Qt.Horizontal)
+        self.split.addWidget(self.tree)
+        self.split.addWidget(preview)
+        self.split.setStretchFactor(0, 1)
+        self.split.setStretchFactor(1, 1)
+        self.split.setChildrenCollapsible(False)
+        root.addWidget(self.split, stretch=1)
 
         # ---- Rules ----
         rules = QGroupBox("Rules  (applied in order: Replace -> Trim -> Insert)")
