@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,14 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-13 (오늘)
+## 2026-12-14 (오늘)
+
+> [!summary] **`A00210_FileManager` v01.69 — Profile 콤보에서 공유 프로파일이 맨 위** `#A00210_FileManager` `#profiles`
+- 요청: `JUN [Shared]` 같은 공유 프로파일이 Profile 목록 맨 위에 보이게.
+- 한 일: `prefs.list_all_profiles` 순서를 로컬 → 공유에서 **공유 → 로컬**로(각각 이름순). 콤보가 이 순서를 그대로 쓴다. 활성 프로파일이 사라졌을 때 대신 고르는 첫 항목도 공유가 된다.
+- 검증: `test_shared_profiles` 47/47(순서 기대값 2곳 갱신). **GUI 확인 아직.**
+
+## 2026-12-13
 
 > [!summary] **`A00210_FileManager` v01.68 — 공유 프로파일 (Local / Shared)** `#A00210_FileManager` `#profiles`
 - 요청: 정션으로 하위 경로를 맞춘 `C:/JUN` 을 Project Root 로 쓰는 프로파일처럼, 모든 PC 에서 세팅이 같아야 하는 프로파일을 이 PC 만 쓰는 프로파일과 나눠 쓰고 싶다. 생성 · 삭제 · 공유로 · 개인으로 전환. A00340_SelectionTool 참고.

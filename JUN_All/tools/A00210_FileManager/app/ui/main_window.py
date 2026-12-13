@@ -1238,7 +1238,7 @@ class MainWindow(QWidget):
         return name + "  [Shared]" if scope == prefs_mod.SCOPE_SHARED else name
 
     def _refresh_profiles(self):
-        """프로파일 콤보를 현재 목록(로컬 다음 공유)으로 갱신하고 활성 프로파일을 선택한다."""
+        """프로파일 콤보를 현재 목록(공유 먼저, 그다음 로컬 - v01.69)으로 갱신하고 활성 프로파일을 선택한다."""
         self.cmb_profile.blockSignals(True)
         self.cmb_profile.clear()
         refs = prefs_mod.list_all_profiles()

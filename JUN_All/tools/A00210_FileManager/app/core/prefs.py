@@ -269,9 +269,10 @@ def list_profiles(scope=SCOPE_LOCAL):
 
 
 def list_all_profiles():
-    """[(scope, name)] - 로컬 먼저, 그다음 공유 (각각 이름순)."""
-    return ([(SCOPE_LOCAL, n) for n in list_profiles(SCOPE_LOCAL)]
-            + [(SCOPE_SHARED, n) for n in list_profiles(SCOPE_SHARED)])
+    """[(scope, name)] - 공유 먼저, 그다음 로컬 (각각 이름순).
+    v01.69 : 공유가 위(사용자 요청) - Profile 콤보 맨 위에 '[Shared]' 가 온다. 활성이 사라졌을 때 고르는 첫 항목도 공유."""
+    return ([(SCOPE_SHARED, n) for n in list_profiles(SCOPE_SHARED)]
+            + [(SCOPE_LOCAL, n) for n in list_profiles(SCOPE_LOCAL)])
 
 
 def profile_exists(name, scope=SCOPE_LOCAL):

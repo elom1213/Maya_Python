@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-09
+# last Update date : 2026-12-14
 # A00210_FileManager - version info
 
 # 01.41  Maya > Export sub tab: set rule (json) -> Check Sets (set · playback range · fps · version per file) -> Bake & Export / Export Only
@@ -117,5 +117,7 @@
 #        ~/.jun_filemanager/shared_local/<이름>.json. File > Shared Profiles Repo... · Show Shared Profiles Folder.
 #        화면에서 바꾼 게 없으면 저장 안 함 + Pull 뒤 공유 프로파일 다시 읽기(받은 값을 옛 값이 덮지 않게). 시험 test_shared_profiles 47/47.
 
-VERSION = "01.68"
-LAST_UPDATE = "2026-12-13"
+# 01.69  Profile 콤보 순서: 공유 프로파일('[Shared]')이 맨 위, 그 아래 로컬(각각 이름순) - 사용자 요청. prefs.list_all_profiles.
+
+VERSION = "01.69"
+LAST_UPDATE = "2026-12-14"
