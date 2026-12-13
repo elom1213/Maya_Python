@@ -106,5 +106,10 @@
 #        드래그 선택 -> 놓을 때 "고른 행 전부" 규칙이 그 범위를 체크(누르는 동안 1px 만 움직여도). 누르는 동안의 이동을 먹는다.
 #        시험 Framework/tests/test_check_drag.py 22/22 (수정 전 5/22).
 
-VERSION = "01.66"
-LAST_UPDATE = "2026-12-09"
+# 01.67  Pull / Push 알림(사용자 요청, E:/101_20_JUN_DeathCalendar 방식). 백그라운드 git fetch 로 원격과 비교해
+#        Pull ● (원격에만 있는 커밋) / Push ● (커밋 안 된 내 폴더 기록 · 안 올라간 커밋) + Git 그룹 알림 줄(Pull now / Push now / Later).
+#        시작 · 20 초마다 로컬, 5 분마다 · 창 활성화(1 분+) 때 fetch. core/git_sync.remote_status, ui/git_check.py(QThread).
+#        시험 tests/test_git_status.py 36/36.
+
+VERSION = "01.67"
+LAST_UPDATE = "2026-12-13"

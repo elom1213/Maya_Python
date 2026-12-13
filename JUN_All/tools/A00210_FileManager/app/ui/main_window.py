@@ -1,5 +1,8 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-09
+# last Update date : 2026-12-13
+# v01.67 : Pull / Push 알림(DeathCalendar 방식) - 백그라운드 git fetch 로 원격과 비교해 Pull ● / Push ● 와 Git 그룹 알림 줄
+#          ('New on GitHub ... Pull now' / 'Not on GitHub yet ... Push now' + Later). 시작 · 20 초마다 로컬, 5 분마다 · 창 활성화(1 분+)
+#          때 fetch. 확인은 app/ui/git_check.py(QThread), 판정 · 문구는 core/git_sync.remote_status · pull_text · push_text.
 # v01.64 : Shrink 했을 때의 크기를 기억 - 줄어든 창 크기를 바꾸면 다음 Shrink 도 그 크기(~/.jun_filemanager/ui_state.json 의 shrunk_size).
 # v01.62 : View > Shrink Animation - Log Replay(기본, app/ui/log_replay_anim.py) / Folder(기존). anim_area 는 QStackedWidget,
 #          고른 위젯 하나만 돈다. 선택은 PC 단위 ~/.jun_filemanager/ui_state.json (core/ui_state.py).
@@ -52,6 +55,7 @@ from Framework.qt.qt import (
     QAction,
     QSizePolicy,
     QTimer,
+    QEvent,
     QActionGroup,
     QStackedWidget,
     Qt,
@@ -70,7 +74,8 @@ from ..core import scanner, prefs as prefs_mod
 from ..core.paths import ui_path, ui_text
 from .checkable_menu import CheckableMenu
 from ..core.store import MetaStore, OutsideProjectRootError
-from ..core.git_sync import GitSync
+from ..core.git_sync import GitSync, sync_hint, pull_text, push_text
+from .git_check import GitCheckThread
 from ..core.models import FileRecord, LogEntry
 from .file_table import FileTable
 from .region_capture import RegionCapture
@@ -101,6 +106,11 @@ SHRINK_ANIMS = (
 SHRINK_ANIM_KEY = "shrink_anim"
 #: 줄였을 때의 크기 (v01.64) - ui_state.json
 SHRUNK_SIZE_KEY = "shrunk_size"
+
+# Pull / Push 알림 (v01.67) - 로컬 상태는 자주(가볍다), 원격(fetch)은 드물게
+GIT_CHECK_TICK_MS = 20 * 1000
+GIT_FETCH_EVERY_SEC = 5 * 60
+GIT_FETCH_ON_ACTIVATE_SEC = 60
 
 
 def _valid_size(value):
@@ -284,9 +294,23 @@ class MainWindow(QWidget):
         self._shrunk_size = tuple(saved) if _valid_size(saved) else None
         self._shrink_switching = False
 
+        # Pull / Push 알림 (v01.67) - 원격 확인 결과 · 확인 스레드 · 'Later' 로 접어 둔 상태
+        self._git_state = {}
+        self._git_checker = None
+        self._git_check_queued = None          # 확인 중에 또 요청되면 끝난 뒤 한 번 더 (fetch 여부)
+        self._git_last_fetch = 0.0             # time.monotonic() - 0 = 아직 원격을 안 봤다
+        self._dismiss_pull = 0                 # 이 수 이하로 behind 면 알림 줄을 안 띄운다(Later 누른 때의 수)
+        self._dismiss_push = None              # Later 누른 때의 (pending, ahead) - 바뀌면 다시 띄운다
+
         self._build_ui()
         self._load_prefs_to_ui()
         self._refresh_profiles()
+
+        self._git_timer = QTimer(self)
+        self._git_timer.setInterval(GIT_CHECK_TICK_MS)
+        self._git_timer.timeout.connect(self._git_tick)
+        self._git_timer.start()
+        QTimer.singleShot(1500, lambda: self.check_git_status(fetch=True))
 
     # ============================================================== build
 
@@ -889,7 +913,9 @@ class MainWindow(QWidget):
     def _build_git_group(self):
         self.git_group = QGroupBox(
             "Git Sync  (records / thumbnails only — originals are never pushed)")
-        row = QHBoxLayout(self.git_group)
+        box = QVBoxLayout(self.git_group)
+        row = QHBoxLayout()
+        box.addLayout(row)
 
         self.btn_pull = QPushButton("Pull")
         self.btn_pull.clicked.connect(self.on_pull)
@@ -910,7 +936,187 @@ class MainWindow(QWidget):
         row.addWidget(self.btn_switch_branch)
         row.addWidget(self.lbl_git_status, stretch=1)
 
+        # 알림 줄 (v01.67) - Pull 이나 Push 가 필요할 때만 보인다. 'Later' = 수가 늘 때까지 접어 둔다.
+        self.git_notice = QFrame()
+        self.git_notice.setObjectName("gitNotice")
+        notice_row = QHBoxLayout(self.git_notice)
+        notice_row.setContentsMargins(8, 3, 4, 3)
+        self.lbl_git_notice = QLabel("")
+        self.lbl_git_notice.setWordWrap(True)
+        self.btn_git_notice = QPushButton("Pull now")
+        self.btn_git_notice.clicked.connect(self._git_notice_action)
+        self.btn_git_notice_later = QPushButton("Later")
+        self.btn_git_notice_later.setToolTip("Hide this until something new comes in")
+        self.btn_git_notice_later.clicked.connect(self._git_notice_dismiss)
+        notice_row.addWidget(self.lbl_git_notice, stretch=1)
+        notice_row.addWidget(self.btn_git_notice)
+        notice_row.addWidget(self.btn_git_notice_later)
+        self.git_notice.setVisible(False)
+        self._git_notice_kind = ""
+        box.addWidget(self.git_notice)
+
         return self.git_group
+
+    # ------------------------------------------------ Pull / Push 알림 (v01.67)
+
+    def _git_check_ready(self):
+        """원격 확인을 해도 되는 상태인지 - git 모드 · Store Repo 가 클론 · 창이 아직 살아 있음."""
+        if getattr(self, "_closing", False):
+            return None
+        if (self.cmb_source_mode.currentData() or "git") == "local":
+            return None
+        git = self._make_git()
+        if not git.store_dir or not git.is_repo():
+            return None
+        return git
+
+    def check_git_status(self, fetch=True):
+        """백그라운드로 (git fetch +) 원격과 비교. 이미 확인 중이면 끝난 뒤 한 번 더(fetch 는 OR)."""
+        git = self._git_check_ready()
+        if git is None:
+            self._git_state = {}
+            self._refresh_git_indicators()
+            return False
+        if self._git_checker is not None:
+            self._git_check_queued = bool(fetch or self._git_check_queued)
+            return False
+        if fetch:
+            self._git_last_fetch = time.monotonic()
+        self._git_checker = GitCheckThread(git, fetch, self)
+        self._git_checker.done.connect(self._git_status_done)
+        self._git_checker.finished.connect(self._git_checker_finished)
+        self._git_checker.start()
+        return True
+
+    def _git_status_done(self, st):
+        if getattr(self, "_closing", False):
+            return
+        before = self._git_state.get("behind", 0)
+        self._git_state = dict(st or {})
+        behind = self._git_state.get("behind", 0)
+        if behind and behind != before:
+            self.log(pull_text(self._git_state))
+        self._refresh_git_indicators()
+
+    def _git_checker_finished(self):
+        thread = self._git_checker
+        self._git_checker = None
+        if thread is not None:
+            thread.deleteLater()
+        queued = self._git_check_queued
+        self._git_check_queued = None
+        if queued is not None and not getattr(self, "_closing", False):
+            self.check_git_status(fetch=queued)
+
+    def _wait_git_checker(self):
+        """Pull / Push 직전 - 확인 중인 fetch 가 있으면 끝날 때까지 기다린다(같은 저장소 ref 잠금 충돌 방지)."""
+        if self._git_checker is not None:
+            self._git_checker.wait(GitSync.FETCH_TIMEOUT * 1000 + 5000)
+
+    def _git_tick(self):
+        """20 초마다 로컬 상태(커밋 안 된 기록), 5 분마다 원격까지."""
+        stale = time.monotonic() - self._git_last_fetch > GIT_FETCH_EVERY_SEC
+        self.check_git_status(fetch=stale)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.ActivationChange and self.isActiveWindow():
+            if time.monotonic() - self._git_last_fetch > GIT_FETCH_ON_ACTIVATE_SEC:
+                self.check_git_status(fetch=True)
+
+    def _git_hint(self):
+        """'pull' / 'push' / '' - Later 로 접어 둔 것은 뺀다."""
+        st = self._git_state
+        kind = sync_hint(st)
+        if not st.get("behind"):
+            self._dismiss_pull = 0
+        if not (st.get("pending") or st.get("ahead")):
+            self._dismiss_push = None
+        if kind == "pull" and st.get("behind", 0) <= self._dismiss_pull:
+            kind = "push" if (st.get("pending") or st.get("ahead")) else ""
+        if kind == "push" and self._dismiss_push == self._push_key():
+            kind = ""
+        return kind
+
+    def _push_key(self):
+        st = self._git_state
+        return (tuple(st.get("pending", [])), st.get("ahead", 0))
+
+    def _refresh_git_indicators(self):
+        """Pull ● / Push ● · 버튼 툴팁 · 상태 글자 · 알림 줄을 _git_state 에 맞춘다."""
+        if not hasattr(self, "btn_pull"):
+            return
+        st = self._git_state
+        behind = st.get("behind", 0)
+        pending = st.get("pending", [])
+        ahead = st.get("ahead", 0)
+        need_push = bool(pending or ahead)
+
+        self.btn_pull.setText("Pull ●" if behind else "Pull")
+        self.btn_push.setText("Push ●" if need_push else "Push")
+        self.btn_pull.setStyleSheet("color: #6ab4ff; font-weight: bold;" if behind else "")
+        self.btn_push.setStyleSheet("color: #ffb347; font-weight: bold;" if need_push else "")
+
+        tip = "Get the latest records from GitHub (whole data repo)"
+        if behind:
+            tip += "\n" + pull_text(st)
+            incoming = st.get("incoming", [])
+            if incoming:
+                tip += "\n" + "\n".join(incoming[:12]) + ("\n..." if len(incoming) > 12 else "")
+        elif st.get("error"):
+            tip += "\nLast check: " + st["error"]
+        elif st:
+            tip += "\nUp to date with GitHub."
+        self.btn_pull.setToolTip(tip)
+
+        tip = "Send this data folder's records to GitHub"
+        if need_push:
+            tip += "\n" + push_text(st)
+            if pending:
+                tip += "\n" + "\n".join(pending[:12]) + ("\n..." if len(pending) > 12 else "")
+        self.btn_push.setToolTip(tip)
+
+        if st and (self.cmb_source_mode.currentData() or "git") != "local":
+            if behind and need_push:
+                status = "Pull needed · Push needed"
+            elif behind:
+                status = "Pull needed"
+            elif need_push:
+                status = "Push needed"
+            elif st.get("error"):
+                status = "Could not check GitHub"
+            else:
+                status = "Up to date" if st.get("fetched") or self._git_last_fetch else ""
+            self.lbl_git_status.setText(status)
+            self.lbl_git_status.setToolTip(st.get("error", ""))
+
+        kind = self._git_hint()
+        self._git_notice_kind = kind
+        if kind == "pull":
+            self.lbl_git_notice.setText("\u2b07  " + pull_text(st))
+            self.btn_git_notice.setText("Pull now")
+            self.git_notice.setStyleSheet(
+                "#gitNotice { background: #1f3550; border: 1px solid #3d6a9e; border-radius: 4px; }")
+        elif kind == "push":
+            self.lbl_git_notice.setText("\u2b06  " + push_text(st))
+            self.btn_git_notice.setText("Push now")
+            self.git_notice.setStyleSheet(
+                "#gitNotice { background: #4a3417; border: 1px solid #9e6f2d; border-radius: 4px; }")
+        self.lbl_git_notice.setToolTip(self.lbl_git_notice.text())
+        self.git_notice.setVisible(bool(kind))
+
+    def _git_notice_action(self):
+        if self._git_notice_kind == "pull":
+            self.on_pull()
+        elif self._git_notice_kind == "push":
+            self.on_push()
+
+    def _git_notice_dismiss(self):
+        if self._git_notice_kind == "pull":
+            self._dismiss_pull = self._git_state.get("behind", 0)
+        elif self._git_notice_kind == "push":
+            self._dismiss_push = self._push_key()
+        self._refresh_git_indicators()
 
     # ============================================================== prefs
 
@@ -1081,6 +1287,11 @@ class MainWindow(QWidget):
         self._remember_shrunk_size()
 
     def closeEvent(self, event):
+        # v01.67 원격 확인 멈춤 - 스레드가 끝난 뒤 사라진 창을 건드리지 않게
+        self._closing = True
+        self._git_timer.stop()
+        if self._git_checker is not None:
+            self._git_checker.wait(GitSync.FETCH_TIMEOUT * 1000 + 5000)
         # v01.64 줄인 채로 닫아도 그 크기를 남긴다
         self._save_shrunk_size()
         # 창을 닫을 때 현재 UI 값을 활성 프로파일에 저장(다음 실행에 복원).
@@ -1171,7 +1382,11 @@ class MainWindow(QWidget):
         if is_git:
             self._update_git_title()
             self.lbl_git_status.setText("")
+            if hasattr(self, "_git_timer"):          # 시작 때는 __init__ 의 첫 확인이 한다
+                self.check_git_status(fetch=True)
         else:
+            self._git_state = {}
+            self._refresh_git_indicators()
             self.git_group.setTitle("Git Sync  (disabled in Local mode)")
             self.lbl_git_status.setText(
                 "Local mode — records/thumbnails are read/written directly under "
@@ -1197,6 +1412,7 @@ class MainWindow(QWidget):
         self._last_data_folder = folder
         self._update_git_title()
         self._refresh_other_tabs()
+        self.check_git_status(fetch=False)        # 올릴 범위(내 폴더)가 바뀌었다
         self.log("Data folder: {0}".format(self._effective_store_dir() or "(not set)"))
 
     def _update_git_title(self):
@@ -1304,6 +1520,7 @@ class MainWindow(QWidget):
         self.log(f"Scanned {len(self._scanned_entries)} file(s) in {scan_dir}")
         self._rebuild_type_menu()
         self._apply_file_filter()
+        self.check_git_status(fetch=False)        # 기록 저장 뒤에도 불린다 - Push ● 갱신 (v01.67)
 
     # --------------------------------------------------- File Types 확장자 필터
 
@@ -1682,9 +1899,14 @@ class MainWindow(QWidget):
 
         if not self._branch_ok(git):
             return
+        self._wait_git_checker()
         ok, out = git.pull()
         self.log(out)
+        if ok:
+            self._git_state = dict(self._git_state, behind=0, incoming=[])
+            self._refresh_git_indicators()
         self.lbl_git_status.setText("Pull OK" if ok else "Pull failed")
+        self.check_git_status(fetch=False)
         if ok:
             self.on_scan()
             # git pull 은 브랜치 전체를 받는다 - 다른 PC 가 올린 구조 · 카테고리도 들어왔을 수 있다 (v01.60).
@@ -1718,9 +1940,11 @@ class MainWindow(QWidget):
         git = self._ready_git()
         if git is None:
             return False
+        self._wait_git_checker()
         ok, out = git.pull()
         self.log(out)
         self.lbl_git_status.setText("Pull OK" if ok else "Pull failed")
+        self.check_git_status(fetch=False)
         return ok
 
     def _sync_git_push(self, message):
@@ -1728,9 +1952,11 @@ class MainWindow(QWidget):
         git = self._ready_git()
         if git is None:
             return False
+        self._wait_git_checker()
         ok, out = git.push(message)
         self.log(out)
         self.lbl_git_status.setText("Push OK" if ok else "Push failed")
+        self.check_git_status(fetch=False)
         return ok
 
     def on_push(self):
@@ -1755,6 +1981,8 @@ class MainWindow(QWidget):
         author = self.ipf_author.text().strip() or "unknown"
         message = f"Update records by {author} ({self._now_iso()}) [{git.data_rel or 'all'}]"
 
+        self._wait_git_checker()
         ok, out = git.push(message)
         self.log(out)
         self.lbl_git_status.setText("Push OK" if ok else "Push failed")
+        self.check_git_status(fetch=False)

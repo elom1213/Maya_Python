@@ -2,6 +2,22 @@
 
 All notable changes to this tool are documented here.
 
+## [01.67] - 2026-12-13
+
+- **[기능] Pull 해야 할 때 · Push 해야 할 때를 알려 준다** (사용자 요청, `E:/101_20_JUN_DeathCalendar` 와 같은 방식).
+  - **`Pull ●`** (파랑) — GitHub 에 이 PC 에 없는 커밋이 있다. 툴팁에 받을 파일 목록.
+  - **`Push ●`** (주황) — 이 데이터 폴더(`profiles/<Data Folder>`)에 커밋 안 된 기록이 있거나, 커밋했는데 아직 안 올라갔다. 툴팁에 파일 목록.
+    다른 데이터 폴더의 변경은 세지 않는다(Push 가 내 폴더만 올리므로).
+  - Git 그룹 아래 **알림 줄** — `New on GitHub: 2 commits (profiles/JUN 3) - Pull to get the latest. [Pull now] [Later]` /
+    `Not on GitHub yet: 1 changed file - Push to back them up. [Push now] [Later]`. 둘 다면 Pull 먼저. `Later` 는 수가 바뀔 때까지 접는다.
+  - 상태 글자: `Pull needed` / `Push needed` / `Pull needed · Push needed` / `Up to date` / `Could not check GitHub`(툴팁에 이유).
+  - 확인 시점: 시작 1.5 초 뒤 · 20 초마다 로컬(`git status`) · 5 분마다 · 창을 다시 볼 때(마지막 확인 1 분+) `git fetch`(30 초 제한,
+    자격증명 창 없이). Pull · Push · Scan · Data Folder 변경 뒤에도 다시 본다. fetch 는 스레드(`app/ui/git_check.py`)라 창이 멈추지 않고,
+    Pull / Push 는 진행 중인 확인이 끝난 뒤 시작한다. Local 모드에선 꺼진다.
+  - 판정은 `core/git_sync.GitSync.remote_status` (behind · incoming · ahead · pending), 문구는 `pull_text` / `push_text` (UI 비의존).
+- 검증: 새 시험 `tests/test_git_status.py` **36/36**(로컬 bare 저장소 + 클론 두 개, 오프스크린 UI 포함). 기존 `test_data_folders` 43/43 ·
+  `test_sync_ui` 108/108 · `test_ui_paths` 29/29 · `test_structure_library` 51/51 · `test_file_date` 41/41 · `test_sync_core` 65/65. **GUI 확인 아직.**
+
 ## [01.66] - 2026-12-09
 
 - **[버그] 체크박스 하나를 눌렀는데 범위가 통째로 체크되던 것** (사용자 보고, File Date). 행 `a` 를 고르고 체크한 뒤 다른 행 `r` 의 체크박스를
