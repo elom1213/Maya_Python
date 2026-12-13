@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-08
+# last Update date : 2026-12-13
 # A00240_PathTool - main window (Qt, standalone)
 #
 # 사용자가 만든 카테고리/경로 버튼을 눌러 탐색기로 경로를 여는 툴.
@@ -23,6 +23,8 @@
 #   페이지마다 두면 각 페이지가 창 폭을 따라 줄다가 자기 최소 폭 아래에서만 가로 스크롤바가 생긴다.
 # v01.39 : Tree 탭에서 사용자가 바꾼 창 크기를 기억 - 다른 탭을 봤다가 돌아와도 그 크기 그대로.
 #   전에는 탭을 바꿀 때마다 tabFit 이 높이를 페이지에 다시 맞춰, Tree 에서 늘려 둔 창이 원래 높이로 돌아갔다.
+# v01.41 : Copy Names 탭 - 트리에서 체크한 폴더 이름으로 목적지에 빈 폴더를 만든다(Replace -> Trim -> Insert 규칙,
+#   A00330_NamingTool Quick Rename 과 같은 규칙). Tree 처럼 트리가 있어 바꾼 창 크기를 기억하는 탭에 넣는다.
 
 from Framework.qt.qt import (
     Qt,
@@ -56,6 +58,7 @@ from ..config.app_meta import (
 from .shortcut_tab import ShortcutTab
 from .tree_tab import TreeTab
 from .junction_tab import JunctionTab
+from .name_copy_tab import NameCopyTab
 from .file_tree_anim import FileTreeAnimWidget
 from .search_anim import PathSearchAnimWidget
 from ..core import prefs as prefs_mod
@@ -227,6 +230,13 @@ class MainWindow(QWidget):
         self.junction_tab = JunctionTab(
             tree_path_getter=lambda: self.tree_tab.ipf_path.text())
         self.tabs.addTab(self._wrap_page(self.junction_tab), "Junction")
+
+        # Copy Names 탭 (v01.41): 체크한 폴더 이름(규칙으로 바꾼)으로 목적지에 빈 폴더를 만든다.
+        # 트리가 있어 Tree 탭처럼 사용자가 바꾼 창 크기를 기억한다.
+        self.name_copy_tab = NameCopyTab(
+            tree_path_getter=lambda: self.tree_tab.ipf_path.text())
+        self._keep_size_tabs.add(
+            self.tabs.addTab(self._wrap_page(self.name_copy_tab), "Copy Names"))
 
         root.addWidget(self.tabs, stretch=1)
         # 탭마다 창 높이를 현재 페이지에 맞춘다 (v01.31, 공용 위젯). 처음 여는 크기(폭 계산)는 fit_to_content 가

@@ -2,6 +2,39 @@
 
 All notable changes to this tool are documented here.
 
+## [01.43] - 2026-12-13
+
+- **[기능] ShortCut — Add Path 다이얼로그에 `Paste` 버튼** (사용자 요청). `Create > Path` 로 버튼을 만들 때 Path 줄 `Browse...` 옆의 `Paste` 를 누르면
+  클립보드 텍스트를 Path 칸에 붙여넣는다.
+  - 여러 줄이면 비지 않은 첫 줄. 탐색기 `경로로 복사`(Ctrl+Shift+C)가 붙이는 앞뒤 `"` 와 공백은 떼고 `normpath`. Copy Names 탭 Destination 의 `Paste` 와 같은 규칙.
+  - 클립보드가 비어 있으면 `Clipboard is empty.` 안내만 하고 칸은 그대로.
+
+## [01.42] - 2026-12-13
+
+- **[UI] Copy Names — Path Tree 를 끝까지 좁힐 수 있다** (사용자 요청). Path Tree 와 Preview 사이 선을 왼쪽으로 끌면 트리가 일정 폭에서 멈췄다.
+  - 원인: `QSplitter` 는 위젯의 `minimumSizeHint` 아래로 줄이지 않는데, 트리 위 컨트롤 줄(경로 · Depth · Filter …) 때문에 그 값이 834px 였다.
+  - 수정: 트리에 최소 폭을 명시로 1px 로 건다(0 은 "지정 안 함" 이라 hint 로 돌아간다) + `setChildrenCollapsible(False)`(완전히 접혀 사라지지 않게).
+    그보다 좁아지면 트리 내용은 제 폭으로 그려진 채 **오른쪽부터 잘려 Preview 가 덮는** 모양이 된다. 다시 끌면 그대로 돌아온다.
+  - 검증: 오프스크린 — 끝까지 끌기 `[1, 747]` · 5px · 다시 넓히기 정상, 기존 GUI 시험 10/10. **GUI 확인 아직.**
+
+## [01.41] - 2026-12-13
+
+- **[기능] `Copy Names` 탭 추가** (사용자 요청). 트리에서 **체크한 폴더들의 이름**으로 원하는 목적지에 **빈 폴더**를 만든다 — 파일은 복사하지 않는다.
+  - 좌: 체크 트리(공용 `JUN_mod_fileTree_qt_v01(checkable_folders=True)`, Junction `Tree...` 팝업과 같은 것). 처음 열면 Tree 탭의 경로로 시작.
+  - 우: 미리보기 표 `Source | New folder | Status` — 넣은 글자는 초록(A00330 Insert 미리보기와 같은 모양), 더블클릭 = 원본 폴더 열기.
+  - **Rules** — A00330_NamingTool Quick Rename 과 같은 규칙, 늘 **Replace → Trim → Insert** 순서:
+    - Replace : Search → Replace (글자 그대로, 전부, `Match case`)
+    - Trim : `Front n` / `Rear n` 글자 삭제, `-1 Front` · `-1 Rear` 버튼으로 한 글자씩
+    - Insert : Text + Position (`0` 맨 앞 · `3` 앞 3 글자 뒤 · `-1` 맨 끝 · `-4` 뒤 3 글자 앞, 이름 밖이면 끝/앞에 붙임 — A00330 `insert_ops` 와 같은 규칙)
+    - `Reset Rules`
+  - **Destination** : Browse... · Paste · Open. 없는 목적지는 함께 만든다.
+  - **Keep hierarchy** : 끄면(기본) 체크한 폴더마다 `<목적지>\<새 이름>`. 켜면 체크한 폴더끼리의 위치 관계를 유지 — 기준은 체크한 폴더 부모들의 공통 조상,
+    체크한 폴더는 (바뀐) 위 폴더 안에, 사이에 낀 체크 안 한 폴더는 원래 이름 그대로.
+  - 상태: `ready` · `exists`(있으면 건드리지 않음) · `duplicate`(두 폴더가 같은 경로) · `invalid name`(Windows 금지 글자 `<>:"/\|?*` · 끝 공백/점 · 예약 이름) · `empty name` · `no destination`.
+    `Create Folders` 는 `ready` 행만 만든다. 로그창 별도.
+  - 로직 `app/core/name_copy.py`(UI 비의존), UI `app/ui/name_copy_tab.py`. Tree 탭처럼 바꾼 창 크기를 탭을 오가도 기억한다.
+  - 검증: 코어 21/21(규칙 · flat / hierarchy 경로 · 중복 · 금지 이름 · 실제 생성 · 원본 무변경) · 오프스크린 GUI 10/10(탭 · 트리 경로 시드 · 체크 → 미리보기 · 초록 표시 · Create → `Model_v2` `Motion_v2` · exists 전환 · Reset). **GUI 확인 아직.**
+
 ## [01.40] - 2026-12-09
 
 - **[버그] Junction > `Tree...` 팝업에서 체크박스 하나에 범위가 통째로 체크되던 것** (사용자 요청으로 확인 — A00210 File Date 와 같은 증상).

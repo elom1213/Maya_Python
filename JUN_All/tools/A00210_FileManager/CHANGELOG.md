@@ -2,6 +2,46 @@
 
 All notable changes to this tool are documented here.
 
+## [01.68] - 2026-12-13
+
+- **[기능] 공유 프로파일 — 모든 PC 에서 세팅이 같은 프로파일** (사용자 요청, `A00340_SelectionTool` v01.17 의 local / shared 방식).
+  정션으로 하위 경로를 맞춘 `C:/JUN` 처럼 PC 마다 같은 경로를 쓰는 프로파일을 한 번 만들어 모든 PC 가 같이 쓴다.
+  - 프로파일의 정체 = **(종류, 이름)**. 같은 이름이 Local 과 Shared 에 함께 있어도 따로 다룬다.
+    - **Local** — `~/.jun_filemanager/profiles/<이름>.json` (이 PC 만, 예전과 같음).
+    - **Shared** — `<데이터 저장소>/shared_profiles/<이름>.json`. 데이터 저장소라 **Push 에 함께 올라가고 다른 PC 는 Pull 로 받는다**
+      (Push 범위 = `profiles/<Data Folder>` + `shared_profiles`, v01.67 의 `Push ●` 알림에도 잡힌다).
+  - **PC 전용 값은 공유하지 않는다** — Store Repo(클론 위치) · mayapy · Sync 탭의 PC 별 경로 · 화면 상태는
+    `~/.jun_filemanager/shared_local/<이름>.json`. 이 PC 에 Store Repo 값이 없으면 공유 저장소 자신을 쓴다.
+  - Profile 줄: 콤보에 `이름  [Shared]`, 그룹 제목 `Profile - Local (this PC only)` / `Profile - Shared (...)`.
+    **New** = 이름 + 종류(Local / Shared) 대화상자, **Rename · Delete** 는 종류 안에서(공유 Delete 는 "다른 PC 도 Push 뒤 사라진다" 경고),
+    **Make Shared** (로컬 → 공유로 옮김, 같은 이름 공유가 있으면 교체할지 묻는다) / **Make Local** (Move = 공유에서 빼기 · Copy = 로컬 사본).
+  - 공유 저장소(PC 별, `active.json` 의 `shared_repo`): 처음 공유할 때 지금 Store Repo 를 쓸지 묻는다. 설정이 없으면 로컬 프로파일들의
+    Store Repo 중 `shared_profiles/` 가 있는 저장소를 자동으로 찾는다(새 PC 는 Pull 만 하면 보인다). `File > Shared Profiles Repo...` ·
+    `Show Shared Profiles Folder`.
+  - 덮어쓰기 방지: 창을 닫거나 프로파일을 바꿀 때 **화면에서 바꾼 값이 있을 때만** 저장하고, 공유 파일은 내용이 같으면 쓰지 않는다(키 정렬).
+    Pull 뒤 활성 공유 프로파일을 다시 읽는다 — 다른 PC 가 바꾼 값을 이 PC 창의 옛 값이 되덮지 않는다.
+  - 저장할 때 화면에 없는 프로파일 값(mayapy · Export 설정)을 보존한다(예전엔 Save / 닫기 때 빠졌다).
+  - `prefs.load()` / `save()` 는 활성 (종류, 이름)을 따른다 — `A00211_RefLineage` · Maya 탭 그대로.
+- 검증: 새 시험 `tests/test_shared_profiles.py` **47/47**(PC 두 대 = prefs 폴더 두 개 + 클론 두 개, 오프스크린 UI 포함).
+  기존 `test_data_folders` 43/43 · `test_git_status` 36/36 · `test_ui_paths` 29/29 · `test_structure_library` 51/51 · `test_sync_ui` 108/108 ·
+  `test_file_date` 41/41 · `test_sync_core` 65/65. 이 PC 의 실제 프로파일 10개가 Local 로 그대로 읽히는 것 확인(읽기만). **GUI 확인 아직.**
+
+## [01.67] - 2026-12-13
+
+- **[기능] Pull 해야 할 때 · Push 해야 할 때를 알려 준다** (사용자 요청, `E:/101_20_JUN_DeathCalendar` 와 같은 방식).
+  - **`Pull ●`** (파랑) — GitHub 에 이 PC 에 없는 커밋이 있다. 툴팁에 받을 파일 목록.
+  - **`Push ●`** (주황) — 이 데이터 폴더(`profiles/<Data Folder>`)에 커밋 안 된 기록이 있거나, 커밋했는데 아직 안 올라갔다. 툴팁에 파일 목록.
+    다른 데이터 폴더의 변경은 세지 않는다(Push 가 내 폴더만 올리므로).
+  - Git 그룹 아래 **알림 줄** — `New on GitHub: 2 commits (profiles/JUN 3) - Pull to get the latest. [Pull now] [Later]` /
+    `Not on GitHub yet: 1 changed file - Push to back them up. [Push now] [Later]`. 둘 다면 Pull 먼저. `Later` 는 수가 바뀔 때까지 접는다.
+  - 상태 글자: `Pull needed` / `Push needed` / `Pull needed · Push needed` / `Up to date` / `Could not check GitHub`(툴팁에 이유).
+  - 확인 시점: 시작 1.5 초 뒤 · 20 초마다 로컬(`git status`) · 5 분마다 · 창을 다시 볼 때(마지막 확인 1 분+) `git fetch`(30 초 제한,
+    자격증명 창 없이). Pull · Push · Scan · Data Folder 변경 뒤에도 다시 본다. fetch 는 스레드(`app/ui/git_check.py`)라 창이 멈추지 않고,
+    Pull / Push 는 진행 중인 확인이 끝난 뒤 시작한다. Local 모드에선 꺼진다.
+  - 판정은 `core/git_sync.GitSync.remote_status` (behind · incoming · ahead · pending), 문구는 `pull_text` / `push_text` (UI 비의존).
+- 검증: 새 시험 `tests/test_git_status.py` **36/36**(로컬 bare 저장소 + 클론 두 개, 오프스크린 UI 포함). 기존 `test_data_folders` 43/43 ·
+  `test_sync_ui` 108/108 · `test_ui_paths` 29/29 · `test_structure_library` 51/51 · `test_file_date` 41/41 · `test_sync_core` 65/65. **GUI 확인 아직.**
+
 ## [01.66] - 2026-12-09
 
 - **[버그] 체크박스 하나를 눌렀는데 범위가 통째로 체크되던 것** (사용자 보고, File Date). 행 `a` 를 고르고 체크한 뒤 다른 행 `r` 의 체크박스를

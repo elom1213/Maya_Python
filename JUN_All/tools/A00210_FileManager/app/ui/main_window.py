@@ -1,5 +1,12 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-09
+# last Update date : 2026-12-13
+# v01.68 : 공유 프로파일 (A00340 방식) - 프로파일 = (scope, 이름). Profile 콤보에 '[Shared]', New 에서 Local / Shared,
+#          Make Shared / Make Local, File > Shared Profiles Repo... · Show Shared Profiles Folder. 공유 파일은 데이터 저장소
+#          shared_profiles/ 라 Push 에 함께 올라간다(GitSync extra_rels). 저장은 사용자가 바꾼 값이 있을 때만(_prefs_snapshot) -
+#          Pull 로 받은 새 공유 값을 창의 옛 값이 덮지 않게. Pull 뒤 활성 공유 프로파일을 다시 읽는다.
+# v01.67 : Pull / Push 알림(DeathCalendar 방식) - 백그라운드 git fetch 로 원격과 비교해 Pull ● / Push ● 와 Git 그룹 알림 줄
+#          ('New on GitHub ... Pull now' / 'Not on GitHub yet ... Push now' + Later). 시작 · 20 초마다 로컬, 5 분마다 · 창 활성화(1 분+)
+#          때 fetch. 확인은 app/ui/git_check.py(QThread), 판정 · 문구는 core/git_sync.remote_status · pull_text · push_text.
 # v01.64 : Shrink 했을 때의 크기를 기억 - 줄어든 창 크기를 바꾸면 다음 Shrink 도 그 크기(~/.jun_filemanager/ui_state.json 의 shrunk_size).
 # v01.62 : View > Shrink Animation - Log Replay(기본, app/ui/log_replay_anim.py) / Folder(기존). anim_area 는 QStackedWidget,
 #          고른 위젯 하나만 돈다. 선택은 PC 단위 ~/.jun_filemanager/ui_state.json (core/ui_state.py).
@@ -52,6 +59,7 @@ from Framework.qt.qt import (
     QAction,
     QSizePolicy,
     QTimer,
+    QEvent,
     QActionGroup,
     QStackedWidget,
     Qt,
@@ -70,7 +78,9 @@ from ..core import scanner, prefs as prefs_mod
 from ..core.paths import ui_path, ui_text
 from .checkable_menu import CheckableMenu
 from ..core.store import MetaStore, OutsideProjectRootError
-from ..core.git_sync import GitSync
+from ..core.git_sync import GitSync, sync_hint, pull_text, push_text
+from .git_check import GitCheckThread
+from .profile_dialogs import NewProfileDialog
 from ..core.models import FileRecord, LogEntry
 from .file_table import FileTable
 from .region_capture import RegionCapture
@@ -101,6 +111,11 @@ SHRINK_ANIMS = (
 SHRINK_ANIM_KEY = "shrink_anim"
 #: 줄였을 때의 크기 (v01.64) - ui_state.json
 SHRUNK_SIZE_KEY = "shrunk_size"
+
+# Pull / Push 알림 (v01.67) - 로컬 상태는 자주(가볍다), 원격(fetch)은 드물게
+GIT_CHECK_TICK_MS = 20 * 1000
+GIT_FETCH_EVERY_SEC = 5 * 60
+GIT_FETCH_ON_ACTIVATE_SEC = 60
 
 
 def _valid_size(value):
@@ -260,8 +275,9 @@ class MainWindow(QWidget):
             self.setWindowIcon(QIcon(_sIcon))
 
         # 활성 프로파일을 읽어 시작(집/회사 등 환경별 세팅 묶음 = JSON 1개).
-        self._profile = prefs_mod.get_active()
-        self._prefs = prefs_mod.load_profile(self._profile)
+        self._scope, self._profile = prefs_mod.get_active_ref()
+        self._prefs = prefs_mod.load_profile(self._profile, self._scope)
+        self._prefs_snapshot = None     # 불러온 직후의 화면 값 - 사용자가 바꾼 게 없으면 저장하지 않는다 (v01.68)
 
         self._current_entry = None      # 선택된 파일 entry dict
         self._current_record = None     # 편집 중인 FileRecord
@@ -284,9 +300,23 @@ class MainWindow(QWidget):
         self._shrunk_size = tuple(saved) if _valid_size(saved) else None
         self._shrink_switching = False
 
+        # Pull / Push 알림 (v01.67) - 원격 확인 결과 · 확인 스레드 · 'Later' 로 접어 둔 상태
+        self._git_state = {}
+        self._git_checker = None
+        self._git_check_queued = None          # 확인 중에 또 요청되면 끝난 뒤 한 번 더 (fetch 여부)
+        self._git_last_fetch = 0.0             # time.monotonic() - 0 = 아직 원격을 안 봤다
+        self._dismiss_pull = 0                 # 이 수 이하로 behind 면 알림 줄을 안 띄운다(Later 누른 때의 수)
+        self._dismiss_push = None              # Later 누른 때의 (pending, ahead) - 바뀌면 다시 띄운다
+
         self._build_ui()
         self._load_prefs_to_ui()
         self._refresh_profiles()
+
+        self._git_timer = QTimer(self)
+        self._git_timer.setInterval(GIT_CHECK_TICK_MS)
+        self._git_timer.timeout.connect(self._git_tick)
+        self._git_timer.start()
+        QTimer.singleShot(1500, lambda: self.check_git_status(fetch=True))
 
     # ============================================================== build
 
@@ -308,6 +338,18 @@ class MainWindow(QWidget):
         self.act_start_menu.setEnabled(shell_integration.is_supported())
         self.act_start_menu.triggered.connect(self.add_to_start_menu)
         file_menu.addAction(self.act_start_menu)
+        # 공유 프로파일 (v01.68) - 이 PC 에서 공유 프로파일을 둘 데이터 저장소
+        file_menu.addSeparator()
+        act_shared_repo = QAction("Shared Profiles Repo...", self)
+        act_shared_repo.setToolTip(
+            "Pick the data repo clone that holds the shared profiles (<repo>/shared_profiles) on this PC.\n"
+            "Empty = found automatically from your profiles' Store Repo.")
+        act_shared_repo.triggered.connect(self.on_set_shared_repo)
+        file_menu.addAction(act_shared_repo)
+        act_show_shared = QAction("Show Shared Profiles Folder", self)
+        act_show_shared.triggered.connect(self.on_show_shared_profiles)
+        file_menu.addAction(act_show_shared)
+        file_menu.setToolTipsVisible(True)
 
         # View 메뉴 (v01.62) - 줄어든 동안의 애니메이션 고르기 (A00240 v01.35 와 같은 모양).
         view_menu = self.menu_bar.addMenu("View")
@@ -672,13 +714,15 @@ class MainWindow(QWidget):
     def _build_profile_group(self):
         """세팅 묶음을 이름붙여 저장/전환하는 Profile 그룹(콤보 + New/Rename/Delete)."""
         group = QGroupBox("Profile")
+        self.profile_group = group
         row = QHBoxLayout(group)
 
         self.cmb_profile = QComboBox()
         self.cmb_profile.setToolTip(
-            "Active settings profile (each is its own JSON in ~/.jun_filemanager/profiles).\n"
-            "Switching loads that profile's Project Root / Store Repo / Scan Dir / etc.")
-        self.cmb_profile.currentTextChanged.connect(self.on_profile_changed)
+            "Active settings profile. Switching loads its Project Root / Store Repo / Scan Dir / etc.\n"
+            "Local = this PC only (~/.jun_filemanager/profiles).\n"
+            "[Shared] = same settings on every PC (<data repo>/shared_profiles, sent with Push).")
+        self.cmb_profile.currentIndexChanged.connect(self._on_profile_index)
 
         btn_new = QPushButton("New")
         btn_new.setToolTip("Create a new profile from the current settings")
@@ -689,12 +733,16 @@ class MainWindow(QWidget):
         btn_delete = QPushButton("Delete")
         btn_delete.setToolTip("Delete the current profile")
         btn_delete.clicked.connect(self.on_delete_profile)
+        # v01.68 : 로컬 <-> 공유. 글자는 지금 프로파일 종류에 따라 Make Shared / Make Local.
+        self.btn_profile_scope = QPushButton("Make Shared")
+        self.btn_profile_scope.clicked.connect(self.on_toggle_profile_scope)
 
         row.addWidget(QLabel("Profile"))
         row.addWidget(self.cmb_profile, stretch=1)
         row.addWidget(btn_new)
         row.addWidget(btn_rename)
         row.addWidget(btn_delete)
+        row.addWidget(self.btn_profile_scope)
 
         return group
 
@@ -889,7 +937,9 @@ class MainWindow(QWidget):
     def _build_git_group(self):
         self.git_group = QGroupBox(
             "Git Sync  (records / thumbnails only — originals are never pushed)")
-        row = QHBoxLayout(self.git_group)
+        box = QVBoxLayout(self.git_group)
+        row = QHBoxLayout()
+        box.addLayout(row)
 
         self.btn_pull = QPushButton("Pull")
         self.btn_pull.clicked.connect(self.on_pull)
@@ -910,7 +960,187 @@ class MainWindow(QWidget):
         row.addWidget(self.btn_switch_branch)
         row.addWidget(self.lbl_git_status, stretch=1)
 
+        # 알림 줄 (v01.67) - Pull 이나 Push 가 필요할 때만 보인다. 'Later' = 수가 늘 때까지 접어 둔다.
+        self.git_notice = QFrame()
+        self.git_notice.setObjectName("gitNotice")
+        notice_row = QHBoxLayout(self.git_notice)
+        notice_row.setContentsMargins(8, 3, 4, 3)
+        self.lbl_git_notice = QLabel("")
+        self.lbl_git_notice.setWordWrap(True)
+        self.btn_git_notice = QPushButton("Pull now")
+        self.btn_git_notice.clicked.connect(self._git_notice_action)
+        self.btn_git_notice_later = QPushButton("Later")
+        self.btn_git_notice_later.setToolTip("Hide this until something new comes in")
+        self.btn_git_notice_later.clicked.connect(self._git_notice_dismiss)
+        notice_row.addWidget(self.lbl_git_notice, stretch=1)
+        notice_row.addWidget(self.btn_git_notice)
+        notice_row.addWidget(self.btn_git_notice_later)
+        self.git_notice.setVisible(False)
+        self._git_notice_kind = ""
+        box.addWidget(self.git_notice)
+
         return self.git_group
+
+    # ------------------------------------------------ Pull / Push 알림 (v01.67)
+
+    def _git_check_ready(self):
+        """원격 확인을 해도 되는 상태인지 - git 모드 · Store Repo 가 클론 · 창이 아직 살아 있음."""
+        if getattr(self, "_closing", False):
+            return None
+        if (self.cmb_source_mode.currentData() or "git") == "local":
+            return None
+        git = self._make_git()
+        if not git.store_dir or not git.is_repo():
+            return None
+        return git
+
+    def check_git_status(self, fetch=True):
+        """백그라운드로 (git fetch +) 원격과 비교. 이미 확인 중이면 끝난 뒤 한 번 더(fetch 는 OR)."""
+        git = self._git_check_ready()
+        if git is None:
+            self._git_state = {}
+            self._refresh_git_indicators()
+            return False
+        if self._git_checker is not None:
+            self._git_check_queued = bool(fetch or self._git_check_queued)
+            return False
+        if fetch:
+            self._git_last_fetch = time.monotonic()
+        self._git_checker = GitCheckThread(git, fetch, self)
+        self._git_checker.done.connect(self._git_status_done)
+        self._git_checker.finished.connect(self._git_checker_finished)
+        self._git_checker.start()
+        return True
+
+    def _git_status_done(self, st):
+        if getattr(self, "_closing", False):
+            return
+        before = self._git_state.get("behind", 0)
+        self._git_state = dict(st or {})
+        behind = self._git_state.get("behind", 0)
+        if behind and behind != before:
+            self.log(pull_text(self._git_state))
+        self._refresh_git_indicators()
+
+    def _git_checker_finished(self):
+        thread = self._git_checker
+        self._git_checker = None
+        if thread is not None:
+            thread.deleteLater()
+        queued = self._git_check_queued
+        self._git_check_queued = None
+        if queued is not None and not getattr(self, "_closing", False):
+            self.check_git_status(fetch=queued)
+
+    def _wait_git_checker(self):
+        """Pull / Push 직전 - 확인 중인 fetch 가 있으면 끝날 때까지 기다린다(같은 저장소 ref 잠금 충돌 방지)."""
+        if self._git_checker is not None:
+            self._git_checker.wait(GitSync.FETCH_TIMEOUT * 1000 + 5000)
+
+    def _git_tick(self):
+        """20 초마다 로컬 상태(커밋 안 된 기록), 5 분마다 원격까지."""
+        stale = time.monotonic() - self._git_last_fetch > GIT_FETCH_EVERY_SEC
+        self.check_git_status(fetch=stale)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.ActivationChange and self.isActiveWindow():
+            if time.monotonic() - self._git_last_fetch > GIT_FETCH_ON_ACTIVATE_SEC:
+                self.check_git_status(fetch=True)
+
+    def _git_hint(self):
+        """'pull' / 'push' / '' - Later 로 접어 둔 것은 뺀다."""
+        st = self._git_state
+        kind = sync_hint(st)
+        if not st.get("behind"):
+            self._dismiss_pull = 0
+        if not (st.get("pending") or st.get("ahead")):
+            self._dismiss_push = None
+        if kind == "pull" and st.get("behind", 0) <= self._dismiss_pull:
+            kind = "push" if (st.get("pending") or st.get("ahead")) else ""
+        if kind == "push" and self._dismiss_push == self._push_key():
+            kind = ""
+        return kind
+
+    def _push_key(self):
+        st = self._git_state
+        return (tuple(st.get("pending", [])), st.get("ahead", 0))
+
+    def _refresh_git_indicators(self):
+        """Pull ● / Push ● · 버튼 툴팁 · 상태 글자 · 알림 줄을 _git_state 에 맞춘다."""
+        if not hasattr(self, "btn_pull"):
+            return
+        st = self._git_state
+        behind = st.get("behind", 0)
+        pending = st.get("pending", [])
+        ahead = st.get("ahead", 0)
+        need_push = bool(pending or ahead)
+
+        self.btn_pull.setText("Pull ●" if behind else "Pull")
+        self.btn_push.setText("Push ●" if need_push else "Push")
+        self.btn_pull.setStyleSheet("color: #6ab4ff; font-weight: bold;" if behind else "")
+        self.btn_push.setStyleSheet("color: #ffb347; font-weight: bold;" if need_push else "")
+
+        tip = "Get the latest records from GitHub (whole data repo)"
+        if behind:
+            tip += "\n" + pull_text(st)
+            incoming = st.get("incoming", [])
+            if incoming:
+                tip += "\n" + "\n".join(incoming[:12]) + ("\n..." if len(incoming) > 12 else "")
+        elif st.get("error"):
+            tip += "\nLast check: " + st["error"]
+        elif st:
+            tip += "\nUp to date with GitHub."
+        self.btn_pull.setToolTip(tip)
+
+        tip = "Send this data folder's records to GitHub"
+        if need_push:
+            tip += "\n" + push_text(st)
+            if pending:
+                tip += "\n" + "\n".join(pending[:12]) + ("\n..." if len(pending) > 12 else "")
+        self.btn_push.setToolTip(tip)
+
+        if st and (self.cmb_source_mode.currentData() or "git") != "local":
+            if behind and need_push:
+                status = "Pull needed · Push needed"
+            elif behind:
+                status = "Pull needed"
+            elif need_push:
+                status = "Push needed"
+            elif st.get("error"):
+                status = "Could not check GitHub"
+            else:
+                status = "Up to date" if st.get("fetched") or self._git_last_fetch else ""
+            self.lbl_git_status.setText(status)
+            self.lbl_git_status.setToolTip(st.get("error", ""))
+
+        kind = self._git_hint()
+        self._git_notice_kind = kind
+        if kind == "pull":
+            self.lbl_git_notice.setText("\u2b07  " + pull_text(st))
+            self.btn_git_notice.setText("Pull now")
+            self.git_notice.setStyleSheet(
+                "#gitNotice { background: #1f3550; border: 1px solid #3d6a9e; border-radius: 4px; }")
+        elif kind == "push":
+            self.lbl_git_notice.setText("\u2b06  " + push_text(st))
+            self.btn_git_notice.setText("Push now")
+            self.git_notice.setStyleSheet(
+                "#gitNotice { background: #4a3417; border: 1px solid #9e6f2d; border-radius: 4px; }")
+        self.lbl_git_notice.setToolTip(self.lbl_git_notice.text())
+        self.git_notice.setVisible(bool(kind))
+
+    def _git_notice_action(self):
+        if self._git_notice_kind == "pull":
+            self.on_pull()
+        elif self._git_notice_kind == "push":
+            self.on_push()
+
+    def _git_notice_dismiss(self):
+        if self._git_notice_kind == "pull":
+            self._dismiss_pull = self._git_state.get("behind", 0)
+        elif self._git_notice_kind == "push":
+            self._dismiss_push = self._push_key()
+        self._refresh_git_indicators()
 
     # ============================================================== prefs
 
@@ -949,6 +1179,7 @@ class MainWindow(QWidget):
 
         # Sync 탭의 PC 별 값(루트 실제 경로 · 이 PC 만 제외 · 화면 상태) - 데이터 폴더가 정해진 뒤에 (v01.47)
         self.sync_tab.load_prefs(self._prefs)
+        self._prefs_snapshot = self._collect_prefs()
 
     def _collect_prefs(self):
         # 현재 입력 칸의 값을 활성 모드 슬롯에 먼저 반영(두 모드 경로를 모두 보존).
@@ -969,97 +1200,322 @@ class MainWindow(QWidget):
             **self.sync_tab.prefs_values(),
         }
 
+    def _merged_prefs(self):
+        """화면 값 + 화면에 없는 프로파일 값(mayapy · Export 등 다른 탭이 prefs 로 직접 쓰는 값)을 보존 (v01.68)."""
+        merged = dict(prefs_mod.load_profile(self._profile, self._scope))
+        merged.update(self._collect_prefs())
+        return merged
+
     def on_save_settings(self):
-        self._prefs = self._collect_prefs()
-        path = prefs_mod.save_profile(self._profile, self._prefs)
-        self.log(f"Settings saved to profile '{self._profile}': {path}")
+        try:
+            path = prefs_mod.save_profile(self._profile, self._merged_prefs(), self._scope)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Profile", str(exc))
+            return
+        self._prefs = prefs_mod.load_profile(self._profile, self._scope)
+        self._prefs_snapshot = self._collect_prefs()
+        self.log(f"Settings saved to {self._scope} profile '{self._profile}': {ui_path(path)}")
 
     def _save_current_to_active(self):
-        """현재 UI 값을 활성 프로파일에 silent 저장(전환/종료 시 편집 유실 방지)."""
-        self._prefs = self._collect_prefs()
-        prefs_mod.save_profile(self._profile, self._prefs)
+        """현재 UI 값을 활성 프로파일에 silent 저장(전환/종료 시 편집 유실 방지).
+        v01.68 : 불러온 뒤 화면에서 바뀐 게 없으면 저장하지 않는다 - 공유 프로파일을 Pull 로 새로 받았는데
+        창에 남은 옛 값이 그걸 덮어쓰지 않게(로컬도 같은 규칙, 결과는 같다)."""
+        current = self._collect_prefs()
+        if self._prefs_snapshot is not None and current == self._prefs_snapshot:
+            return
+        try:
+            prefs_mod.save_profile(self._profile, self._merged_prefs(), self._scope)
+        except ValueError as exc:                 # 공유 저장소가 사라짐 등
+            self.log(f"[Warning] Profile not saved: {exc}")
+            return
+        self._prefs = prefs_mod.load_profile(self._profile, self._scope)
+        self._prefs_snapshot = current
 
     # ============================================================ profiles
 
+    @staticmethod
+    def _profile_label(scope, name):
+        return name + "  [Shared]" if scope == prefs_mod.SCOPE_SHARED else name
+
     def _refresh_profiles(self):
-        """프로파일 콤보를 현재 목록으로 갱신하고 활성 프로파일을 선택한다."""
+        """프로파일 콤보를 현재 목록(로컬 다음 공유)으로 갱신하고 활성 프로파일을 선택한다."""
         self.cmb_profile.blockSignals(True)
         self.cmb_profile.clear()
-        self.cmb_profile.addItems(prefs_mod.list_profiles())
-        idx = self.cmb_profile.findText(self._profile)
-        if idx >= 0:
-            self.cmb_profile.setCurrentIndex(idx)
+        refs = prefs_mod.list_all_profiles()
+        if (self._scope, self._profile) not in refs:        # 공유 저장소가 안 보이는 등 - 그래도 지금 것은 보이게
+            refs.append((self._scope, self._profile))
+        for scope, name in refs:
+            self.cmb_profile.addItem(self._profile_label(scope, name), (scope, name))
+        for i in range(self.cmb_profile.count()):
+            if tuple(self.cmb_profile.itemData(i)) == (self._scope, self._profile):
+                self.cmb_profile.setCurrentIndex(i)
+                break
         self.cmb_profile.blockSignals(False)
+        self._update_profile_scope_ui()
 
-    def on_profile_changed(self, name):
-        """콤보에서 다른 프로파일 선택 → 현재 값 자동저장 후 새 프로파일 로드."""
-        if not name or name == self._profile:
+    def _update_profile_scope_ui(self):
+        """그룹 제목 · Make Shared/Local 버튼을 지금 프로파일 종류에 맞춘다."""
+        if not hasattr(self, "btn_profile_scope"):
+            return
+        if self._scope == prefs_mod.SCOPE_SHARED:
+            repo = prefs_mod.shared_repo()
+            self.profile_group.setTitle("Profile  -  Shared (same on every PC - Push to send changes)")
+            self.profile_group.setToolTip("Shared profile file: {0}\nStore Repo, mayapy and Sync paths stay per PC.".format(
+                ui_path(prefs_mod.profile_path(self._profile, self._scope)) or "(shared repo not found)"))
+            self.btn_profile_scope.setText("Make Local")
+            self.btn_profile_scope.setToolTip(
+                "Turn this shared profile into a local one (this PC only).\n"
+                "You choose to move it (other PCs lose it after Push) or keep a copy.\nShared repo: {0}".format(repo or "-"))
+        else:
+            self.profile_group.setTitle("Profile  -  Local (this PC only)")
+            self.profile_group.setToolTip("Local profile file: {0}".format(
+                ui_path(prefs_mod.profile_path(self._profile, self._scope))))
+            self.btn_profile_scope.setText("Make Shared")
+            self.btn_profile_scope.setToolTip(
+                "Move this profile to the shared profiles (<data repo>/shared_profiles)\n"
+                "so every PC gets the same settings after Push / Pull.\n"
+                "Store Repo, mayapy and Sync paths stay per PC.")
+
+    def _on_profile_index(self, index):
+        ref = self.cmb_profile.itemData(index) if index >= 0 else None
+        if ref:
+            self.on_profile_changed(ref[1], ref[0])
+
+    def _activate_profile(self, name, scope):
+        """프로파일을 활성으로 하고 UI 에 로드(떠나는 프로파일 저장은 부른 쪽이)."""
+        self._scope, self._profile = scope, name
+        prefs_mod.set_active(name, scope)
+        self._prefs = prefs_mod.load_profile(name, scope)
+        self._load_prefs_to_ui()
+        self._refresh_profiles()
+        self._refresh_other_tabs()
+        self.check_git_status(fetch=False)
+
+    def on_profile_changed(self, name, scope=None):
+        """콤보에서 다른 프로파일 선택 → 현재 값 자동저장 후 새 프로파일 로드.
+        scope 가 없으면(옛 호출) 로컬 먼저, 없으면 공유."""
+        if not name:
+            return
+        if scope is None:
+            scope = (prefs_mod.SCOPE_LOCAL if prefs_mod.profile_exists(name, prefs_mod.SCOPE_LOCAL)
+                     else prefs_mod.SCOPE_SHARED)
+        if (scope, name) == (self._scope, self._profile):
             return
         # 1) 떠나는 프로파일에 현재 UI 값을 자동 저장(유실 방지).
         self._save_current_to_active()
-        # 2) 새 프로파일을 활성화하고 UI 에 로드.
-        self._profile = name
-        prefs_mod.set_active(name)
-        self._prefs = prefs_mod.load_profile(name)
-        self._load_prefs_to_ui()
-        # 3) Store Repo 가 바뀌었으니 다른 탭의 저장 목록도 새 기준으로 새로고침.
-        self._refresh_other_tabs()
-        self.log(f"Switched to profile '{name}'.")
+        # 2) 새 프로파일을 활성화하고 UI 에 로드 + 3) 다른 탭 새로고침.
+        self._activate_profile(name, scope)
+        self.log(f"Switched to {scope} profile '{name}'.")
+
+    def _reload_shared_after_pull(self):
+        """Pull 로 활성 공유 프로파일이 바뀌었을 수 있다 - 화면에서 바꾼 게 없으면 다시 읽는다 (v01.68)."""
+        if self._scope != prefs_mod.SCOPE_SHARED:
+            return
+        if self._prefs_snapshot is not None and self._collect_prefs() != self._prefs_snapshot:
+            self.log("[Warning] Shared profile has unsaved edits on this PC - not reloaded after Pull.")
+            return
+        if not prefs_mod.profile_exists(self._profile, self._scope):
+            self.log(f"Shared profile '{self._profile}' was removed on another PC.")
+            self._refresh_profiles()
+            return
+        fresh = prefs_mod.load_profile(self._profile, self._scope)
+        if fresh != self._prefs:
+            self._prefs = fresh
+            self._load_prefs_to_ui()
+            self._refresh_other_tabs()
+            self.log(f"Reloaded shared profile '{self._profile}' (updated by Pull).")
+        self._refresh_profiles()
+
+    # ------------------------------------------------------------ 공유 저장소 (v01.68)
+
+    def _ensure_shared_repo(self):
+        """공유 프로파일을 둘 저장소. 이 PC 에 없으면 지금 Store Repo(git 클론)를 쓸지 묻는다. 반환: 경로 또는 ""."""
+        repo = prefs_mod.shared_repo()
+        if repo:
+            return repo
+        git = self._make_git()
+        if not git.store_dir or not git.is_repo():
+            QMessageBox.warning(
+                self, "Shared Profiles",
+                "No shared profiles repo on this PC.\n"
+                "Pull the data repo first (Store Repo), or use File > Shared Profiles Repo...")
+            return ""
+        store = ui_path(git.store_dir)
+        ok = QMessageBox.question(
+            self, "Shared Profiles",
+            "Keep shared profiles in this data repo?\n\n{0}/{1}\n\n"
+            "They are sent with Push and other PCs get them with Pull.".format(store, prefs_mod.SHARED_PROFILES_REL))
+        if ok != QMessageBox.Yes:
+            return ""
+        prefs_mod.set_shared_repo(store)
+        self.log(f"Shared profiles repo: {store}")
+        return store
+
+    def on_set_shared_repo(self, *args):
+        start = prefs_mod.shared_repo() or self.ipf_store_dir.text().strip() or os.path.expanduser("~")
+        folder = QFileDialog.getExistingDirectory(self, "Shared Profiles Repo (data repo clone)", start)
+        if not folder:
+            return
+        if not os.path.isdir(os.path.join(folder, ".git")):
+            QMessageBox.warning(self, "Shared Profiles", "Pick the data repo clone (a folder with .git).")
+            return
+        self._save_current_to_active()
+        prefs_mod.set_shared_repo(folder)
+        self.log(f"Shared profiles repo: {ui_path(folder)}")
+        self._refresh_profiles()
+        self.check_git_status(fetch=False)
+
+    def on_show_shared_profiles(self, *args):
+        folder = prefs_mod.profiles_dir(prefs_mod.SCOPE_SHARED)
+        if not folder:
+            missing = prefs_mod.shared_repo_missing()
+            QMessageBox.information(
+                self, "Shared Profiles",
+                ("Shared profiles repo not found on this PC: {0}".format(missing) if missing
+                 else "No shared profiles repo on this PC yet.") + "\nUse File > Shared Profiles Repo...")
+            return
+        os.makedirs(folder, exist_ok=True)
+        open_path(folder)
+        self.log(f"Shared profiles folder: {ui_path(folder)}")
+
+    def _new_profile_dialog(self):
+        """New Profile 대화상자 - (이름, scope) 또는 None. 테스트가 바꿔 끼운다."""
+        dlg = NewProfileDialog(prefs_mod.shared_repo() or ui_path(self.ipf_store_dir.text()),
+                               default_scope=self._scope, parent=self)
+        if dlg.exec() != QDialog.Accepted:
+            return None
+        return dlg.name(), dlg.scope()
 
     def on_new_profile(self):
-        raw, ok = QInputDialog.getText(self, "New Profile", "Profile name:")
-        if not ok:
+        picked = self._new_profile_dialog()
+        if not picked:
             return
-        name = prefs_mod.sanitize_name(raw)
+        name, scope = picked
         if not name:
             QMessageBox.warning(self, "Profile", "Enter a valid profile name.")
             return
-        if name in prefs_mod.list_profiles():
-            QMessageBox.warning(self, "Profile", f"Profile '{name}' already exists.")
+        if scope == prefs_mod.SCOPE_SHARED and not self._ensure_shared_repo():
+            return
+        if prefs_mod.profile_exists(name, scope):
+            QMessageBox.warning(self, "Profile", f"A {scope} profile '{name}' already exists.")
             return
         # 떠나는 프로파일을 저장한 뒤, 현재 세팅을 그대로 담은 새 프로파일을 만든다.
         self._save_current_to_active()
-        self._profile = name
-        prefs_mod.set_active(name)
-        prefs_mod.save_profile(name, self._collect_prefs())
-        self._refresh_profiles()
-        self.log(f"Created profile '{name}' (copied current settings).")
+        data = self._merged_prefs()
+        prefs_mod.save_profile(name, data, scope)
+        self._activate_profile(name, scope)
+        self.log(f"Created {scope} profile '{name}' (copied current settings)."
+                 + (" Push to send it to other PCs." if scope == prefs_mod.SCOPE_SHARED else ""))
 
     def on_rename_profile(self):
-        old = self._profile
+        old, scope = self._profile, self._scope
         raw, ok = QInputDialog.getText(self, "Rename Profile", "New name:", text=old)
         if not ok:
             return
         new = prefs_mod.sanitize_name(raw)
         if not new or new == old:
             return
-        if new in prefs_mod.list_profiles():
-            QMessageBox.warning(self, "Profile", f"Profile '{new}' already exists.")
+        if prefs_mod.profile_exists(new, scope):
+            QMessageBox.warning(self, "Profile", f"A {scope} profile '{new}' already exists.")
             return
         self._save_current_to_active()
-        prefs_mod.rename_profile(old, new)
+        prefs_mod.rename_profile(old, new, scope)
         self._profile = new
         self._refresh_profiles()
-        self.log(f"Renamed profile '{old}' -> '{new}'.")
+        self.check_git_status(fetch=False)
+        self.log(f"Renamed {scope} profile '{old}' -> '{new}'.")
 
     def on_delete_profile(self):
-        name = self._profile
-        if len(prefs_mod.list_profiles()) <= 1:
+        name, scope = self._profile, self._scope
+        if len(prefs_mod.list_all_profiles()) <= 1:
             QMessageBox.warning(self, "Profile", "At least one profile must remain.")
             return
-        ok = QMessageBox.question(
-            self, "Profile", f"Delete profile '{name}'?")
+        if scope == prefs_mod.SCOPE_SHARED:
+            text = (f"Delete shared profile '{name}'?\n\n"
+                    "It is removed from the shared profiles - other PCs lose it after you Push.")
+        else:
+            text = f"Delete profile '{name}'?"
+        ok = QMessageBox.question(self, "Profile", text)
         if ok != QMessageBox.Yes:
             return
-        prefs_mod.delete_profile(name)
-        remaining = prefs_mod.list_profiles()
-        self._profile = remaining[0]
-        prefs_mod.set_active(self._profile)
-        self._prefs = prefs_mod.load_profile(self._profile)
-        self._refresh_profiles()
-        self._load_prefs_to_ui()
-        self._refresh_other_tabs()
-        self.log(f"Deleted profile '{name}'. Active is now '{self._profile}'.")
+        prefs_mod.delete_profile(name, scope)
+        nxt_scope, nxt = prefs_mod.list_all_profiles()[0]
+        self._activate_profile(nxt, nxt_scope)
+        self.log(f"Deleted {scope} profile '{name}'. Active is now '{self._profile}'.")
+
+    def on_toggle_profile_scope(self):
+        if self._scope == prefs_mod.SCOPE_SHARED:
+            self.on_make_local()
+        else:
+            self.on_make_shared()
+
+    def on_make_shared(self):
+        """로컬 프로파일 -> 공유 (옮긴다). 같은 이름의 공유 프로파일이 있으면 덮어쓸지 묻는다."""
+        name = self._profile
+        if self._scope != prefs_mod.SCOPE_LOCAL:
+            return
+        if not self._ensure_shared_repo():
+            return
+        self._save_current_to_active()
+        overwrite = False
+        if prefs_mod.profile_exists(name, prefs_mod.SCOPE_SHARED):
+            ok = QMessageBox.question(
+                self, "Make Shared",
+                f"A shared profile '{name}' already exists.\nReplace it with this PC's settings?")
+            if ok != QMessageBox.Yes:
+                return
+            overwrite = True
+        try:
+            path = prefs_mod.share_profile(name, overwrite=overwrite)
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, "Make Shared", str(exc))
+            return
+        self._activate_profile(name, prefs_mod.SCOPE_SHARED)
+        self.log(f"Profile '{name}' is now shared: {ui_path(path)} - Push to send it to other PCs.")
+
+    def _ask_make_local_mode(self, name):
+        """'move' / 'copy' / None. 테스트가 바꿔 끼운다."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Make Local")
+        box.setText(f"Make shared profile '{name}' a local profile (this PC only)?")
+        box.setInformativeText(
+            "Move: remove it from the shared profiles - other PCs lose it after you Push.\n"
+            "Copy: keep the shared one and make a local copy.")
+        btn_move = box.addButton("Move", QMessageBox.AcceptRole)
+        btn_copy = box.addButton("Copy", QMessageBox.ActionRole)
+        box.addButton(QMessageBox.Cancel)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is btn_move:
+            return "move"
+        if clicked is btn_copy:
+            return "copy"
+        return None
+
+    def on_make_local(self):
+        """공유 프로파일 -> 로컬 (옮기기 또는 복사)."""
+        name = self._profile
+        if self._scope != prefs_mod.SCOPE_SHARED:
+            return
+        mode = self._ask_make_local_mode(name)
+        if not mode:
+            return
+        self._save_current_to_active()
+        overwrite = False
+        if prefs_mod.profile_exists(name, prefs_mod.SCOPE_LOCAL):
+            ok = QMessageBox.question(
+                self, "Make Local", f"A local profile '{name}' already exists.\nReplace it?")
+            if ok != QMessageBox.Yes:
+                return
+            overwrite = True
+        try:
+            path = prefs_mod.make_local_profile(name, keep_shared=(mode == "copy"), overwrite=overwrite)
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, "Make Local", str(exc))
+            return
+        self._activate_profile(name, prefs_mod.SCOPE_LOCAL)
+        self.log(f"Profile '{name}' is now local ({'copied' if mode == 'copy' else 'moved'}): {ui_path(path)}"
+                 + (" - Push to remove the shared one on other PCs." if mode == "move" else ""))
 
     def _refresh_other_tabs(self):
         """프로파일 전환으로 Store Repo 가 바뀌면 Lineage/Sync 목록을 갱신.
@@ -1081,6 +1537,11 @@ class MainWindow(QWidget):
         self._remember_shrunk_size()
 
     def closeEvent(self, event):
+        # v01.67 원격 확인 멈춤 - 스레드가 끝난 뒤 사라진 창을 건드리지 않게
+        self._closing = True
+        self._git_timer.stop()
+        if self._git_checker is not None:
+            self._git_checker.wait(GitSync.FETCH_TIMEOUT * 1000 + 5000)
         # v01.64 줄인 채로 닫아도 그 크기를 남긴다
         self._save_shrunk_size()
         # 창을 닫을 때 현재 UI 값을 활성 프로파일에 저장(다음 실행에 복원).
@@ -1171,18 +1632,29 @@ class MainWindow(QWidget):
         if is_git:
             self._update_git_title()
             self.lbl_git_status.setText("")
+            if hasattr(self, "_git_timer"):          # 시작 때는 __init__ 의 첫 확인이 한다
+                self.check_git_status(fetch=True)
         else:
+            self._git_state = {}
+            self._refresh_git_indicators()
             self.git_group.setTitle("Git Sync  (disabled in Local mode)")
             self.lbl_git_status.setText(
                 "Local mode — records/thumbnails are read/written directly under "
                 "the Shared Folder. No git; use Scan to refresh.")
 
     def _make_git(self):
+        store = self.ipf_store_dir.text().strip()
+        # v01.68 : 이 저장소가 공유 프로파일 저장소면 Push 가 shared_profiles/ 도 함께 올린다.
+        extra = []
+        shared = prefs_mod.shared_repo()
+        if store and shared and os.path.normcase(os.path.normpath(store)) == os.path.normcase(os.path.normpath(shared)):
+            extra.append(prefs_mod.SHARED_PROFILES_REL)
         return GitSync(
-            self.ipf_store_dir.text().strip(),
+            store,
             self.ipf_remote.text().strip() or data_repo.DATA_REPO_REMOTE,
             self.ipf_branch.currentText().strip() or data_repo.DATA_REPO_BRANCH,
             data_folder=self.cmb_data_folder.currentText().strip() or data_repo.DEFAULT_DATA_FOLDER,
+            extra_rels=extra,
         )
 
     def _data_folder_names(self):
@@ -1197,6 +1669,7 @@ class MainWindow(QWidget):
         self._last_data_folder = folder
         self._update_git_title()
         self._refresh_other_tabs()
+        self.check_git_status(fetch=False)        # 올릴 범위(내 폴더)가 바뀌었다
         self.log("Data folder: {0}".format(self._effective_store_dir() or "(not set)"))
 
     def _update_git_title(self):
@@ -1304,6 +1777,7 @@ class MainWindow(QWidget):
         self.log(f"Scanned {len(self._scanned_entries)} file(s) in {scan_dir}")
         self._rebuild_type_menu()
         self._apply_file_filter()
+        self.check_git_status(fetch=False)        # 기록 저장 뒤에도 불린다 - Push ● 갱신 (v01.67)
 
     # --------------------------------------------------- File Types 확장자 필터
 
@@ -1682,10 +2156,16 @@ class MainWindow(QWidget):
 
         if not self._branch_ok(git):
             return
+        self._wait_git_checker()
         ok, out = git.pull()
         self.log(out)
-        self.lbl_git_status.setText("Pull OK" if ok else "Pull failed")
         if ok:
+            self._git_state = dict(self._git_state, behind=0, incoming=[])
+            self._refresh_git_indicators()
+        self.lbl_git_status.setText("Pull OK" if ok else "Pull failed")
+        self.check_git_status(fetch=False)
+        if ok:
+            self._reload_shared_after_pull()
             self.on_scan()
             # git pull 은 브랜치 전체를 받는다 - 다른 PC 가 올린 구조 · 카테고리도 들어왔을 수 있다 (v01.60).
             try:
@@ -1718,9 +2198,13 @@ class MainWindow(QWidget):
         git = self._ready_git()
         if git is None:
             return False
+        self._wait_git_checker()
         ok, out = git.pull()
         self.log(out)
         self.lbl_git_status.setText("Pull OK" if ok else "Pull failed")
+        self.check_git_status(fetch=False)
+        if ok:
+            self._reload_shared_after_pull()
         return ok
 
     def _sync_git_push(self, message):
@@ -1728,9 +2212,11 @@ class MainWindow(QWidget):
         git = self._ready_git()
         if git is None:
             return False
+        self._wait_git_checker()
         ok, out = git.push(message)
         self.log(out)
         self.lbl_git_status.setText("Push OK" if ok else "Push failed")
+        self.check_git_status(fetch=False)
         return ok
 
     def on_push(self):
@@ -1753,8 +2239,11 @@ class MainWindow(QWidget):
         if not self._branch_ok(git):
             return
         author = self.ipf_author.text().strip() or "unknown"
-        message = f"Update records by {author} ({self._now_iso()}) [{git.data_rel or 'all'}]"
+        scope_text = ", ".join(git._push_rels()) or "all"
+        message = f"Update records by {author} ({self._now_iso()}) [{scope_text}]"
 
+        self._wait_git_checker()
         ok, out = git.push(message)
         self.log(out)
         self.lbl_git_status.setText("Push OK" if ok else "Push failed")
+        self.check_git_status(fetch=False)

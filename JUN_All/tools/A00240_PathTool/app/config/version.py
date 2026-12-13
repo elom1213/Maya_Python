@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-02
+# last Update date : 2026-12-13
 # A00240_PathTool - version info
 # 01.31  창 높이 자동 맞춤 - 탭(중첩 포함)을 바꿀 때마다 창 높이를 지금 보이는 페이지에 맞춘다.
 #        스크롤 없이 다 보이고 짧은 페이지로 가면 줄어든다. 페이지가 화면보다 길면 화면 높이에서 멈춤.
@@ -35,5 +35,15 @@
 #        (사용자 요청으로 확인 - A00210 File Date 와 같은 증상). 원인 · 수정은 공용 Framework checkTree(누르는 동안의 마우스 이동을 먹는다) -
 #        이 툴의 코드는 바뀌지 않았다. 체크박스가 있는 곳은 이 팝업뿐(Tree 탭 · 리스트 · Junctions 표에는 없다).
 
-VERSION = "01.40"
-LAST_UPDATE = "2026-12-09"
+# 01.41  Copy Names 탭 - 트리에서 체크한 폴더들의 이름으로 목적지에 빈 폴더를 만든다(파일은 복사 안 함, 사용자 요청).
+#        이름 규칙은 A00330_NamingTool Quick Rename 처럼 Replace -> Trim(-1 Front / -1 Rear) -> Insert(Position) 순서,
+#        미리보기 표에 새 이름 · 상태(ready / exists / duplicate / invalid name), Keep hierarchy 옵션. 로직은 core/name_copy.py.
+
+# 01.42  Copy Names - Path Tree 와 Preview 사이 선을 끌면 트리가 컨트롤 줄 최소 폭(약 830px)에서 멈추지 않고 끝까지 줄어든다(사용자 요청).
+#        좁아지면 트리 내용은 오른쪽부터 잘리고 Preview 가 덮는다.
+
+# 01.43  ShortCut > Create > Path 다이얼로그의 Path 줄에 [Paste] - 클립보드 텍스트(첫 줄)를 경로로 붙여넣기(사용자 요청).
+#        탐색기 '경로로 복사' 의 앞뒤 따옴표는 떼고 normpath. 클립보드가 비면 안내만.
+
+VERSION = "01.43"
+LAST_UPDATE = "2026-12-13"

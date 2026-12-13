@@ -106,5 +106,16 @@
 #        드래그 선택 -> 놓을 때 "고른 행 전부" 규칙이 그 범위를 체크(누르는 동안 1px 만 움직여도). 누르는 동안의 이동을 먹는다.
 #        시험 Framework/tests/test_check_drag.py 22/22 (수정 전 5/22).
 
-VERSION = "01.66"
-LAST_UPDATE = "2026-12-09"
+# 01.67  Pull / Push 알림(사용자 요청, E:/101_20_JUN_DeathCalendar 방식). 백그라운드 git fetch 로 원격과 비교해
+#        Pull ● (원격에만 있는 커밋) / Push ● (커밋 안 된 내 폴더 기록 · 안 올라간 커밋) + Git 그룹 알림 줄(Pull now / Push now / Later).
+#        시작 · 20 초마다 로컬, 5 분마다 · 창 활성화(1 분+) 때 fetch. core/git_sync.remote_status, ui/git_check.py(QThread).
+#        시험 tests/test_git_status.py 36/36.
+
+# 01.68  공유 프로파일(사용자 요청, A00340_SelectionTool v01.17 방식). 프로파일 = (scope, 이름) - Local(이 PC 만, ~/.jun_filemanager/profiles) /
+#        Shared(모든 PC 같은 값, <데이터 저장소>/shared_profiles - Push 에 함께, Pull 로 받는다). 콤보 '[Shared]', New 에서 종류 선택,
+#        Make Shared(옮김) / Make Local(옮김 또는 복사), 공유 Delete 경고. PC 전용 값(Store Repo · mayapy · Sync 경로 · 화면 상태)은
+#        ~/.jun_filemanager/shared_local/<이름>.json. File > Shared Profiles Repo... · Show Shared Profiles Folder.
+#        화면에서 바꾼 게 없으면 저장 안 함 + Pull 뒤 공유 프로파일 다시 읽기(받은 값을 옛 값이 덮지 않게). 시험 test_shared_profiles 47/47.
+
+VERSION = "01.68"
+LAST_UPDATE = "2026-12-13"

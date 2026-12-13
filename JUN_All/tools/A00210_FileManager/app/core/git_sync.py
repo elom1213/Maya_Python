@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-27
+# last Update date : 2026-12-13
 # A00210_FileManager - git sync (UI/DCC 비의존)
 #
 # 중앙 데이터 리포(records/thumbs)를 시스템 git 으로 pull/push 한다.
@@ -16,6 +16,9 @@
 #
 # v01.60 : scope_rel - profiles/<folder> 대신 임의의 저장소 상대 경로만 스테이징(Path Structure 라이브러리 = path_structures).
 #   pull --rebase 가 충돌로 멈추면 rebase --abort 로 되돌린다(예전엔 클론이 'rebase 중' 으로 남아 다음 Pull/Push 가 막혔다).
+#
+# v01.68 : extra_rels - Push 가 데이터 폴더와 함께 shared_profiles/(공유 프로파일)도 올린다.
+# v01.67 : remote_status - fetch 후 behind(Pull 필요) / ahead · pending(Push 필요) 계산. 알림 문구 pull_text / push_text.
 
 import os
 import subprocess
@@ -32,7 +35,7 @@ class GitSync:
 
     PROFILES_DIR = "profiles"
 
-    def __init__(self, store_dir, remote="origin", branch="main", data_folder="", scope_rel=""):
+    def __init__(self, store_dir, remote="origin", branch="main", data_folder="", scope_rel="", extra_rels=()):
         self.store_dir = os.path.abspath(store_dir) if store_dir else ""
         self.remote = remote or "origin"
         self.branch = branch or "main"
@@ -43,22 +46,40 @@ class GitSync:
             self.data_rel = self.scope_rel
         else:
             self.data_rel = "{0}/{1}".format(self.PROFILES_DIR, self.data_folder) if self.data_folder else ""
+        # v01.68 : 같이 올릴 저장소 상대 경로(공유 프로파일 shared_profiles). data_rel 이 없으면(전체) 의미 없다.
+        self.extra_rels = [r.strip().strip("/") for r in (extra_rels or ()) if r and r.strip().strip("/")]
+
+    def _push_rels(self):
+        """Push 가 스테이징하는 범위. [] = 저장소 전체(옛 설정)."""
+        if not self.data_rel:
+            return []
+        return [self.data_rel] + [r for r in self.extra_rels if r != self.data_rel]
 
     # ---------------------------------------------------------------- run
 
-    def _run(self, *args):
-        """git 명령 실행 → (ok, output)."""
+    def _run(self, *args, timeout=None, no_prompt=False):
+        """git 명령 실행 → (ok, output).
+        timeout(초) · no_prompt(자격증명 창 · 터미널 질문 없이 실패) 는 백그라운드 원격 확인용 (v01.67)."""
         if not self.store_dir:
             return False, "Store directory is not set."
 
+        env = None
+        if no_prompt:
+            env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
         try:
             proc = subprocess.run(
                 ["git"] + list(args),
                 cwd=self.store_dir,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 creationflags=_NO_WINDOW,
+                timeout=timeout,
+                env=env,
             )
+        except subprocess.TimeoutExpired:
+            return False, "git {0} timed out.".format(args[0] if args else "")
         except FileNotFoundError:
             return False, "git not found. Install git and ensure it is on PATH."
         except OSError as exc:
@@ -237,13 +258,16 @@ class GitSync:
 
         logs = []
         # data_folder 가 없으면(옛 설정) 예전처럼 전체. 있으면 내 폴더만.
-        add_args = ["add", "-A", "--", self.data_rel] if self.data_rel else ["add", "-A"]
+        rels = self._push_rels()
+        # 아직 없는 경로를 pathspec 으로 주면 git add 가 실패한다(공유 프로파일을 한 번도 안 만든 저장소).
+        rels = [r for r in rels if r == self.data_rel or os.path.exists(os.path.join(self.store_dir, *r.split("/")))]
+        add_args = ["add", "-A", "--"] + rels if rels else ["add", "-A"]
         ok, out = self._run(*add_args)
         logs.append(out)
 
         nothing_staged, _ = self._run("diff", "--cached", "--quiet")     # 바뀐 게 없으면 종료 코드 0
         if nothing_staged:
-            logs.append("No changes to commit in {0}. Pushing anyway.".format(self.data_rel or "the repository"))
+            logs.append("No changes to commit in {0}. Pushing anyway.".format(", ".join(rels) or "the repository"))
         else:
             ok_commit, out_commit = self._run("commit", "-m", message)
             logs.append(out_commit)
@@ -272,6 +296,76 @@ class GitSync:
         if not self.is_repo():
             return False, "Not a git repository."
         return self._run("status", "-s", "-b")
+
+    # ------------------------------------------------ Pull / Push 알림 (v01.67)
+
+    FETCH_TIMEOUT = 30
+
+    def pending_files(self):
+        """Push 하면 올라갈 미커밋 파일 - push 가 스테이징하는 범위(data_rel)만. 저장소 상대 경로(슬래시)."""
+        args = ["-c", "core.quotepath=false", "status", "--porcelain", "-uall"]
+        rels = self._push_rels()
+        if rels:
+            args += ["--"] + rels
+        ok, out = self._run(*args)
+        if not ok:
+            return []
+        files = []
+        for line in out.splitlines():
+            if len(line) < 4:
+                continue
+            path = line[3:]
+            if " -> " in path:                       # 이름 바꾸기 = "옛 -> 새"
+                path = path.split(" -> ", 1)[1]
+            files.append(path.strip().strip('"'))
+        return sorted(files)
+
+    def _upstream_ref(self):
+        """원격 추적 ref(origin/main). fetch 한 적이 없어 없으면 ''."""
+        ref = "{0}/{1}".format(self.remote, self.branch)
+        ok, _out = self._run("rev-parse", "--verify", "-q", "refs/remotes/" + ref)
+        return ref if ok else ""
+
+    def _count(self, rng):
+        ok, out = self._run("rev-list", "--count", rng)
+        out = out.strip()
+        return int(out) if ok and out.isdigit() else 0
+
+    def remote_status(self, fetch=True):
+        """원격과 비교한 상태 - Pull / Push 알림용. 작업 트리 · 브랜치는 건드리지 않는다(fetch 는 원격 추적 ref 만 바꾼다).
+
+        {"behind": 원격에만 있는 커밋 수(Pull 필요), "incoming": 그 커밋들이 바꾼 파일,
+         "ahead": 아직 안 올라간 내 커밋 수, "pending": 커밋 안 된 내 폴더 파일(Push 필요),
+         "fetched": 이번에 원격을 확인했는지, "error": 실패 이유(영어, '' = 정상)}
+        Pull 은 브랜치 전체를 받으므로 behind 는 저장소 전체, Push 는 내 폴더만 올리므로 pending 은 data_rel 만."""
+        st = {"behind": 0, "incoming": [], "ahead": 0, "pending": [], "fetched": False, "error": ""}
+        if not self.store_dir or not self.is_repo():
+            st["error"] = "Not a git repository."
+            return st
+        cur = self.current_branch()
+        if cur != self.branch:
+            st["error"] = "This clone is on branch '{0}', not '{1}'.".format(cur or "?", self.branch)
+            return st
+        st["pending"] = self.pending_files()
+        if fetch:
+            ok, out = self._run("fetch", "-q", self.remote, self.branch,
+                                timeout=self.FETCH_TIMEOUT, no_prompt=True)
+            if ok:
+                st["fetched"] = True
+            else:
+                lines = [l for l in out.splitlines() if l.strip()]
+                st["error"] = "Could not check GitHub: {0}".format(lines[-1] if lines else "fetch failed")
+        up = self._upstream_ref()
+        if not up:
+            return st
+        st["behind"] = self._count("HEAD.." + up)
+        st["ahead"] = self._count(up + "..HEAD")
+        if st["behind"]:
+            # 세 점 = 갈라진 뒤 원격 쪽에서만 바뀐 것
+            _ok, out = self._run("-c", "core.quotepath=false", "diff", "--name-only", "HEAD..." + up)
+            st["incoming"] = [f.strip() for f in out.splitlines() if f.strip()]
+        return st
+
 
     def list_branches(self):
         """로컬 + 원격추적 브랜치의 짧은 이름 목록을 반환. (ok, names).
@@ -308,3 +402,59 @@ class GitSync:
                 seen.add(n)
                 uniq.append(n)
         return True, sorted(uniq)
+
+
+def summarize_paths(files, limit=4):
+    """파일 목록 → 'profiles/JUN 2, path_structures 1' (폴더별 개수). profiles/<x> 는 두 단계, 나머지는 첫 단계."""
+    counts = {}
+    order = []
+    for f in files:
+        parts = f.split("/")
+        if parts[0] == GitSync.PROFILES_DIR and len(parts) > 2:
+            key = "/".join(parts[:2])
+        elif len(parts) > 1:
+            key = parts[0]
+        else:
+            key = "(root)"
+        if key not in counts:
+            order.append(key)
+            counts[key] = 0
+        counts[key] += 1
+    order.sort(key=lambda k: (-counts[k], k.lower()))
+    text = ", ".join("{0} {1}".format(k, counts[k]) for k in order[:limit])
+    if len(order) > limit:
+        text += ", +{0} more".format(len(order) - limit)
+    return text
+
+
+def _plural(n, word):
+    return "{0} {1}{2}".format(n, word, "" if n == 1 else "s")
+
+
+def sync_hint(st):
+    """'pull' / 'push' / '' - 알림 줄이 고르는 종류. 둘 다면 Pull 먼저(받고 나서 올린다)."""
+    if not st:
+        return ""
+    if st.get("behind"):
+        return "pull"
+    if st.get("pending") or st.get("ahead"):
+        return "push"
+    return ""
+
+
+def pull_text(st):
+    """Pull 알림 문구 (영어)."""
+    n = st.get("behind", 0)
+    what = summarize_paths(st.get("incoming", []))
+    return "New on GitHub: {0}{1} - Pull to get the latest.".format(
+        _plural(n, "commit"), " ({0})".format(what) if what else "")
+
+
+def push_text(st):
+    """Push 알림 문구 (영어)."""
+    bits = []
+    if st.get("pending"):
+        bits.append(_plural(len(st["pending"]), "changed file"))
+    if st.get("ahead"):
+        bits.append(_plural(st["ahead"], "commit"))
+    return "Not on GitHub yet: {0} - Push to back them up.".format(" + ".join(bits))
