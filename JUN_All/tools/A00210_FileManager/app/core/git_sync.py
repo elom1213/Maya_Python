@@ -17,6 +17,7 @@
 # v01.60 : scope_rel - profiles/<folder> 대신 임의의 저장소 상대 경로만 스테이징(Path Structure 라이브러리 = path_structures).
 #   pull --rebase 가 충돌로 멈추면 rebase --abort 로 되돌린다(예전엔 클론이 'rebase 중' 으로 남아 다음 Pull/Push 가 막혔다).
 #
+# v01.68 : extra_rels - Push 가 데이터 폴더와 함께 shared_profiles/(공유 프로파일)도 올린다.
 # v01.67 : remote_status - fetch 후 behind(Pull 필요) / ahead · pending(Push 필요) 계산. 알림 문구 pull_text / push_text.
 
 import os
@@ -34,7 +35,7 @@ class GitSync:
 
     PROFILES_DIR = "profiles"
 
-    def __init__(self, store_dir, remote="origin", branch="main", data_folder="", scope_rel=""):
+    def __init__(self, store_dir, remote="origin", branch="main", data_folder="", scope_rel="", extra_rels=()):
         self.store_dir = os.path.abspath(store_dir) if store_dir else ""
         self.remote = remote or "origin"
         self.branch = branch or "main"
@@ -45,6 +46,14 @@ class GitSync:
             self.data_rel = self.scope_rel
         else:
             self.data_rel = "{0}/{1}".format(self.PROFILES_DIR, self.data_folder) if self.data_folder else ""
+        # v01.68 : 같이 올릴 저장소 상대 경로(공유 프로파일 shared_profiles). data_rel 이 없으면(전체) 의미 없다.
+        self.extra_rels = [r.strip().strip("/") for r in (extra_rels or ()) if r and r.strip().strip("/")]
+
+    def _push_rels(self):
+        """Push 가 스테이징하는 범위. [] = 저장소 전체(옛 설정)."""
+        if not self.data_rel:
+            return []
+        return [self.data_rel] + [r for r in self.extra_rels if r != self.data_rel]
 
     # ---------------------------------------------------------------- run
 
@@ -249,13 +258,16 @@ class GitSync:
 
         logs = []
         # data_folder 가 없으면(옛 설정) 예전처럼 전체. 있으면 내 폴더만.
-        add_args = ["add", "-A", "--", self.data_rel] if self.data_rel else ["add", "-A"]
+        rels = self._push_rels()
+        # 아직 없는 경로를 pathspec 으로 주면 git add 가 실패한다(공유 프로파일을 한 번도 안 만든 저장소).
+        rels = [r for r in rels if r == self.data_rel or os.path.exists(os.path.join(self.store_dir, *r.split("/")))]
+        add_args = ["add", "-A", "--"] + rels if rels else ["add", "-A"]
         ok, out = self._run(*add_args)
         logs.append(out)
 
         nothing_staged, _ = self._run("diff", "--cached", "--quiet")     # 바뀐 게 없으면 종료 코드 0
         if nothing_staged:
-            logs.append("No changes to commit in {0}. Pushing anyway.".format(self.data_rel or "the repository"))
+            logs.append("No changes to commit in {0}. Pushing anyway.".format(", ".join(rels) or "the repository"))
         else:
             ok_commit, out_commit = self._run("commit", "-m", message)
             logs.append(out_commit)
@@ -292,8 +304,9 @@ class GitSync:
     def pending_files(self):
         """Push 하면 올라갈 미커밋 파일 - push 가 스테이징하는 범위(data_rel)만. 저장소 상대 경로(슬래시)."""
         args = ["-c", "core.quotepath=false", "status", "--porcelain", "-uall"]
-        if self.data_rel:
-            args += ["--", self.data_rel]
+        rels = self._push_rels()
+        if rels:
+            args += ["--"] + rels
         ok, out = self._run(*args)
         if not ok:
             return []

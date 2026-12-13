@@ -33,6 +33,7 @@ Maya 씬 파일(`.mb` / `.ma`)의 **버전·작업 기록 추적** 파이프라�
 스토어 레이아웃 (v01.45~, 브랜치 `main` 하나):
 ```
 JUN_FileManager_data/                 # git repo (Private)
+├── shared_profiles/<name>.json      # v01.68~ 공유 프로파일(설정) - 모든 PC 같은 값 (1-A)
 ├── path_structures/                  # v01.60~ Path Structure 라이브러리 - 모든 프로파일 공용 (4-C)
 │   ├── _categories/<id>.json         # 카테고리 하나 = 파일 하나
 │   └── <name>.json                   # 구조 (category = 카테고리 id)
@@ -52,6 +53,27 @@ PC 마다 다른 절대경로·작업자명은 git 으로 공유하지 않고 **
 세팅은 **Profile(환경별 묶음)** 단위로 저장된다(v01.20): `%USERPROFILE%/.jun_filemanager/profiles/<name>.json`
 + `active.json`(마지막 활성 프로파일) — 모두 push 대상 아님. 구버전 단일 `prefs.json` 은 첫 실행 시
 `Default` 프로파일로 1회 마이그레이션된다(원본은 `prefs.json.bak` 보존).
+
+### 1-A. Local / Shared 프로파일 (v01.68)
+
+`Profile` 은 두 종류다(`A00340_SelectionTool` 과 같은 방식). 같은 이름이 둘 다에 있어도 따로 다룬다.
+
+| 종류 | 파일 | 누가 보나 |
+|------|------|-----------|
+| **Local** | `~/.jun_filemanager/profiles/<name>.json` | 이 PC 만 |
+| **Shared** (`[Shared]`) | `<데이터 저장소>/shared_profiles/<name>.json` + 이 PC 값 `~/.jun_filemanager/shared_local/<name>.json` | 모든 PC — **Push** 로 올리고 **Pull** 로 받는다 |
+
+- **언제 Shared?** PC 마다 경로가 같은 프로파일 — 예: 정션으로 하위 경로를 맞춘 `C:/JUN` 을 Project Root 로 쓰는 프로파일.
+  PC 마다 경로가 다르면 Local.
+- **PC 마다 다른 값은 공유하지 않는다**: `Store Repo`(클론 위치 — 이 PC 에 값이 없으면 공유 저장소 자신), mayapy, Sync 탭의 PC 별 경로 · 화면 상태.
+  나머지(Project Root · Scan Dir · Data Folder · Author · Source Mode · Remote · Export 설정 …)는 모든 PC 가 같다.
+- **버튼**: `New`(이름 + Local / Shared) · `Rename` · `Delete`(공유는 "Push 뒤 다른 PC 에서도 사라진다" 경고) ·
+  `Make Shared`(로컬 → 공유로 옮김) / `Make Local`(공유 → 로컬: **Move** 공유에서 빼기 / **Copy** 로컬 사본).
+- **공유 저장소**(PC 별): 처음 공유할 때 지금 Store Repo 를 쓸지 묻는다. 설정이 없으면 로컬 프로파일들의 Store Repo 중
+  `shared_profiles/` 가 있는 저장소를 자동으로 찾는다 — **새 PC 는 데이터 저장소를 Pull 만 하면 공유 프로파일이 보인다.**
+  `File > Shared Profiles Repo...`(직접 고르기) · `File > Show Shared Profiles Folder`.
+- 공유 프로파일을 고치면 `Push ●` 가 켜진다(Push 가 `shared_profiles/` 도 함께 올린다). 다른 PC 에서 바뀐 값은 Pull 하면 화면에 다시 읽힌다.
+  창을 닫거나 프로파일을 바꿀 때는 **화면에서 바꾼 값이 있을 때만** 저장한다 — 받은 새 값을 창의 옛 값이 되덮지 않는다.
 
 ---
 
@@ -87,7 +109,7 @@ PC 마다 다른 절대경로·작업자명은 git 으로 공유하지 않고 **
 
 ```
 ┌ Profile ──────────────────────────────────────────────┐
-│ Profile [ Work        ▾]   [New] [Rename] [Delete]     │
+│ Profile [ JUN [Shared] ▾] [New][Rename][Delete][Make Local]│
 └────────────────────────────────────────────────────────┘
 ┌ Settings ─────────────────────────────────────────────┐
 │ Source Mode  [ Remote (Git) ▾]                         │
