@@ -42,5 +42,8 @@
 # 01.42  Copy Names - Path Tree 와 Preview 사이 선을 끌면 트리가 컨트롤 줄 최소 폭(약 830px)에서 멈추지 않고 끝까지 줄어든다(사용자 요청).
 #        좁아지면 트리 내용은 오른쪽부터 잘리고 Preview 가 덮는다.
 
-VERSION = "01.42"
+# 01.43  ShortCut > Create > Path 다이얼로그의 Path 줄에 [Paste] - 클립보드 텍스트(첫 줄)를 경로로 붙여넣기(사용자 요청).
+#        탐색기 '경로로 복사' 의 앞뒤 따옴표는 떼고 normpath. 클립보드가 비면 안내만.
+
+VERSION = "01.43"
 LAST_UPDATE = "2026-12-13"

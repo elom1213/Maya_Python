@@ -2,6 +2,13 @@
 
 All notable changes to this tool are documented here.
 
+## [01.43] - 2026-12-13
+
+- **[기능] ShortCut — Add Path 다이얼로그에 `Paste` 버튼** (사용자 요청). `Create > Path` 로 버튼을 만들 때 Path 줄 `Browse...` 옆의 `Paste` 를 누르면
+  클립보드 텍스트를 Path 칸에 붙여넣는다.
+  - 여러 줄이면 비지 않은 첫 줄. 탐색기 `경로로 복사`(Ctrl+Shift+C)가 붙이는 앞뒤 `"` 와 공백은 떼고 `normpath`. Copy Names 탭 Destination 의 `Paste` 와 같은 규칙.
+  - 클립보드가 비어 있으면 `Clipboard is empty.` 안내만 하고 칸은 그대로.
+
 ## [01.42] - 2026-12-13
 
 - **[UI] Copy Names — Path Tree 를 끝까지 좁힐 수 있다** (사용자 요청). Path Tree 와 Preview 사이 선을 왼쪽으로 끌면 트리가 일정 폭에서 멈췄다.

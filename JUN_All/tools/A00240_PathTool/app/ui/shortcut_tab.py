@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-20
+# last Update date : 2026-12-13
 # A00240_PathTool - "ShortCut" tab (Qt, standalone)
 #
 # 사용자가 카테고리와 경로 버튼을 직접 만들고, 버튼을 누르면 그 경로가
@@ -31,6 +31,8 @@
 #   - Profile / Create / Color 세 그룹을 **하나의** 접이식 섹션 `Option` 에 담는다(v01.33, 공용 JUN_mod_collapsible_qt_v01).
 #     헤더를 누르면 셋이 함께 접히고, 접힘 상태는 data/ui_state.json 에 기억한다(프로파일과 무관).
 #     접거나 펴면 창 높이를 다시 맞춘다(창의 tab_fit). v01.32 는 셋을 따로 접었다.
+#   - Add Path 다이얼로그(Create > Path)의 Path 줄에 [Paste] (v01.43) - 클립보드 텍스트 첫 줄을 경로로 넣는다
+#     (앞뒤 따옴표 · 공백 제거 + normpath).
 
 import os
 
@@ -291,8 +293,13 @@ class AddPathDialog(QDialog):
         self.ipf_path = QLineEdit()
         btn_browse = QPushButton("Browse...")
         btn_browse.clicked.connect(self._browse)
+        # 클립보드의 경로 텍스트를 Path 칸에 붙여넣는다 (v01.43).
+        btn_paste = QPushButton("Paste")
+        btn_paste.setToolTip("Paste the path on the clipboard into the Path field.")
+        btn_paste.clicked.connect(self._paste)
         path_row.addWidget(self.ipf_path, stretch=1)
         path_row.addWidget(btn_browse)
+        path_row.addWidget(btn_paste)
         form.addRow("Path:", path_row)
 
         buttons = QDialogButtonBox(
@@ -307,6 +314,22 @@ class AddPathDialog(QDialog):
         path = QFileDialog.getExistingDirectory(self, "Select Folder", start)
         if path:
             self.ipf_path.setText(path)
+
+    def _paste(self):
+        """클립보드 텍스트의 첫 줄(비지 않은)을 Path 칸에 넣는다.
+
+        탐색기 '경로로 복사'(Ctrl+Shift+C) 가 붙이는 앞뒤 따옴표와 공백은 떼고 normpath 한다.
+        Copy Names 탭 Destination 의 Paste 와 같은 규칙. 비어 있으면 아무것도 바꾸지 않는다.
+        """
+        clipboard = QApplication.clipboard()
+        text = (clipboard.text() if clipboard is not None else "") or ""
+        lines = [l.strip().strip('"').strip() for l in text.splitlines()]
+        lines = [l for l in lines if l]
+        if not lines:
+            QMessageBox.information(self, "Add Path", "Clipboard is empty.")
+            return
+        self.ipf_path.setText(os.path.normpath(lines[0]))
+        self.ipf_path.setFocus()
 
     def values(self):
         """(category, name, path) — name/path 는 strip 된 값."""
