@@ -125,5 +125,11 @@
 #        쓰는 값은 같다(소스 행 그대로 · 정규화 없음 · Blend 식). Blend 0 은 쓰지 않는다(빈 undo 스텝 없음).
 #        시험 tests/test_weight_copy_undo.py 20/20 (mayapy).
 
-VERSION = "01.56"
+# 01.57  Weights > Transfer - Options 에 `Blend` (0 ~ 1 실수, 기본 1, 사용자 요청) - 얼마나 전이할지.
+#        새 웨이트 = (1 - Blend) x 원래 + Blend x 전이된 웨이트. 1 = 예전 그대로, 0.5 = 반반, 0 = 아무것도 안 함(skinCluster 도 안 만든다).
+#        소프트 falloff 와는 곱. Native / Kangaroo(`fBlend`) · Closest Point / Vertex Index · Scene selection / Target list (1:1) 전부 적용
+#        (Classic 은 아님). 마스킹 경로(선택 버텍스 · 소프트 · Blend < 1)의 쓰기를 bulk setWeights -> 구간 setAttr 로 - redo 가
+#        섞기 전(메시 전체 전이) 상태로 가던 것도 함께 고쳐짐. 시험 tests/test_transfer_blend.py 46/46, 기존 transfer 시험 그대로.
+
+VERSION = "01.57"
 LAST_UPDATE = "2026-12-14"

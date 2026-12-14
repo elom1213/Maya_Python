@@ -35,6 +35,12 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-14 (오늘)
 
+> [!summary] **`A00275_skinTool_V01` v01.57 — Weights > Transfer `Blend` (0 ~ 1)** `#A00275_skinTool_V01` `#transfer`
+- 요청: Transfer 에 [0, 1] 실수 `Blend` 를 추가해 얼마나 전이할지 정하기, 기본 1.
+- 한 일: 코어 `transfer_to_mesh` · `transfer_pairs` 에 `blend=` — `새 = (1 - blend) x 원래 + blend x 전이`, 소프트 falloff 와 곱, 0 이면 아무것도 안 함. Native(Closest Point = copySkinWeights 전 · 후를 읽어 섞기, Vertex Index = lerp 비율에 곱) · Kangaroo(`fBlend`). UI Options 에 `Blend` 스핀박스(Copy Weights 와 같은 모양).
+- 함께 고친 것: 마스킹 경로 쓰기를 bulk `setWeights` → 구간 `setAttr` — 부분 전이의 redo 가 섞기 전(전체 전이) 상태로 가던 것.
+- 검증: `tests/test_transfer_blend.py` 46/46(mayapy, Kangaroo 두 Mode 포함) + 기존 transfer · tab_fit · move 시험 그대로. **GUI 확인 아직.**
+
 > [!summary] **`A00275_skinTool_V01` v01.56 — Copy Weights `PASTE` 뒤 Ctrl+Z** `#A00275_skinTool_V01` `#undo`
 - 요청: Weights > Copy Weights 에서 Paste 를 누르고 Ctrl+Z 를 하면 되돌아가지 않음 → 되돌아가게.
 - 원인 · 수정: Paste 가 `MFnSkinCluster.setWeights` 로 썼다 — API 쓰기는 undo 기록에 안 남는다(`undo_chunk()` 로 묶어도 묶을 명령이 없다). Smooth · Move · Flood 와 같은 구간 `setAttr`(`skin_weights_common._write_weights`)로 교체. 값은 그대로(정규화 없음 · Blend 식), Blend 0 은 안 쓴다.

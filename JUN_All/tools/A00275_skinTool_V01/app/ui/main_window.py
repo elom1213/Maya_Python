@@ -499,6 +499,27 @@ class MainWindow(QWidget):
             "Native engine only.")
         opt_layout.addWidget(self.cb_transfer_soft)
 
+        # Blend (v01.57, 사용자 요청) - 얼마나 전이할지 0 ~ 1, 기본 1. Copy Weights 의 Blend 와 같은 모양 · 같은 뜻.
+        tr_blend_row = QHBoxLayout()
+        tr_blend_row.addWidget(QLabel("Blend"))
+        self.sb_transfer_blend = QDoubleSpinBox()
+        self.sb_transfer_blend.setDecimals(3)
+        self.sb_transfer_blend.setRange(0.0, 1.0)
+        self.sb_transfer_blend.setSingleStep(0.05)
+        self.sb_transfer_blend.setValue(1.0)
+        self.sb_transfer_blend.setKeyboardTracking(False)
+        self.sb_transfer_blend.setToolTip(
+            "How much of the transferred weights lands on each target vertex.\n\n"
+            "  1.0 : the transferred weights replace the target's weights (default).\n"
+            "  0.5 : half way - the target keeps half of what it had.\n"
+            "  0.0 : nothing is transferred.\n\n"
+            "  new = (1 - Blend) * old + Blend * transferred\n\n"
+            "Multiplies with the soft selection falloff. Works with both engines,\n"
+            "both Modes and both target modes (not used by Classic).")
+        tr_blend_row.addWidget(self.sb_transfer_blend)
+        tr_blend_row.addStretch(1)
+        opt_layout.addLayout(tr_blend_row)
+
         # Kangaroo 를 고르면 soft falloff 옵션은 Native 전용이라 비활성.
         # 1:1 모드에서도 꺼지므로 판단은 _sync_transfer_mode 한 곳에서 한다.
         self.rb_transfer_kangaroo.toggled.connect(
@@ -600,6 +621,11 @@ class MainWindow(QWidget):
         pairs = self.transfer_mode() == wt_mgr.MODE_PAIRS
         targets = self.tsl_transfer_tgt.get_all_items() if pairs else []
         association = self.cmb_transfer_assoc.currentData()
+        blend = self.sb_transfer_blend.value()
+        if blend <= 0.0:
+            # 0 이면 바뀌는 게 없다 - 경고창 · 진행률 팝업을 띄우기 전에 알린다.
+            self.log("[Warning] Blend is 0.0 - nothing was transferred.")
+            return
 
         # v01.54 - Vertex Index 는 버텍스 수가 다르면 먼저 묻는다(진행률 팝업보다 앞).
         if association == wt_mgr.ASSOC_VERTEX_INDEX and not self._vertex_count_ok(
@@ -617,11 +643,12 @@ class MainWindow(QWidget):
             if pairs:
                 count, msg = wt_mgr.transfer_pairs(
                     sources, targets, engine=engine, progress=dlg.callback(force=True),
-                    association=association)
+                    association=association, blend=blend)
             else:
                 count, msg = wt_mgr.transfer_to_mesh(
                     sources, respect_soft=self.cb_transfer_soft.isChecked(),
-                    engine=engine, progress=dlg.callback(force=True), association=association)
+                    engine=engine, progress=dlg.callback(force=True), association=association,
+                    blend=blend)
         except Exception as exc:                            # noqa: BLE001
             # 코어는 실패를 메시지로 돌려주지만, 뚫고 올라온 것이 있으면 로그로 남긴다 -
             # 모달 팝업이 뜬 채로 트레이스백만 나오면 사용자는 창이 멈춘 것으로 본다.
