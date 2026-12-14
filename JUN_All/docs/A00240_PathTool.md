@@ -3,7 +3,7 @@
 자주 쓰는 **폴더 경로를 버튼으로 만들어 두고, 클릭하면 그 경로를 탐색기로 여는** 런처 툴.
 버튼을 **카테고리**로 묶고, 다시 집/회사처럼 환경별 **프로파일**로 나눠 관리한다.
 탭은 **ShortCut**(경로 버튼 런처) · **Tree**(입력 경로를 트리뷰로 탐색, 10장) · **Junction**(폴더 정션
-만들기/지우기, 11장)으로 구성된다.
+만들기/지우기, 11장) · **Copy Folders**(체크한 폴더의 이름 · 구조로 빈 폴더 만들기, 12장)로 구성된다.
 
 > 이 툴은 Maya 안에서 도는 툴이 아니라 `A00210_FileManager`·`A00220_BackupTool` 처럼
 > **Windows 에서 독립 실행되는 PySide6 앱** 이다. Maya 설치/실행 없이 동작한다.
@@ -541,6 +541,59 @@ Mode (•) n -> 1  ( ) n -> n   [ ] Target row is the junction path
 > **만든 뒤 정션인지**로 본다. 삭제는 `os.rmdir` — 정션에서는 링크만 걷어내지만 **빈 실제 폴더도 지워지는
 > 명령**이라 `is_junction` 확인이 안전장치의 전부다(툴은 표를 담을 때 · 지우기 직전 두 번 본다).
 
+## 12. Copy Folders 탭 — 체크한 폴더를 빈 폴더로 다시 만들기 (v01.41~, v01.44 전 이름 `Copy Names`)
+
+트리에서 **체크한 폴더들**을 목적지에 **빈 폴더**로 만든다. **파일은 복사하지 않는다** — 폴더 이름과 구조만 가져온다
+(예: 언리얼 `Content\JUN` 의 폴더 구조를 소스 파일 보관 폴더에 그대로 만들기).
+
+```
+┌ Path Tree (체크) ────────┐┌ Preview ─────────────── Checked: 22  [Clear Checks] ┐
+│ [x] JUN                  ││ Source      | New folder               | Status      │
+│   [x] 000000_Common      ││ Animation   | 000000_Common\Animation  | ready       │
+│     [x] Animation        ││ Animation   | 000010_Vivian\Animation  | ready       │
+└──────────────────────────┘└─────────────────────────────────────────────────────┘
+Rules        Replace [search] -> [replace]  [x] Match case
+             Trim    Front n [-1 Front]  [-1 Rear] Rear n
+             Insert  [text] at [pos]                              [Reset Rules]
+Destination  [ D:\work\Src                          ] [Browse...] [Paste] [Open]
+Structure [Same as source v]   22 ready / 22 folder(s)            [Create Folders]
+```
+
+1. 왼쪽 트리에 경로를 넣고(처음엔 Tree 탭의 경로) 만들 폴더를 체크한다. 오른쪽 **Preview** 가 만들 결과를 바로 보여 준다.
+2. 이름을 바꾸려면 **Rules** — 늘 Replace → Trim → Insert 순서(`A00330_NamingTool` Quick Rename 과 같은 규칙).
+3. **Destination** 을 고르고 **Structure** 를 정한 뒤 `Create Folders`. `ready` 행만 만들고, 이미 있는 폴더(`exists`)는 건드리지 않는다.
+
+### Structure — 어디에 만드나 (v01.44~)
+
+| Structure | 만드는 위치 | 쓸 때 |
+|-----------|-------------|-------|
+| `Flat` (기본) | `<목적지>\<새 이름>` — 전부 목적지 바로 아래 | 이름 목록만 필요할 때 |
+| `Keep hierarchy` | 체크한 폴더끼리의 위치 관계 유지. 기준은 **체크한 폴더들을 모두 담는 폴더** | 일부만 골라 그 묶음의 구조만 옮길 때 |
+| **`Same as source`** | `<목적지>\<트리 루트 아래 상대 경로>` — 기준이 **트리 루트** | **원본과 똑같은 구조**로 만들 때 |
+
+- **원본과 똑같이 만들려면** : 트리 루트를 원본 폴더로 두고 → 하위 폴더를 전부 체크 → Structure `Same as source`.
+  루트 자신을 체크했다면 그 행은 **목적지 폴더 자신**이 된다(목적지 안에 루트 이름의 폴더가 한 겹 더 생기지 않는다).
+- `Keep hierarchy` 와 다른 점 : `Keep hierarchy` 는 무엇을 체크했느냐에 따라 기준이 바뀐다(깊은 폴더 하나만 체크하면 목적지 바로 아래).
+  `Same as source` 는 늘 트리 루트 기준이라 깊은 폴더 하나만 체크해도 제자리에 생기고, 사이 폴더도 함께 만든다.
+- 두 모드 모두 사이에 낀 **체크 안 한 폴더는 원래 이름 그대로** 만들고, Rules 는 체크한 폴더에만 닿는다.
+
+### `duplicate` — Flat 에서 같은 이름이 겹칠 때
+
+`Flat` 은 전부 목적지 바로 아래 만들기 때문에, 서로 다른 폴더 안의 같은 이름(`000010_Vivian\Animation`, `000020_Vivian_Tmp\Animation`)은
+한 자리를 두고 겹친다. 첫 폴더만 `ready`, 나머지는 `duplicate` 로 **만들어지지 않는다.**
+
+- 요약 줄이 경고색으로 `N duplicate name(s): use Structure 'Same as source'` 를 보여 준다.
+- 그대로 `Create Folders` 를 누르면 먼저 묻는다 — **`Same as Source`**(Structure 를 바꿔 원본 구조대로 만든다) ·
+  `Create Flat`(겹치는 것은 빼고 평면으로) · `Cancel`.
+
+### 상태
+
+`ready`(만든다) · `exists`(이미 있음 — 건드리지 않음) · `duplicate`(다른 체크 폴더와 같은 경로) ·
+`invalid name`(Windows 금지 글자 `<>:"/\|?*` · 끝 공백/점 · 예약 이름) · `empty name` · `no destination` / `bad destination`.
+
+> **구현 메모** — 로직 `core/name_copy.py`(UI 비의존, `plan(sources, destination, rules, structure=, root=)` → 행 목록,
+> `create_folders` 는 ready 행만 `os.makedirs`), 화면 `ui/name_copy_tab.py`. 탭 이름은 바뀌었지만 파일 이름은 그대로다.
+
 ## 8. 저장 위치 (개발 참고)
 
 설정은 **툴 폴더 내부 `data/`** 에 저장된다(`%USERPROFILE%` 아님).
@@ -575,12 +628,14 @@ A00240_PathTool/
     │   ├── path_opener.py    # 경로를 탐색기로 열기 (Win/mac/linux)
     │   ├── tree_scanner.py   # re-export - 본체는 Framework/core/tree_scanner.py (v01.20)
     │   ├── prefetcher.py     # re-export - 본체는 Framework/core/prefetcher.py (v01.20)
-    │   └── junction.py       # 정션 판별/계획/생성(mklink /J)/안전 삭제(rmdir)/찾기 (v01.19)
+    │   ├── junction.py       # 정션 판별/계획/생성(mklink /J)/안전 삭제(rmdir)/찾기 (v01.19)
+    │   └── name_copy.py      # Copy Folders: 이름 규칙 · 구조(Flat/Keep hierarchy/Same as source) 계획 · 생성 (v01.41)
     └── ui/
-        ├── main_window.py    # QTabWidget (ShortCut + Tree + Junction)
+        ├── main_window.py    # QTabWidget (ShortCut + Tree + Junction + Copy Folders)
         ├── shortcut_tab.py   # ShortCut 탭 본체 + AddPathDialog
         ├── tree_tab.py       # re-export - 본체는 Framework/qt/MOD_fileTree_qt_v01.py (v01.20)
-        └── junction_tab.py   # Junction 탭 (Create / Remove 하위 탭 + 공용 로그창) (v01.19)
+        ├── junction_tab.py   # Junction 탭 (Create / Remove 하위 탭 + 공용 로그창) (v01.19)
+        └── name_copy_tab.py  # Copy Folders 탭 (체크 트리 + 미리보기 + Rules + Structure) (v01.41)
 ```
 
 - `app/core`(로직)와 `app/ui`(화면)를 분리한다(`prefs`/`path_opener` 는 표준 라이브러리만 사용).

@@ -91,7 +91,7 @@ overlay = read(P._overlay_path("JUN"))
 check("1 PC keys in shared_local", overlay.get("mayapy_path") == "C:/Maya2025/bin/mayapy.exe"
       and overlay.get("store_dir") == Au, overlay)
 check("1 active follows -> shared", P.get_active_ref() == (S, "JUN"))
-check("1 list_all: local first then shared", P.list_all_profiles() == [(L, "Other"), (S, "JUN")], P.list_all_profiles())
+check("1 list_all: shared first then local", P.list_all_profiles() == [(S, "JUN"), (L, "Other")], P.list_all_profiles())
 prefs = P.load()
 check("1 load() = merged", prefs["project_root"] == "C:/JUN" and prefs["mayapy_path"] == "C:/Maya2025/bin/mayapy.exe"
       and prefs["store_dir"] == Au)
@@ -123,7 +123,7 @@ P.save_profile("Mine", dict(BASE, store_dir=Bu, mayapy_path=""))
 P.set_active("Mine")
 git(B, "pull", "origin", "main")
 check("3 PC2 discovers shared repo from its profiles", P.shared_repo() == Bu, P.shared_repo())
-check("3 PC2 sees shared JUN", P.list_all_profiles() == [(L, "Mine"), (S, "JUN")], P.list_all_profiles())
+check("3 PC2 sees shared JUN", P.list_all_profiles() == [(S, "JUN"), (L, "Mine")], P.list_all_profiles())
 p2 = P.load_profile("JUN", S)
 check("3 same shared values", p2["project_root"] == "C:/JUN" and p2["scan_dir"] == "C:/JUN/A000010_PortFolio"
       and p2["data_folder"] == "JUN")

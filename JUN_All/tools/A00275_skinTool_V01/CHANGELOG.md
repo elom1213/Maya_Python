@@ -1,5 +1,33 @@
 # Changelog — A00275_skinTool_V01
 
+## v01.57 (2026-12-14)
+
+- **[New] Weights > Transfer — `Blend` (0 ~ 1, 기본 1)** (사용자 요청). Options 의 `Respect soft selection falloff` 아래 실수 칸.
+  **얼마나 전이할지**를 정한다 — `새 웨이트 = (1 - Blend) x 원래 웨이트 + Blend x 전이된 웨이트`.
+  - `1.0` 예전 동작 그대로(전부 덮어씀) · `0.5` 원래 웨이트와 반반 · `0.0` 아무것도 전이하지 않는다(로그 경고만, 새 skinCluster 도 안 만든다).
+  - 소프트 셀렉션 falloff 와는 **곱**이다(버텍스 비율 = falloff x Blend). 합이 1 인 두 행을 섞으므로 정규화가 깨지지 않는다.
+  - Engine `Native` / `Kangaroo`(`transferSkinCluster(fBlend=)`), Mode `Closest Point` / `Vertex Index`,
+    Target mode `Scene selection` / `Target list (1:1)` 모두에 적용. `Classic` 은 쓰지 않는다(옵션 상자째 숨는다).
+  - Blend 가 1 보다 작으면 로그에 `blend 0.500` 이 붙는다.
+- **[Fix] Native 부분 전이(선택 버텍스 · 소프트)의 redo** — 섞은 결과를 bulk `setWeights` 로 써서 undo 는 됐지만 redo 가
+  **섞기 전(메시 전체 전이) 상태**로 갔다. Blend 와 같은 경로라 함께 구간 `setAttr` 로 바꿨다 — undo · redo 모두 맞다.
+  `Classic > Meshes to Meshes` 의 Native 부분 전이도 같은 함수라 함께 고쳐진다.
+- 시험 `tests/test_transfer_blend.py` **46 항목**(mayapy) — 두 Mode x (메시 전체 · undo · redo · 기본 1 · 범위 밖 클램프 · 0 · 선택 버텍스 ·
+  소프트 x Blend · 1:1 · skinCluster 없는 타겟) + Kangaroo 두 Mode(`JUN_KANGAROO_DIR` 있을 때) + 창 8.
+  기존 transfer_vertex_index 14 · transfer_classic_ui 12 · transfer_progress 22 · transfer_vertex_count 25 · tab_fit_ui 34 · move_ui 37 그대로. **마야 GUI 확인 아직.**
+
+## v01.56 (2026-12-14)
+
+- **[Fix] Weights > Copy Weights — `PASTE` 뒤 Ctrl+Z 가 되돌아가지 않던 것** (사용자 보고).
+  - 원인: Paste 는 `MFnSkinCluster.setWeights` 로 웨이트를 썼다. 이 API 쓰기는 **undo 기록에 남지 않는다** — UI 가 `undo_chunk()` 로
+    묶고 있었지만 묶을 명령이 없어 Ctrl+Z 가 그 앞의 동작(선택 등)만 되돌렸다.
+  - 수정: Smooth · Move · Flood · Transfer 와 같은 **구간 `setAttr`**(`skin_weights_common._write_weights`,
+    `weightList[v].weights[lo:hi]`)로 쓴다. **Ctrl+Z 한 번**에 붙여넣기 전 웨이트로 돌아가고 redo 도 된다.
+  - 쓰는 값은 예전과 같다 — 소스 행 그대로(정규화 없음, `normalizeWeights` 가 켜져 있어도 마야가 다시 정규화하지 않는다) · Blend 식 그대로.
+    Blend 0 은 바뀌는 게 없어 아무것도 쓰지 않는다(빈 undo 스텝을 만들지 않는다).
+- 시험 `tests/test_weight_copy_undo.py` **20 항목**(mayapy) — 붙여넣은 행 == 소스 행 · 목표 밖 불변 · undo 한 번에 정확히 복원 · redo ·
+  API 로 다시 읽은 값 일치 · Blend 0.5 / 0 · Surface 117 버텍스 undo · 합이 1 이 아닌 행 그대로 · 인플루언스 인덱스가 듬성한 skinCluster. **마야 GUI 확인 아직.**
+
 ## v01.50 (2026-12-07)
 
 - **[New] Weights > Transfer — Mode 에 `Vertex Index`**(사용자 요청). 예전엔 `Closest Point` 하나뿐(콤보 비활성)이었다.

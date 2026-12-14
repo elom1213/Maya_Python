@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-13
-# A00240_PathTool - "Copy Names" 탭 로직 (v01.41, UI 비의존)
+# last Update date : 2026-12-14
+# A00240_PathTool - "Copy Folders" 탭(v01.44 전 이름 "Copy Names") 로직 (v01.41, UI 비의존)
 #
 # 체크한 폴더들의 **이름만** 가져와 목적지에 **빈 폴더**로 만든다. 이름은 그대로 쓰지 않고
 # A00330_NamingTool 의 Quick Rename 과 같은 규칙으로 바꿀 수 있다. 적용 순서는 늘 같다:
@@ -25,6 +25,9 @@
 #   keep_hierarchy  : 체크한 폴더들 사이의 위치 관계를 유지한다. 기준은 체크한 폴더들 **부모의 공통 조상** -
 #                     맨 위 폴더들은 목적지 바로 아래, 그 안에 체크한 폴더는 (이름이 바뀐) 위 폴더 아래.
 #                     사이에 낀 체크 안 한 폴더는 **원래 이름 그대로** 만든다(이름 규칙은 체크한 폴더에만).
+#   source (v01.44) : **원본과 같은 구조** - 기준이 트리 루트(root). 체크한 폴더마다  <목적지>\<루트 아래 상대 경로>.
+#                     무엇을 체크했는지에 따라 기준이 바뀌지 않는다(keep_hierarchy 는 체크한 것들의 공통 조상이 기준).
+#                     루트 자체를 체크하면 그 행은 목적지 폴더 자신이다. 같은 이름(Animation x3)이 겹치지 않는다.
 #
 # 폴더만 만든다 - 파일은 복사하지 않는다. 이미 있는 폴더는 건드리지 않고 "exists" 로 건너뛴다.
 
@@ -37,6 +40,11 @@ DUPLICATE = "duplicate"
 INVALID = "invalid name"
 EMPTY = "empty name"
 NO_DEST = "no destination"
+
+#: 구조 모드 (v01.44)
+FLAT = "flat"
+HIERARCHY = "hierarchy"
+SOURCE = "source"
 BAD_DEST = "bad destination"
 
 #: Windows 폴더 이름에 쓸 수 없는 글자
@@ -145,11 +153,22 @@ def _hierarchy_parts(path, base, checked_keys, rules):
     return out
 
 
-def plan(sources, destination, rules=None, keep_hierarchy=False):
+def _is_under(path, base):
+    """path 가 base 자신이거나 그 아래인지."""
+    try:
+        rel = os.path.relpath(path, base)
+    except ValueError:              # 드라이브가 다르다
+        return False
+    return rel == "." or not (rel == ".." or rel.startswith(".." + os.sep))
+
+
+def plan(sources, destination, rules=None, keep_hierarchy=False, structure=None, root=None):
     """만들 폴더 목록을 계산한다. 디스크는 건드리지 않는다.
 
     sources     : 체크한 폴더 절대경로들
     destination : 새 폴더들을 만들 폴더
+    structure   : FLAT / HIERARCHY / SOURCE. None 이면 keep_hierarchy 로 정한다(옛 호출 호환).
+    root        : SOURCE 의 기준 폴더(트리 루트). 없거나 그 밖의 폴더는 그 행만 flat 처럼.
     반환: 행 dict 목록 - source · name(원래 이름) · new_name · insert_span · target · status · note
           (원본 경로 순서. keep_hierarchy 면 위 폴더가 먼저 나온다)
     """
@@ -167,8 +186,11 @@ def plan(sources, destination, rules=None, keep_hierarchy=False):
         dest_problem = (BAD_DEST, "use a full path (e.g. D:\\work)")
 
     checked_keys = {_key(p) for p in sources}
+    if structure is None:
+        structure = HIERARCHY if keep_hierarchy else FLAT
+    source_root = os.path.normpath(root) if (structure == SOURCE and root) else None
     base = None
-    if keep_hierarchy and sources:
+    if structure == HIERARCHY and sources:
         parents = [os.path.dirname(p) for p in sources]
         try:
             base = os.path.commonpath(parents)
@@ -184,6 +206,26 @@ def plan(sources, destination, rules=None, keep_hierarchy=False):
                "target": "", "status": "", "note": ""}
         rows.append(row)
 
+        row_base = base
+        if source_root is not None and _is_under(src, source_root):
+            row_base = source_root
+        is_root = row_base is not None and _key(src) == _key(row_base)
+        if is_root:
+            # 트리 루트 자신 = 목적지 폴더 자신. 이름 규칙은 닿지 않는다.
+            row["new_name"], row["insert_span"] = "", None
+            if dest_problem:
+                row["status"], row["note"] = dest_problem
+                continue
+            row["target"] = dest
+            produced.add(_key(dest))
+            if os.path.exists(dest):
+                row["status"] = EXISTS
+                row["note"] = "the tree root is the destination itself - already there"
+            else:
+                row["status"] = READY
+                row["note"] = "the tree root is the destination itself - it will be created"
+            continue
+
         if not name:
             row["status"] = EMPTY
             row["note"] = "a drive root has no folder name"
@@ -194,8 +236,8 @@ def plan(sources, destination, rules=None, keep_hierarchy=False):
             row["note"] = problem
             continue
 
-        if base is not None:
-            parts = _hierarchy_parts(src, base, checked_keys, rules)
+        if row_base is not None:
+            parts = _hierarchy_parts(src, row_base, checked_keys, rules)
             bad = [p for p in parts[:-1] if invalid_reason(p)]
             if bad:
                 row["status"] = INVALID
@@ -214,7 +256,8 @@ def plan(sources, destination, rules=None, keep_hierarchy=False):
         key = _key(target)
         if key in produced:
             row["status"] = DUPLICATE
-            row["note"] = "another checked folder gets the same path"
+            row["note"] = ("another checked folder has the same name - use 'Same as source'"
+                           if structure == FLAT else "another checked folder gets the same path")
         elif os.path.exists(target):
             row["status"] = EXISTS
             row["note"] = "already there - left untouched"

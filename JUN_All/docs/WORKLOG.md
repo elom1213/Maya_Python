@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,31 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-13 (오늘)
+## 2026-12-14 (오늘)
+
+> [!summary] **`A00275_skinTool_V01` v01.57 — Weights > Transfer `Blend` (0 ~ 1)** `#A00275_skinTool_V01` `#transfer`
+- 요청: Transfer 에 [0, 1] 실수 `Blend` 를 추가해 얼마나 전이할지 정하기, 기본 1.
+- 한 일: 코어 `transfer_to_mesh` · `transfer_pairs` 에 `blend=` — `새 = (1 - blend) x 원래 + blend x 전이`, 소프트 falloff 와 곱, 0 이면 아무것도 안 함. Native(Closest Point = copySkinWeights 전 · 후를 읽어 섞기, Vertex Index = lerp 비율에 곱) · Kangaroo(`fBlend`). UI Options 에 `Blend` 스핀박스(Copy Weights 와 같은 모양).
+- 함께 고친 것: 마스킹 경로 쓰기를 bulk `setWeights` → 구간 `setAttr` — 부분 전이의 redo 가 섞기 전(전체 전이) 상태로 가던 것.
+- 검증: `tests/test_transfer_blend.py` 46/46(mayapy, Kangaroo 두 Mode 포함) + 기존 transfer · tab_fit · move 시험 그대로. **GUI 확인 아직.**
+
+> [!summary] **`A00275_skinTool_V01` v01.56 — Copy Weights `PASTE` 뒤 Ctrl+Z** `#A00275_skinTool_V01` `#undo`
+- 요청: Weights > Copy Weights 에서 Paste 를 누르고 Ctrl+Z 를 하면 되돌아가지 않음 → 되돌아가게.
+- 원인 · 수정: Paste 가 `MFnSkinCluster.setWeights` 로 썼다 — API 쓰기는 undo 기록에 안 남는다(`undo_chunk()` 로 묶어도 묶을 명령이 없다). Smooth · Move · Flood 와 같은 구간 `setAttr`(`skin_weights_common._write_weights`)로 교체. 값은 그대로(정규화 없음 · Blend 식), Blend 0 은 안 쓴다.
+- 검증: `tests/test_weight_copy_undo.py` 20/20(mayapy — undo 한 번 정확 복원 · redo · Blend · 듬성한 인플루언스 인덱스). **GUI 확인 아직.**
+
+> [!summary] **`A00240_PathTool` v01.44 — `Copy Names` → `Copy Folders` 탭, Structure `Same as source`** `#A00240_PathTool` `#folders`
+- 요청: `Content\JUN` 하위를 전부 체크해 `D__1030_Project_JUN_Src` 에 만들었더니 일부만 생기고 `duplicate` 인 이름은 목적지 바로 아래 생김 → 체크한 경로를 원본과 똑같이 만드는 기능. 탭 이름도 기능에 맞게.
+- 원인: 평면(Flat)에서는 전부 목적지 바로 아래라 여러 폴더 안의 같은 이름(`Animation` x3 등)이 겹쳐 첫 폴더만 생긴다(22 개 중 7 개 `duplicate`). `Keep hierarchy` 는 있었지만 꺼져 있었고 겹침을 알려 주는 안내가 없었다.
+- 한 일: `Keep hierarchy` 체크박스 → **`Structure` 콤보**(Flat / Keep hierarchy / **Same as source** = 트리 루트 기준 상대 경로 그대로, 루트 행 = 목적지 자신). Flat 에서 겹치면 요약 줄 경고 + `Create Folders` 때 묻기(`Same as Source` / `Create Flat` / `Cancel`). 코어 `plan(structure=, root=)`(옛 `keep_hierarchy=` 호환), 공용 fileTree `root_path()`. 가이드 문서에 12장 추가.
+- 검증: 실제 `Content\JUN`(읽기만) + 임시 목적지 28/28 — 만든 트리 == 원본 트리. **GUI 확인 아직.**
+
+> [!summary] **`A00210_FileManager` v01.69 — Profile 콤보에서 공유 프로파일이 맨 위** `#A00210_FileManager` `#profiles`
+- 요청: `JUN [Shared]` 같은 공유 프로파일이 Profile 목록 맨 위에 보이게.
+- 한 일: `prefs.list_all_profiles` 순서를 로컬 → 공유에서 **공유 → 로컬**로(각각 이름순). 콤보가 이 순서를 그대로 쓴다. 활성 프로파일이 사라졌을 때 대신 고르는 첫 항목도 공유가 된다.
+- 검증: `test_shared_profiles` 47/47(순서 기대값 2곳 갱신). **GUI 확인 아직.**
+
+## 2026-12-13
 
 > [!summary] **`A00210_FileManager` v01.68 — 공유 프로파일 (Local / Shared)** `#A00210_FileManager` `#profiles`
 - 요청: 정션으로 하위 경로를 맞춘 `C:/JUN` 을 Project Root 로 쓰는 프로파일처럼, 모든 PC 에서 세팅이 같아야 하는 프로파일을 이 PC 만 쓰는 프로파일과 나눠 쓰고 싶다. 생성 · 삭제 · 공유로 · 개인으로 전환. A00340_SelectionTool 참고.

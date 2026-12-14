@@ -231,12 +231,13 @@ class MainWindow(QWidget):
             tree_path_getter=lambda: self.tree_tab.ipf_path.text())
         self.tabs.addTab(self._wrap_page(self.junction_tab), "Junction")
 
-        # Copy Names 탭 (v01.41): 체크한 폴더 이름(규칙으로 바꾼)으로 목적지에 빈 폴더를 만든다.
+        # Copy Folders 탭 (v01.41, v01.44 전 이름 Copy Names): 체크한 폴더 이름(규칙으로 바꾼)으로 목적지에
+        # 빈 폴더를 만든다. v01.44 부터 원본 구조 그대로(Structure 'Same as source')도 만든다.
         # 트리가 있어 Tree 탭처럼 사용자가 바꾼 창 크기를 기억한다.
         self.name_copy_tab = NameCopyTab(
             tree_path_getter=lambda: self.tree_tab.ipf_path.text())
         self._keep_size_tabs.add(
-            self.tabs.addTab(self._wrap_page(self.name_copy_tab), "Copy Names"))
+            self.tabs.addTab(self._wrap_page(self.name_copy_tab), "Copy Folders"))
 
         root.addWidget(self.tabs, stretch=1)
         # 탭마다 창 높이를 현재 페이지에 맞춘다 (v01.31, 공용 위젯). 처음 여는 크기(폭 계산)는 fit_to_content 가

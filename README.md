@@ -4,7 +4,7 @@
 독립 실행(standalone) Qt 앱을 직접 설계·개발한 포트폴리오 저장소입니다.
 
 > 작성자: **Ji Hun Park (Junny)** · Technical Artist / Rigging & Pipeline Tools Developer
-> 최근 갱신: 2026-12-10 · 툴 폴더 **83개**(템플릿·구버전 포함, **현행 68종**) · 공용 프레임워크 1개
+> 최근 갱신: 2026-12-14 · 툴 폴더 **83개**(템플릿·구버전 포함, **현행 68종**) · 공용 프레임워크 1개
 
 ---
 
@@ -204,6 +204,7 @@ A narrative work summary lives in
 
 | 시기 | 내용 |
 |------|------|
+| 2026-12-14 | **`A00210_FileManager` v01.69** — Profile 콤보에서 공유 프로파일(`[Shared]`)이 맨 위, 그 아래 로컬(각각 이름순). · **`A00240_PathTool` v01.44** — `Copy Names` 탭 → **`Copy Folders`**, Structure `Same as source`(트리 루트 아래 폴더 구조를 목적지에 그대로 — 같은 이름이 `duplicate` 로 빠지지 않음), Flat 에서 이름이 겹치면 만들기 전에 묻기. · **`A00275_skinTool_V01` v01.56** — Weights > Copy Weights 의 `PASTE` 가 Ctrl+Z 한 번에 되돌아간다(`MFnSkinCluster.setWeights` 는 undo 에 안 남아 구간 `setAttr` 로 교체, 붙여넣는 값은 그대로) · **v01.57** — Weights > Transfer 에 **`Blend`**(0 ~ 1, 기본 1): 얼마나 전이할지(`새 = (1 - Blend) x 원래 + Blend x 전이`, 소프트 falloff 와 곱, Native · Kangaroo 모두) + 부분 전이 redo 수정. |
 | 2026-12-10 | **`B00010_License_Test` v01.00** · **`B00000_License_Checker` v01.02** — 라이선스 파일을 검사기 창에 **드래그 & 드롭으로 등록**(검사 후 라이선스 폴더로 복사), 릴리즈본의 차단을 개발 PC 에서 확인하는 시험 툴. |
 | 2026-12-09 | **`A00210_FileManager` v01.65** — `File Date` 를 Maya 하위탭에서 **최상위 탭**으로 올리고 언리얼 **`.uasset`** 의 수정한 날짜도 바꾼다(FBX 와 같은 `os.utime` — 내용 · 크기 · 만든 날짜 그대로, 읽기 전용 · 읽기로 잡힌 파일도). 시험 41/41. |
 | 2026-12-08 | **`B00000_License_Checker` v01.00** — 라이선스 파일 검사기 + 검사 로직 `Framework/license/`(순수 파이썬 Ed25519 서명 검증 · PC 지문 · 만료 · 유예 · 툴 범위) + 발급 CLI `dev/license_issuer`. 마야 셸프 / 윈도우 스탠드얼론 두 진입점. 시험 순수 66 · UI 20. |

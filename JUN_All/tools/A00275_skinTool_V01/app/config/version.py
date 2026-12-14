@@ -119,5 +119,17 @@
 #        core `move_weights(progress=)` · `move_weights_kangaroo(progress=)` - 안 넘기면 예전 그대로(Flood > Distribute).
 #        결과 웨이트 · undo 한 스텝은 불변. 시험 tests/test_move_ui.py 25 -> 37, weight_move 29 · flood 31 · flood_ui 57 그대로.
 
-VERSION = "01.55"
-LAST_UPDATE = "2026-12-09"
+# 01.56  Weights > Copy Weights - `PASTE` 뒤 Ctrl+Z 가 되돌아간다 (사용자 보고: undo 가 안 됨).
+#        원인: Paste 가 `MFnSkinCluster.setWeights` 로 썼는데 API 쓰기는 undo 기록에 남지 않는다(undo_chunk 로 묶어도).
+#        Smooth · Move · Flood 와 같은 구간 setAttr(`skin_weights_common._write_weights`)로 교체 - Ctrl+Z 한 번, redo 도 된다.
+#        쓰는 값은 같다(소스 행 그대로 · 정규화 없음 · Blend 식). Blend 0 은 쓰지 않는다(빈 undo 스텝 없음).
+#        시험 tests/test_weight_copy_undo.py 20/20 (mayapy).
+
+# 01.57  Weights > Transfer - Options 에 `Blend` (0 ~ 1 실수, 기본 1, 사용자 요청) - 얼마나 전이할지.
+#        새 웨이트 = (1 - Blend) x 원래 + Blend x 전이된 웨이트. 1 = 예전 그대로, 0.5 = 반반, 0 = 아무것도 안 함(skinCluster 도 안 만든다).
+#        소프트 falloff 와는 곱. Native / Kangaroo(`fBlend`) · Closest Point / Vertex Index · Scene selection / Target list (1:1) 전부 적용
+#        (Classic 은 아님). 마스킹 경로(선택 버텍스 · 소프트 · Blend < 1)의 쓰기를 bulk setWeights -> 구간 setAttr 로 - redo 가
+#        섞기 전(메시 전체 전이) 상태로 가던 것도 함께 고쳐짐. 시험 tests/test_transfer_blend.py 46/46, 기존 transfer 시험 그대로.
+
+VERSION = "01.57"
+LAST_UPDATE = "2026-12-14"
