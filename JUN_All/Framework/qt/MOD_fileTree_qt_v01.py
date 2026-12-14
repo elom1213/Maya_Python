@@ -1323,6 +1323,10 @@ class JUN_mod_fileTree_qt_v01(QWidget):
         finally:
             tree.blockSignals(False)
 
+    def root_path(self):
+        """마지막으로 빌드한 트리의 루트 절대경로. 아직 빌드 전이면 ''."""
+        return self._root_path
+
     def checked_paths(self):
         """체크된 파일 절대경로 목록(대소문자 무시 정렬). 캐시에 없어진 경로는 뺀다."""
         return sorted((p for p in self._checked if p in self._index), key=str.lower)

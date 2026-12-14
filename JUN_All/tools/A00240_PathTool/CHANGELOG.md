@@ -2,6 +2,26 @@
 
 All notable changes to this tool are documented here.
 
+## [01.44] - 2026-12-14
+
+- **[기능] `Copy Names` 탭 → `Copy Folders` 탭, Structure `Same as source` 추가** (사용자 요청).
+  - 증상: `Content\JUN` 아래 폴더를 전부 체크해 다른 곳에 만들었더니 일부만 생겼다. 평면(Flat)에서는 모든 폴더가 목적지 **바로 아래**
+    생기므로 여러 폴더 안의 같은 이름(`Animation` x3 · `Blueprint` x3 · `Material` · `Rig` · `Texture` x2)은 `duplicate` 가 되고
+    **첫 폴더 하나만** 목적지 바로 아래 만들어졌다(22 개 중 7 개 누락, 구조도 사라짐).
+  - `Keep hierarchy` 체크박스 → **`Structure` 콤보** 3 가지:
+    - `Flat` (기본, 예전 그대로) : `<목적지>\<새 이름>`
+    - `Keep hierarchy` (예전 체크박스) : 체크한 폴더끼리의 위치 관계 유지, 기준 = 체크한 폴더 부모들의 공통 조상
+    - **`Same as source`** (신규) : 기준 = **트리 루트**. 체크한 폴더마다 `<목적지>\<루트 아래 상대 경로>` — 전부 체크하면 원본과 같은 구조.
+      무엇을 체크했느냐에 따라 기준이 바뀌지 않는다(깊은 폴더 하나만 체크해도 제자리에). 루트 자신을 체크한 행은 목적지 폴더 자신.
+      사이에 낀 체크 안 한 폴더는 원래 이름으로 함께 만들고, Rules 는 체크한 폴더에만.
+  - **Flat 에서 이름이 겹칠 때의 안전장치** : 요약 줄이 경고색으로 `N duplicate name(s): use Structure 'Same as source'`,
+    duplicate 행의 설명도 같은 안내. `Create Folders` 를 누르면 먼저 묻는다 — `Same as Source`(구조를 바꿔 만들기, 기본) /
+    `Create Flat`(예전처럼) / `Cancel`.
+  - 탭 이름 `Copy Names` → **`Copy Folders`** (이름만이 아니라 폴더 구조를 만든다). 로그 창 제목도. 파일 이름(`name_copy*.py`)은 그대로.
+  - 코어 `name_copy.plan(..., structure=, root=)` — `keep_hierarchy=` 옛 호출은 그대로 동작. 공용 fileTree 에 `root_path()` 추가.
+  - 검증: 실제 `Content\JUN`(읽기만) + 임시 목적지 28/28 — Flat 재현(15 ready / 7 duplicate) · Same as source 22 ready →
+    만든 트리 == 원본 트리 · 다시 돌리면 전부 exists · 깊은 폴더 하나 · 규칙 · 옛 호출 호환 · 오프스크린 GUI(경고 · 묻기 3 갈래). **GUI 확인 아직.**
+
 ## [01.43] - 2026-12-13
 
 - **[기능] ShortCut — Add Path 다이얼로그에 `Paste` 버튼** (사용자 요청). `Create > Path` 로 버튼을 만들 때 Path 줄 `Browse...` 옆의 `Paste` 를 누르면

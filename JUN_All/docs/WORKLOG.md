@@ -35,6 +35,12 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-14 (오늘)
 
+> [!summary] **`A00240_PathTool` v01.44 — `Copy Names` → `Copy Folders` 탭, Structure `Same as source`** `#A00240_PathTool` `#folders`
+- 요청: `Content\JUN` 하위를 전부 체크해 `D__1030_Project_JUN_Src` 에 만들었더니 일부만 생기고 `duplicate` 인 이름은 목적지 바로 아래 생김 → 체크한 경로를 원본과 똑같이 만드는 기능. 탭 이름도 기능에 맞게.
+- 원인: 평면(Flat)에서는 전부 목적지 바로 아래라 여러 폴더 안의 같은 이름(`Animation` x3 등)이 겹쳐 첫 폴더만 생긴다(22 개 중 7 개 `duplicate`). `Keep hierarchy` 는 있었지만 꺼져 있었고 겹침을 알려 주는 안내가 없었다.
+- 한 일: `Keep hierarchy` 체크박스 → **`Structure` 콤보**(Flat / Keep hierarchy / **Same as source** = 트리 루트 기준 상대 경로 그대로, 루트 행 = 목적지 자신). Flat 에서 겹치면 요약 줄 경고 + `Create Folders` 때 묻기(`Same as Source` / `Create Flat` / `Cancel`). 코어 `plan(structure=, root=)`(옛 `keep_hierarchy=` 호환), 공용 fileTree `root_path()`. 가이드 문서에 12장 추가.
+- 검증: 실제 `Content\JUN`(읽기만) + 임시 목적지 28/28 — 만든 트리 == 원본 트리. **GUI 확인 아직.**
+
 > [!summary] **`A00210_FileManager` v01.69 — Profile 콤보에서 공유 프로파일이 맨 위** `#A00210_FileManager` `#profiles`
 - 요청: `JUN [Shared]` 같은 공유 프로파일이 Profile 목록 맨 위에 보이게.
 - 한 일: `prefs.list_all_profiles` 순서를 로컬 → 공유에서 **공유 → 로컬**로(각각 이름순). 콤보가 이 순서를 그대로 쓴다. 활성 프로파일이 사라졌을 때 대신 고르는 첫 항목도 공유가 된다.

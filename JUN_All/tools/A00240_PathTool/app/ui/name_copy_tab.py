@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-13
-# A00240_PathTool - "Copy Names" tab (Qt, standalone, v01.41)
+# last Update date : 2026-12-14
+# A00240_PathTool - "Copy Folders" tab (Qt, standalone, v01.41 - v01.44 전 이름 "Copy Names")
 #
 # 트리에서 **체크한 폴더들의 이름**으로 목적지에 **빈 폴더**를 만든다(파일은 복사하지 않는다).
 # 이름은 A00330_NamingTool Quick Rename 처럼 바꿀 수 있다 - Replace -> Trim(앞 / 뒤 n 글자) -> Insert 순서.
@@ -9,7 +9,11 @@
 #   좌 : 공용 `JUN_mod_fileTree_qt_v01(checkable_folders=True)` - Junction 의 Tree... 팝업과 같은 트리.
 #        처음 보일 때 경로 칸이 비면 Tree 탭의 경로로 시작한다.
 #   우 : 미리보기 표(Source | New folder | Status) - 넣은 글자는 초록으로 칠한다(A00330 Insert 와 같은 모양).
-#   아래 : Rules(Replace · Trim · Insert) · Destination · Keep hierarchy · Create Folders · 로그
+#   아래 : Rules(Replace · Trim · Insert) · Destination · Structure · Create Folders · 로그
+#
+# v01.44 : Structure 콤보(Flat / Keep hierarchy / Same as source). `Same as source` 는 트리 루트 아래 구조를
+#   목적지에 그대로 만든다 - 같은 이름(Animation x3)이 여러 폴더 안에 있어도 겹치지 않는다. Flat 에서 이름이
+#   겹치면(duplicate) 만들기 전에 묻는다. 탭 이름 Copy Names -> Copy Folders (파일 이름은 그대로 name_copy*).
 #
 # 로직은 core/name_copy.py (UI 비의존). 디스크는 **Create Folders 를 눌러야** 바뀐다.
 
@@ -28,6 +32,7 @@ from Framework.qt.qt import (
     QLineEdit,
     QPushButton,
     QCheckBox,
+    QComboBox,
     QSpinBox,
     QSplitter,
     QTableWidget,
@@ -220,26 +225,36 @@ class NameCopyTab(QWidget):
 
         # ---- 실행 행 ----
         run_row = QHBoxLayout()
-        self.chk_hierarchy = QCheckBox("Keep hierarchy")
-        self.chk_hierarchy.setToolTip(
-            "Off : every checked folder is created directly in the destination.\n"
-            "On  : checked folders keep their places relative to each other - a checked\n"
-            "      folder inside another checked folder is created inside its (renamed)\n"
-            "      copy. Unchecked folders in between are created with their original names.")
-        run_row.addWidget(self.chk_hierarchy)
+        run_row.addWidget(QLabel("Structure"))
+        self.cmb_structure = QComboBox()
+        self.cmb_structure.addItem("Flat", name_copy.FLAT)
+        self.cmb_structure.addItem("Keep hierarchy", name_copy.HIERARCHY)
+        self.cmb_structure.addItem("Same as source", name_copy.SOURCE)
+        self.cmb_structure.setToolTip(
+            "Where each checked folder is created.\n"
+            "Flat : directly in the destination. Folders with the same name collide\n"
+            "       ('duplicate') - only the first one is created.\n"
+            "Keep hierarchy : checked folders keep their places relative to each other,\n"
+            "       starting at the folder that holds all of them.\n"
+            "Same as source : the folder structure under the tree root is rebuilt in the\n"
+            "       destination exactly - <destination>\\<path under the tree root>.\n"
+            "       Check everything to copy the whole structure.\n"
+            "Unchecked folders in between are created with their original names.")
+        run_row.addWidget(self.cmb_structure)
         self.lbl_summary = QLabel("")
         run_row.addWidget(self.lbl_summary, 1)
         self.btn_create = QPushButton("Create Folders")
         self.btn_create.setMinimumHeight(32)
         self.btn_create.setToolTip(
             "Create an empty folder for every 'ready' row. Files are not copied.\n"
-            "Folders that already exist are left untouched.")
+            "Folders that already exist are left untouched.\n"
+            "Flat with duplicate names asks first (switch to 'Same as source').")
         self.btn_create.clicked.connect(self.on_create)
         run_row.addWidget(self.btn_create)
         root.addLayout(run_row)
 
         self.log_widget = JUN_mod_log_qt_v01(
-            window_title="Path Tool - Copy Names Log",
+            window_title="Path Tool - Copy Folders Log",
             object_name="JUN_A00240_PathTool_name_copy_log_window")
         self.log_widget.setMaximumHeight(110)
         root.addWidget(self.log_widget)
@@ -249,8 +264,8 @@ class NameCopyTab(QWidget):
             le.textChanged.connect(self._refresh)
         for sb in (self.sb_trim_front, self.sb_trim_rear, self.sb_position):
             sb.valueChanged.connect(self._refresh)
-        for chk in (self.chk_case, self.chk_hierarchy):
-            chk.toggled.connect(self._refresh)
+        self.chk_case.toggled.connect(self._refresh)
+        self.cmb_structure.currentIndexChanged.connect(self._refresh)
 
     # ================================================================ events
 
@@ -310,9 +325,17 @@ class NameCopyTab(QWidget):
 
     # ================================================================ preview
 
+    def structure(self):
+        return self.cmb_structure.currentData() or name_copy.FLAT
+
+    def set_structure(self, structure):
+        index = self.cmb_structure.findData(structure)
+        if index >= 0:
+            self.cmb_structure.setCurrentIndex(index)
+
     def _plan(self):
         return name_copy.plan(self.tree.checked_paths(), self.le_dest.text(), self.rules(),
-                              keep_hierarchy=self.chk_hierarchy.isChecked())
+                              structure=self.structure(), root=self.tree.root_path())
 
     def _refresh(self, *_args):
         if not hasattr(self, "log_widget"):
@@ -344,9 +367,16 @@ class NameCopyTab(QWidget):
             self._set_new_cell(r, row, ok_color)
 
         ready = sum(1 for row in rows if row["status"] == name_copy.READY)
-        self.lbl_summary.setText(
-            "{0} ready / {1} folder(s)".format(ready, len(rows)) if rows
-            else "Check folders in the tree.")
+        dups = sum(1 for row in rows if row["status"] == name_copy.DUPLICATE)
+        summary = ("{0} ready / {1} folder(s)".format(ready, len(rows)) if rows
+                   else "Check folders in the tree.")
+        if dups and self.structure() == name_copy.FLAT:
+            # 평면에서는 같은 이름이 하나만 만들어진다 - 원본 구조대로 만들 방법을 바로 알린다 (v01.44)
+            summary += "  -  {0} duplicate name(s): use Structure 'Same as source'".format(dups)
+            self.lbl_summary.setStyleSheet("color: {0};".format(_color("WARN")))
+        else:
+            self.lbl_summary.setStyleSheet("")
+        self.lbl_summary.setText(summary)
         self.btn_create.setEnabled(ready > 0)
 
     def _set_new_cell(self, r, row, insert_color):
@@ -354,7 +384,7 @@ class NameCopyTab(QWidget):
         self.table.removeCellWidget(r, self.COL_NEW)
         name = row["new_name"]
         tip = row["target"] or name
-        if row["target"] and self.chk_hierarchy.isChecked():
+        if row["target"] and name and self.structure() != name_copy.FLAT:
             # 구조 유지면 목적지 아래 상대 경로를 보여 준다(어느 폴더 안에 생기는지)
             dest = os.path.normpath(self.le_dest.text().strip().strip('"'))
             shown = os.path.relpath(row["target"], dest)
@@ -412,9 +442,33 @@ class NameCopyTab(QWidget):
         try:
             path_opener.open_path(path)
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "Copy Names", "Could not open path:\n{0}".format(exc))
+            QMessageBox.warning(self, "Copy Folders", "Could not open path:\n{0}".format(exc))
 
     # ================================================================ create
+
+    def _ask_duplicates(self, count):
+        """Flat 에서 이름이 겹칠 때 어떻게 할지 묻는다. -> "source" / "flat" / "cancel" """
+        box = QMessageBox(self)
+        box.setWindowTitle("Copy Folders")
+        box.setIcon(QMessageBox.Question)
+        box.setText("{0} checked folder(s) share a name with another checked folder.".format(count))
+        box.setInformativeText(
+            "With Structure 'Flat' only the first folder of each name is created, directly "
+            "in the destination.\n\n"
+            "'Same as Source' rebuilds the folder structure under the tree root instead, "
+            "so every checked folder is created in its own place.")
+        btn_source = box.addButton("Same as Source", QMessageBox.AcceptRole)
+        btn_flat = box.addButton("Create Flat", QMessageBox.DestructiveRole)
+        btn_cancel = box.addButton("Cancel", QMessageBox.RejectRole)
+        box.setDefaultButton(btn_source)
+        box.setEscapeButton(btn_cancel)
+        (box.exec if hasattr(box, "exec") else box.exec_)()
+        clicked = box.clickedButton()
+        if clicked is btn_source:
+            return "source"
+        if clicked is btn_flat:
+            return "flat"
+        return "cancel"
 
     def on_create(self):
         # 미리보기 뒤에 디스크가 바뀌었을 수 있으니 누르는 순간 다시 계산한다
@@ -423,6 +477,18 @@ class NameCopyTab(QWidget):
             self._log("[WARN] Check one or more folders in the tree first.")
             return
         counts = name_copy.summarize(rows)
+        dups = counts.get(name_copy.DUPLICATE, 0)
+        if dups and self.structure() == name_copy.FLAT:
+            # 평면 + 같은 이름 : 그대로 만들면 첫 폴더만 목적지 바로 아래 생긴다 - 먼저 묻는다 (v01.44)
+            choice = self._ask_duplicates(dups)
+            if choice == "cancel":
+                self._log("[INFO] Cancelled - nothing was created.")
+                return
+            if choice == "source":
+                self.set_structure(name_copy.SOURCE)
+                rows = self._plan()
+                counts = name_copy.summarize(rows)
+                self._log("[INFO] Structure -> Same as source.")
         if not counts.get(name_copy.READY):
             self._log("[WARN] Nothing to create ({0}).".format(
                 ", ".join("{0} {1}".format(v, k) for k, v in sorted(counts.items()))))

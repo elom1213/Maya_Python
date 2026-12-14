@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-13
+# last Update date : 2026-12-14
 # A00240_PathTool - version info
 # 01.31  창 높이 자동 맞춤 - 탭(중첩 포함)을 바꿀 때마다 창 높이를 지금 보이는 페이지에 맞춘다.
 #        스크롤 없이 다 보이고 짧은 페이지로 가면 줄어든다. 페이지가 화면보다 길면 화면 높이에서 멈춤.
@@ -45,5 +45,9 @@
 # 01.43  ShortCut > Create > Path 다이얼로그의 Path 줄에 [Paste] - 클립보드 텍스트(첫 줄)를 경로로 붙여넣기(사용자 요청).
 #        탐색기 '경로로 복사' 의 앞뒤 따옴표는 떼고 normpath. 클립보드가 비면 안내만.
 
-VERSION = "01.43"
-LAST_UPDATE = "2026-12-13"
+# 01.44  Copy Names 탭 -> `Copy Folders` 탭. Structure 콤보(Flat / Keep hierarchy / Same as source) - `Same as source` 는 트리 루트 아래
+#        구조를 목적지에 그대로 만든다(사용자 요청: 같은 이름 Animation x3 이 duplicate 로 빠지고 첫 폴더만 목적지 바로 아래 생김).
+#        Flat 에서 이름이 겹치면 요약 줄에 경고 + Create 때 묻는다(Same as Source / Create Flat / Cancel). Keep hierarchy 체크박스는 콤보로.
+
+VERSION = "01.44"
+LAST_UPDATE = "2026-12-14"
