@@ -35,6 +35,11 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 
 ## 2026-12-14 (오늘)
 
+> [!summary] **`A00275_skinTool_V01` v01.56 — Copy Weights `PASTE` 뒤 Ctrl+Z** `#A00275_skinTool_V01` `#undo`
+- 요청: Weights > Copy Weights 에서 Paste 를 누르고 Ctrl+Z 를 하면 되돌아가지 않음 → 되돌아가게.
+- 원인 · 수정: Paste 가 `MFnSkinCluster.setWeights` 로 썼다 — API 쓰기는 undo 기록에 안 남는다(`undo_chunk()` 로 묶어도 묶을 명령이 없다). Smooth · Move · Flood 와 같은 구간 `setAttr`(`skin_weights_common._write_weights`)로 교체. 값은 그대로(정규화 없음 · Blend 식), Blend 0 은 안 쓴다.
+- 검증: `tests/test_weight_copy_undo.py` 20/20(mayapy — undo 한 번 정확 복원 · redo · Blend · 듬성한 인플루언스 인덱스). **GUI 확인 아직.**
+
 > [!summary] **`A00240_PathTool` v01.44 — `Copy Names` → `Copy Folders` 탭, Structure `Same as source`** `#A00240_PathTool` `#folders`
 - 요청: `Content\JUN` 하위를 전부 체크해 `D__1030_Project_JUN_Src` 에 만들었더니 일부만 생기고 `duplicate` 인 이름은 목적지 바로 아래 생김 → 체크한 경로를 원본과 똑같이 만드는 기능. 탭 이름도 기능에 맞게.
 - 원인: 평면(Flat)에서는 전부 목적지 바로 아래라 여러 폴더 안의 같은 이름(`Animation` x3 등)이 겹쳐 첫 폴더만 생긴다(22 개 중 7 개 `duplicate`). `Keep hierarchy` 는 있었지만 꺼져 있었고 겹침을 알려 주는 안내가 없었다.

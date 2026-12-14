@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-09-07
+# last Update date : 2026-12-14
 # A00275_skinTool_V01 - Copy Weights (한 메시 안에서 버텍스 -> 버텍스로 웨이트 복사)
 #
 # 같은 메시 M 의 버텍스 집합을 저장해 두고(Copy), 나중에 M 의 **다른 버텍스들을 골라**
@@ -53,6 +53,13 @@
 # 셀을 한 겹씩 넓히다가 "다음 겹의 가장 가까운 지점보다 이미 찾은 것이 더 가깝다" 가
 # 되면 멈춘다 — 근사가 아니라 전수 비교와 **같은 답**이다.
 #
+# ## 쓰기는 API 가 아니라 구간 setAttr (v01.56)
+#
+# `MFnSkinCluster.setWeights` 는 **undo 기록에 남지 않는다** - Paste 뒤 Ctrl+Z 가 안 됐다(사용자 보고).
+# Smooth · Move · Flood 와 같은 `skin_weights_common._write_weights`(버텍스마다
+# `weightList[v].weights[lo:hi]` 구간 setAttr)로 쓴다. 호출부(UI)가 `undo_chunk()` 로 묶어 Ctrl+Z 한 번.
+# 직접 쓴 값은 `normalizeWeights` 가 켜져 있어도 마야가 건드리지 않는다 - "그대로" 는 그대로다.
+#
 # UI 비의존: 위젯에서 읽은 값만 받는다. (app/core <-> app/ui 분리)
 
 import maya.cmds as cmds
@@ -61,6 +68,7 @@ import maya.api.OpenMaya as om
 from Framework.core import maya_shape
 from Framework.core import maya_skin
 from tools.A00275_skinTool_V01.app.core import expand_bind_manager as eb
+from tools.A00275_skinTool_V01.app.core.skin_weights_common import _write_weights
 from Framework.core import falloff_curve as falloff   # 2026-09-09 Framework 로 승격
 
 
@@ -282,7 +290,6 @@ def copy_weights(mesh, source_ids, target_ids, mode=MODE_SURFACE, blend=1.0):
 
     fn = maya_skin.skin_fn(sc)
     n_inf = len(maya_skin.influence_paths(fn))
-    inf_indices = maya_skin.weight_indices(n_inf)
 
     dag = maya_shape.shape_dag(shape, deformer=sc, type_="mesh")
 
@@ -296,25 +303,27 @@ def copy_weights(mesh, source_ids, target_ids, mode=MODE_SURFACE, blend=1.0):
     # blend 가 1 이면 어차피 전부 덮어쓴다 - 목표의 원래 웨이트를 읽지 않는다.
     keep = None if blend >= 1.0 else fn.getWeights(dag, tgt_comp)[0]
 
-    new_weights = om.MDoubleArray()
-    new_weights.setLength(len(touched) * n_inf)
+    rows = []
     for row, vid in enumerate(touched):
         base = row * n_inf
         origin = src_row[pairs[vid]] * n_inf
         if keep is None:
-            for col in range(n_inf):
-                new_weights[base + col] = src_weights[origin + col]
+            rows.append([src_weights[origin + col] for col in range(n_inf)])
         else:
-            for col in range(n_inf):
-                was = keep[base + col]
-                new_weights[base + col] = (
-                    was + (src_weights[origin + col] - was) * blend)
+            rows.append([
+                keep[base + col] + (src_weights[origin + col] - keep[base + col]) * blend
+                for col in range(n_inf)])
 
     # normalize=False — 소스 행을 **그대로** 옮기는 것이 이 기능의 정의다. 마야가 다시
     # 정규화하면 소스와 값이 달라진다(정규화가 필요한 씬은 소스도 이미 정규화돼 있다).
     # blend 를 걸어도 마찬가지다: 합이 1 인 두 행의 볼록결합은 다시 합이 1 이라
     # 정규화가 깨지지 않는다.
-    fn.setWeights(dag, tgt_comp, inf_indices, new_weights, False)
+    #
+    # v01.56 : `fn.setWeights` 가 아니라 구간 setAttr - API 쓰기는 undo 에 안 남는다(머리말 참고).
+    # 값은 같다: 정규화 없이 행 전체(모든 인플루언스 열)를 덮는다. blend 0 이면 바뀌는 게 없으니 쓰지 않는다
+    # (빈 undo 스텝을 만들지 않는다).
+    if blend > 0.0:
+        _write_weights(sc, fn, touched, rows)
 
     return {
         "mesh": mesh,

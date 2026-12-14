@@ -119,5 +119,11 @@
 #        core `move_weights(progress=)` · `move_weights_kangaroo(progress=)` - 안 넘기면 예전 그대로(Flood > Distribute).
 #        결과 웨이트 · undo 한 스텝은 불변. 시험 tests/test_move_ui.py 25 -> 37, weight_move 29 · flood 31 · flood_ui 57 그대로.
 
-VERSION = "01.55"
-LAST_UPDATE = "2026-12-09"
+# 01.56  Weights > Copy Weights - `PASTE` 뒤 Ctrl+Z 가 되돌아간다 (사용자 보고: undo 가 안 됨).
+#        원인: Paste 가 `MFnSkinCluster.setWeights` 로 썼는데 API 쓰기는 undo 기록에 남지 않는다(undo_chunk 로 묶어도).
+#        Smooth · Move · Flood 와 같은 구간 setAttr(`skin_weights_common._write_weights`)로 교체 - Ctrl+Z 한 번, redo 도 된다.
+#        쓰는 값은 같다(소스 행 그대로 · 정규화 없음 · Blend 식). Blend 0 은 쓰지 않는다(빈 undo 스텝 없음).
+#        시험 tests/test_weight_copy_undo.py 20/20 (mayapy).
+
+VERSION = "01.56"
+LAST_UPDATE = "2026-12-14"

@@ -1,5 +1,17 @@
 # Changelog — A00275_skinTool_V01
 
+## v01.56 (2026-12-14)
+
+- **[Fix] Weights > Copy Weights — `PASTE` 뒤 Ctrl+Z 가 되돌아가지 않던 것** (사용자 보고).
+  - 원인: Paste 는 `MFnSkinCluster.setWeights` 로 웨이트를 썼다. 이 API 쓰기는 **undo 기록에 남지 않는다** — UI 가 `undo_chunk()` 로
+    묶고 있었지만 묶을 명령이 없어 Ctrl+Z 가 그 앞의 동작(선택 등)만 되돌렸다.
+  - 수정: Smooth · Move · Flood · Transfer 와 같은 **구간 `setAttr`**(`skin_weights_common._write_weights`,
+    `weightList[v].weights[lo:hi]`)로 쓴다. **Ctrl+Z 한 번**에 붙여넣기 전 웨이트로 돌아가고 redo 도 된다.
+  - 쓰는 값은 예전과 같다 — 소스 행 그대로(정규화 없음, `normalizeWeights` 가 켜져 있어도 마야가 다시 정규화하지 않는다) · Blend 식 그대로.
+    Blend 0 은 바뀌는 게 없어 아무것도 쓰지 않는다(빈 undo 스텝을 만들지 않는다).
+- 시험 `tests/test_weight_copy_undo.py` **20 항목**(mayapy) — 붙여넣은 행 == 소스 행 · 목표 밖 불변 · undo 한 번에 정확히 복원 · redo ·
+  API 로 다시 읽은 값 일치 · Blend 0.5 / 0 · Surface 117 버텍스 undo · 합이 1 이 아닌 행 그대로 · 인플루언스 인덱스가 듬성한 skinCluster. **마야 GUI 확인 아직.**
+
 ## v01.50 (2026-12-07)
 
 - **[New] Weights > Transfer — Mode 에 `Vertex Index`**(사용자 요청). 예전엔 `Closest Point` 하나뿐(콤보 비활성)이었다.

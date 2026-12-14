@@ -199,6 +199,10 @@ soft 체크 활성 규칙, 실제 클릭으로 1:1 전이, 팝업이 떠 있고 
 그대로 붙여넣는다. 대칭이 아닌 자리, 루프 한 줄만 다시 칠하고 싶은 자리, 형상을 고친 뒤 그
 주변만 되살리고 싶은 자리에 쓴다.
 
+> **Ctrl+Z (v01.56~)** — `PASTE` 는 **Ctrl+Z 한 번**에 붙여넣기 전 웨이트로 돌아간다(redo 도 된다).
+> v01.55 까지는 `MFnSkinCluster.setWeights` 로 써서 undo 기록에 남지 않았다 — 지금은 Smooth · Move · Flood 와 같은
+> 구간 `setAttr` 로 쓴다. 붙여넣는 값은 같다.
+
 ### 사용법
 
 1. **복사할 버텍스를 선택** → `Copy (store vertices from selection)`.
