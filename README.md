@@ -204,7 +204,7 @@ A narrative work summary lives in
 
 | 시기 | 내용 |
 |------|------|
-| 2026-12-14 | **`A00210_FileManager` v01.69** — Profile 콤보에서 공유 프로파일(`[Shared]`)이 맨 위, 그 아래 로컬(각각 이름순). |
+| 2026-12-14 | **`A00210_FileManager` v01.69** — Profile 콤보에서 공유 프로파일(`[Shared]`)이 맨 위, 그 아래 로컬(각각 이름순). · **`A00240_PathTool` v01.44** — `Copy Names` 탭 → **`Copy Folders`**, Structure `Same as source`(트리 루트 아래 폴더 구조를 목적지에 그대로 — 같은 이름이 `duplicate` 로 빠지지 않음), Flat 에서 이름이 겹치면 만들기 전에 묻기. |
 | 2026-12-10 | **`B00010_License_Test` v01.00** · **`B00000_License_Checker` v01.02** — 라이선스 파일을 검사기 창에 **드래그 & 드롭으로 등록**(검사 후 라이선스 폴더로 복사), 릴리즈본의 차단을 개발 PC 에서 확인하는 시험 툴. |
 | 2026-12-09 | **`A00210_FileManager` v01.65** — `File Date` 를 Maya 하위탭에서 **최상위 탭**으로 올리고 언리얼 **`.uasset`** 의 수정한 날짜도 바꾼다(FBX 와 같은 `os.utime` — 내용 · 크기 · 만든 날짜 그대로, 읽기 전용 · 읽기로 잡힌 파일도). 시험 41/41. |
 | 2026-12-08 | **`B00000_License_Checker` v01.00** — 라이선스 파일 검사기 + 검사 로직 `Framework/license/`(순수 파이썬 Ed25519 서명 검증 · PC 지문 · 만료 · 유예 · 툴 범위) + 발급 CLI `dev/license_issuer`. 마야 셸프 / 윈도우 스탠드얼론 두 진입점. 시험 순수 66 · UI 20. |
