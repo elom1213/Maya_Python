@@ -131,5 +131,22 @@
 #        (Classic 은 아님). 마스킹 경로(선택 버텍스 · 소프트 · Blend < 1)의 쓰기를 bulk setWeights -> 구간 setAttr 로 - redo 가
 #        섞기 전(메시 전체 전이) 상태로 가던 것도 함께 고쳐짐. 시험 tests/test_transfer_blend.py 46/46, 기존 transfer 시험 그대로.
 
-VERSION = "01.57"
-LAST_UPDATE = "2026-12-14"
+# 01.58  Weights > Migrate A -> B - Native 엔진에서 **A 본과 B 본의 끝 이름이 같으면** mesh_b 가 A 본에 남던 것 (사용자 보고).
+#        원인: 본을 끝 이름(leaf)으로 구별 -> 다른 그룹 아래의 같은 이름 · 네임스페이스만 다른 이름(`A:jnt` / `B:jnt`)에서
+#        B 본이 "이미 인플루언스" 로 읽혀 추가되지 않고 컬럼 이동도 제자리, 그런데 로그는 성공. -> 풀패스로 구별.
+#        옮기지 못한 쌍이 있으면 성공 대신 에러, 양쪽 리스트에 같은 조인트가 있으면 시작 전에 경고.
+#        Transfer > Classic > Joints to Joints (Native) 도 같은 함수라 함께 고쳐짐. 이름이 서로 다른 본은 결과 불변.
+#        시험 tests/test_migrate_same_name.py 23/23 (mayapy).
+
+# 01.59  Weights > Migrate A -> B - 로그를 줄마다 나누고 **진행률 팝업** (사용자 요청, 공용 JUN_mod_progress_qt_v01).
+#        v01.58 은 못 옮긴 쌍이 하나라도 있으면 빨간 `[Error] Only 89 of 116 ...` 한 줄만 찍었다 - 89 쌍은 옮겨졌는데도
+#        실패로 읽혔고, 그 예외 때문에 `Remove unused influences` 단계도 건너뛰었다.
+#        -> 초록 `[OK] ... weights of 89 / 116 joint pair(s) moved to Joints B.` + 세부 줄 + 노랑 `[Warning] 27 joint pair(s)
+#        skipped - the From joint is not an influence of mesh_a` (이름 10 개까지). 건너뛴 쌍이 있어도 Remove unused 는 돈다.
+#        하나도 못 옮긴 경우만 `[Error]`. 건너뛰는 쌍은 `Strict joint check` 를 껐을 때만 생긴다(A 에 바인드 안 된 From 본).
+#        Transfer 버튼 = 팝업(Transfer 탭과 같은 것) : 바인드 -> 웨이트 복사 -> B 본 추가(본마다) -> 이동(본마다) -> 쓰기 -> 정리,
+#        끝나면 `Migrate took 1.2s.`. core `migrate(progress=)` - 안 넘기면 보고 없이 그대로. Kangaroo 엔진은 단계 글자만.
+#        시험 tests/test_migrate_progress.py 19/19, test_migrate_same_name 23 그대로.
+
+VERSION = "01.59"
+LAST_UPDATE = "2026-12-15"

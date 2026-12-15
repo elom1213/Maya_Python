@@ -1,5 +1,40 @@
 # Changelog — A00275_skinTool_V01
 
+## v01.59 (2026-12-15)
+
+- **[Change] Weights > Migrate A -> B — 로그를 줄마다 나눠 색으로** (사용자 피드백).
+  - v01.58 은 못 옮긴 쌍이 하나라도 있으면 빨간 `[Error] Only 89 of 116 joint pair(s) could be moved` 한 줄만 찍었다.
+    89 쌍은 정상으로 옮겨졌는데 로그만 보면 실패로 읽혔다.
+  - 이제 **초록** `[OK] [native] mesh_a -> mesh_b : weights of 89 / 116 joint pair(s) moved to Joints B.` 가 먼저 나오고,
+    세부 줄(표식 없음), 그리고 건너뛴 쌍이 있으면 **노랑** `[Warning] 27 joint pair(s) skipped - the From joint is not an influence of mesh_a (no weights to move): ...`
+    (이름은 10 개까지, 나머지는 `(+N more)`). 하나도 못 옮긴 경우만 `[Error]`.
+  - 건너뛰는 쌍은 **`Strict joint check` 를 껐을 때만** 생긴다 — Joints A 에 mesh_a 에 바인드되지 않은 본이 있으면 옮길 웨이트가 없다.
+    Strict 를 켜면 예전처럼 시작 전에 그 본들을 짚고 멈춘다.
+- **[Fix] 건너뛴 쌍이 있으면 `Remove unused influences` 가 돌지 않던 것** — v01.58 의 에러가 정리 단계 앞에서 빠져나갔다.
+  웨이트가 0 이 된 A 본이 mesh_b 의 skinCluster 에 남았다. 이제 건너뛴 쌍과 무관하게 정리까지 간다.
+- **[New] `Transfer` 버튼에 진행률 팝업** (사용자 요청, 공용 `JUN_mod_progress_qt_v01` — Transfer 탭과 같은 것).
+  바인드 → 웨이트 복사 → B 본 추가(`adding joint jnt (3/116)`) → 이동(`moving jnt (3/116)`) → 쓰기 → 정리 순서로 게이지가 오르고,
+  끝나면 `Migrate took 1.2s.` 로그. `copySkinWeights` 한 번 안의 진행은 마야가 주지 않아 그동안은 `copying weights` 글자가 떠 있다.
+  Kangaroo 엔진은 단계가 플러그인 호출 하나씩이라 글자만 바뀐다. core `migrate(progress=)` — 안 넘기면 예전 그대로.
+- 시험 `tests/test_migrate_progress.py` **19 항목**(mayapy 오프스크린) — 일부만 옮긴 경우의 줄 구성 · Remove unused 실행 · 웨이트 일치 ·
+  전부 / 하나도 못 옮긴 경우 · 이름 10 개 제한 · Strict · 진행 보고(뒤로 안 감 · 본마다) · 창(팝업 · 줄마다 로그 · 로그창 색).
+  migrate_same_name 23 · transfer_classic_ui 12 · transfer_progress 22 · move_ui 37 그대로. **마야 GUI 확인 아직.**
+
+## v01.58 (2026-12-15)
+
+- **[Fix] Weights > Migrate A -> B (Native) — A 본과 B 본의 끝 이름이 같으면 mesh_b 가 A 본에 남던 것** (사용자 보고).
+  - 증상: Joints A / Joints B 를 채우고 Transfer 를 누르면 로그는 성공인데 mesh_b 가 Joints A 에 바인드돼 있다.
+  - 원인: Native 엔진이 본을 **끝 이름**(경로 · 네임스페이스를 뗀 이름)으로 구별했다. 다른 그룹 아래의 같은 이름
+    (`|rig_a|jnt_01` / `|rig_b|jnt_01`)이나 네임스페이스만 다른 이름(`A:jnt_01` / `B:jnt_01`)이면 B 본이 "이미 인플루언스" 로 읽혀
+    skinCluster 에 추가되지 않고, 컬럼 이동도 같은 컬럼끼리라 아무것도 옮기지 않았다. 옮긴 쌍 수는 그대로 세어 성공 로그가 찍혔다.
+  - 수정: 인플루언스 확인 · 컬럼 찾기 · Strict 검사를 전부 **풀패스**로. 이름이 서로 다른 본의 결과는 예전과 같다.
+  - 옮기지 못한 쌍이 하나라도 있으면 성공 대신 `[Error] Only N of M joint pair(s) could be moved` (전체가 undo 한 묶음 안).
+  - Joints A 와 Joints B 의 같은 행에 **같은 조인트**가 있으면 시작 전에 경고하고 아무것도 바꾸지 않는다.
+  - `Transfer > Target mode = Classic > Joints to Joints` 의 Native 엔진도 같은 함수라 함께 고쳐진다. Kangaroo 엔진은 건드리지 않았다.
+- 시험 `tests/test_migrate_same_name.py` **23 항목**(mayapy) — 이름이 다른 본 · 다른 그룹의 같은 이름 · 네임스페이스만 다른 이름에서
+  mesh_b 가 Joints B 에만 묶이고 웨이트가 A 와 같은지 · mesh_a 불변 · Remove unused 끔 · 같은 조인트 거절 · Classic Joints to Joints.
+  예전 코드에서는 같은 이름 두 케이스가 실패한다. transfer_classic_ui 12 · transfer_progress 22 · move_ui 37 · transfer_vertex_count 25 그대로. **마야 GUI 확인 아직.**
+
 ## v01.57 (2026-12-14)
 
 - **[New] Weights > Transfer — `Blend` (0 ~ 1, 기본 1)** (사용자 요청). Options 의 `Respect soft selection falloff` 아래 실수 칸.

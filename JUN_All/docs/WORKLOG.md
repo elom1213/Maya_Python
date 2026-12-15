@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,21 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-14 (오늘)
+## 2026-12-15 (오늘)
+
+> [!summary] **`A00275_skinTool_V01` v01.59 — Migrate A -> B 로그 `[OK]` / `[Warning]` 분리 + 진행률 팝업** `#A00275_skinTool_V01` `#migrate` `#progress`
+- 피드백: v01.58 이 기대대로 동작하는데 빨간 `[Error] Only 89 of 116 joint pair(s) could be moved` 만 떠서 실패로 읽힌다(Strict · Select result 끔, Remove unused 켬) → 옮겨진 쌍 수를 초록으로. Transfer 에 공용 진행률 팝업.
+- 원인: Strict 를 끄면 A 에 바인드 안 된 From 본은 건너뛰는 게 정상인데 v01.58 이 그걸 에러로 던졌다. 그 예외로 `Remove unused influences` 도 건너뛰고 있었다.
+- 한 일: 메시지를 줄로 나눔 — `[OK] ... 89 / 116 moved` · 세부 · `[Warning] 27 skipped ...`(이름 10 개까지), 하나도 못 옮기면 `[Error]`. 정리 단계는 항상 실행. `migrate(progress=)` + `on_transfer` 가 `_run_with_progress` 로 팝업(본마다 게이지) + `Migrate took` 로그.
+- 검증: `tests/test_migrate_progress.py` 19/19 + migrate_same_name 23 · transfer_classic_ui 12 · transfer_progress 22 · move_ui 37 그대로(mayapy). **GUI 확인 아직.**
+
+> [!summary] **`A00275_skinTool_V01` v01.58 — Migrate A -> B (Native) 끝 이름이 같은 본** `#A00275_skinTool_V01` `#migrate`
+- 보고: mesh_a(Joints A 에 바인드) → mesh_b 를 Joints B 로 옮기려고 Native · Closest Point 로 Transfer 를 눌렀더니 mesh_b 가 Joints A 에 바인드됨.
+- 진단: 사용법은 맞다. mayapy 로 재현 — 이름이 서로 다른 본은 정상, **A 본과 B 본의 끝 이름이 같으면**(다른 그룹의 같은 이름 · 네임스페이스만 다른 이름) 재현. Native 엔진이 본을 끝 이름으로 구별해 B 본을 "이미 인플루언스" 로 읽고 추가하지 않았고, 컬럼 이동도 제자리였는데 성공 로그가 찍혔다.
+- 수정: `skin_migrate_manager` 의 인플루언스 확인 · 컬럼 찾기 · Strict 검사를 풀패스로. 못 옮긴 쌍이 있으면 `[Error]`, 양쪽에 같은 조인트면 시작 전 경고. Classic > Joints to Joints (Native) 도 같은 함수.
+- 검증: `tests/test_migrate_same_name.py` 23/23(mayapy, 예전 코드는 같은 이름 케이스 실패) + transfer_classic_ui 12 · transfer_progress 22 · move_ui 37 · transfer_vertex_count 25 그대로. **GUI 확인 아직.**
+
+## 2026-12-14
 
 > [!summary] **`A00275_skinTool_V01` v01.57 — Weights > Transfer `Blend` (0 ~ 1)** `#A00275_skinTool_V01` `#transfer`
 - 요청: Transfer 에 [0, 1] 실수 `Blend` 를 추가해 얼마나 전이할지 정하기, 기본 1.

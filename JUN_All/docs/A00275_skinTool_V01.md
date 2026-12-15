@@ -2,7 +2,7 @@
 title: A00275_skinTool_V01 사용법
 aliases: [Skin Tool, SkinTool, A00275, Update Bind Pose, Move Joints, Edit Mesh, Expand Bind, Smooth Weights, Move Weights n to k, Flood Weights]
 tags: [maya-python, tool-guide, skin, skincluster, bind-pose, rigging]
-updated: 2026-12-09
+updated: 2026-12-15
 ---
 
 # A00275_skinTool_V01 사용법
@@ -10,7 +10,7 @@ updated: 2026-12-09
 스킨 관련 **범용** in-Maya PySide 툴(arch B). `A00270_skinMigrate` 의 기능을 그대로 담고,
 **Transfer · Bind Pose 탭**을 추가했다. (`A00270_skinMigrate` 는 그대로 남아 있다.)
 
-- **버전**: `app/config/version.py` (v01.57 — Transfer **`Blend`**(0 ~ 1, 얼마나 전이할지) · v01.56 — Copy Weights `PASTE` 뒤 Ctrl+Z · v01.55 — Move 의 **`Move weights` 에 진행률 팝업**(메시 · From 조인트 단계마다 게이지) · v01.54 — Transfer 의 Vertex Index 에서 **버텍스 수가 다르면 경고창**(Continue / Cancel) · v01.53 — Transfer **진행률 팝업이 메시 안쪽 단계도** 보여 주고 Classic 두 버튼에도 팝업 · v01.52 — Move 의 **`Swap` 을 Sort 버튼 밑으로** · v01.51 — Move 에 **`Swap`** 버튼(From / To 리스트 맞바꾸기) · v01.50 — Transfer 의 **Mode 에 `Vertex Index`**(같은 번호 버텍스끼리, 토폴로지가 같은 메시) · v01.49 — Flood 의 **`Add Influence` 뒤 그 조인트들이 리스트에서 선택**(바로 Flood 하면 그 조인트만) · v01.48 — Flood 의 Joints 리스트가 **계층으로**(아웃라이너 순서 + 들여쓰기) · **`Select in List`**(씬에서 고른 조인트를 리스트에서 골라 그 조인트만 Flood) · v01.47 — Move · Smooth 탭 **슬라이더도 테마 색으로 보이게** · v01.46 — Transfer 의 Target mode 를 바꿔도 **라디오 버튼이 제자리**(설명은 위 한 자리에서 글만 바뀜) · v01.45 — Flood 의 **슬라이더가 테마 색으로 보이게**(공용 `JUN_mod_sliderStyle_qt_v01`) · v01.44 — **리스트 이름을 아웃라이너처럼**(같은 이름은 툴팁으로 전체 경로, 우클릭 `Show Names`) · v01.43 — **`Weights > Classic` 탭 제거 → `Transfer` 의 `Target mode = Classic`** 으로 이동 · v01.42 — Flood 에 **`Add Influence`**(고른 조인트를 그 메시 skinCluster 에 웨이트 0 으로) · v01.41 — Flood 에 **`Get Bound Joints`**(선택 메시의 바인드 조인트로 리스트 채우기) · v01.40 — **`Weights > Flood`** 신규: 조인트(들)에 웨이트 채우기, Kangaroo `SkinCluster > Flood` 이식 + **같은 이름 조인트가 있어도 동작**(원본은 에러) · v01.37 — **`Weights > Move`** 신규: 조인트 n 개 → k 개 웨이트 이동, Kangaroo `SkinCluster > Move` 이식(플러그인 무의존 · Kangaroo 엔진 선택) + Respect selection · v01.36 — Classic Native 가 **선택 버텍스만** (Joints to Joints · Meshes to Meshes) · v01.35 — By Weight 조인트 리스트에 **이름 필터** · v01.32 — Transfer 에 **`Target mode`**(소스↔타겟 리스트 1:1) + **진행률 팝업** · v01.31 — **`Weights > Smooth`** 신규: Kangaroo `SkinCluster > Smooth` 이식(플러그인 무의존) · v01.30 — Bind Pose 가 **마야를 내리던** 것 수정: 노멀 쓰기를 컴포넌트 명령에서 `MFnMesh` 로 (메모리 +1.2GB -> +114MB, 참조 리그 편집 131,698 -> 145) · v01.29 — Bind Pose 가 **잠긴 버텍스 노멀**을 바꿔 버리던 버그 수정 · v01.28 — By Weight 다중 체크를 Framework 공용 동작으로 · v01.27 — **`Select > By Weight`** 신규: 체크한 조인트의 웨이트가 기준값 이상/이하인 버텍스를 메시 전체 또는 저장한 버텍스 안에서 선택 · v01.23 — Layer 의 lock 이 넘칠 때 **위 레이어부터 잘리도록** 방향 수정
+- **버전**: `app/config/version.py` (v01.59 — Migrate A -> B **로그 `[OK]` / `[Warning]` 분리 + 진행률 팝업** · v01.58 — Migrate A -> B (Native) **끝 이름이 같은 본**도 B 본으로 옮김 · v01.57 — Transfer **`Blend`**(0 ~ 1, 얼마나 전이할지) · v01.56 — Copy Weights `PASTE` 뒤 Ctrl+Z · v01.55 — Move 의 **`Move weights` 에 진행률 팝업**(메시 · From 조인트 단계마다 게이지) · v01.54 — Transfer 의 Vertex Index 에서 **버텍스 수가 다르면 경고창**(Continue / Cancel) · v01.53 — Transfer **진행률 팝업이 메시 안쪽 단계도** 보여 주고 Classic 두 버튼에도 팝업 · v01.52 — Move 의 **`Swap` 을 Sort 버튼 밑으로** · v01.51 — Move 에 **`Swap`** 버튼(From / To 리스트 맞바꾸기) · v01.50 — Transfer 의 **Mode 에 `Vertex Index`**(같은 번호 버텍스끼리, 토폴로지가 같은 메시) · v01.49 — Flood 의 **`Add Influence` 뒤 그 조인트들이 리스트에서 선택**(바로 Flood 하면 그 조인트만) · v01.48 — Flood 의 Joints 리스트가 **계층으로**(아웃라이너 순서 + 들여쓰기) · **`Select in List`**(씬에서 고른 조인트를 리스트에서 골라 그 조인트만 Flood) · v01.47 — Move · Smooth 탭 **슬라이더도 테마 색으로 보이게** · v01.46 — Transfer 의 Target mode 를 바꿔도 **라디오 버튼이 제자리**(설명은 위 한 자리에서 글만 바뀜) · v01.45 — Flood 의 **슬라이더가 테마 색으로 보이게**(공용 `JUN_mod_sliderStyle_qt_v01`) · v01.44 — **리스트 이름을 아웃라이너처럼**(같은 이름은 툴팁으로 전체 경로, 우클릭 `Show Names`) · v01.43 — **`Weights > Classic` 탭 제거 → `Transfer` 의 `Target mode = Classic`** 으로 이동 · v01.42 — Flood 에 **`Add Influence`**(고른 조인트를 그 메시 skinCluster 에 웨이트 0 으로) · v01.41 — Flood 에 **`Get Bound Joints`**(선택 메시의 바인드 조인트로 리스트 채우기) · v01.40 — **`Weights > Flood`** 신규: 조인트(들)에 웨이트 채우기, Kangaroo `SkinCluster > Flood` 이식 + **같은 이름 조인트가 있어도 동작**(원본은 에러) · v01.37 — **`Weights > Move`** 신규: 조인트 n 개 → k 개 웨이트 이동, Kangaroo `SkinCluster > Move` 이식(플러그인 무의존 · Kangaroo 엔진 선택) + Respect selection · v01.36 — Classic Native 가 **선택 버텍스만** (Joints to Joints · Meshes to Meshes) · v01.35 — By Weight 조인트 리스트에 **이름 필터** · v01.32 — Transfer 에 **`Target mode`**(소스↔타겟 리스트 1:1) + **진행률 팝업** · v01.31 — **`Weights > Smooth`** 신규: Kangaroo `SkinCluster > Smooth` 이식(플러그인 무의존) · v01.30 — Bind Pose 가 **마야를 내리던** 것 수정: 노멀 쓰기를 컴포넌트 명령에서 `MFnMesh` 로 (메모리 +1.2GB -> +114MB, 참조 리그 편집 131,698 -> 145) · v01.29 — Bind Pose 가 **잠긴 버텍스 노멀**을 바꿔 버리던 버그 수정 · v01.28 — By Weight 다중 체크를 Framework 공용 동작으로 · v01.27 — **`Select > By Weight`** 신규: 체크한 조인트의 웨이트가 기준값 이상/이하인 버텍스를 메시 전체 또는 저장한 버텍스 안에서 선택 · v01.23 — Layer 의 lock 이 넘칠 때 **위 레이어부터 잘리도록** 방향 수정
   (v01.22 는 아래 레이어 lock 이 사라졌다) · v01.22 — **`Weights > Layer`** 신규: 버텍스 순서가 같은 메시 N 개의
   웨이트를 메시마다 lock + Blend 로 레이어처럼 합성해 새 메시로 만들거나 기존 메시를 갱신 · v01.15 — **탭 재분류**:
   평평한 탭 7개를 `카테고리 3 → 기능 7` 의 2단 구조로, 아래 표)
@@ -35,6 +35,15 @@ updated: 2026-12-09
 | **Select** (v01.27~) | 스킨 웨이트로 버텍스를 고른다 (**선택 말고는 씬이 바뀌지 않는다**) | **By Weight** | 메시(전체) 또는 그 버텍스 일부를 불러오면 바인드된 조인트가 체크박스와 함께 리스트업된다. 체크한 조인트의 웨이트가 **Value(0~1) 이상 / 이하**인 버텍스를 그 범위 안에서 선택 |
 
 Migrate 탭 사용법은 [[A00270_skinMigrate]] 문서와 동일하다.
+
+> **Migrate A -> B — 같은 이름의 본 (v01.58~)** — Joints A 와 Joints B 의 **끝 이름이 같아도** 된다
+> (`|rig_a|jnt_01` → `|rig_b|jnt_01`, `A:jnt_01` → `B:jnt_01`). Native 엔진은 본을 풀패스로 구별한다.
+> v01.57 까지는 이 경우 mesh_b 가 Joints A 에 바인드된 채 성공 로그가 찍혔다. 옮기지 못한 쌍이 있으면 이제 `[Error]` 로 알린다.
+> **로그 읽는 법 (v01.59~)** — 초록 `[OK] ... weights of 89 / 116 joint pair(s) moved to Joints B.` 가 옮겨진 쌍 수다.
+> 노랑 `[Warning] 27 joint pair(s) skipped - the From joint is not an influence of mesh_a` 는 **`Strict joint check` 를 껐을 때** Joints A 에
+> mesh_a 에 바인드되지 않은 본이 있었다는 뜻이다 — 옮길 웨이트가 없어 건너뛴 것이고 나머지는 정상이다. 빨강 `[Error]` 는 하나도 못 옮겼을 때만 나온다.
+> `Transfer` 를 누르면 진행률 팝업이 뜬다(바인드 → 웨이트 복사 → B 본 추가 → 이동 → 쓰기 → 정리).
+> 결과 확인 — mesh_b 를 고르고 `Weights > Flood` 의 `Get Bound Joints` 를 누르면 묶인 조인트가 보인다(이름에 마우스를 올리면 전체 경로).
 
 > **리스트 이름 표시 (v01.44~)** — 이 툴의 리스트는 이름을 **아웃라이너처럼** 보여 준다. 씬에 같은 이름 노드가 있으면 마야가 `A|dup` · `B|dup`
 > 처럼 경로를 주지만, 리스트에는 둘 다 **`dup`** 으로 보이고 **마우스를 올리면 전체 경로**(`|A|dup`)가 툴팁으로 뜬다.
