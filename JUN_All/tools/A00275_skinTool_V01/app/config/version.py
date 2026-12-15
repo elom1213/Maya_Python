@@ -131,5 +131,12 @@
 #        (Classic 은 아님). 마스킹 경로(선택 버텍스 · 소프트 · Blend < 1)의 쓰기를 bulk setWeights -> 구간 setAttr 로 - redo 가
 #        섞기 전(메시 전체 전이) 상태로 가던 것도 함께 고쳐짐. 시험 tests/test_transfer_blend.py 46/46, 기존 transfer 시험 그대로.
 
-VERSION = "01.57"
-LAST_UPDATE = "2026-12-14"
+# 01.58  Weights > Migrate A -> B - Native 엔진에서 **A 본과 B 본의 끝 이름이 같으면** mesh_b 가 A 본에 남던 것 (사용자 보고).
+#        원인: 본을 끝 이름(leaf)으로 구별 -> 다른 그룹 아래의 같은 이름 · 네임스페이스만 다른 이름(`A:jnt` / `B:jnt`)에서
+#        B 본이 "이미 인플루언스" 로 읽혀 추가되지 않고 컬럼 이동도 제자리, 그런데 로그는 성공. -> 풀패스로 구별.
+#        옮기지 못한 쌍이 있으면 성공 대신 에러, 양쪽 리스트에 같은 조인트가 있으면 시작 전에 경고.
+#        Transfer > Classic > Joints to Joints (Native) 도 같은 함수라 함께 고쳐짐. 이름이 서로 다른 본은 결과 불변.
+#        시험 tests/test_migrate_same_name.py 23/23 (mayapy).
+
+VERSION = "01.58"
+LAST_UPDATE = "2026-12-15"

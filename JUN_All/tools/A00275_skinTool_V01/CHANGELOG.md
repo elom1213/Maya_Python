@@ -1,5 +1,20 @@
 # Changelog — A00275_skinTool_V01
 
+## v01.58 (2026-12-15)
+
+- **[Fix] Weights > Migrate A -> B (Native) — A 본과 B 본의 끝 이름이 같으면 mesh_b 가 A 본에 남던 것** (사용자 보고).
+  - 증상: Joints A / Joints B 를 채우고 Transfer 를 누르면 로그는 성공인데 mesh_b 가 Joints A 에 바인드돼 있다.
+  - 원인: Native 엔진이 본을 **끝 이름**(경로 · 네임스페이스를 뗀 이름)으로 구별했다. 다른 그룹 아래의 같은 이름
+    (`|rig_a|jnt_01` / `|rig_b|jnt_01`)이나 네임스페이스만 다른 이름(`A:jnt_01` / `B:jnt_01`)이면 B 본이 "이미 인플루언스" 로 읽혀
+    skinCluster 에 추가되지 않고, 컬럼 이동도 같은 컬럼끼리라 아무것도 옮기지 않았다. 옮긴 쌍 수는 그대로 세어 성공 로그가 찍혔다.
+  - 수정: 인플루언스 확인 · 컬럼 찾기 · Strict 검사를 전부 **풀패스**로. 이름이 서로 다른 본의 결과는 예전과 같다.
+  - 옮기지 못한 쌍이 하나라도 있으면 성공 대신 `[Error] Only N of M joint pair(s) could be moved` (전체가 undo 한 묶음 안).
+  - Joints A 와 Joints B 의 같은 행에 **같은 조인트**가 있으면 시작 전에 경고하고 아무것도 바꾸지 않는다.
+  - `Transfer > Target mode = Classic > Joints to Joints` 의 Native 엔진도 같은 함수라 함께 고쳐진다. Kangaroo 엔진은 건드리지 않았다.
+- 시험 `tests/test_migrate_same_name.py` **23 항목**(mayapy) — 이름이 다른 본 · 다른 그룹의 같은 이름 · 네임스페이스만 다른 이름에서
+  mesh_b 가 Joints B 에만 묶이고 웨이트가 A 와 같은지 · mesh_a 불변 · Remove unused 끔 · 같은 조인트 거절 · Classic Joints to Joints.
+  예전 코드에서는 같은 이름 두 케이스가 실패한다. transfer_classic_ui 12 · transfer_progress 22 · move_ui 37 · transfer_vertex_count 25 그대로. **마야 GUI 확인 아직.**
+
 ## v01.57 (2026-12-14)
 
 - **[New] Weights > Transfer — `Blend` (0 ~ 1, 기본 1)** (사용자 요청). Options 의 `Respect soft selection falloff` 아래 실수 칸.

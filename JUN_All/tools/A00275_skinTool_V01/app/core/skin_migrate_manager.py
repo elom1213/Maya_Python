@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-10-16
+# last Update date : 2026-12-15
 # A00275_skinTool_V01 - 스킨 마이그레이션 핵심 로직 (maya.cmds / maya.api, UI 비의존)
 #
 # 토폴로지가 다른 두 리깅 메시 A, B 사이에서 다음 2단계를 버튼 한 번으로 처리한다.
@@ -170,12 +170,11 @@ class SkinMigrateManager:
 
         try:
             with undo_chunk():
-                existing = set(SkinMigrateManager._leaf(n)
-                               for n in (cmds.skinCluster(sc, q=True, influence=True) or []))
+                existing = SkinMigrateManager._influence_paths(sc)
                 for jt in joints_to:
-                    if SkinMigrateManager._leaf(jt) not in existing:
+                    if SkinMigrateManager._long(jt) not in existing:
                         cmds.skinCluster(sc, edit=True, addInfluence=jt, weight=0.0)
-                        existing.add(SkinMigrateManager._leaf(jt))
+                        existing.add(SkinMigrateManager._long(jt))
                 moved, n_done = SkinMigrateManager._native_move_columns(
                     sc, mesh, list(zip(joints_from, joints_to)),
                     vtx_ids=vtx_ids, soft=soft)
@@ -396,14 +395,20 @@ class SkinMigrateManager:
             return (False, "[Warning] Not existing joint(s): {0}".format(", ".join(missing)))
 
         # joints_a 가 실제로 A 의 인플루언스인지 확인 (순서 실수/오타 조기 발견).
-        inf_a = set(SkinMigrateManager._leaf(n)
-                    for n in (cmds.skinCluster(sc_a, q=True, influence=True) or []))
-        not_bound = [j for j in joints_a if SkinMigrateManager._leaf(j) not in inf_a]
+        inf_a = SkinMigrateManager._influence_paths(sc_a)
+        not_bound = [j for j in joints_a if SkinMigrateManager._long(j) not in inf_a]
         if not_bound and strict_joints:
             return (False,
                     "[Warning] These From-joints are not bound to A "
                     "(check order/names, or turn off Strict): {0}".format(
                         ", ".join(not_bound)))
+
+        same = [ja for ja, jb in zip(joints_a, joints_b)
+                if SkinMigrateManager._long(ja) == SkinMigrateManager._long(jb)]
+        if same:
+            return (False,
+                    "[Warning] Joints A and Joints B hold the same joint(s): {0}".format(
+                        ", ".join(same)))
 
         return (True, "")
 
@@ -476,15 +481,22 @@ class SkinMigrateManager:
 
         # --- Step 2 : Move joints A[] -> B[] (본 1:1 컬럼 이동) ---
         # B 에 To 본을 인플루언스로 추가(weight 0)한 뒤, 가중치 컬럼을 옮긴다.
-        existing = set(SkinMigrateManager._leaf(n)
-                       for n in (cmds.skinCluster(sc_b, q=True, influence=True) or []))
+        # 본은 **풀패스**로 구별한다. 끝 이름(leaf)으로 보면 A 본과 B 본의 이름이 같을 때
+        # (다른 그룹 · 다른 네임스페이스의 같은 이름) B 본이 "이미 있다" 로 읽혀 추가되지 않고,
+        # 컬럼 이동도 제자리라 B 가 A 본에 남는다(v01.58 수정).
+        existing = SkinMigrateManager._influence_paths(sc_b)
         for jb in joints_b:
-            if SkinMigrateManager._leaf(jb) not in existing:
+            if SkinMigrateManager._long(jb) not in existing:
                 cmds.skinCluster(sc_b, edit=True, addInfluence=jb, weight=0.0)
-                existing.add(SkinMigrateManager._leaf(jb))
+                existing.add(SkinMigrateManager._long(jb))
 
         moved, _n = SkinMigrateManager._native_move_columns(
             sc_b, mesh_b, list(zip(joints_a, joints_b)))
+        if moved != len(joints_a):
+            raise RuntimeError(
+                "Only {0} of {1} joint pair(s) could be moved "
+                "(a joint is not an influence, or From and To are the same joint).".format(
+                    moved, len(joints_a)))
         logs.append("Move done (native column move, {0} pair(s)).".format(moved))
         logs.append("(Native move uses maya.api setWeights; not granularly undoable.)")
 
@@ -530,9 +542,10 @@ class SkinMigrateManager:
         # 인덱스가 듬성해진 skinCluster 에서 죽는다(Framework.core.maya_skin 참고).
         infl_dags = fn.influenceObjects()
         inf_count = len(infl_dags)
-        leaf_to_col = {}
+        # 컬럼은 **풀패스**로 찾는다(끝 이름이 같은 본을 구별, v01.58).
+        path_to_col = {}
         for i in range(inf_count):
-            leaf_to_col[infl_dags[i].partialPathName().split("|")[-1].split(":")[-1]] = i
+            path_to_col[infl_dags[i].fullPathName()] = i
         infl_indices = maya_skin.weight_indices(inf_count)
 
         # MDoubleArray, 길이 = n_verts * inf_count. 행 순서 = comp 의 ids 순서.
@@ -541,9 +554,9 @@ class SkinMigrateManager:
 
         moved = 0
         for ja, jb in pairs:
-            ca = leaf_to_col.get(SkinMigrateManager._leaf(ja))
-            cb = leaf_to_col.get(SkinMigrateManager._leaf(jb))
-            if ca is None or cb is None:
+            ca = path_to_col.get(SkinMigrateManager._long(ja))
+            cb = path_to_col.get(SkinMigrateManager._long(jb))
+            if ca is None or cb is None or ca == cb:
                 continue
             for r in range(n_verts):
                 base = r * inf_count
@@ -575,6 +588,17 @@ class SkinMigrateManager:
             raise RuntimeError(
                 "Kangaroo plugin not importable (kangarooTabTools). "
                 "Load Kangaroo Builder first{0}.".format(extra))
+
+    @staticmethod
+    def _long(name):
+        """노드의 풀패스. 같은 끝 이름의 본을 구별하는 기준(못 풀면 받은 이름 그대로)."""
+        found = cmds.ls(name, long=True) or []
+        return found[0] if len(found) == 1 else name
+
+    @staticmethod
+    def _influence_paths(sc):
+        """skinCluster 인플루언스의 풀패스 집합."""
+        return set(cmds.ls(cmds.skinCluster(sc, q=True, influence=True) or [], long=True) or [])
 
     @staticmethod
     def _leaf(name):
