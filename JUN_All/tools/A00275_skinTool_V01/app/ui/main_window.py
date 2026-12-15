@@ -2226,15 +2226,26 @@ class MainWindow(QWidget):
         engine = "kangaroo" if self.rb_eng_kangaroo.isChecked() else "native"
         transfer_mode = self.cmb_mode.currentIndex()
 
-        count, msg = SkinMigrateManager.migrate(
-            mesh_a, mesh_b, joints_a, joints_b,
-            engine=engine,
-            transfer_mode=transfer_mode,
-            remove_unused=self.cb_remove_unused.isChecked(),
-            select_result=self.cb_select_result.isChecked(),
-            strict_joints=self.cb_strict.isChecked(),
-        )
-        self.log(msg)
+        remove_unused = self.cb_remove_unused.isChecked()
+        select_result = self.cb_select_result.isChecked()
+        strict_joints = self.cb_strict.isChecked()
+
+        # v01.59 - 공용 진행률 팝업(Transfer 탭과 같은 `_run_with_progress`).
+        (count, msg), elapsed = self._run_with_progress(
+            "Migrating A -> B",
+            lambda progress: SkinMigrateManager.migrate(
+                mesh_a, mesh_b, joints_a, joints_b,
+                engine=engine,
+                transfer_mode=transfer_mode,
+                remove_unused=remove_unused,
+                select_result=select_result,
+                strict_joints=strict_joints,
+                progress=progress))
+        # 줄마다 표식이 다르다([OK] 옮긴 쌍 수 / 세부 / [Warning] 건너뛴 쌍) - 한 줄씩 넣어야 줄마다 색이 붙는다.
+        for line in (msg or "").split("\n"):
+            self.log(line)
+        if count:
+            self.log("Migrate took {0:.1f}s.".format(elapsed))
 
     # --------------------------------------------------
     # Weights > Layer (여러 메시의 웨이트를 레이어처럼 합성)

@@ -55,10 +55,13 @@ class SkinMigrateManager:
     @staticmethod
     def migrate(mesh_a, mesh_b, joints_a, joints_b, *,
                 engine="kangaroo", transfer_mode=2,
-                remove_unused=True, select_result=False, strict_joints=True):
+                remove_unused=True, select_result=False, strict_joints=True,
+                progress=None):
         """A → B 스킨 마이그레이션을 한 번에 수행.
 
-        반환: (성공 여부(bool 처럼 쓰는 처리 본 수 int), 메시지 str)
+        progress : `progress(done, total, message=None)` (v01.59) - 단계마다, Native 는 본마다.
+        반환: (옮긴 본 쌍 수 int, 메시지 str). 메시지는 **줄마다 표식이 다를 수 있다**(줄바꿈으로 나뉜다) -
+              `[OK]` 옮긴 쌍 수 / 표식 없는 세부 줄 / `[Warning]` 건너뛴 쌍. 하나도 못 옮기면 0 과 `[Error]`.
         """
 
         ok, msg = SkinMigrateManager._validate(
@@ -67,34 +70,55 @@ class SkinMigrateManager:
             return (0, msg)
 
         logs = []
+        skipped = []
+        total = len(joints_a)
+        moved = total
+        label = "{0} -> {1}".format(SkinMigrateManager._leaf(mesh_a), SkinMigrateManager._leaf(mesh_b))
+        # 게이지는 0 ~ 1 (엔진이 0 ~ 0.9, 정리가 나머지).
+        stage = wt._stage(progress, 0, 1, label)
 
         try:
             with undo_chunk():
                 if engine == "kangaroo":
                     SkinMigrateManager._run_kangaroo(
-                        mesh_a, mesh_b, joints_a, joints_b, transfer_mode, logs)
+                        mesh_a, mesh_b, joints_a, joints_b, transfer_mode, logs, stage=stage)
                 else:
-                    SkinMigrateManager._run_native(
-                        mesh_a, mesh_b, joints_a, joints_b, transfer_mode, logs)
+                    moved = SkinMigrateManager._run_native(
+                        mesh_a, mesh_b, joints_a, joints_b, transfer_mode, logs,
+                        skipped=skipped, stage=stage)
 
                 # 이동 후 weight 0 이 된 A 본을 정리 → B 는 B 본만 남는다.
                 if remove_unused:
+                    stage(0.92, "removing unused influences")
                     sc_b = SkinMigrateManager._find_skincluster(mesh_b)
                     if sc_b:
-                        removed = cmds.skinCluster(
-                            sc_b, edit=True, removeUnusedInfluence=True) or []
+                        cmds.skinCluster(sc_b, edit=True, removeUnusedInfluence=True)
                         logs.append("Removed unused influences.")
 
                 if select_result:
                     cmds.select(mesh_b, replace=True)
                 else:
                     cmds.select(clear=True)
+                stage(1.0, "done")
         except Exception as exc:
             return (0, "[Error] {0}".format(exc))
 
-        head = "[{0}] {1} -> {2} : weights migrated to {3} joint(s).".format(
-            engine, mesh_a, mesh_b, len(joints_b))
-        return (1, head + ("  " + "  ".join(logs) if logs else ""))
+        lines = []
+        if moved:
+            lines.append("[OK] [{0}] {1} -> {2} : weights of {3} / {4} joint pair(s) moved to Joints B.".format(
+                engine, mesh_a, mesh_b, moved, total))
+        else:
+            lines.append("[Error] [{0}] {1} -> {2} : no joint pair could be moved - {2} is bound "
+                         "to the joints of {1}.".format(engine, mesh_a, mesh_b))
+        if logs:
+            lines.append("  ".join(logs))
+        if skipped:
+            # Strict 를 끄면 A 에 바인드되지 않은 From 본이 여기로 온다 - 옮길 웨이트가 없어 건너뛴다.
+            names = [SkinMigrateManager._leaf(ja) for ja, _jb in skipped]
+            shown = ", ".join(names[:10]) + (" (+{0} more)".format(len(names) - 10) if len(names) > 10 else "")
+            lines.append("[Warning] {0} joint pair(s) skipped - the From joint is not an influence "
+                         "of {1} (no weights to move): {2}".format(len(names), mesh_a, shown))
+        return (moved, "\n".join(lines))
 
     # ==================================================
     # Classic ops (legacy JUN_PY_move_skinWeightTool_v01_04 의 원본 2버튼 이식)
@@ -417,12 +441,15 @@ class SkinMigrateManager:
     # ==================================================
 
     @staticmethod
-    def _run_kangaroo(mesh_a, mesh_b, joints_a, joints_b, transfer_mode, logs):
+    def _run_kangaroo(mesh_a, mesh_b, joints_a, joints_b, transfer_mode, logs, stage=None):
 
+        stage = stage or wt._no_stage
         ktw = SkinMigrateManager._import_kangaroo(
             extra=" or switch the engine to 'Native'")
 
         # --- Step 1 : Transfer A -> B (B 를 A 의 본으로 새로 바인드) ---
+        # Kangaroo 는 단계 하나가 호출 하나다 - 그 안쪽 진행은 알 수 없다.
+        stage(0.05, "transferring (kangaroo)")
         ktw.transferSkinCluster(
             _pSelection=[mesh_b],
             sFrom=[mesh_a],
@@ -439,6 +466,7 @@ class SkinMigrateManager:
             "['{0}']".format(ja): "['{0}']".format(jb)
             for ja, jb in zip(joints_a, joints_b)
         }
+        stage(0.50, "moving {0} joint pair(s) (kangaroo)".format(len(joints_a)))
         ktw.moveSkinClusterWeights(
             _pSelection=[mesh_b],
             xJoints=x_joints,
@@ -453,8 +481,12 @@ class SkinMigrateManager:
     # ==================================================
 
     @staticmethod
-    def _run_native(mesh_a, mesh_b, joints_a, joints_b, transfer_mode, logs):
+    def _run_native(mesh_a, mesh_b, joints_a, joints_b, transfer_mode, logs,
+                    skipped=None, stage=None):
+        """반환: 옮긴 본 쌍 수. 못 옮긴 쌍 `(ja, jb)` 는 `skipped` 리스트에 담는다."""
 
+        stage = stage or wt._no_stage
+        stage(0.02, "binding to the source joints")
         sc_a = SkinMigrateManager._find_skincluster(mesh_a)
         inf_a = cmds.skinCluster(sc_a, q=True, influence=True) or []
 
@@ -471,6 +503,8 @@ class SkinMigrateManager:
 
         surface_assoc = SkinMigrateManager._NATIVE_SURFACE_ASSOC.get(
             transfer_mode, "closestPoint")
+        # copySkinWeights 한 번 안의 진행은 마야가 주지 않는다 - 그동안 이 글자가 떠 있다.
+        stage(0.08, "copying weights")
         cmds.copySkinWeights(
             sourceSkin=sc_a, destinationSkin=sc_b,
             noMirror=True,
@@ -485,28 +519,35 @@ class SkinMigrateManager:
         # (다른 그룹 · 다른 네임스페이스의 같은 이름) B 본이 "이미 있다" 로 읽혀 추가되지 않고,
         # 컬럼 이동도 제자리라 B 가 A 본에 남는다(v01.58 수정).
         existing = SkinMigrateManager._influence_paths(sc_b)
-        for jb in joints_b:
+        n_b = len(joints_b)
+        for i, jb in enumerate(joints_b):
+            stage(0.40 + 0.25 * i / n_b, "adding joint {0} ({1}/{2})".format(
+                SkinMigrateManager._leaf(jb), i + 1, n_b))
             if SkinMigrateManager._long(jb) not in existing:
                 cmds.skinCluster(sc_b, edit=True, addInfluence=jb, weight=0.0)
                 existing.add(SkinMigrateManager._long(jb))
 
+        # 못 옮긴 쌍(From 본이 A 의 인플루언스가 아님 - Strict 를 끈 경우)은 에러가 아니다 :
+        # 옮길 웨이트가 없을 뿐이라 건너뛰고 알린다. 나머지 쌍과 뒤 단계(Remove unused)는 그대로 간다.
+        def move_stage(fraction, text=None):
+            stage(0.65 + 0.25 * fraction, text)
+
         moved, _n = SkinMigrateManager._native_move_columns(
-            sc_b, mesh_b, list(zip(joints_a, joints_b)))
-        if moved != len(joints_a):
-            raise RuntimeError(
-                "Only {0} of {1} joint pair(s) could be moved "
-                "(a joint is not an influence, or From and To are the same joint).".format(
-                    moved, len(joints_a)))
-        logs.append("Move done (native column move, {0} pair(s)).".format(moved))
+            sc_b, mesh_b, list(zip(joints_a, joints_b)), skipped=skipped, stage=move_stage)
+        logs.append("Move done (native column move).")
         logs.append("(Native move uses maya.api setWeights; not granularly undoable.)")
+        return moved
 
     @staticmethod
-    def _native_move_columns(sc_name, mesh, pairs, vtx_ids=None, soft=None):
+    def _native_move_columns(sc_name, mesh, pairs, vtx_ids=None, soft=None,
+                             skipped=None, stage=None):
         """maya.api 로 전체 웨이트 행렬을 읽어, From 본 컬럼을 To 본 컬럼에 더하고
         From 컬럼을 0 으로 만든 뒤 다시 쓴다 (본 1:1 이동).
 
         vtx_ids : 주면 그 버텍스만 읽고 쓴다(나머지는 건드리지 않음). None 이면 전체.
         soft    : {vtx: falloff} - 주면 From 웨이트의 그 비율만 To 로 옮긴다.
+        skipped : 리스트를 주면 못 옮긴 쌍 `(ja, jb)` 을 담는다(본이 인플루언스가 아니거나 같은 본).
+        stage   : `stage(fraction, text)` - 쌍마다 부른다(없으면 보고 안 함, v01.59).
         반환    : (옮긴 본 쌍 수, 처리한 버텍스 수)
 
         주의: MFnSkinCluster.setWeights 는 일반적으로 Ctrl+Z 로 세밀하게 되돌릴 수 없다.
@@ -552,11 +593,17 @@ class SkinMigrateManager:
         weights, _ = fn.getWeights(dag, comp)
         falloff = [soft.get(v, 0.0) for v in ids] if soft else None
 
+        stage = stage or wt._no_stage
+        n_pairs = len(pairs)
         moved = 0
-        for ja, jb in pairs:
+        for i, (ja, jb) in enumerate(pairs):
+            stage(0.9 * i / n_pairs, "moving {0} ({1}/{2})".format(
+                SkinMigrateManager._leaf(ja), i + 1, n_pairs))
             ca = path_to_col.get(SkinMigrateManager._long(ja))
             cb = path_to_col.get(SkinMigrateManager._long(jb))
             if ca is None or cb is None or ca == cb:
+                if skipped is not None:
+                    skipped.append((ja, jb))
                 continue
             for r in range(n_verts):
                 base = r * inf_count
@@ -568,6 +615,7 @@ class SkinMigrateManager:
                     weights[base + ca] -= w
             moved += 1
 
+        stage(0.92, "writing weights")
         fn.setWeights(dag, comp, infl_indices, weights, False)
         return moved, n_verts
 
