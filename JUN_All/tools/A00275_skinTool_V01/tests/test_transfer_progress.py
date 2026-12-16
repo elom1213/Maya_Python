@@ -86,7 +86,20 @@ cmds.skinPercent(cmds.ls(cmds.listHistory("tgt0"), type="skinCluster")[0], "tgt0
 cmds.select("tgt0.vtx[0:20]")
 calls, cb = recorder()
 ok, msg = wt.transfer_to_mesh(["src"], progress=cb)
-check("selection / partial : stages (read, copy, blend, write)", ok == 1 and monotonic(calls)
+# v01.60 : 하드 선택 · Blend 1 은 선택 버텍스에 바로 복사한다 - 읽기 · 섞기 · 쓰기 단계가 없다.
+check("selection / partial : copies straight to the selected vertices (no read / blend / write)",
+      ok == 1 and monotonic(calls)
+      and any(m and "copying weights to 21 selected vertices" in m for _d, _t, m in calls)
+      and not any(m and key in m for _d, _t, m in calls for key in ("reading", "blending", "writing")),
+      [m for _d, _t, m in calls])
+
+build(1)
+cmds.skinCluster(["jA", "jB"], "tgt0", toSelectedBones=True)
+cmds.skinPercent(cmds.ls(cmds.listHistory("tgt0"), type="skinCluster")[0], "tgt0.vtx[*]", transformValue=[("jA", 1.0)])
+cmds.select("tgt0.vtx[0:20]")
+calls, cb = recorder()
+ok, msg = wt.transfer_to_mesh(["src"], progress=cb, blend=0.5)
+check("selection / partial + blend : stages (read, copy, blend, write)", ok == 1 and monotonic(calls)
       and all(any(m and key in m for _d, _t, m in calls) for key in ("reading", "copying", "blending", "writing")),
       [m for _d, _t, m in calls])
 

@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,15 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-15 (오늘)
+## 2026-12-16 (오늘)
+
+> [!summary] **`A00275_skinTool_V01` v01.60 — Transfer 가 고른 버텍스만 계산** `#A00275_skinTool_V01` `#transfer` `#performance`
+- 보고: Weights > Transfer 에서 메시의 부위만 버텍스로 골라 전이해도 타겟 메시의 모든 버텍스를 다시 계산하는 것 같다 → 사실이면 고른 버텍스(소프트 셀렉션이 닿는 버텍스)만 계산하게.
+- 진단: 사실. 결과는 선택 버텍스만 바뀌지만 안에서는 `copySkinWeights` 를 메시 전체에 돌리고 전체 웨이트를 두 번 읽어 선택 밖을 되돌려 썼다. "copySkinWeights 는 컴포넌트 제한을 지원하지 않는다" 는 머리말 전제가 틀렸다 — mayapy 실측으로 대상에 버텍스 컴포넌트를 주면 그 버텍스만 계산한다.
+- 수정: `weight_transfer_manager._transfer_one_native` — 하드 선택 · Blend 1 은 선택 버텍스에 복사 한 번, 소프트 / Blend < 1 은 다룰 버텍스의 행만 읽어 섞는다(`_get_rows` · `_vertex_components`, falloff 0 제외). Vertex Index 도 옮길 행만. 전체 읽기 헬퍼(`_get_all_weights` 등) 삭제. Classic `Meshes to Meshes` 부분 전이도 같은 함수.
+- 검증: `tests/test_transfer_partial_scope.py` 21/21(16 만 버텍스 · 100 개 선택 + Blend 0.5 : 5.9s → 0.27s) + transfer_progress 23 · transfer_blend 42 · vertex_index 14 · vertex_count 25 · classic_ui 12 · migrate_same_name 23 · migrate_progress 19(mayapy). **GUI 확인 아직.**
+
+## 2026-12-15
 
 > [!summary] **`A00275_skinTool_V01` v01.59 — Migrate A -> B 로그 `[OK]` / `[Warning]` 분리 + 진행률 팝업** `#A00275_skinTool_V01` `#migrate` `#progress`
 - 피드백: v01.58 이 기대대로 동작하는데 빨간 `[Error] Only 89 of 116 joint pair(s) could be moved` 만 떠서 실패로 읽힌다(Strict · Select result 끔, Remove unused 켬) → 옮겨진 쌍 수를 초록으로. Transfer 에 공용 진행률 팝업.

@@ -148,5 +148,13 @@
 #        끝나면 `Migrate took 1.2s.`. core `migrate(progress=)` - 안 넘기면 보고 없이 그대로. Kangaroo 엔진은 단계 글자만.
 #        시험 tests/test_migrate_progress.py 19/19, test_migrate_same_name 23 그대로.
 
-VERSION = "01.59"
-LAST_UPDATE = "2026-12-15"
+# 01.60  Weights > Transfer - 버텍스를 고르면 **그 버텍스만** 계산한다 (사용자 보고: 부위만 골라도 메시 전체를 다시 계산하는 것 같다).
+#        사실이었다 - 결과는 선택 버텍스만 바뀌었지만, 안에서는 copySkinWeights 를 메시 전체에 돌리고 전체 웨이트를 두 번 읽어
+#        선택 밖을 되돌려 썼다(선택이 작아도 메시 전체만큼 걸림). copySkinWeights 는 대상에 버텍스 컴포넌트를 주면 그 버텍스만
+#        계산한다(mayapy 실측) -> 하드 선택 · Blend 1 은 선택 버텍스에 복사 한 번, 소프트 / Blend < 1 은 다룰 버텍스의 행만 읽어 섞는다.
+#        falloff 0 인 버텍스는 계산에서 뺀다. Vertex Index 도 옮길 행만 읽는다. 결과 웨이트 · undo 한 스텝은 불변.
+#        16 만 버텍스 메시에서 100 개 선택 + Blend 0.5 : 5.9s -> 0.27s. 시험 tests/test_transfer_partial_scope.py 21/21,
+#        transfer_progress 22 -> 23, 나머지 transfer · migrate 시험 그대로.
+
+VERSION = "01.60"
+LAST_UPDATE = "2026-12-16"
