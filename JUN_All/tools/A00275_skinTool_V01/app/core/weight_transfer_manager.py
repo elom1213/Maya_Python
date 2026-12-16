@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-14
+# last Update date : 2026-12-16
 # A00275_skinTool_V01 - 단일 메시 웨이트 전이 (Transfer 탭 코어, UI 비의존)
 #
 # Kangaroo 의 SkinCluster > Transfer 탭을 흉내낸 기능이되, **Kangaroo 없이** 동작한다.
@@ -13,13 +13,13 @@
 # 방식 (mayapy 로 검증):
 #   cmds.copySkinWeights(surfaceAssociation="closestPoint") 가 최근접 점 기반 전이의 무거운
 #   계산(면 barycentric 샘플링)을 정확히 해 준다. 소스 메시 여러 개를 함께 선택하면
-#   **버텍스별로 가장 가까운 소스**를 알아서 고른다(검증됨). 다만 copySkinWeights 는
-#   컴포넌트 제한을 지원하지 않아 **항상 메시 전체**에 적용된다. 그래서 부분 전이/소프트
-#   블렌드는 아래처럼 처리한다.
-#     1) 전이 전 웨이트를 bulk 로 스냅샷(before).
-#     2) copySkinWeights 로 메시 전체 전이 → after.
-#     3) 선택 버텍스는 falloff 비율 f 로 before~after 를 lerp, 나머지는 before 로 복원.
-#     4) bulk setWeights.
+#   **버텍스별로 가장 가까운 소스**를 알아서 고른다(검증됨).
+#   부분 전이 (v01.60~) : 대상에 **버텍스 컴포넌트**를 선택해 주면 copySkinWeights 가 그 버텍스만 계산하고 쓴다
+#   (mayapy 실측 - 예전 머리말의 "컴포넌트 제한을 지원하지 않는다" 는 틀렸고, 그래서 메시 전체를 전이한 뒤
+#   전체 웨이트를 두 번 읽어 선택 밖을 되돌려 썼다 = 선택이 작아도 메시 전체만큼 걸렸다).
+#     - 하드 선택 · Blend 1 : 선택 버텍스에 copySkinWeights 한 번. 읽고 섞는 단계 없음.
+#     - 소프트 / Blend < 1  : 다룰 버텍스의 전(before) · 후(after) 행만 읽어 falloff * blend 로 lerp 해 쓴다.
+#       falloff 가 0 인 버텍스는 계산에서 뺀다.
 # 대상을 고르는 방식이 두 가지다 (v01.32~)
 #   MODE_SELECTION : 리스트의 소스들 -> **씬에서 선택한** 메시(또는 그 버텍스) 전부.
 #                    버텍스별로 가장 가까운 소스를 마야가 고른다(원래 동작, 기본).
@@ -37,8 +37,8 @@
 #                         소스가 여럿이면 **첫 번째 소스만** 쓴다(Kangaroo 와 같은 규칙). 타겟 번호가
 #                         소스 버텍스 수를 넘는 버텍스는 건드리지 않고 메시지로 알린다.
 #
-#   버텍스 선택이 없으면(메시 전체 전이) 2)의 copySkinWeights 결과를 그대로 두어 undo 가
-#   깔끔하다. 선택/소프트/Blend 가 있을 때만 마스킹한다.
+#   버텍스 선택이 없으면(메시 전체 전이) copySkinWeights 결과를 그대로 둔다.
+#   소프트 / Blend < 1 일 때만 전 · 후를 읽어 섞는다.
 #
 # Blend (v01.57) - 얼마나 전이할지, 0 ~ 1 (기본 1 = 예전 동작 그대로)
 #   새 웨이트 = (1 - blend) * 원래 웨이트 + blend * 전이된 웨이트
@@ -335,36 +335,38 @@ def _sc_fn(sc):
     return oma.MFnSkinCluster(sel.getDependNode(0))
 
 
-def _mesh_dag_comp(mesh, sc=None):
-    # 웨이트를 읽고 쓸 dagPath 는 **그 skinCluster 가 변형하는 셰이프**여야 한다.
-    # 아니면 getWeights 가 "(kInvalidParameter): Object is incompatible with this
-    # method" 로 죽는다. 버텍스 수도 셰이프 기준으로 센다(트랜스폼이면 문자열 반환).
-    dag = maya_shape.shape_dag(mesh, deformer=sc or _skincluster(mesh))
-    n = maya_shape.vertex_count(mesh, deformer=sc or _skincluster(mesh))
+def _get_rows(sc, mesh, ids):
+    """`ids` 버텍스의 웨이트만 읽는다 - (len(ids), 인플루언스 수) numpy. 열 = getWeights 순서(물리).
+
+    v01.60 : 예전엔 부분 전이에서도 메시 **전체** 웨이트를 두 번 읽었다. 이제 다룰 버텍스만 읽는다.
+    dagPath 는 **그 skinCluster 가 변형하는 셰이프**여야 한다(아니면 getWeights 가 kInvalidParameter).
+    ids 는 오름차순으로 넘긴다(컴포넌트가 번호순으로 값을 돌려준다).
+    """
+    dag = maya_shape.shape_dag(mesh, deformer=sc)
     comp_fn = om.MFnSingleIndexedComponent()
     comp = comp_fn.create(om.MFn.kMeshVertComponent)
-    comp_fn.addElements(list(range(n)))
-    return dag, comp, n
+    comp_fn.addElements([int(v) for v in ids])
+    weights, n_inf = _sc_fn(sc).getWeights(dag, comp)
+    return np.asarray(weights, dtype="float64").reshape(len(ids), n_inf)
 
 
-def _get_all_weights(sc, mesh):
-    """(flat MDoubleArray, n_verts, get/setWeights 용 influence 인덱스, n_inf).
-
-    인덱스는 **물리**다(`Framework.core.maya_skin` 참고) — `indexForInfluenceObject` 의
-    논리 인덱스를 넘기면 undo 로 인덱스가 듬성해진 skinCluster 에서 setWeights 가
-    kInvalidParameter 로 죽는다.
-    """
-    fn = _sc_fn(sc)
-    dag, comp, n = _mesh_dag_comp(mesh, sc)
-    weights, n_inf = fn.getWeights(dag, comp)
-    idxs = maya_skin.weight_indices(len(fn.influenceObjects()))
-    return weights, n, idxs, n_inf
-
-
-def _set_all_weights(sc, mesh, weights, idxs):
-    fn = _sc_fn(sc)
-    dag, comp, _n = _mesh_dag_comp(mesh, sc)
-    fn.setWeights(dag, comp, idxs, weights, False)
+def _vertex_components(mesh, sc, ids):
+    """ids(오름차순) 를 `셰이프.vtx[a:b]` 구간 문자열 목록으로 - copySkinWeights 의 대상 선택용."""
+    shape = maya_shape.shape_path(mesh, deformer=sc) or mesh
+    out = []
+    start = prev = None
+    for v in ids:
+        v = int(v)
+        if start is None:
+            start = prev = v
+        elif v == prev + 1:
+            prev = v
+        else:
+            out.append("{0}.vtx[{1}:{2}]".format(shape, start, prev))
+            start = prev = v
+    if start is not None:
+        out.append("{0}.vtx[{1}:{2}]".format(shape, start, prev))
+    return out
 
 
 # =========================
@@ -504,18 +506,28 @@ def transfer_to_mesh(source_meshes, respect_soft=True, engine="native", progress
     return 1, message
 
 
-def _copy_selection(sources, target):
+def _copy_selection(sources, target, components=None):
     """copySkinWeights 에 넘길 선택 목록 — **셰이프로 확정**해서 넣는다.
 
     트랜스폼을 그대로 선택하면 셰이프가 여럿일 때 마야가 어느 skinCluster 로 보낼지
     못 정하고 `A skinCluster node should be specified with the -destinationSkin/-ds
     flag.` 로 실패한다(실측). 셰이프를 직접 선택하면 그대로 동작한다.
+
+    components : 대상의 버텍스 컴포넌트 문자열들(`_vertex_components`). 주면 대상 메시 대신 그것을 넣는다 -
+                 copySkinWeights 가 **그 버텍스만** 계산하고 쓴다(v01.60, mayapy 실측).
     """
     picked = []
-    for node in list(sources) + [target]:
+    for node in list(sources) + ([] if components else [target]):
         picked.append(maya_shape.shape_path(node, deformer=_skincluster(node))
                       or node)
-    return picked
+    return picked + list(components or [])
+
+
+def _copy_weights(sources, target, surface_association, components=None):
+    cmds.select(_copy_selection(sources, target, components), r=True)
+    cmds.copySkinWeights(
+        noMirror=True, surfaceAssociation=surface_association,
+        influenceAssociation=["name", "closestJoint", "oneToOne"])
 
 
 def _transfer_one_native(sources, union, target, vtx_ids, soft,
@@ -526,6 +538,9 @@ def _transfer_one_native(sources, union, target, vtx_ids, soft,
                           Weights > Classic 의 Native 부분 전이는 Transfer Mode 에 맞춘 값을 넘긴다.
     stage               : `_stage` 가 만든 단계 보고 함수(없으면 보고 안 함).
     blend               : 0 ~ 1 (v01.57). 버텍스 비율 = (소프트 falloff 또는 1) * blend.
+
+    v01.60 : 버텍스 선택이 있으면 **그 버텍스만** 계산한다. 예전엔 메시 전체를 copySkinWeights 로 전이하고
+             전체 웨이트를 두 번 읽은 뒤 선택 밖을 되돌려 썼다.
     """
     stage = stage or _no_stage
     blend = clamp_blend(blend)
@@ -534,58 +549,68 @@ def _transfer_one_native(sources, union, target, vtx_ids, soft,
 
     stage(0.05, "preparing skinCluster")
     sc_t, created = _prepare_target_skin(target, union)
+    suffix = ", new sc" if created else ""
 
     # ---- 전체 전이 --------------------------------------------------
     # 버텍스 선택이 없고 blend 가 1 이면 메시 전체를 copySkinWeights (undo 가능, 빠름).
-    if not vtx_ids and blend >= 1.0:
+    whole = not vtx_ids
+    if whole and blend >= 1.0:
         stage(0.15, "copying weights")
-        cmds.select(_copy_selection(sources, target), r=True)
-        cmds.copySkinWeights(
-            noMirror=True, surfaceAssociation=surface_association,
-            influenceAssociation=["name", "closestJoint", "oneToOne"])
-        return "whole" + (", new sc" if created else "")
+        _copy_weights(sources, target, surface_association)
+        return "whole" + suffix
 
     # ---- 부분 전이 / Blend ------------------------------------------
-    # 선택 버텍스(소프트면 falloff 범위, island 로 제한됨)만 전이하고 나머지는 원본 유지.
-    # copySkinWeights 는 컴포넌트 제한을 지원하지 않으므로: 전이 전(before)/후(after) 웨이트를
-    # maya.api 로 **bulk** 로 읽어, 선택 버텍스는 falloff * blend 로 lerp, 나머지는 before 로 되돌린다.
+    # 선택 버텍스(소프트면 falloff 범위, island 로 제한됨)만 다룬다. copySkinWeights 는 대상에 버텍스
+    # 컴포넌트를 주면 그 버텍스만 계산하고 쓴다 - 선택 밖은 읽지도 쓰지도 않는다.
     # 버텍스 선택 없이 blend < 1 이면 메시 전체가 "선택" 이다.
-    stage(0.10, "reading weights")
-    before, n_v, idxs, n_inf = _get_all_weights(sc_t, target)
-    whole = not vtx_ids
-    vtx_ids = list(range(n_v)) if whole else [v for v in vtx_ids if 0 <= v < n_v]
-    if not vtx_ids:
-        return "no valid target vertices"
-
-    stage(0.20, "copying weights")
-    cmds.select(_copy_selection(sources, target), r=True)
-    cmds.copySkinWeights(
-        noMirror=True, surfaceAssociation=surface_association,
-        influenceAssociation=["name", "closestJoint", "oneToOne"])
-
-    stage(0.70, "blending {0} {1}vertices".format(len(vtx_ids), "" if whole else "selected "))
-    after, _n, _idx2, n_inf2 = _get_all_weights(sc_t, target)
-    if n_inf2 != n_inf or len(after) != len(before):
-        # copySkinWeights 가 인플루언스를 바꿔 컬럼이 어긋나면 마스킹을 포기(전체 전이 유지).
-        return "whole (masking skipped: influence set changed)"
-
-    old = np.asarray(before, dtype="float64").reshape(n_v, n_inf)
-    copied = np.asarray(after, dtype="float64").reshape(n_v, n_inf)
-    ids = np.asarray(vtx_ids, dtype=int)
-    if soft is not None:
-        f = np.array([soft.get(int(v), 0.0) for v in ids])[:, None] * blend
+    n_v = maya_shape.vertex_count(target, deformer=sc_t)
+    if whole:
+        ids = list(range(n_v))
     else:
+        ids = sorted(set(int(v) for v in vtx_ids if 0 <= int(v) < n_v))
+    if not ids:
+        return "no valid target vertices"
+    count = len(ids)
+
+    f = None                                       # None = 전이된 값을 그대로 (섞지 않는다)
+    if soft is not None:
+        ratio = np.array([float(soft.get(v, 0.0)) for v in ids]) * blend
+        keep = ratio > 0.0                         # falloff 0 인 버텍스는 계산에서 뺀다
+        ids = [v for v, k in zip(ids, keep) if k]
+        f = ratio[keep][:, None]
+        if not ids:
+            return "{0}v+soft (falloff 0 - left as is)".format(count) + suffix
+    elif blend < 1.0:
         f = blend
-    final = old.copy()                # 기본은 원본(before) = 미선택 복원
-    final[ids] = old[ids] + (copied[ids] - old[ids]) * f
+    components = None if whole else _vertex_components(target, sc_t, ids)
 
-    # v01.57 : 지금 씬 값(copied) -> final 을 구간 setAttr 로 쓴다(undo · redo 둘 다 맞다, 머리말 참고).
-    _write_rows_undoable(sc_t, copied, final, stage=stage, span=(0.80, 1.0))
-
-    where = "whole" if whole else "{0}v".format(len(vtx_ids))
+    where = "whole" if whole else "{0}v".format(count)
     if soft is not None:
         where += "+soft"
-    return where + (", new sc" if created else "")
+
+    if f is None:
+        # 하드 선택 · blend 1 : 선택 버텍스에 그대로 전이. 읽고 섞을 것이 없다.
+        stage(0.15, "copying weights to {0} selected vertices".format(len(ids)))
+        _copy_weights(sources, target, surface_association, components)
+        return where + suffix
+
+    stage(0.10, "reading weights")
+    old = _get_rows(sc_t, target, ids)
+
+    stage(0.20, "copying weights")
+    _copy_weights(sources, target, surface_association, components)
+
+    stage(0.70, "blending {0} {1}vertices".format(len(ids), "" if whole else "selected "))
+    copied = _get_rows(sc_t, target, ids)
+    if copied.shape != old.shape:
+        # copySkinWeights 가 인플루언스를 바꿔 컬럼이 어긋나면 섞기를 포기(전이된 값 유지).
+        return where + " (blend skipped: influence set changed)" + suffix
+
+    final = old + (copied - old) * f
+
+    # v01.57 : 지금 씬 값(copied) -> final 을 구간 setAttr 로 쓴다(undo · redo 둘 다 맞다, 머리말 참고).
+    _write_rows_undoable(sc_t, copied, final, stage=stage, span=(0.80, 1.0), vertex_ids=ids)
+    return where + suffix
 
 
 # =========================
@@ -597,13 +622,14 @@ def _column_names(sc):
     return [_leaf(p.partialPathName()) for p in _sc_fn(sc).influenceObjects()]
 
 
-def _write_rows_undoable(sc, old, new, stage=None, span=(0.0, 1.0)):
+def _write_rows_undoable(sc, old, new, stage=None, span=(0.0, 1.0), vertex_ids=None):
     """바뀐 버텍스만 `weightList[v].weights[lo:hi]` 구간 setAttr 로 쓴다 - **undo 된다**.
 
     `MFnSkinCluster.setWeights` 는 undo 기록에 남지 않는다(mayapy 실측, weight_layer_manager · weight_smooth_manager
     머리말과 같은 이유). old / new = (버텍스, 열) numpy, 열 = getWeights 순서(물리). 구간은 옛 값 · 새 값 중
     0 이 아닌 열의 논리 인덱스를 모두 덮는다(옛 인플루언스 웨이트가 남아 합이 1 을 넘지 않게).
 
+    vertex_ids   : 행 r 이 가리키는 버텍스 번호(v01.60, 부분 읽기용). None 이면 행 번호 = 버텍스 번호.
     stage / span : 버텍스를 쓰는 동안의 진행 보고(v01.53). span = 이 쓰기가 차지하는 (시작, 끝) 비율,
                    약 2% 마다 한 번만 알린다(버텍스마다 알리면 그리는 쪽이 더 비싸다).
     """
@@ -621,7 +647,8 @@ def _write_rows_undoable(sc, old, new, stage=None, span=(0.0, 1.0)):
         dense = [0.0] * (hi - lo + 1)
         for index, value in values.items():
             dense[index - lo] = value
-        cmds.setAttr(template.format(int(v), lo, hi), *dense)
+        vertex = int(v) if vertex_ids is None else int(vertex_ids[v])
+        cmds.setAttr(template.format(vertex, lo, hi), *dense)
     return len(changed)
 
 
@@ -641,33 +668,33 @@ def _transfer_one_vertex_index(source, target, vtx_ids, soft, stage=None, blend=
     sc_s = _skincluster(source)
     sc_t, created = _prepare_target_skin(target, _influences(sc_s))
 
-    stage(0.15, "reading weights")
-    src, n_s, _i, n_inf_s = _get_all_weights(sc_s, source)
-    before, n_t, idxs, n_inf_t = _get_all_weights(sc_t, target)
-    src = np.asarray(src, dtype="float64").reshape(n_s, n_inf_s)
-    cur = np.asarray(before, dtype="float64").reshape(n_t, n_inf_t)
-
-    tgt_col = {name: j for j, name in enumerate(_column_names(sc_t))}
-    mapped = np.zeros((n_s, n_inf_t))
-    for i, name in enumerate(_column_names(sc_s)):
-        j = tgt_col.get(name)
-        if j is not None:
-            mapped[:, j] += src[:, i]
-
+    # v01.60 : 옮길 버텍스의 행만 읽는다(예전엔 소스 · 타겟 메시 전체).
+    n_s = maya_shape.vertex_count(source, deformer=sc_s)
+    n_t = maya_shape.vertex_count(target, deformer=sc_t)
     ids = np.arange(n_t) if not vtx_ids else np.asarray(sorted(set(v for v in vtx_ids if 0 <= v < n_t)), dtype=int)
     over = int((ids >= n_s).sum())                 # 소스에 없는 번호 - 건드리지 않는다
     ids = ids[ids < n_s]
     if not len(ids):
         return "no vertex index in range (source has {0} verts, target {1})".format(n_s, n_t)
 
+    stage(0.15, "reading weights")
+    src = _get_rows(sc_s, source, ids)
+    cur = _get_rows(sc_t, target, ids)
+
+    tgt_col = {name: j for j, name in enumerate(_column_names(sc_t))}
+    mapped = np.zeros(cur.shape)
+    for i, name in enumerate(_column_names(sc_s)):
+        j = tgt_col.get(name)
+        if j is not None:
+            mapped[:, j] += src[:, i]
+
     if soft is not None:
         f = np.array([soft.get(int(v), 0.0) for v in ids])[:, None] * blend
     else:
         f = blend
-    new = cur.copy()
-    new[ids] = cur[ids] + (mapped[ids] - cur[ids]) * f
+    new = cur + (mapped - cur) * f
 
-    _write_rows_undoable(sc_t, cur, new, stage=stage, span=(0.30, 1.0))
+    _write_rows_undoable(sc_t, cur, new, stage=stage, span=(0.30, 1.0), vertex_ids=ids)
 
     where = "whole" if not vtx_ids else "{0}v".format(len(ids))
     if soft is not None:

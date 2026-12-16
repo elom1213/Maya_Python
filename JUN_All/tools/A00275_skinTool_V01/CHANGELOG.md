@@ -1,5 +1,23 @@
 # Changelog — A00275_skinTool_V01
 
+## v01.60 (2026-12-16)
+
+- **[Fix] Weights > Transfer — 버텍스를 고르면 그 버텍스만 계산한다** (사용자 보고: 부위만 골라 전이해도 타겟 메시의 모든 버텍스를 다시 계산하는 것 같다).
+  - 사실이었다. 결과는 선택 버텍스만 바뀌었지만(선택 밖은 원래 값), 안에서는 `copySkinWeights` 를 **메시 전체**에 돌리고
+    전체 웨이트를 전 · 후 두 번 읽은 뒤 선택 밖을 되돌려 썼다. 그래서 선택이 작아도 메시 전체만큼 걸렸다.
+  - 원인: "copySkinWeights 는 컴포넌트 제한을 지원하지 않는다" 는 전제가 틀렸다. mayapy 실측 — 대상에 **버텍스 컴포넌트**를
+    선택해 주면 그 버텍스만 계산하고 쓴다(undo · redo, 소스 여럿일 때 버텍스별 가까운 소스 선택도 그대로).
+  - 수정(Native 엔진, `Scene selection` + Classic `Meshes to Meshes` 의 부분 전이):
+    - 하드 선택 · Blend 1 — 선택 버텍스에 `copySkinWeights` 한 번. 읽기 · 섞기 · 쓰기 단계가 없다.
+    - 소프트 셀렉션 / Blend < 1 — falloff 가 닿는 버텍스의 행만 읽어 섞는다. falloff 0 인 버텍스는 계산에서 뺀다.
+    - `Vertex Index` — 소스 · 타겟 모두 옮길 버텍스의 행만 읽는다(예전엔 두 메시 전체).
+  - 결과 웨이트 · Ctrl+Z 한 번 · 로그는 그대로. 진행률 팝업은 하드 선택에서 `copying weights to N selected vertices` 한 단계.
+  - 실측(mayapy, 160,801 버텍스 평면, 100 개 선택 + Blend 0.5): 메시 전체 5.9s, 선택 100 개 0.27s.
+- 시험 `tests/test_transfer_partial_scope.py` **21 항목**(mayapy) — 선택 밖 불변 · copySkinWeights 대상 = 선택 버텍스만 · 읽는 행 수 ·
+  undo / redo · 소프트(falloff 0 제외, 실제 소프트 셀렉션) · 소스 여럿 · skinCluster 없는 타겟 · Vertex Index · 메시 전체는 예전 경로 · 속도.
+  transfer_progress 22 → 23(하드 선택 단계), transfer_blend 42 · vertex_index 14 · vertex_count 25 · classic_ui 12 · migrate 23 · 19 그대로.
+  **마야 GUI 확인 아직.**
+
 ## v01.59 (2026-12-15)
 
 - **[Change] Weights > Migrate A -> B — 로그를 줄마다 나눠 색으로** (사용자 피드백).

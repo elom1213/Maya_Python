@@ -42,3 +42,13 @@ matched by short name, first source only (Kangaroo rule, warning), counts differ
 gets away with it because undoing copySkinWeights restores the whole mesh). Test trap: copySkinWeights(closestPoint) matched
 same indices when the source was only rotated at the transform → rotate the source verts in the mesh for a meaningful compare.
 tests/test_transfer_vertex_index.py 14. GUI check pending.
+
+**v01.60 (2026-12-16) partial transfer computes only the selected vertices** (user report: selecting part of a mesh still
+recomputed the whole target - true). ★ `cmds.copySkinWeights` **does honor destination vertex components**: select
+`[source shapes..., "tgtShape.vtx[a:b]", ...]` and only those vertices are computed and written (mayapy: undo/redo fine,
+several sources still pick the nearest per vertex). The old header claim "no component restriction" was wrong, so the code
+copied the whole mesh, read all weights twice and wrote the rest back. Now: hard selection + blend 1 = one copy, no reads;
+soft / blend < 1 = `_get_rows(sc, mesh, ids)` before/after for the touched ids only (falloff 0 dropped), write via
+`_write_rows_undoable(..., vertex_ids=ids)`. Vertex Index reads only its rows too. 160k verts, 100 selected + blend 0.5:
+5.9s -> 0.27s. Test trap: moving the **transform** of an already-bound mesh is not seen by closest point - move the verts
+before binding. tests/test_transfer_partial_scope.py 21. GUI check pending.
