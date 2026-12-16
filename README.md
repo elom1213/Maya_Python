@@ -4,7 +4,7 @@
 독립 실행(standalone) Qt 앱을 직접 설계·개발한 포트폴리오 저장소입니다.
 
 > 작성자: **Ji Hun Park (Junny)** · Technical Artist / Rigging & Pipeline Tools Developer
-> 최근 갱신: 2026-12-15 · 툴 폴더 **83개**(템플릿·구버전 포함, **현행 68종**) · 공용 프레임워크 1개
+> 최근 갱신: 2026-12-16 · 툴 폴더 **83개**(템플릿·구버전 포함, **현행 68종**) · 공용 프레임워크 1개
 
 ---
 
@@ -204,6 +204,7 @@ A narrative work summary lives in
 
 | 시기 | 내용 |
 |------|------|
+| 2026-12-16 | **`A00275_skinTool_V01` v01.60** — Weights > Transfer 가 **고른 버텍스만 계산**(예전엔 `copySkinWeights` 를 메시 전체에 돌린 뒤 선택 밖을 되돌려 써서 선택이 작아도 메시 전체만큼 걸림 — 16 만 버텍스에서 100 개 선택 5.9s → 0.27s), 소프트 셀렉션은 falloff 가 닿는 버텍스만, 결과 웨이트 · undo 는 그대로. |
 | 2026-12-15 | **`A00275_skinTool_V01` v01.59** — Migrate A -> B 로그를 초록 `[OK]`(옮긴 쌍 수) / 노랑 `[Warning]`(건너뛴 쌍)으로 나누고 Transfer 에 진행률 팝업, 건너뛴 쌍이 있어도 Remove unused 실행. · **v01.58** — Weights > Migrate A -> B (Native) 에서 A 본과 B 본의 끝 이름이 같으면(다른 그룹 · 네임스페이스만 다른 이름) mesh_b 가 A 본에 남던 것 수정 — 본을 풀패스로 구별, 못 옮긴 쌍은 에러로 알림. |
 | 2026-12-14 | **`A00210_FileManager` v01.69** — Profile 콤보에서 공유 프로파일(`[Shared]`)이 맨 위, 그 아래 로컬(각각 이름순). · **`A00240_PathTool` v01.44** — `Copy Names` 탭 → **`Copy Folders`**, Structure `Same as source`(트리 루트 아래 폴더 구조를 목적지에 그대로 — 같은 이름이 `duplicate` 로 빠지지 않음), Flat 에서 이름이 겹치면 만들기 전에 묻기. · **`A00275_skinTool_V01` v01.56** — Weights > Copy Weights 의 `PASTE` 가 Ctrl+Z 한 번에 되돌아간다(`MFnSkinCluster.setWeights` 는 undo 에 안 남아 구간 `setAttr` 로 교체, 붙여넣는 값은 그대로) · **v01.57** — Weights > Transfer 에 **`Blend`**(0 ~ 1, 기본 1): 얼마나 전이할지(`새 = (1 - Blend) x 원래 + Blend x 전이`, 소프트 falloff 와 곱, Native · Kangaroo 모두) + 부분 전이 redo 수정. |
 | 2026-12-10 | **`B00010_License_Test` v01.00** · **`B00000_License_Checker` v01.02** — 라이선스 파일을 검사기 창에 **드래그 & 드롭으로 등록**(검사 후 라이선스 폴더로 복사), 릴리즈본의 차단을 개발 PC 에서 확인하는 시험 툴. |
