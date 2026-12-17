@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-12-14
+# last Update date : 2026-12-17
 # A00210_FileManager - version info
 
 # 01.41  Maya > Export sub tab: set rule (json) -> Check Sets (set · playback range · fps · version per file) -> Bake & Export / Export Only
@@ -119,5 +119,11 @@
 
 # 01.69  Profile 콤보 순서: 공유 프로파일('[Shared]')이 맨 위, 그 아래 로컬(각각 이름순) - 사용자 요청. prefs.list_all_profiles.
 
-VERSION = "01.69"
-LAST_UPDATE = "2026-12-14"
+# 01.70  Path Structure (사용자 보고 · 요청): **Save 가 Preview 에서 체크 해제한 항목을 저장하지 않는다** - 예전엔 Capture 한 전부를 저장했다
+#        (체크는 Recreate 에만 쓰였다). Recreate 와 같은 규칙(prune_excluded) - 해제한 폴더 아래도 전부 빠진다. 캡처 뒤 다른 구조를
+#        눌러 봐도 해제가 유지되고, 덮어쓰기 확인을 취소하면 캡처가 그대로 남는다.
+#        **Skip junction contents** 체크(Save Structure, 기본 끔, PC 단위 설정 skip_junctions) - 정션 폴더 자신만 기록하고 그 아래
+#        폴더 · 파일은 기록하지 않는다. core.path_structure.is_junction / capture(skip_junctions=). 시험 test_path_structure_save_checks 27/27.
+
+VERSION = "01.70"
+LAST_UPDATE = "2026-12-17"

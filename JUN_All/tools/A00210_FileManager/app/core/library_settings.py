@@ -6,7 +6,7 @@
 #   프로파일이 아니라 PC 하나에 하나인 파일에 둔다. git 밖(~/.jun_filemanager)이라 Push 되지 않는다.
 #
 #   ~/.jun_filemanager/structure_library.json
-#     {"repo_dir", "remote", "branch", "remote_url", "recreate_to", "expanded"}
+#     {"repo_dir", "remote", "branch", "remote_url", "recreate_to", "expanded", "skip_junctions"}
 #
 # 파일이 없으면(첫 실행) 활성 프로파일 값으로 한 번 채운다(seed) - 이후 프로파일을 바꿔도 이 값은 그대로.
 
@@ -38,6 +38,7 @@ def defaults():
         "remote_url": data_repo.DATA_REPO_URL,
         "recreate_to": "",
         "expanded": None,          # 펼쳐 둔 카테고리 id 목록. None = 전부 펼침
+        "skip_junctions": False,   # Capture 가 정션 안으로 들어가지 않는다 (v01.70)
     }
 
 

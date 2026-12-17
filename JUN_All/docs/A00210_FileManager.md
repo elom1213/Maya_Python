@@ -319,7 +319,7 @@ PC 마다 다른 절대경로·작업자명은 git 으로 공유하지 않고 **
 
 ---
 
-## 4-C. Path Structure 탭 — 폴더 구조 템플릿 (v01.01, 선택 기록 v01.07, 깊이·선택 재생성 v01.24, Rename·Recreate To v01.28, 파일 재생성 v01.29, Recreate To 독립 v01.32, Capture 경로 제약 없음 v01.33, 트리 루트 `.` v01.34, 해제한 폴더의 하위도 제외 v01.59, 라이브러리 독립 · 카테고리 v01.60)
+## 4-C. Path Structure 탭 — 폴더 구조 템플릿 (v01.01, 선택 기록 v01.07, 깊이·선택 재생성 v01.24, Rename·Recreate To v01.28, 파일 재생성 v01.29, Recreate To 독립 v01.32, Capture 경로 제약 없음 v01.33, 트리 루트 `.` v01.34, 해제한 폴더의 하위도 제외 v01.59, 라이브러리 독립 · 카테고리 v01.60, 체크 해제 = 저장 제외 · 정션 하위 건너뛰기 v01.70)
 
 베이스 폴더의 **하위 폴더 구조**(v01.29~ **파일 목록도**)를 JSON 으로 저장
 (`<Store Repo>/path_structures/<name>.json`, git 동기화)하고, 다른 PC 에서 **원하는 목적지 폴더**
@@ -399,7 +399,8 @@ python JUN_All/tools/A00210_FileManager/dev/migrate_structure_library.py <Store 
 │ │ [v] 02_output                                      │ │
 │ └──────────────────────────────────────────────────┘ │
 │ Name [................]                                │
-│ Capture Depth [1] [v] Include files    [Capture][Save] │  ← Include files (v01.29, 기본 켬)
+│ Capture Depth [1] [v] Include files                    │  ← Include files (v01.29, 기본 켬)
+│     [ ] Skip junction contents         [Capture][Save] │  ← 같은 줄. Skip junction contents (v01.70, 기본 끔)
 └────────────────────────────────────────────────────────┘
 ┌ Saved Structures ─────────────────────────────────────┐
 │ (저장된 구조 목록)                                     │
@@ -428,8 +429,22 @@ python JUN_All/tools/A00210_FileManager/dev/migrate_structure_library.py <Store 
   깊이·체크리스트 규칙은 폴더와 동일하니, `Capture Depth = 1` 이면 **base 바로 아래 파일만** 기록된다.
   단, **base 직속 파일은 최상위 폴더 체크리스트와 무관하게 항상 포함**된다(어느 최상위 폴더에도 속하지
   않는, base 폴더 자체의 내용물이라서).
+- **Skip junction contents**(v01.70, 기본 **끔**): 켜고 Capture 하면 스캔 중 만난 **정션**(폴더 심볼릭 링크 포함)은
+  **폴더 자신만 기록하고 그 아래 폴더 · 파일은 기록하지 않는다.** `C:/JUN` 처럼 하위가 다른 저장소 · 작업 폴더로 이어지는
+  정션인 구조를 캡처할 때, 정션 너머의 내용이 통째로 딸려 오지 않게 한다.
+  - 최상위 폴더(Folders to record)가 정션이어도 같다 — 그 이름만 기록된다. **Base Folder 자신이 정션인 것은 상관없다.**
+  - 정션 자리는 구조에 **보통 폴더**로 남는다(Recreate 하면 빈 폴더가 생긴다). 필요 없으면 Preview 에서 체크를 풀고 Save.
+  - 로그: `[Info] N junction(s) recorded as folders only - their contents were skipped: ...`
+  - 값은 PC 단위 설정(`structure_library.json` 의 `skip_junctions`)에 기억된다.
 - **Capture**: 체크된 폴더를 지정 깊이까지 모아 (미저장 상태로) Preview 트리에 보여준다. 폴더가 있는데
   하나도 체크 안 하면 경고. **Base Folder 는 어느 경로든 된다**(v01.33 — Project Root 와 무관). → **Name** · **Category** 고른 뒤 **Save** 로 JSON 저장(Saved Structures 의 **Push** 로 동기화, v01.60).
+- **Save 는 Preview 에서 체크된 것만 저장한다**(v01.70). Capture 뒤 Preview 트리에서 필요 없는 경로의 체크를 풀고 Save 하면
+  그 경로는 구조에 들어가지 않는다. Recreate 와 같은 규칙 — **폴더를 해제하면 그 아래 폴더 · 파일도 전부 저장되지 않는다**
+  (아래가 체크돼 있어도, 트리에서 회색인 항목). 로그에 `[Info] N unchecked item(s) were not saved.`
+  - v01.69 까지는 체크가 Recreate 에만 쓰여서, 해제해도 캡처한 전부가 저장됐다.
+  - Preview 의 `Depth` · `Create files` 는 보기 옵션이라 저장 범위를 줄이지 않는다(범위 = `Capture Depth` · `Include files` + 체크).
+    파일 하나만 빼려면 `Create files` 를 켜서 파일을 트리에 보이게 한 뒤 해제한다.
+  - 이미 저장된 구조에서 체크를 푸는 것은 예전처럼 **Recreate 에서만** 제외다(저장된 JSON 은 안 바뀐다).
 
 **Preview 트리뷰(v01.24)**: 선택한(또는 방금 Capture 한) 구조를 **트리 위젯**으로 보여준다
 (A00240 PathTool 의 *Tree* 탭과 동일한 형태).
@@ -451,8 +466,9 @@ python JUN_All/tools/A00210_FileManager/dev/migrate_structure_library.py <Store 
   ```
   v01.33 까지는 맨 위에 `A` 가 보여서 재생성 때 `A` 폴더가 새로 생긴다고 읽혔다(실제로는 안 생겼다).
 - 각 **폴더·기록된 파일 항목의 체크박스**: 체크를 **해제하면 Recreate 에서 제외**된다(루트=base 는 항상 생성).
+  방금 Capture 한 미저장 구조에서는 **Save 에서도 제외**된다(v01.70).
   **폴더를 해제하면 그 아래 폴더 · 파일도 전부 만들지 않는다**(v01.59) — 아래 항목이 체크돼 있어도.
-  그런 항목은 트리에서 **회색**이 되고 툴팁 `Not created - a parent folder above it is unchecked.` 가 붙는다.
+  그런 항목은 트리에서 **회색**이 되고 툴팁 `Not created / not saved - a parent folder above it is unchecked.` 가 붙는다.
   하위의 체크 표시는 그대로 남아서, 상위를 다시 체크하면 원래대로 만들어진다.
   (v01.58 까지는 해제한 폴더 자신만 빠져서, 아래가 체크돼 있으면 그 상위 폴더까지 다시 생겼다.)
 - **다중 선택 일괄 토글**: 트리에서 **Shift/Ctrl** 로 여러 행을 선택한 뒤 선택된 항목 중 하나의
@@ -473,7 +489,7 @@ python JUN_All/tools/A00210_FileManager/dev/migrate_structure_library.py <Store 
   이름과 충돌하면 거부. 로컬 변경이므로 Saved Structures 의 **Push** 로 동기화한다(v01.60, 카테고리는 유지).
 
 **사용 흐름**: Base 지정 → (Scan) → 기록할 폴더 체크(또는 **All**) → **Capture Depth** 지정 →
-(**Include files** 확인) → **Capture** → **Name** · **Category** → **Save** → Saved Structures **Push**. 받는 PC 에서 같은 구조 선택 →
+(**Include files** · **Skip junction contents** 확인) → **Capture** → (Preview 에서 저장하지 않을 경로 체크 해제) → **Name** · **Category** → **Save** → Saved Structures **Push**. 받는 PC 에서 같은 구조 선택 →
 (**Recreate To** 확인/변경 · **Depth** 조절 · **Create files** 확인 · 필요 없는 항목 체크 해제) → **Recreate**.
 
 > 구버전(이전 저장분)도 그대로 열린다: `recursive: true` → Depth **All**, `recursive: false` → Depth **최상위**.
