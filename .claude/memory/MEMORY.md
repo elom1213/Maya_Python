@@ -12,7 +12,7 @@
 ## 작업 방식 · 사용자 선호
 
 - [진행 상황 문장도 한국어](feedback-korean-progress-notes.md) — 도구 사이 중간 설명 · 짧은 답까지 한국어(세 번 지적: 11-03, 11-04 두 번 — 사용자 중간 메…
-- [Push target Dnable/dev](push-target-dnable-dev.md) — push 대상은 Dnable_repo 의 dev
+- [Push target Dnable/dev](push-target-dnable-dev.md) — push 대상은 원격 `Dnable_rpo`(URL elom1213/JUN_Dnable) 의 dev, 이름은 모든 PC 공통(12-17, `JUN_Claude` setup.ps1 이 맞춤)
 - [Push: 나가는 커밋을 따로 보고 push](push-check-outgoing-separately.md) — `git log ..HEAD` 와 `git push` 를 한 줄로 묶지 말 것(11-05 다른 세션 A006…
 - [No history rewrite / master on request](no-history-rewrite-master-on-request.md) — 재작성 금지, master 최신화는 그 턴 요청 시만
 - [Push includes tool guide docs](push-includes-tool-guide-docs.md) — 툴 push 에 docs 가이드 · version · WORKLOG 함께
