@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-27
+# last Update date : 2026-12-17
 # A00210_FileManager - "Path Structure" tab (Qt)
 #
 # 베이스 폴더의 하위 폴더 구조를 캡처해 라이브러리(<repo>/path_structures)에 JSON 으로 저장하고(다른 PC 와 git 동기화),
@@ -19,6 +19,8 @@
 #          (core.structure_library). 프로파일 · Source Mode · Data Folder 를 바꿔도 목록이 그대로다.
 #          목록 = 카테고리 트리(New Category · Rename · Delete · Move To...), 이 탭 전용 Pull / Push
 #          (path_structures/ 만 올린다). 라이브러리 경로 · Recreate To 는 PC 단위 설정(core.library_settings).
+# v01.70 : Save 가 Preview 에서 체크 해제한 항목(과 그 하위)을 저장하지 않는다 - 예전엔 캡처 전부를 저장했다(사용자 보고).
+#          'Skip junction contents' - 정션 폴더 자신만 기록하고 그 아래는 기록하지 않는다(PC 단위 설정 skip_junctions).
 
 import os
 import time
@@ -97,6 +99,7 @@ class PathStructureTab(QWidget):
         self._legacy_warned = False
 
         self._pending = None                       # Capture 했으나 아직 저장 안 한 PathStructure
+        self._pending_excluded = set()             # 미저장 캡처의 체크 해제 rel - Preview 가 다른 구조로 넘어가도 기억 (v01.70)
         self._scanned_base = None                   # 폴더 체크리스트를 마지막으로 스캔한 base 경로
 
         # Preview(트리) 상태
@@ -200,9 +203,23 @@ class PathStructureTab(QWidget):
                 ps_mod.RECREATED_SUFFIX))
         action_row.addWidget(self.chk_include_files)
 
+        # v01.70 - 정션 폴더 자신만 기록하고 그 아래는 기록하지 않는다. PC 단위 설정에 기억.
+        self.chk_skip_junctions = QCheckBox("Skip junction contents")
+        self.chk_skip_junctions.setChecked(bool(self._settings.get("skip_junctions")))
+        self.chk_skip_junctions.setToolTip(
+            "On: a junction (or symlinked folder) found while capturing is recorded as a folder,\n"
+            "but nothing under it is recorded - no subfolders, no files.\n"
+            "Off: junctions are captured like normal folders.\n"
+            "The Base Folder itself may always be a junction.")
+        self.chk_skip_junctions.toggled.connect(self._on_skip_junctions_toggled)
+        action_row.addWidget(self.chk_skip_junctions)
+
         btn_capture = QPushButton("Capture")
         btn_capture.clicked.connect(self.on_capture)
         btn_save = QPushButton("Save")
+        btn_save.setToolTip(
+            "Save the captured structure.\n"
+            "Items unchecked in the Preview (and everything under an unchecked folder) are not saved.")
         btn_save.clicked.connect(self.on_save)
         action_row.addStretch(1)
         action_row.addWidget(btn_capture)
@@ -381,10 +398,14 @@ class PathStructureTab(QWidget):
         """PC 단위 설정 저장(Recreate To · 라이브러리 경로 · 펼친 카테고리). 프로파일과 무관 (v01.60)."""
         self._settings["recreate_to"] = self.recreate_to()
         self._settings["repo_dir"] = ui_path(self._lib.repo_dir)
+        self._settings["skip_junctions"] = self.chk_skip_junctions.isChecked()
         try:
             lset_mod.save(self._settings)
         except OSError as exc:
             self._log(f"[Warning] Could not save Path Structure settings: {exc}")
+
+    def _on_skip_junctions_toggled(self, _checked):
+        self.save_settings()
 
     def _on_browse_recreate_to(self):
         self._browse_dir(self.ipf_recreate_to)
@@ -624,12 +645,16 @@ class PathStructureTab(QWidget):
                 "No folders checked. Check the folders to record (or 'All').")
             return
 
+        junctions = set()
         structure = ps_mod.capture(
             base, self._get_store(), self.spn_capture_depth.value(),
             include_top=include_top,
-            include_files=self.chk_include_files.isChecked())
+            include_files=self.chk_include_files.isChecked(),
+            skip_junctions=self.chk_skip_junctions.isChecked(),
+            junctions_out=junctions)
 
         self._pending = structure
+        self._pending_excluded = set()
 
         # 캡처 결과를 (미저장 상태로) preview 에 보여준다. 목록 선택은 해제.
         self.tree_structs.blockSignals(True)
@@ -641,6 +666,22 @@ class PathStructureTab(QWidget):
         self._log(
             f"Captured {len(structure.folders)} folder(s), {len(structure.files)} file(s) "
             f"from {base} ({len(include_top)} top-level selected)")
+        if junctions:
+            names = sorted(junctions)
+            shown = ", ".join(names[:10]) + (" ..." if len(names) > 10 else "")
+            self._log(f"[Info] {len(names)} junction(s) recorded as folders only - "
+                      f"their contents were skipped: {shown}")
+
+    def _pending_save_lists(self):
+        """미저장 캡처에서 실제로 저장할 (folders, files) - Preview 에서 체크 해제한 항목과 그 하위를 뺀다 (v01.70).
+
+        Recreate 와 같은 규칙(prune_excluded) - 해제한 폴더 아래는 체크돼 있어도 빠진다.
+        Preview 의 Depth · Create files 는 보기 옵션이라 저장 범위를 줄이지 않는다(범위는 Capture Depth · Include files).
+        """
+        excluded = (self._excluded if self._cur_structure is self._pending
+                    else self._pending_excluded)
+        return (ps_mod.prune_excluded(self._pending.folders, excluded),
+                ps_mod.prune_excluded(self._pending.files, excluded))
 
     def on_save(self):
         if self._pending is None:
@@ -657,11 +698,15 @@ class PathStructureTab(QWidget):
         if not self._need_library():
             return
 
-        if not self._pending.folders and not self._pending.files:
+        folders, files = self._pending_save_lists()
+        skipped = (len(self._pending.folders) - len(folders)
+                   + len(self._pending.files) - len(files))
+
+        if not folders and not files:
             ok = QMessageBox.question(
                 self,
                 "Path Structure",
-                "No subfolders or files captured. Save anyway?\n"
+                "No subfolders or files to save. Save anyway?\n"
                 "(Recreate will only create the base folder.)",
             )
             if ok != QMessageBox.Yes:
@@ -677,6 +722,9 @@ class PathStructureTab(QWidget):
             if ok != QMessageBox.Yes:
                 return
 
+        # 확인 창을 다 지난 뒤에만 캡처를 줄인다 - 취소하면 캡처 · 체크 상태가 그대로 남는다.
+        self._pending.folders = folders
+        self._pending.files = files
         self._pending.name = name
         self._pending.category = cat_id
         self._pending.created_by = self._pending.created_by or self._author()
@@ -686,8 +734,11 @@ class PathStructureTab(QWidget):
         self._log(ui_text(f"Path structure saved: {path} [{cat_name}] "
                           f"({len(self._pending.folders)} folder(s), "
                           f"{len(self._pending.files)} file(s))"))
+        if skipped:
+            self._log(f"[Info] {skipped} unchecked item(s) were not saved.")
         self._log("Saved locally - " + self.SYNC_HINT)
         self._pending = None
+        self._pending_excluded = set()
         self.on_refresh(select=name)
 
     # ============================================================== list/view
@@ -805,7 +856,14 @@ class PathStructureTab(QWidget):
                 os.path.abspath(project_root), *structure.base_rel.split("/"))
         return os.path.normpath(structure.base_path) if structure.base_path else ""
 
+    def _stash_pending_checks(self):
+        """Preview 가 미저장 캡처에서 다른 구조로 넘어가기 직전 - 그 캡처의 체크 해제를 따로 기억한다 (v01.70).
+        캡처 뒤 저장된 구조를 한 번 눌러 봤다가 Save 해도 해제한 항목이 빠지게."""
+        if self._pending is not None and self._cur_structure is self._pending:
+            self._pending_excluded = set(self._excluded)
+
     def _clear_preview(self):
+        self._stash_pending_checks()
         self._cur_structure = None
         self._cur_base_abs = ""
         self._excluded = set()
@@ -813,6 +871,7 @@ class PathStructureTab(QWidget):
 
     def _show_preview(self, structure, base_abs=""):
         """새 구조를 Preview 대상으로 삼는다(제외 목록 초기화 후 트리 렌더)."""
+        self._stash_pending_checks()
         self._cur_structure = structure
         self._cur_base_abs = base_abs or ""
         self._excluded = set()
@@ -840,7 +899,8 @@ class PathStructureTab(QWidget):
         tree.blockSignals(False)
         self._sync_blocked(tree)
 
-    _BLOCKED_TIP = "Not created - a parent folder above it is unchecked."
+    # v01.70 - 미저장 캡처에서는 Save 도 같은 규칙으로 뺀다.
+    _BLOCKED_TIP = "Not created / not saved - a parent folder above it is unchecked."
 
     def _sync_blocked(self, tree):
         """상위 폴더가 체크 해제된 항목을 회색 + 툴팁으로 (v01.59). 체크 상태는 그대로 둔다 -

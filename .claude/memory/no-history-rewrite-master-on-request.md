@@ -20,5 +20,5 @@ metadata:
 "히스토리 재작성은 하지 마. master 최신화는 나중에, 내가 요청할 때까지 하지 마" 라고 명시했다.
 되돌리기 어렵고 공개 저장소에 영향을 주는 작업이라 타이밍을 본인이 정하겠다는 뜻.
 
-**How to apply:** Maya_Python 의 push 대상은 계속 `Dnable_repo/dev`([[push-target-dnable-dev]]).
+**How to apply:** Maya_Python 의 push 대상은 계속 `Dnable_rpo/dev`([[push-target-dnable-dev]]).
 `origin`(public) 으로는 요청 없이 push 하지 않는다. 관련: [[study-docs-number-prefix]], [[jun-mgear-vault]]

@@ -1,5 +1,5 @@
 # Python Script by Ji Hun Park
-# last Update date : 2026-11-27
+# last Update date : 2026-12-17
 # A00210_FileManager - path structure templates (UI/DCC 비의존)
 #
 # 어떤 베이스 폴더의 하위 폴더 구조를 JSON 으로 저장하고, 다른 PC 에서 그 구조를
@@ -23,9 +23,11 @@
 #          "." = Recreate To 폴더 자신. 원본 경로는 툴팁으로만 보인다.
 # v01.60 : 저장 위치가 프로파일 데이터 폴더가 아니라 **저장소 루트**(<repo>/path_structures)로 옮겨졌다 -
 #          store_dir 자리에 저장소 루트를 넘긴다(structure_library.StructureLibrary). 구조마다 category(카테고리 id) 필드.
+# v01.70 : capture(skip_junctions=True) - 정션 폴더 자신만 기록하고 그 아래는 기록하지 않는다(is_junction).
 
 import os
 import json
+import stat as stat_mod
 
 from dataclasses import dataclass, field, asdict
 
@@ -156,13 +158,51 @@ def list_top_level(base_abs):
     )
 
 
-def _collect_folders(base_abs, max_depth, include_top=None):
+_REPARSE_ATTR = getattr(stat_mod, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+_TAG_MOUNT_POINT = getattr(stat_mod, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
+
+
+def is_junction(path):
+    """path 가 정션(또는 폴더 심볼릭 링크)인가. v01.70
+
+    판별 = 심볼릭 링크이거나 리파스 태그가 IO_REPARSE_TAG_MOUNT_POINT. 리파스 속성만 보지 않는다 -
+    OneDrive 같은 클라우드 자리표시 폴더도 리파스 포인트라 정션으로 잘못 잡힌다.
+    """
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if stat_mod.S_ISLNK(st.st_mode):
+        return True
+    if not getattr(st, "st_file_attributes", 0) & _REPARSE_ATTR:
+        return False
+    tag = getattr(st, "st_reparse_tag", None)
+    return True if tag is None else tag == _TAG_MOUNT_POINT
+
+
+def _skip_junction_dirs(root, dirs, rel_root, junctions_out):
+    """os.walk 의 dirs 에서 정션을 뺀다(= 그 안으로 내려가지 않는다). 뺀 정션의 rel 을 junctions_out 에."""
+    keep = []
+    for d in dirs:
+        if is_junction(os.path.join(root, d)):
+            if junctions_out is not None:
+                junctions_out.add(rel_root + "/" + d)
+        else:
+            keep.append(d)
+    dirs[:] = keep
+
+
+def _collect_folders(base_abs, max_depth, include_top=None, skip_junctions=False,
+                     junctions_out=None):
     """base_abs 아래의 하위 폴더 상대경로(POSIX) 목록. 디렉터리만, 파일 무시.
 
     max_depth : 캡처할 깊이(base 기준, 최상위 폴더 = 1). 0(또는 음수)이면 무제한.
                 1 이면 최상위 폴더만.
     include_top : 기록할 최상위 폴더 이름의 컬렉션. None 이면 전체 최상위 폴더를 대상으로
     한다(하위호환). 주어지면 그 최상위 폴더(및 그 하위 트리)만 수집한다.
+    skip_junctions : True 면 정션 **자신은 기록하되 그 아래는 기록하지 않는다**(v01.70).
+                     base_abs 자신이 정션인 것은 상관없다.
+    junctions_out : set 을 주면, 안으로 들어가지 않은 정션의 rel 을 담는다.
     """
     if not os.path.isdir(base_abs):
         return []
@@ -178,6 +218,10 @@ def _collect_folders(base_abs, max_depth, include_top=None):
         if max_depth == 1:
             continue
         top_abs = os.path.join(base_abs, top)
+        if skip_junctions and is_junction(top_abs):
+            if junctions_out is not None:
+                junctions_out.add(top)
+            continue
         for root, dirs, _files in os.walk(top_abs):
             rel_root = os.path.relpath(root, base_abs).replace("\\", "/")
             root_depth = rel_root.count("/") + 1   # top_abs → "top" → depth 1
@@ -186,6 +230,9 @@ def _collect_folders(base_abs, max_depth, include_top=None):
                 continue
             for d in dirs:
                 out.append(rel_root + "/" + d)
+            if skip_junctions:
+                # 정션 자신은 위에서 기록했다 - 그 안으로만 내려가지 않는다.
+                _skip_junction_dirs(root, dirs, rel_root, junctions_out)
     return sorted(out)
 
 
@@ -200,7 +247,7 @@ def _list_files(dir_abs):
         return []
 
 
-def _collect_files(base_abs, max_depth, include_top=None):
+def _collect_files(base_abs, max_depth, include_top=None, skip_junctions=False):
     """base_abs 아래의 파일 상대경로(POSIX) 목록. 파일만, 폴더 무시.
 
     깊이 규칙은 폴더와 같다 — base 바로 아래 파일이 depth 1, `top/a.ma` 는 depth 2.
@@ -224,7 +271,10 @@ def _collect_files(base_abs, max_depth, include_top=None):
         tops = [t for t in tops if t in allow]
 
     for top in tops:
-        for root, dirs, files in os.walk(os.path.join(base_abs, top)):
+        top_abs = os.path.join(base_abs, top)
+        if skip_junctions and is_junction(top_abs):
+            continue                                  # 정션 안의 파일은 기록하지 않는다 (v01.70)
+        for root, dirs, files in os.walk(top_abs):
             rel_root = os.path.relpath(root, base_abs).replace("\\", "/")
             root_depth = rel_root.count("/") + 1     # "top" → 1
             for name in files:
@@ -232,6 +282,8 @@ def _collect_files(base_abs, max_depth, include_top=None):
                     out.append(rel_root + "/" + name)
             if max_depth and root_depth + 1 >= max_depth:
                 dirs[:] = []                          # 더 내려가도 깊이 초과
+            elif skip_junctions:
+                _skip_junction_dirs(root, dirs, rel_root, None)
     return sorted(out)
 
 
@@ -263,7 +315,8 @@ def limit_depth(folders, max_depth):
     return [f for f in folders if f.count("/") + 1 <= max_depth]
 
 
-def capture(base_abs, store, max_depth, include_top=None, include_files=False):
+def capture(base_abs, store, max_depth, include_top=None, include_files=False,
+            skip_junctions=False, junctions_out=None):
     """베이스 폴더의 하위 구조를 PathStructure 로 캡처. **어느 경로든 된다**(v01.33).
 
     store : MetaStore (project_root 보유) 또는 None. project_root 는 base_rel 을 채울지만
@@ -271,13 +324,16 @@ def capture(base_abs, store, max_depth, include_top=None, include_files=False):
     max_depth : 캡처 깊이(최상위=1, 0=무제한).
     include_top : 기록할 최상위 폴더 이름의 컬렉션(체크된 것만). None 이면 전체(하위호환).
     include_files : True 면 파일 목록도 함께 기록한다(내용은 기록하지 않는다 — 이름뿐).
+    skip_junctions : True 면 정션 폴더 자신만 기록하고 그 아래 폴더 · 파일은 기록하지 않는다(v01.70).
+    junctions_out : set 을 주면 안으로 들어가지 않은 정션의 rel 을 담는다(로그용).
     name / created_* 는 호출자가 채운다.
     """
     project_root = getattr(store, "project_root", "") if store is not None else ""
     base_rel = base_rel_in_root(base_abs, project_root)
     base_path = os.path.abspath(base_abs).replace("\\", "/")
-    folders = _collect_folders(base_abs, max_depth, include_top)
-    files = _collect_files(base_abs, max_depth, include_top) if include_files else []
+    folders = _collect_folders(base_abs, max_depth, include_top, skip_junctions, junctions_out)
+    files = (_collect_files(base_abs, max_depth, include_top, skip_junctions)
+             if include_files else [])
     return PathStructure(
         base_rel=base_rel,
         base_path=base_path,

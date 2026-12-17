@@ -49,6 +49,6 @@ C:\Users\USER\Desktop\JP\0030_maya_python_JUN\Maya_Python
 - `.claude/settings.local.json` 은 **PC 별 개인 설정**이라 `.gitignore` 로 제외돼 있다.
 - 메모리를 갱신했으면 다른 PC 로 넘어가기 전에 **커밋 + 푸시**, 새 PC 에서는 **작업 전 pull**.
   (푸시는 그 턴에 요청이 있을 때만 — 전역 규칙 2장)
-- 이 repo(`Dnable_repo` = `elom1213/JUN_Dnable`)는 **private** 임을 전제로 한다.
+- 이 repo(원격 `Dnable_rpo` = `elom1213/JUN_Dnable`)는 **private** 임을 전제로 한다.
 - 메모리는 **저장소마다 따로** 있다. `JUN_Study` 와 `JUN_UE` 도 각자 `.claude/memory/` 를 갖는다.
   이 폴더의 메모리는 `Maya_Python` 세션에서만 로드된다.

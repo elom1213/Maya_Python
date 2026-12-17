@@ -2,7 +2,7 @@
 title: 작업 일지 (WORKLOG)
 aliases: [WORKLOG, 작업일지, devlog]
 tags: [worklog, maya-python]
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # 작업 일지 (WORKLOG)
@@ -33,7 +33,16 @@ git 커밋 기록을 근거로 하루 작업을 요약한다. 최신 날짜가 �
 ---
 
 
-## 2026-12-16 (오늘)
+## 2026-12-17 (오늘)
+
+> [!summary] **`A00210_FileManager` v01.70 — Path Structure: 체크 해제한 경로는 저장 안 함 + `Skip junction contents`** `#A00210_FileManager` `#path-structure` `#junction`
+- 보고: Capture → Preview 에서 저장하지 않을 경로의 체크를 풀고 Save 했는데, 푼 경로까지 Saved Structures 에 저장됐다. + 요청: 스캔한 경로에 정션이 있으면 그 하위는 저장하지 않는 옵션.
+- 원인: Preview 체크 상태(`_excluded`)가 Recreate 에만 쓰이고 `on_save` 는 캡처한 `folders` / `files` 를 그대로 저장했다.
+- 수정: `on_save` 가 Recreate 와 같은 `prune_excluded` 로 뺀 뒤 저장(해제한 폴더의 하위 전부 포함). 캡처 뒤 다른 구조를 눌러 봐도 해제를 기억(`_pending_excluded`), 덮어쓰기 취소 시 캡처는 그대로. 로그 `N unchecked item(s) were not saved`.
+- 기능: Save Structure 에 `Skip junction contents`(기본 끔, PC 단위 설정 `skip_junctions`) — 정션 폴더 자신만 기록하고 아래는 기록 안 함. `core.path_structure.is_junction`(리파스 태그 MOUNT_POINT · 심볼릭 링크) + `capture(skip_junctions=, junctions_out=)`.
+- 검증: `tests/test_path_structure_save_checks.py` 27/27(실제 정션, 오프스크린) + path_structure_prune 11 · structure_library 51 · recreate_paste 17 · ui_paths 29 · data_folders 43 그대로. **GUI 확인 아직.**
+
+## 2026-12-16
 
 > [!summary] **`A00275_skinTool_V01` v01.60 — Transfer 가 고른 버텍스만 계산** `#A00275_skinTool_V01` `#transfer` `#performance`
 - 보고: Weights > Transfer 에서 메시의 부위만 버텍스로 골라 전이해도 타겟 메시의 모든 버텍스를 다시 계산하는 것 같다 → 사실이면 고른 버텍스(소프트 셀렉션이 닿는 버텍스)만 계산하게.

@@ -2,6 +2,24 @@
 
 All notable changes to this tool are documented here.
 
+## [01.70] - 2026-12-17
+
+- **[수정] Path Structure — `Save` 가 Preview 에서 체크 해제한 항목을 저장하지 않는다** (사용자 보고).
+  Capture → Preview 에서 필요 없는 경로의 체크를 풀고 → Save 했는데, 푼 경로까지 Saved Structures 에 들어갔다.
+  체크 상태가 Recreate 에만 쓰이고 Save 는 캡처한 전부를 그대로 썼기 때문이다.
+  - 이제 Save 는 Recreate 와 **같은 규칙**(`prune_excluded`)으로 뺀다 — 해제한 폴더는 그 **아래 폴더 · 파일 전부**도 저장되지 않는다
+    (아래 항목이 체크돼 있어도, 트리에서 회색으로 보이는 것들). 파일 하나만 해제하면 그 파일만 빠진다.
+  - 로그에 `[Info] N unchecked item(s) were not saved.`
+  - 캡처한 뒤 저장된 구조를 눌러 봤다가 Save 해도 해제한 것이 유지된다. 덮어쓰기 확인에서 취소하면 캡처와 체크가 그대로 남는다.
+  - Preview 의 `Depth` · `Create files` 는 **보기 옵션**이라 저장 범위를 줄이지 않는다 — 저장 범위는 `Capture Depth` · `Include files` 와 체크.
+- **[기능] `Skip junction contents`** (Save Structure, 기본 끔 — 사용자 요청). 켜고 Capture 하면 스캔 중 만난 **정션(폴더 심볼릭 링크 포함)은
+  폴더 자신만 기록하고 그 아래 폴더 · 파일은 기록하지 않는다.** 최상위 폴더가 정션이어도 같다. Base Folder 자신이 정션인 것은 상관없다.
+  - 로그에 `[Info] N junction(s) recorded as folders only - their contents were skipped: ...`
+  - 값은 PC 단위 설정(`~/.jun_filemanager/structure_library.json` 의 `skip_junctions`)에 기억된다.
+  - 판별 = 리파스 태그 `IO_REPARSE_TAG_MOUNT_POINT` 또는 심볼릭 링크(`core.path_structure.is_junction`) — OneDrive 자리표시 폴더는 정션으로 보지 않는다.
+- 검증: 새 시험 `tests/test_path_structure_save_checks.py` **27/27**(실제 정션 `mklink /J`, 오프스크린 UI). 기존 `test_path_structure_prune` 11/11 ·
+  `test_structure_library` 51/51 · `test_recreate_paste` 17/17 · `test_ui_paths` 29/29 · `test_data_folders` 43/43. **GUI 확인 아직.**
+
 ## [01.68] - 2026-12-13
 
 - **[기능] 공유 프로파일 — 모든 PC 에서 세팅이 같은 프로파일** (사용자 요청, `A00340_SelectionTool` v01.17 의 local / shared 방식).
